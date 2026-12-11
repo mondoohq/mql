@@ -83,6 +83,6 @@ func setYoctoPlatform(bom *Sbom) {
 	bom.Asset.Platform = &Platform{
 		Name:   yoctoPlatformName,
 		Title:  "Yocto",
-		Family: familyMap[yoctoPlatformName],
+		Family: platformFamily(yoctoPlatformName),
 	}
 }

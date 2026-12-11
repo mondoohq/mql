@@ -4,9 +4,15 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
+	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -113,6 +119,70 @@ func TestExtractSharepointTenant(t *testing.T) {
 			}
 			assert.NoError(t, err)
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestLogSharepointReportSteps(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Logger
+	log.Logger = zerolog.New(&buf).Level(zerolog.DebugLevel)
+	defer func() { log.Logger = prev }()
+
+	rest := logSharepointReportSteps([]byte("sharepoint-report-step install-module 37712\r\n" +
+		"sharepoint-report-sites 1234\n" +
+		"Get-PnPTenant: Unable to connect\r\n" +
+		"sharepoint-report-step connect notanumber\n"))
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	require.Len(t, lines, 2)
+	assert.Contains(t, lines[0], `"step":"install-module"`)
+	assert.Contains(t, lines[0], `"duration":37712`)
+	assert.Contains(t, lines[1], `"sites":1234`)
+	assert.Equal(t, "Get-PnPTenant: Unable to connect\nsharepoint-report-step connect notanumber", rest,
+		"script errors stay in the returned stderr; step lines are removed")
+}
+
+// The tenant settings must not wait for the site listing, and the site
+// listing must select every property ms365.sharepointonline.site reads.
+func TestSharepointScriptsSplitSitesFromSettings(t *testing.T) {
+	assert.NotContains(t, sharepointReport, "Get-PnPTenantSite")
+	assert.Contains(t, sharepointReport, "Get-PnPTenant)")
+	assert.Contains(t, sharepointSitesReport, "Get-PnPTenantSite")
+	assert.NotContains(t, sharepointSitesReport, "Get-PnPTenant)")
+
+	selected := regexp.MustCompile(`Select-Object ([^)]*)\)`).FindStringSubmatch(sharepointSitesReport)
+	require.Len(t, selected, 2)
+	props := map[string]bool{}
+	for _, p := range strings.Split(selected[1], ",") {
+		props[strings.TrimSpace(p)] = true
+	}
+	st := reflect.TypeOf(SpoSite{})
+	for i := range st.NumField() {
+		tag := st.Field(i).Tag.Get("json")
+		assert.True(t, props[tag], "the sites script does not select %s", tag)
+	}
+	assert.Len(t, props, st.NumField(), "the sites script selects properties SpoSite does not read")
+}
+
+// The sites script prints a JSON array for any number of sites, including
+// none or one.
+func TestSpoSitesJSON(t *testing.T) {
+	for name, in := range map[string]string{
+		"none": `[]`,
+		"one":  `[{"DenyAddAndCustomizePages":"Enabled","Url":"https://contoso.sharepoint.com/sites/a","AllowSelfServiceUpgrade":true}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			sites := []*SpoSite{}
+			require.NoError(t, json.Unmarshal([]byte(in), &sites))
+			if name == "one" {
+				require.Len(t, sites, 1)
+				assert.Equal(t, "https://contoso.sharepoint.com/sites/a", sites[0].Url)
+				assert.Equal(t, "Enabled", sites[0].DenyAddAndCustomizePages)
+				assert.True(t, sites[0].AllowSelfServiceUpgrade)
+			} else {
+				assert.Empty(t, sites)
+			}
 		})
 	}
 }

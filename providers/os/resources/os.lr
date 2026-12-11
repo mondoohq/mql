@@ -9496,6 +9496,12 @@ docker.file @defaults("file.path instructions.length stages.length") {
   instructions(file) dict
   // Build stages defined in this Dockerfile
   stages(file) []docker.file.stage
+  // Global build arguments, declared before the first `FROM`
+  //
+  // They set defaults for the `FROM` lines and for stage ARGs of the same name.
+  // A stage sees one only when it declares the ARG again. Their names and
+  // defaults are worth auditing for secrets, like stage ARGs.
+  globalArgs(file) []docker.file.arg
   // Parser directives declared at the top of the Dockerfile
   //
   // Keys include `syntax` (frontend image pin, e.g. `docker/dockerfile:1.7`),
@@ -9515,7 +9521,8 @@ docker.file @defaults("file.path instructions.length stages.length") {
   // Final stage in this Dockerfile
   //
   // Shortcut to the last `docker.file.stage`, which is the one that produces
-  // the image when the build runs without `--target`. Null for an empty file.
+  // the image when the build runs without `--target`. Null when the file
+  // declares only global ARGs.
   finalStage(file) docker.file.stage
 }
 
@@ -9530,6 +9537,12 @@ docker.file @defaults("file.path instructions.length stages.length") {
 private docker.file.stage @defaults("from.name") {
   // Base image this stage builds on, from its `FROM` instruction
   from docker.file.from
+  // Earlier stage this stage is built on, when `FROM` names one
+  //
+  // Null when the stage is built on an image.
+  baseStage docker.file.stage
+  // Author set by the deprecated `MAINTAINER` instruction; empty when not set
+  maintainer string
   // Dockerfile this stage belongs to
   file docker.file
   // ENV instructions in this stage
@@ -9605,9 +9618,9 @@ private docker.file.stage @defaults("from.name") {
 // the release (`version`), and the SPDX license expression (`licenses`). The
 // `all` field holds every `org.opencontainers.*` label found on the stage,
 // including vendor-specific annotations that have no named field. A field is
-// empty when its annotation is not declared in the stage. Surrounding quotes
-// are removed from values, so a quoted `LABEL` reads back unquoted; the
-// verbatim form remains available in the stage `labels` map.
+// empty when its annotation is not declared in the stage. Values are what the
+// build stores: quotes and escapes are removed and variables are substituted.
+// The verbatim form remains available in the stage `labels` map.
 private docker.file.oci @defaults("source version revision") {
   // Date and time the image was built, as an RFC 3339 string (`org.opencontainers.image.created`)
   created string
@@ -9660,6 +9673,8 @@ private docker.file.arg @defaults("name default") @context("file.context") {
   // The value the build uses: shell quotes are removed and variables set
   // earlier in the Dockerfile are substituted. A reference to a variable
   // without a value in the Dockerfile stays as written, for example `$PATH`.
+  // An ARG without a default in a stage takes the default of the global ARG
+  // of the same name, declared before the first `FROM`.
   default string
 }
 
@@ -9702,7 +9717,8 @@ private docker.file.user @defaults("user") @context("file.context") {
 // Dockerfile EXPOSE instruction
 //
 // A network port advertised by `EXPOSE`, with its `port` number and
-// `protocol`. A port range such as `8000-8010` has one entry per port. This
+// `protocol`. A port range such as `8000-8010` has one entry per port, and a
+// port set from a variable without a value in the Dockerfile has none. This
 // documents intended listening ports, useful for reconciling against what a
 // container actually binds.
 private docker.file.expose @defaults("port protocol") @context("file.context") {
@@ -9778,6 +9794,12 @@ private docker.file.run @defaults("script") @context("file.context") {
   mountsSecret bool
   // Whether the instruction declares a `--mount=type=ssh`
   mountsSsh bool
+  // Devices made available to the step with `--device`
+  //
+  // Device names as written, for example a CDI name such as
+  // `vendor.com/class=name`. The step can access these host devices while
+  // it runs.
+  devices []string
   // Individual commands parsed from the instruction
   //
   // The script split on the shell operators `&&`, `||`, `;`, and `|` (and
@@ -9840,10 +9862,15 @@ private docker.file.run.mount @defaults("type target") {
   source string
   // Stage or image to bind-mount from (`--from=<name>`)
   from string
-  // Identifier
+  // Stage that `from` names
   //
-  // For `cache` mounts this is the cache id; for `secret` and `ssh` mounts
-  // this is the secret/ssh id supplied via `id=...`.
+  // Null when `from` is empty or names an image.
+  fromStage() docker.file.stage
+  // Identifier the build uses
+  //
+  // For `cache` mounts, the cache id. For `secret` mounts, the secret id:
+  // `source`, else `id`, else the base name of `target`. For `ssh` mounts,
+  // the ssh id, `default` when not set.
   id string
   // Cache sharing mode
   //
@@ -9855,7 +9882,10 @@ private docker.file.run.mount @defaults("type target") {
   required bool
   // Tmpfs size limit in bytes
   sizeLimit int
-  // File mode for secret / ssh mounts (octal)
+  // File mode for secret, ssh, and cache mounts, as a number
+  //
+  // `mode=0440` reads as 288. 0 when not set, in which case the build uses
+  // 0400 for secrets, 0600 for ssh sockets, and 0755 for cache directories.
   mode int
   // Owner UID for secret / ssh mounts
   uid int
@@ -9888,6 +9918,15 @@ private docker.file.add @defaults("src dst") @context("file.context") {
   checksum string
   // Patterns excluded from the copy (`--exclude=<pattern>`)
   excludes []string
+  // Whether the `.git` directory of a Git source is kept (`--keep-git-dir`)
+  //
+  // Null when the flag is not set, in which case the build drops it.
+  keepGitDir bool
+  // Whether an archive source is extracted (`--unpack`)
+  //
+  // Null when the flag is not set, in which case the build extracts local
+  // archives and copies remote ones as files.
+  unpack bool
 }
 
 // Dockerfile COPY instruction
@@ -9909,6 +9948,10 @@ private docker.file.copy @defaults("src dst") @context("file.context") {
   // Set when `COPY --from=<stage>` references the output of an earlier
   // multi-stage build or an external image such as `nginx:1.27`.
   from string
+  // Stage that `from` names, by name or by index
+  //
+  // Null when `from` is empty or names an image.
+  fromStage() docker.file.stage
   // Whether `--link` was set, enabling cache-friendly layered copies
   link bool
   // Patterns excluded from the copy (`--exclude=<pattern>`)

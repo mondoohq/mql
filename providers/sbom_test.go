@@ -5,11 +5,14 @@ package providers
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/sbom"
+	"go.mondoo.com/mql/types"
 )
 
 // Imported Windows SBOMs need windows/app, windows/appx, windows/hotfix and
@@ -77,5 +80,111 @@ func TestNewRecording_WindowsPackages(t *testing.T) {
 		assert.NotEmptyf(t, pkgRes.ID, "package %s recording ID must not be empty", pkg.Name)
 		assert.Falsef(t, seenIDs[pkgRes.ID], "package ID %q collides between two recording resources", pkgRes.ID)
 		seenIDs[pkgRes.ID] = true
+	}
+}
+
+// A Trivy SBOM of a Java image lists its jars as maven components, and of a Go
+// binary its modules as golang ones. The SBOM packs only read packages,
+// python.packages and npm.packages, so a package type without a resource of its
+// own must land in packages, with its type as the format, or it never reaches
+// vulnerability analysis. npm and PyPI keep their own
+// resources, and a component with no type (the operating system) stays out.
+//
+// Measured: purls copied from Trivy 0.77.0 CycloneDX SBOMs of Red Hat UBI 8.10
+// images, 2026-12-08.
+func TestNewRecording_LanguagePackages(t *testing.T) {
+	asset := &inventory.Asset{
+		Name: "registry.example.com/app:1.0",
+		Platform: &inventory.Platform{
+			Name:    "redhat",
+			Version: "8.10",
+			Family:  []string{"redhat", "linux", "unix", "os"},
+		},
+	}
+
+	doc := &sbom.Sbom{
+		Asset: &sbom.Asset{
+			Name: asset.Name,
+			Platform: &sbom.Platform{
+				Name:    asset.Platform.Name,
+				Version: asset.Platform.Version,
+				Family:  asset.Platform.Family,
+			},
+		},
+		Packages: []*sbom.Package{
+			{Name: "redhat", Version: "8.10"},
+			{Name: "glibc", Version: "2.28-251.el8_10.25", Purl: "pkg:rpm/redhat/glibc@2.28-251.el8_10.25?arch=x86_64&distro=redhat-8.10", Type: "rpm"},
+			{Name: "logback-classic", Version: "1.2.13", Purl: "pkg:maven/ch.qos.logback/logback-classic@1.2.13", Type: "maven",
+				License: "EPL-1.0 OR LGPL-2.1-only", InstallDate: "2025-11-03T09:12:44+01:00"}, //nolint:staticcheck // SA1019: the importers fill the legacy scalar
+			{Name: "github.com/spf13/pflag", Version: "v1.0.5", Purl: "pkg:golang/github.com/spf13/pflag@v1.0.5", Type: "golang"},
+			{Name: "lru-cache", Version: "10.1.0", Purl: "pkg:npm/lru-cache@10.1.0", Type: "npm",
+				Description: "A cache object that deletes the least-recently-used items.", Vendor: "Isaac Z. Schlueter <i@izs.me>", License: "ISC"}, //nolint:staticcheck // SA1019: the importers fill the legacy scalar
+			{Name: "certifi", Version: "2025.4.26", Purl: "pkg:pypi/certifi@2025.4.26", Type: "pypi"},
+		},
+	}
+
+	rec, err := newRecording(asset, doc)
+	require.NoError(t, err)
+
+	listIDs := func(resource, id, field string) []string {
+		t.Helper()
+		res, ok := rec.GetResource(resource, id)
+		require.Truef(t, ok, "%s resource must exist", resource)
+		refs, ok := res.Fields[field].Value.([]any)
+		require.Truef(t, ok, "%s.%s must be an array", resource, field)
+		ids := []string{}
+		for _, ref := range refs {
+			ids = append(ids, ref.(*llx.MockResource).ID)
+		}
+		return ids
+	}
+
+	assert.Equal(t, []string{
+		"pkg:rpm/redhat/glibc@2.28-251.el8_10.25?arch=x86_64&distro=redhat-8.10",
+		"pkg:maven/ch.qos.logback/logback-classic@1.2.13",
+		"pkg:golang/github.com/spf13/pflag@v1.0.5",
+	}, listIDs("packages", "", "list"))
+	assert.Equal(t, []string{"pkg:npm/lru-cache@10.1.0"}, listIDs("npm.packages", "npm.packages", "list"))
+	assert.Equal(t, []string{"pkg:pypi/certifi@2025.4.26"}, listIDs("python", "python", "packages"))
+
+	// The type is the format, so a consumer can tell a jar from an rpm.
+	jar, ok := rec.GetResource("package", "pkg:maven/ch.qos.logback/logback-classic@1.2.13")
+	require.True(t, ok)
+	assert.Equal(t, "maven", jar.Fields["format"].Value)
+	// Fields the platform's SBOM pack reads must be recorded, or they come
+	// back as errors: the error text is stored as the package's vendor and
+	// description, and a failed license or installDate marks the scan degraded.
+	for _, field := range []string{"status", "vendor", "description", "license", "installDate"} {
+		f, ok := jar.Fields[field]
+		require.Truef(t, ok, "package.%s must be recorded", field)
+		assert.Nilf(t, f.Error, "package.%s", field)
+	}
+	assert.Equal(t, "EPL-1.0 OR LGPL-2.1-only", jar.Fields["license"].Value)
+	installed := jar.Fields["installDate"]
+	assert.Equal(t, types.Time, installed.Type)
+	assert.Equal(t, time.Date(2025, 11, 3, 8, 12, 44, 0, time.UTC), installed.Value.(*time.Time).UTC())
+
+	// A document that gives no install date records null, not an error.
+	rpm, ok := rec.GetResource("package", "pkg:rpm/redhat/glibc@2.28-251.el8_10.25?arch=x86_64&distro=redhat-8.10")
+	require.True(t, ok)
+	assert.Equal(t, types.Time, rpm.Fields["installDate"].Type)
+	assert.Nil(t, rpm.Fields["installDate"].Value)
+	assert.Nil(t, rpm.Fields["installDate"].Error)
+	assert.Equal(t, "", rpm.Fields["license"].Value)
+
+	// The npm and Python fields the pack reads are recorded too.
+	npm, ok := rec.GetResource("npm.package", "pkg:npm/lru-cache@10.1.0")
+	require.True(t, ok)
+	assert.Equal(t, "A cache object that deletes the least-recently-used items.", npm.Fields["description"].Value)
+	assert.Equal(t, "Isaac Z. Schlueter <i@izs.me>", npm.Fields["author"].Value)
+	assert.Equal(t, "ISC", npm.Fields["license"].Value)
+
+	py, ok := rec.GetResource("python.package", "pkg:pypi/certifi@2025.4.26")
+	require.True(t, ok)
+	for _, field := range []string{"osOwned", "osPackage"} {
+		f, ok := py.Fields[field]
+		require.Truef(t, ok, "python.package.%s must be recorded", field)
+		assert.Nilf(t, f.Error, "python.package.%s", field)
+		assert.Nilf(t, f.Value, "python.package.%s is unknown for a document", field)
 	}
 }

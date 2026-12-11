@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/rs/zerolog/log"
@@ -22,35 +24,64 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-var sharepointReport = `
+// sharepointScriptPrelude installs and imports PnP.PowerShell and connects
+// to the tenant. Each step writes its duration to stderr as a line
+// "sharepoint-report-step <name> <milliseconds>", which runSharepointScript
+// logs at debug level; stdout carries only the script's JSON.
+const sharepointScriptPrelude = `
 $ErrorActionPreference = "Stop"
 $token = '%s'
 $url = "%s"
-Install-Module PnP.PowerShell -Force -Scope CurrentUser
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+function Step($name) {
+  [Console]::Error.WriteLine("sharepoint-report-step $name $($sw.ElapsedMilliseconds)")
+  $sw.Restart()
+}
+if (-not (Get-Module -ListAvailable -Name PnP.PowerShell)) { Install-Module -Name PnP.PowerShell -Scope CurrentUser -Force }
+Step "install-module"
 Import-Module PnP.PowerShell
+Step "import-module"
 Connect-PnPOnline -AccessToken $token -Url $url
+Step "connect"
+`
 
+// sharepointReport collects the SharePoint Online tenant settings. The sites
+// are listed by sharepointSitesReport, only when a query asks for them:
+// listing every site takes minutes on tenants with tens of thousands of
+// sites, and the settings checks do not need it.
+var sharepointReport = sharepointScriptPrelude + `
 $SPOTenant = (Get-PnPTenant)
-$DefaultLinkPermission = (Get-PnPTenant | Select-Object -ExpandProperty DefaultLinkPermission)
+Step "get-tenant"
 $SPOTenantSyncClientRestriction = (Get-PnPTenantSyncClientRestriction)
-$SPOSite = (Get-PnPTenantSite)
+Step "get-sync-client-restriction"
 
 $sharepoint = New-Object PSObject
 Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOTenant -Value $SPOTenant
 Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOTenantSyncClientRestriction -Value $SPOTenantSyncClientRestriction
-Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOSite -Value $SPOSite
-Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name DefaultLinkPermission -Value $DefaultLinkPermission
-
+Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name DefaultLinkPermission -Value $SPOTenant.DefaultLinkPermission
 Disconnect-PnPOnline
+$json = ConvertTo-Json -Depth 4 $sharepoint -EnumsAsStrings
+Step "convert-to-json"
+$json
+`
 
-ConvertTo-Json -Depth 4 $sharepoint -EnumsAsStrings
+// sharepointSitesReport lists the tenant's sites as a JSON array, with only
+// the properties ms365.sharepointonline.site reads. @(...) keeps a tenant
+// with one site or none an array.
+var sharepointSitesReport = sharepointScriptPrelude + `
+$SPOSite = @(Get-PnPTenantSite | Select-Object DenyAddAndCustomizePages, Url, Title, Template, SharingCapability, ConditionalAccessPolicy, LockState, AllowSelfServiceUpgrade, Owner, Status)
+Step "get-tenant-sites"
+[Console]::Error.WriteLine("sharepoint-report-sites $($SPOSite.Count)")
+Disconnect-PnPOnline
+$json = ConvertTo-Json -Depth 2 -InputObject $SPOSite -EnumsAsStrings
+Step "convert-to-json"
+$json
 `
 
 type SharepointOnlineReport struct {
-	SpoTenant                      any        `json:"SPOTenant"`
-	SpoTenantSyncClientRestriction any        `json:"SPOTenantSyncClientRestriction"`
-	SpoSite                        []*SpoSite `json:"SPOSite"`
-	DefaultLinkPermission          string     `json:"DefaultLinkPermission"`
+	SpoTenant                      any    `json:"SPOTenant"`
+	SpoTenantSyncClientRestriction any    `json:"SPOTenantSyncClientRestriction"`
+	DefaultLinkPermission          string `json:"DefaultLinkPermission"`
 }
 
 type SpoTenantConfig struct {
@@ -115,6 +146,9 @@ type mqlMs365SharepointonlineInternal struct {
 	sharepointLock        sync.Mutex
 	fetched               bool
 	fetchErr              error
+	sitesLock             sync.Mutex
+	sitesFetched          bool
+	sitesErr              error
 	DefaultLinkPermission plugin.TValue[string]
 }
 
@@ -166,9 +200,77 @@ func extractSharepointTenant(spUrl string) (string, error) {
 	return domainParts[0], nil
 }
 
-func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
+// runSharepointScript runs one of the SharePoint report scripts with a
+// token for the tenant's admin site and returns its stdout. The step timings
+// on stderr are logged; the rest of stderr goes into the error when the
+// script fails.
+func (r *mqlMs365Sharepointonline) runSharepointScript(name string, script string) ([]byte, error) {
 	conn := r.MqlRuntime.Connection.(*connection.Ms365Connection)
 
+	// for some reasons, tokens issued by a client secret do not work. only certificates do
+	// TODO: ^ we should try and investigate why, its unclear to me why it happens.
+	if !conn.IsCertProvided() {
+		return nil, fmt.Errorf("only certificate authentication is supported for fetching sharepoint online report")
+	}
+
+	tenant, err := r.getTenant()
+	if err != nil {
+		return nil, fmt.Errorf("cannot fetch sharepoint online report: %w", err)
+	}
+	if tenant == "" {
+		return nil, fmt.Errorf("tenant cannot be empty, cannot fetch sharepoint online report")
+	}
+
+	ctx := context.Background()
+	token := conn.Token()
+	tokenScope := fmt.Sprintf("https://%s-admin.sharepoint.com/.default", tenant)
+	sharepointUrl := fmt.Sprintf("https://%s.sharepoint.com", tenant)
+	spToken, err := token.GetToken(ctx, policy.TokenRequestOptions{
+		Scopes: []string{tokenScope},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	fmtScript := fmt.Sprintf(script, spToken.Token, sharepointUrl)
+	start := time.Now()
+	res, err := conn.CheckAndRunPowershellScript(fmtScript)
+	if err != nil {
+		return nil, err
+	}
+	log.Debug().Str("script", name).Dur("duration", time.Since(start)).Int("exit", res.ExitStatus).Msg("ms365> ran sharepoint online report script")
+
+	stderr, err := io.ReadAll(res.Stderr)
+	if err != nil {
+		if res.ExitStatus != 0 {
+			return nil, err
+		}
+		log.Debug().Err(err).Msg("ms365> failed to read sharepoint online report stderr")
+	}
+	// keep the step timings out of the error, log them instead
+	rest := logSharepointReportSteps(stderr)
+
+	if res.ExitStatus != 0 {
+		if strings.Contains(strings.ToLower(rest), "unauthorized") {
+			return nil, errors.New("access denied, please ensure the credentials have the right permissions in Azure AD")
+		}
+		logger.DebugDumpJSON(name, rest)
+		return nil, fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, rest)
+	}
+	if rest != "" {
+		log.Debug().Str("script", name).Str("stderr", rest).Msg("ms365> sharepoint online report script")
+	}
+
+	data, err := io.ReadAll(res.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	logger.DebugDumpJSON(name, string(data))
+	return data, nil
+}
+
+// getSharepointOnlineReport loads the tenant settings once.
+func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 	r.sharepointLock.Lock()
 	defer r.sharepointLock.Unlock()
 
@@ -183,62 +285,13 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 		return err
 	}
 
-	// for some reasons, tokens issued by a client secret do not work. only certificates do
-	// TODO: ^ we should try and investigate why, its unclear to me why it happens.
-	if !conn.IsCertProvided() {
-		return errHandler(fmt.Errorf("only certificate authentication is supported for fetching sharepoint online report"))
-	}
-
-	tenant, err := r.getTenant()
-	if err != nil {
-		return errHandler(fmt.Errorf("cannot fetch sharepoint online report: %w", err))
-	}
-	if tenant == "" {
-		return errHandler(fmt.Errorf("tenant cannot be empty, cannot fetch sharepoint online report"))
-	}
-
-	ctx := context.Background()
-	token := conn.Token()
-	tokenScope := fmt.Sprintf("https://%s-admin.sharepoint.com/.default", tenant)
-	sharepointUrl := fmt.Sprintf("https://%s.sharepoint.com", tenant)
-	spToken, err := token.GetToken(ctx, policy.TokenRequestOptions{
-		Scopes: []string{tokenScope},
-	})
-	if err != nil {
-		return errHandler(err)
-	}
-
-	fmtScript := fmt.Sprintf(sharepointReport, spToken.Token, sharepointUrl)
-	res, err := conn.CheckAndRunPowershellScript(fmtScript)
+	data, err := r.runSharepointScript("sharepoint-online-report", sharepointReport)
 	if err != nil {
 		return errHandler(err)
 	}
 	report := &SharepointOnlineReport{}
-	if res.ExitStatus == 0 {
-		data, err := io.ReadAll(res.Stdout)
-		if err != nil {
-			return errHandler(err)
-		}
-
-		logger.DebugDumpJSON("sharepoint-online-report", string(data))
-
-		err = json.Unmarshal(data, report)
-		if err != nil {
-			return errHandler(err)
-		}
-	} else {
-		data, err := io.ReadAll(res.Stderr)
-		if err != nil {
-			return errHandler(err)
-		}
-
-		str := string(data)
-		if strings.Contains(strings.ToLower(str), "unauthorized") {
-			return errHandler(errors.New("access denied, please ensure the credentials have the right permissions in Azure AD"))
-		}
-
-		logger.DebugDumpJSON("sharepoint-online-report", string(data))
-		return errHandler(fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, string(data)))
+	if err := json.Unmarshal(data, report); err != nil {
+		return errHandler(err)
 	}
 
 	spoTenant, spoTenantErr := convert.JsonToDict(report.SpoTenant)
@@ -294,9 +347,56 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 	spoTenantSyncClientRestriction, spoTenantSyncClientRestrictionErr := convert.JsonToDict(report.SpoTenantSyncClientRestriction)
 	r.SpoTenantSyncClientRestriction = plugin.TValue[any]{Data: spoTenantSyncClientRestriction, State: plugin.StateIsSet, Error: spoTenantSyncClientRestrictionErr}
 
+	r.DefaultLinkPermission = plugin.TValue[string]{Data: report.DefaultLinkPermission, State: plugin.StateIsSet}
+
+	r.fetched = true
+	return nil
+}
+
+func (r *mqlMs365Sharepointonline) spoTenant() (any, error) {
+	return nil, r.getSharepointOnlineReport()
+}
+
+func (r *mqlMs365Sharepointonline) tenantConfiguration() (*mqlMs365SharepointonlineTenantConfig, error) {
+	return nil, r.getSharepointOnlineReport()
+}
+
+func (r *mqlMs365Sharepointonline) spoTenantSyncClientRestriction() (any, error) {
+	return nil, r.getSharepointOnlineReport()
+}
+
+func (r *mqlMs365Sharepointonline) spoSites() ([]any, error) {
+	return nil, r.getSharepointSites()
+}
+
+// getSharepointSites lists the tenant's sites once, in a script of its own,
+// so that scans which only check tenant settings do not wait for it.
+func (r *mqlMs365Sharepointonline) getSharepointSites() error {
+	r.sitesLock.Lock()
+	defer r.sitesLock.Unlock()
+
+	if r.sitesFetched {
+		return r.sitesErr
+	}
+	r.sitesFetched = true
+
+	data, err := r.runSharepointScript("sharepoint-online-sites", sharepointSitesReport)
+	if err != nil {
+		r.sitesErr = err
+		return err
+	}
+	spoSites := []*SpoSite{}
+	if err := json.Unmarshal(data, &spoSites); err != nil {
+		r.sitesErr = err
+		return err
+	}
+
 	sites := []any{}
 	var sitesErr error
-	for _, s := range report.SpoSite {
+	for _, s := range spoSites {
+		if s == nil {
+			continue
+		}
 		mqlSpoSite, err := CreateResource(r.MqlRuntime, "ms365.sharepointonline.site",
 			map[string]*llx.RawData{
 				"denyAddAndCustomizePages": llx.BoolData(s.DenyAddAndCustomizePages == "Enabled"),
@@ -317,29 +417,39 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 		sites = append(sites, mqlSpoSite)
 	}
 	r.SpoSites = plugin.TValue[[]any]{Data: sites, State: plugin.StateIsSet, Error: sitesErr}
-
-	r.DefaultLinkPermission = plugin.TValue[string]{Data: report.DefaultLinkPermission, State: plugin.StateIsSet}
-
-	r.fetched = true
 	return nil
-}
-
-func (r *mqlMs365Sharepointonline) spoTenant() (any, error) {
-	return nil, r.getSharepointOnlineReport()
-}
-
-func (r *mqlMs365Sharepointonline) tenantConfiguration() (*mqlMs365SharepointonlineTenantConfig, error) {
-	return nil, r.getSharepointOnlineReport()
-}
-
-func (r *mqlMs365Sharepointonline) spoTenantSyncClientRestriction() (any, error) {
-	return nil, r.getSharepointOnlineReport()
-}
-
-func (r *mqlMs365Sharepointonline) spoSites() ([]any, error) {
-	return nil, r.getSharepointOnlineReport()
 }
 
 func (r *mqlMs365Sharepointonline) defaultLinkPermission() (string, error) {
 	return "", r.getSharepointOnlineReport()
+}
+
+// logSharepointReportSteps logs the step timings and the site count that the
+// sharepointReport script writes to stderr, and returns the remaining stderr
+// lines, which are the script's own output: module warnings and errors.
+func logSharepointReportSteps(stderr []byte) string {
+	rest := []string{}
+	for _, raw := range strings.Split(string(stderr), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) == 3 && fields[0] == "sharepoint-report-step":
+			ms, err := strconv.ParseInt(fields[2], 10, 64)
+			if err != nil {
+				break
+			}
+			log.Debug().Str("step", fields[1]).Dur("duration", time.Duration(ms)*time.Millisecond).Msg("ms365> sharepoint online report step")
+			continue
+		case len(fields) == 2 && fields[0] == "sharepoint-report-sites":
+			if n, err := strconv.Atoi(fields[1]); err == nil {
+				log.Debug().Int("sites", n).Msg("ms365> sharepoint online report sites")
+				continue
+			}
+		}
+		rest = append(rest, strings.TrimRight(raw, "\r"))
+	}
+	return strings.Join(rest, "\n")
 }

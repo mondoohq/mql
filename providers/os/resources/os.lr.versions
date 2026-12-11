@@ -1742,8 +1742,10 @@ docker.file.add.chown 11.0.2
 docker.file.add.context 13.30.2
 docker.file.add.dst 11.0.2
 docker.file.add.excludes 13.16.10
+docker.file.add.keepGitDir 14.66.1
 docker.file.add.link 13.16.10
 docker.file.add.src 11.0.2
+docker.file.add.unpack 14.66.1
 docker.file.arg 11.4.70
 docker.file.arg.context 13.30.2
 docker.file.arg.default 11.4.70
@@ -1755,6 +1757,7 @@ docker.file.copy.context 13.30.2
 docker.file.copy.dst 11.0.2
 docker.file.copy.excludes 13.16.10
 docker.file.copy.from 13.16.10
+docker.file.copy.fromStage 14.66.1
 docker.file.copy.link 13.16.10
 docker.file.copy.parents 13.16.10
 docker.file.copy.src 11.0.2
@@ -1776,6 +1779,7 @@ docker.file.from.image 11.0.2
 docker.file.from.name 11.0.2
 docker.file.from.platform 11.0.2
 docker.file.from.tag 11.0.2
+docker.file.globalArgs 14.66.1
 docker.file.hasSyntaxDirective 13.21.1
 docker.file.healthcheck 11.8.14
 docker.file.healthcheck.context 13.30.2
@@ -1815,11 +1819,13 @@ docker.file.run.command.flags 13.25.1
 docker.file.run.command.subcommand 13.25.1
 docker.file.run.commands 13.25.1
 docker.file.run.context 13.30.2
+docker.file.run.devices 14.66.1
 docker.file.run.isExecForm 13.21.1
 docker.file.run.isShellForm 13.21.1
 docker.file.run.mount 13.16.10
 docker.file.run.mount.env 13.16.10
 docker.file.run.mount.from 13.16.10
+docker.file.run.mount.fromStage 14.66.1
 docker.file.run.mount.gid 13.16.10
 docker.file.run.mount.id 13.16.10
 docker.file.run.mount.mode 13.16.10
@@ -1843,6 +1849,7 @@ docker.file.shell.context 13.30.2
 docker.file.stage 11.0.2
 docker.file.stage.add 11.0.2
 docker.file.stage.arg 11.0.2
+docker.file.stage.baseStage 14.66.1
 docker.file.stage.cmd 11.0.2
 docker.file.stage.copy 11.0.2
 docker.file.stage.entrypoint 11.0.2
@@ -1854,6 +1861,7 @@ docker.file.stage.from 11.0.2
 docker.file.stage.hasHealthcheck 13.21.1
 docker.file.stage.healthcheck 11.8.14
 docker.file.stage.labels 11.0.2
+docker.file.stage.maintainer 14.66.1
 docker.file.stage.oci 13.25.1
 docker.file.stage.onbuild 13.16.10
 docker.file.stage.run 11.0.2

@@ -392,9 +392,9 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			sbom.Asset.Platform.Name = component.Name
 			sbom.Asset.Platform.Version = component.Version
 			sbom.Asset.Platform.Title = component.Description
-			// familyMap is the fallback for documents from other tools; one we
-			// wrote carries the real values in properties.
-			sbom.Asset.Platform.Family = familyMap[strings.ToLower(component.Name)]
+			// platformFamily is the fallback for documents from other tools; one
+			// we wrote carries the real values in properties.
+			sbom.Asset.Platform.Family = platformFamily(component.Name)
 			if len(component.CPE) > 0 {
 				sbom.Asset.Platform.Cpes = []string{component.CPE}
 			}
@@ -462,23 +462,6 @@ func cycloneDXDependencies(bom *cyclonedx.BOM) []*Dependency {
 		return nil
 	}
 	return out
-}
-
-var familyMap = map[string][]string{
-	"windows": {"windows", "os"},
-	"macos":   {"darwin", "bsd", "unix", "os"},
-	"debian":  {"linux", "unix", "os"},
-	"ubuntu":  {"linux", "unix", "os"},
-	"centos":  {"linux", "unix", "os"},
-	// CentOS Stream is a platform of its own, and a foreign document naming it
-	// spells it out rather than calling it centos. Without an entry the lookup
-	// misses and the asset arrives with no family at all, which reads as "not a
-	// linux system" to everything downstream of ingest.
-	"centos-stream": {"linux", "unix", "os"},
-	"alpine":        {"linux", "unix", "os"},
-	"fedora":        {"linux", "unix", "os"},
-	"rhel":          {"linux", "unix", "os"},
-	"yocto":         {"linux", "unix", "os"},
 }
 
 // cycloneDXTools renders the tool that produced the document, or nothing when

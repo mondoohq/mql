@@ -11253,6 +11253,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.file.stages": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFile).GetStages()).ToDataRes(types.Array(types.Resource("docker.file.stage")))
 	},
+	"docker.file.globalArgs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFile).GetGlobalArgs()).ToDataRes(types.Array(types.Resource("docker.file.arg")))
+	},
 	"docker.file.directives": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFile).GetDirectives()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -11267,6 +11270,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.file.stage.from": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetFrom()).ToDataRes(types.Resource("docker.file.from"))
+	},
+	"docker.file.stage.baseStage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileStage).GetBaseStage()).ToDataRes(types.Resource("docker.file.stage"))
+	},
+	"docker.file.stage.maintainer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileStage).GetMaintainer()).ToDataRes(types.String)
 	},
 	"docker.file.stage.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetFile()).ToDataRes(types.Resource("docker.file"))
@@ -11457,6 +11466,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.file.run.mountsSsh": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileRun).GetMountsSsh()).ToDataRes(types.Bool)
 	},
+	"docker.file.run.devices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileRun).GetDevices()).ToDataRes(types.Array(types.String))
+	},
 	"docker.file.run.commands": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileRun).GetCommands()).ToDataRes(types.Array(types.Resource("docker.file.run.command")))
 	},
@@ -11486,6 +11498,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.file.run.mount.from": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileRunMount).GetFrom()).ToDataRes(types.String)
+	},
+	"docker.file.run.mount.fromStage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileRunMount).GetFromStage()).ToDataRes(types.Resource("docker.file.stage"))
 	},
 	"docker.file.run.mount.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileRunMount).GetId()).ToDataRes(types.String)
@@ -11535,6 +11550,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.file.add.excludes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileAdd).GetExcludes()).ToDataRes(types.Array(types.String))
 	},
+	"docker.file.add.keepGitDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileAdd).GetKeepGitDir()).ToDataRes(types.Bool)
+	},
+	"docker.file.add.unpack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileAdd).GetUnpack()).ToDataRes(types.Bool)
+	},
 	"docker.file.add.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileAdd).GetContext()).ToDataRes(types.Resource("file.context"))
 	},
@@ -11552,6 +11573,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.file.copy.from": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileCopy).GetFrom()).ToDataRes(types.String)
+	},
+	"docker.file.copy.fromStage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileCopy).GetFromStage()).ToDataRes(types.Resource("docker.file.stage"))
 	},
 	"docker.file.copy.link": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileCopy).GetLink()).ToDataRes(types.Bool)
@@ -36928,6 +36952,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerFile).Stages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.file.globalArgs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFile).GlobalArgs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.file.directives": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFile).Directives, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -36950,6 +36978,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.file.stage.from": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileStage).From, ok = plugin.RawToTValue[*mqlDockerFileFrom](v.Value, v.Error)
+		return
+	},
+	"docker.file.stage.baseStage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileStage).BaseStage, ok = plugin.RawToTValue[*mqlDockerFileStage](v.Value, v.Error)
+		return
+	},
+	"docker.file.stage.maintainer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileStage).Maintainer, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"docker.file.stage.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37232,6 +37268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerFileRun).MountsSsh, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"docker.file.run.devices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileRun).Devices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.file.run.commands": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileRun).Commands, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -37278,6 +37318,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.file.run.mount.from": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileRunMount).From, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.file.run.mount.fromStage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileRunMount).FromStage, ok = plugin.RawToTValue[*mqlDockerFileStage](v.Value, v.Error)
 		return
 	},
 	"docker.file.run.mount.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37348,6 +37392,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerFileAdd).Excludes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.file.add.keepGitDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileAdd).KeepGitDir, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.file.add.unpack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileAdd).Unpack, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"docker.file.add.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileAdd).Context, ok = plugin.RawToTValue[*mqlFileContext](v.Value, v.Error)
 		return
@@ -37374,6 +37426,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.file.copy.from": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileCopy).From, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.file.copy.fromStage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileCopy).FromStage, ok = plugin.RawToTValue[*mqlDockerFileStage](v.Value, v.Error)
 		return
 	},
 	"docker.file.copy.link": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -88982,6 +89038,7 @@ type mqlDockerFile struct {
 	File               plugin.TValue[*mqlFile]
 	Instructions       plugin.TValue[any]
 	Stages             plugin.TValue[[]any]
+	GlobalArgs         plugin.TValue[[]any]
 	Directives         plugin.TValue[map[string]any]
 	MultiStage         plugin.TValue[bool]
 	HasSyntaxDirective plugin.TValue[bool]
@@ -89073,6 +89130,27 @@ func (c *mqlDockerFile) GetStages() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDockerFile) GetGlobalArgs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GlobalArgs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.file", c.__id, "globalArgs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.globalArgs(vargFile.Data)
+	})
+}
+
 func (c *mqlDockerFile) GetDirectives() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Directives, func() (map[string]any, error) {
 		vargFile := c.GetFile()
@@ -89133,6 +89211,8 @@ type mqlDockerFileStage struct {
 	__id       string
 	// optional: if you define mqlDockerFileStageInternal it will be used here
 	From           plugin.TValue[*mqlDockerFileFrom]
+	BaseStage      plugin.TValue[*mqlDockerFileStage]
+	Maintainer     plugin.TValue[string]
 	File           plugin.TValue[*mqlDockerFile]
 	Env            plugin.TValue[[]any]
 	Arg            plugin.TValue[[]any]
@@ -89190,6 +89270,14 @@ func (c *mqlDockerFileStage) MqlID() string {
 
 func (c *mqlDockerFileStage) GetFrom() *plugin.TValue[*mqlDockerFileFrom] {
 	return &c.From
+}
+
+func (c *mqlDockerFileStage) GetBaseStage() *plugin.TValue[*mqlDockerFileStage] {
+	return &c.BaseStage
+}
+
+func (c *mqlDockerFileStage) GetMaintainer() *plugin.TValue[string] {
+	return &c.Maintainer
 }
 
 func (c *mqlDockerFileStage) GetFile() *plugin.TValue[*mqlDockerFile] {
@@ -89753,6 +89841,7 @@ type mqlDockerFileRun struct {
 	IsExecForm   plugin.TValue[bool]
 	MountsSecret plugin.TValue[bool]
 	MountsSsh    plugin.TValue[bool]
+	Devices      plugin.TValue[[]any]
 	Commands     plugin.TValue[[]any]
 	Context      plugin.TValue[*mqlFileContext]
 }
@@ -89819,6 +89908,10 @@ func (c *mqlDockerFileRun) GetMountsSecret() *plugin.TValue[bool] {
 
 func (c *mqlDockerFileRun) GetMountsSsh() *plugin.TValue[bool] {
 	return &c.MountsSsh
+}
+
+func (c *mqlDockerFileRun) GetDevices() *plugin.TValue[[]any] {
+	return &c.Devices
 }
 
 func (c *mqlDockerFileRun) GetCommands() *plugin.TValue[[]any] {
@@ -89904,11 +89997,12 @@ func (c *mqlDockerFileRunCommand) GetArgs() *plugin.TValue[[]any] {
 type mqlDockerFileRunMount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDockerFileRunMountInternal it will be used here
+	mqlDockerFileRunMountInternal
 	Type      plugin.TValue[string]
 	Target    plugin.TValue[string]
 	Source    plugin.TValue[string]
 	From      plugin.TValue[string]
+	FromStage plugin.TValue[*mqlDockerFileStage]
 	Id        plugin.TValue[string]
 	Sharing   plugin.TValue[string]
 	ReadOnly  plugin.TValue[bool]
@@ -89968,6 +90062,22 @@ func (c *mqlDockerFileRunMount) GetFrom() *plugin.TValue[string] {
 	return &c.From
 }
 
+func (c *mqlDockerFileRunMount) GetFromStage() *plugin.TValue[*mqlDockerFileStage] {
+	return plugin.GetOrCompute[*mqlDockerFileStage](&c.FromStage, func() (*mqlDockerFileStage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.file.run.mount", c.__id, "fromStage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerFileStage), nil
+			}
+		}
+
+		return c.fromStage()
+	})
+}
+
 func (c *mqlDockerFileRunMount) GetId() *plugin.TValue[string] {
 	return &c.Id
 }
@@ -90009,14 +90119,16 @@ type mqlDockerFileAdd struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDockerFileAddInternal it will be used here
-	Src      plugin.TValue[[]any]
-	Dst      plugin.TValue[string]
-	Chown    plugin.TValue[string]
-	Chmod    plugin.TValue[string]
-	Link     plugin.TValue[bool]
-	Checksum plugin.TValue[string]
-	Excludes plugin.TValue[[]any]
-	Context  plugin.TValue[*mqlFileContext]
+	Src        plugin.TValue[[]any]
+	Dst        plugin.TValue[string]
+	Chown      plugin.TValue[string]
+	Chmod      plugin.TValue[string]
+	Link       plugin.TValue[bool]
+	Checksum   plugin.TValue[string]
+	Excludes   plugin.TValue[[]any]
+	KeepGitDir plugin.TValue[bool]
+	Unpack     plugin.TValue[bool]
+	Context    plugin.TValue[*mqlFileContext]
 }
 
 // createDockerFileAdd creates a new instance of this resource
@@ -90079,6 +90191,14 @@ func (c *mqlDockerFileAdd) GetExcludes() *plugin.TValue[[]any] {
 	return &c.Excludes
 }
 
+func (c *mqlDockerFileAdd) GetKeepGitDir() *plugin.TValue[bool] {
+	return &c.KeepGitDir
+}
+
+func (c *mqlDockerFileAdd) GetUnpack() *plugin.TValue[bool] {
+	return &c.Unpack
+}
+
 func (c *mqlDockerFileAdd) GetContext() *plugin.TValue[*mqlFileContext] {
 	return plugin.GetOrCompute[*mqlFileContext](&c.Context, func() (*mqlFileContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -90099,16 +90219,17 @@ func (c *mqlDockerFileAdd) GetContext() *plugin.TValue[*mqlFileContext] {
 type mqlDockerFileCopy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDockerFileCopyInternal it will be used here
-	Src      plugin.TValue[[]any]
-	Dst      plugin.TValue[string]
-	Chown    plugin.TValue[string]
-	Chmod    plugin.TValue[string]
-	From     plugin.TValue[string]
-	Link     plugin.TValue[bool]
-	Excludes plugin.TValue[[]any]
-	Parents  plugin.TValue[bool]
-	Context  plugin.TValue[*mqlFileContext]
+	mqlDockerFileCopyInternal
+	Src       plugin.TValue[[]any]
+	Dst       plugin.TValue[string]
+	Chown     plugin.TValue[string]
+	Chmod     plugin.TValue[string]
+	From      plugin.TValue[string]
+	FromStage plugin.TValue[*mqlDockerFileStage]
+	Link      plugin.TValue[bool]
+	Excludes  plugin.TValue[[]any]
+	Parents   plugin.TValue[bool]
+	Context   plugin.TValue[*mqlFileContext]
 }
 
 // createDockerFileCopy creates a new instance of this resource
@@ -90161,6 +90282,22 @@ func (c *mqlDockerFileCopy) GetChmod() *plugin.TValue[string] {
 
 func (c *mqlDockerFileCopy) GetFrom() *plugin.TValue[string] {
 	return &c.From
+}
+
+func (c *mqlDockerFileCopy) GetFromStage() *plugin.TValue[*mqlDockerFileStage] {
+	return plugin.GetOrCompute[*mqlDockerFileStage](&c.FromStage, func() (*mqlDockerFileStage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.file.copy", c.__id, "fromStage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerFileStage), nil
+			}
+		}
+
+		return c.fromStage()
+	})
 }
 
 func (c *mqlDockerFileCopy) GetLink() *plugin.TValue[bool] {
@@ -131497,7 +131634,7 @@ func (c *mqlIpAddress) GetGateway() *plugin.TValue[llx.RawIP] {
 type mqlNetwork struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNetworkInternal it will be used here
+	mqlNetworkInternal
 	Interfaces  plugin.TValue[[]any]
 	Routes      plugin.TValue[*mqlNetworkRoutes]
 	Ipv4        plugin.TValue[[]any]

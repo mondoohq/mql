@@ -47,7 +47,7 @@ $organization = '%s'
 $tenantId = '%s'
 $complianceToken = '%s'
 
-Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force
+if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
 try {
   Connect-IPPSSession -AccessToken $complianceToken -AppID $appId -Organization $organization -ShowBanner:$false -ErrorAction Stop
@@ -72,7 +72,7 @@ $organization = '%s'
 $tenantId = '%s'
 $outlookToken= '%s'
 
-Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force
+if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
 try {
   Connect-ExchangeOnline -AccessToken $outlookToken -AppID $appId -Organization $organization -ShowBanner:$false -ShowProgress:$false -ErrorAction Stop

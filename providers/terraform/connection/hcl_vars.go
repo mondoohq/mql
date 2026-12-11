@@ -53,26 +53,38 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 	vars := map[string]cty.Value{}
 	localExprs := map[string]hcl.Expression{}
 
-	for _, file := range c.parsed.Files() {
-		body, ok := file.Body.(*hclsyntax.Body)
-		if !ok {
-			// .tf.json and other non-native bodies are not walked here; their
-			// vars/locals stay unresolved (surfaced as reference strings).
+	// The merged view, so a variable default or a local set in an override
+	// file is the value used, as it is in Terraform.
+	for _, file := range c.ModuleFiles() {
+		var blocks []*hcl.Block
+		switch body := file.Body.(type) {
+		case *hclsyntax.Body:
+			for _, b := range body.Blocks {
+				blocks = append(blocks, b.AsHCLBlock())
+			}
+		case *staticBody:
+			// A file with a block merged from a JSON-syntax override.
+			blocks = body.blocks
+		default:
+			// .tf.json and .tofu.json files declare variables and locals too.
+			collectJSONVariablesAndLocals(file.Body, baseCtx, vars, localExprs)
 			continue
 		}
-		for _, block := range body.Blocks {
+		for _, block := range blocks {
 			switch block.Type {
 			case "variable":
 				if len(block.Labels) == 0 {
 					continue
 				}
-				if attr, ok := block.Body.Attributes["default"]; ok {
+				attrs, _ := block.Body.JustAttributes()
+				if attr, ok := attrs["default"]; ok {
 					if v, diags := attr.Expr.Value(baseCtx); !diags.HasErrors() {
 						vars[block.Labels[0]] = v
 					}
 				}
 			case "locals":
-				for name, attr := range block.Body.Attributes {
+				attrs, _ := block.Body.JustAttributes()
+				for name, attr := range attrs {
 					localExprs[name] = attr.Expr
 				}
 			}
@@ -119,4 +131,41 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 	}
 
 	return ctx
+}
+
+// variableDefaultSchema reads the default of a `variable` block.
+var variableDefaultSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{{Name: "default"}},
+}
+
+// collectJSONVariablesAndLocals adds the variable defaults and the local
+// expressions of a JSON-syntax file body to vars and localExprs, the same way
+// the native-syntax walk does.
+func collectJSONVariablesAndLocals(body hcl.Body, baseCtx *hcl.EvalContext, vars map[string]cty.Value, localExprs map[string]hcl.Expression) {
+	content, _, _ := body.PartialContent(TerraformSchema_1)
+	if content == nil {
+		return
+	}
+	for _, block := range content.Blocks {
+		switch block.Type {
+		case "variable":
+			if len(block.Labels) == 0 {
+				continue
+			}
+			vc, _, _ := block.Body.PartialContent(variableDefaultSchema)
+			if vc == nil {
+				continue
+			}
+			if attr, ok := vc.Attributes["default"]; ok {
+				if v, diags := attr.Expr.Value(baseCtx); !diags.HasErrors() {
+					vars[block.Labels[0]] = v
+				}
+			}
+		case "locals":
+			attrs, _ := block.Body.JustAttributes()
+			for name, attr := range attrs {
+				localExprs[name] = attr.Expr
+			}
+		}
+	}
 }

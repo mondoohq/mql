@@ -9,13 +9,17 @@ import (
 	"testing"
 
 	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	hcljson "github.com/hashicorp/hcl/v2/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zclconf/go-cty/cty"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/terraform/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func blockWithLabels(labels ...string) *mqlTerraformBlock {
@@ -1462,4 +1466,295 @@ terraform {
 	rp := list[0].(*mqlTerraformSettingsRequiredProvider)
 	assert.Equal(t, "hashicorp/aws", rp.Source.Data)
 	assert.Equal(t, "~> 5.0", rp.Version.Data)
+}
+
+// settingsNativeTf and settingsJSONTf are one configuration written in native
+// and in JSON syntax.
+//
+// Measured: OpenTofu 1.13.11 validates both and `tofu init` writes the backend
+// config {"path":"state-dev/dev.tfstate"} for each. Terraform 1.17.3 rejects
+// the native backend ("Variables not allowed") and its `terraform init` of the
+// JSON form writes {"path":"${local.prefix}/${var.env}.tfstate"}.
+const settingsNativeTf = `variable "env" {
+  type    = string
+  default = "dev"
+}
+
+locals {
+  prefix = "state-${var.env}"
+}
+
+terraform {
+  required_version = ">= 1.8"
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+  }
+  backend "local" {
+    path = "${local.prefix}/${var.env}.tfstate"
+  }
+}
+
+ephemeral "random_password" "db" {
+  length = 16
+}
+`
+
+const settingsJSONVarsTf = `{
+  "variable": { "env": { "type": "string", "default": "dev" } },
+  "locals": { "prefix": "state-${var.env}" }
+}`
+
+const settingsJSONTf = `{
+  "terraform": {
+    "required_version": ">= 1.8",
+    "required_providers": {
+      "random": { "source": "hashicorp/random", "version": "~> 3.7" }
+    },
+    "backend": { "local": { "path": "${local.prefix}/${var.env}.tfstate" } }
+  },
+  "ephemeral": {
+    "random_password": { "db": { "length": 16 } }
+  }
+}`
+
+func newRuntimeForDirWithDialect(t *testing.T, dir string, dialect connection.Dialect) *plugin.Runtime {
+	t.Helper()
+	asset := &inventory.Asset{
+		Connections: []*inventory.Config{{
+			Type:    "hcl",
+			Options: map[string]string{"path": dir, connection.OptionDialect: string(dialect)},
+		}},
+	}
+	conn, err := connection.NewHclConnection(1, asset)
+	require.NoError(t, err)
+	return &plugin.Runtime{
+		Connection: conn,
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+}
+
+func settingsOf(t *testing.T, rt *plugin.Runtime) (map[string]any, []map[string]string) {
+	t.Helper()
+	args, _, err := initTerraformSettings(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	backend, ok := args["backend"].Value.(map[string]any)
+	require.True(t, ok, "backend must be a dict, got %#v", args["backend"].Value)
+	var providers []map[string]string
+	for _, r := range args["requiredProviders"].Value.([]any) {
+		rp := r.(*mqlTerraformSettingsRequiredProvider)
+		providers = append(providers, map[string]string{
+			"name": rp.Name.Data, "source": rp.Source.Data, "version": rp.Version.Data,
+		})
+	}
+	return backend, providers
+}
+
+func terraformSettingsBlock(t *testing.T, rt *plugin.Runtime) *mqlTerraformBlock {
+	t.Helper()
+	tf := newTerraformSingleton(t, rt)
+	require.NoError(t, tf.ensureCache())
+	require.Len(t, tf.terraformBlocks, 1)
+	return tf.terraformBlocks[0]
+}
+
+// A `terraform {}` block in JSON syntax was split with the top-level file
+// schema, which has no required_providers or backend block, so
+// terraform.settings reported no required providers and an empty backend for
+// every .tf.json and .tofu.json configuration.
+func TestTerraformSettings_JSONMatchesNative(t *testing.T) {
+	native := writeTfDir(t, map[string]string{"main.tf": settingsNativeTf})
+	jsonDir := writeTfDir(t, map[string]string{
+		"main.tf.json": settingsJSONTf,
+		"vars.tf.json": settingsJSONVarsTf,
+	})
+	wantProviders := []map[string]string{{"name": "random", "source": "hashicorp/random", "version": "~> 3.7"}}
+
+	t.Run("opentofu resolves variables and locals in the backend", func(t *testing.T) {
+		want := map[string]any{"type": "local", "path": "state-dev/dev.tfstate"}
+		for name, dir := range map[string]string{"native": native, "json": jsonDir} {
+			backend, providers := settingsOf(t, newRuntimeForDirWithDialect(t, dir, connection.DialectOpenTofu))
+			assert.Equal(t, want, backend, name)
+			assert.Equal(t, wantProviders, providers, name)
+		}
+	})
+
+	t.Run("terraform reads a JSON backend template literally", func(t *testing.T) {
+		backend, providers := settingsOf(t, newRuntimeForDirWithDialect(t, jsonDir, connection.DialectTerraform))
+		assert.Equal(t, map[string]any{"type": "local", "path": "${local.prefix}/${var.env}.tfstate"}, backend)
+		assert.Equal(t, wantProviders, providers)
+	})
+
+	t.Run("a native backend with variables resolves under either dialect", func(t *testing.T) {
+		// Terraform rejects this backend, so the file can only be OpenTofu's
+		// whatever the connector said.
+		backend, _ := settingsOf(t, newRuntimeForDirWithDialect(t, native, connection.DialectTerraform))
+		assert.Equal(t, "state-dev/dev.tfstate", backend["path"])
+	})
+
+	t.Run("block arguments, values and nested blocks", func(t *testing.T) {
+		nb := terraformSettingsBlock(t, newRuntimeForDirWithDialect(t, native, connection.DialectOpenTofu))
+		jb := terraformSettingsBlock(t, newRuntimeForDirWithDialect(t, jsonDir, connection.DialectOpenTofu))
+
+		nArgs, err := nb.arguments()
+		require.NoError(t, err)
+		jArgs, err := jb.arguments()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"required_version": ">= 1.8"}, jArgs,
+			"nested blocks of a JSON terraform block are not arguments")
+		assert.Equal(t, nArgs, jArgs)
+
+		nVals, err := nb.values()
+		require.NoError(t, err)
+		jVals, err := jb.values()
+		require.NoError(t, err)
+		assert.Equal(t, nVals, jVals)
+		assert.Equal(t, []any{map[string]any{"path": "state-dev/dev.tfstate"}}, jVals["backend"])
+
+		jBlocks, err := jb.blocks()
+		require.NoError(t, err)
+		types := map[string][]string{}
+		for _, b := range jBlocks {
+			blk := b.(*mqlTerraformBlock)
+			types[blk.Type.Data] = blk.blockLabels()
+		}
+		assert.Equal(t, map[string][]string{"required_providers": nil, "backend": {"local"}}, types)
+	})
+}
+
+// `ephemeral` was missing from the top-level schema, so an ephemeral block in
+// a JSON file was not listed at all.
+func TestTerraformBlocks_EphemeralInJSON(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"main.tf.json": settingsJSONTf})
+	tf := newTerraformSingleton(t, newRuntimeForDir(t, dir))
+	blocks, err := tf.blocks()
+	require.NoError(t, err)
+
+	var eph *mqlTerraformBlock
+	for _, b := range blocks {
+		if blk := b.(*mqlTerraformBlock); blk.Type.Data == "ephemeral" {
+			eph = blk
+		}
+	}
+	require.NotNil(t, eph, "the JSON ephemeral block must be listed")
+	assert.Equal(t, []string{"random_password", "db"}, eph.blockLabels())
+	args, err := eph.arguments()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"length": float64(16)}, args)
+}
+
+// Synthetic: the encryption block from an OpenTofu settings.tofu.json; its
+// nested key_provider, method and state blocks are listed like in native
+// syntax.
+func TestTerraformBlocks_JSONEncryptionNestedBlocks(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"settings.tofu.json": `{"terraform": {"encryption": {
+  "key_provider": { "pbkdf2": { "k": { "passphrase": "correct-horse-battery-staple-123" } } },
+  "method": { "aes_gcm": { "m": { "keys": "key_provider.pbkdf2.k" } } },
+  "state": { "method": "method.aes_gcm.m", "enforced": true, "fallback": { "method": "method.unencrypted.u" } }
+}}}`})
+	tb := terraformSettingsBlock(t, newRuntimeForDirWithDialect(t, dir, connection.DialectOpenTofu))
+	children, err := tb.blocks()
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	enc := children[0].(*mqlTerraformBlock)
+	assert.Equal(t, "encryption", enc.Type.Data)
+
+	nested, err := enc.blocks()
+	require.NoError(t, err)
+	got := map[string][]string{}
+	var state *mqlTerraformBlock
+	for _, b := range nested {
+		blk := b.(*mqlTerraformBlock)
+		got[blk.Type.Data] = blk.blockLabels()
+		if blk.Type.Data == "state" {
+			state = blk
+		}
+	}
+	assert.Equal(t, map[string][]string{
+		"key_provider": {"pbkdf2", "k"},
+		"method":       {"aes_gcm", "m"},
+		"state":        nil,
+	}, got)
+
+	require.NotNil(t, state)
+	args, err := state.arguments()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"method": "method.aes_gcm.m", "enforced": true}, args)
+}
+
+// Expressions of JSON-syntax files fell through getCtyValue to a warning and
+// came back null, so every argument of a .tf.json resource was null.
+func TestGetCtyValue_JSONExpressions(t *testing.T) {
+	f, diags := hclparse.NewParser().ParseJSON([]byte(`{
+  "name": "app-${var.env}",
+  "port": 8080,
+  "tags": { "team": "core" },
+  "missing": "x-${var.nope}"
+}`), "test.tf.json")
+	require.False(t, diags.HasErrors(), diags.Error())
+	attrs, _ := f.Body.JustAttributes()
+
+	ctx := resolvingCtx(map[string]cty.Value{"env": cty.StringVal("prod")}, nil)
+	got, err := hclResolvedAttributesToDict(attrs, ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "app-prod", got["name"])
+	assert.Equal(t, float64(8080), got["port"])
+	assert.Equal(t, map[string]any{"team": "core"}, got["tags"])
+	assert.Equal(t, "x-${var.nope}", got["missing"], "an unresolved template is returned as written")
+
+	unresolved, err := hclResolvedAttributesToDict(attrs, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "app-${var.env}", unresolved["name"])
+}
+
+// TestTerraformBlocks_OverrideFiles reads a configuration where
+// main_override.tf changes a resource declared in main.tf.
+// Measured: terraform 1.17.3 `plan` on these files planned input =
+// "tf-override", 2026-12-10. Before override files were merged, the resource
+// was listed twice, once with the "base" value Terraform never applies.
+func TestTerraformBlocks_OverrideFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"main.tf":          "resource \"terraform_data\" \"x\" {\n  input = \"base\"\n}\n",
+		"main_override.tf": "resource \"terraform_data\" \"x\" {\n  input = \"tf-override\"\n}\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600))
+	}
+	rt := newRuntimeForDir(t, dir)
+
+	args, _, err := initTerraformResources(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list := args["list"].Value.([]any)
+	require.Len(t, list, 1)
+	block := list[0].(*mqlTerraformBlock)
+	arguments, err := block.arguments()
+	require.NoError(t, err)
+	assert.Equal(t, "tf-override", arguments["input"])
+
+	fileBlocks := func(name string) []any {
+		f := &mqlTerraformFile{MqlRuntime: rt}
+		f.Path = plugin.TValue[string]{Data: filepath.Join(dir, name), State: plugin.StateIsSet}
+		blocks, err := f.blocks()
+		require.NoError(t, err)
+		return blocks
+	}
+	// The file views add up to terraform.blocks: main.tf holds the merged
+	// block, the override file nothing left of its own.
+	require.Len(t, fileBlocks("main.tf"), 1)
+	assert.Empty(t, fileBlocks("main_override.tf"))
+}
+
+func TestGetCtyValue_JSONSyntax(t *testing.T) {
+	// Synthetic: arguments of a .tf.json file. A literal evaluates to its
+	// value. A template that cannot be resolved is returned as written, with
+	// or without a context.
+	f, diags := hcljson.Parse([]byte(`{"input": "json-override", "ports": [80, 443], "ref": "${var.missing}"}`), "main_override.tf.json")
+	require.False(t, diags.HasErrors(), diags.Error())
+	attrs, _ := f.Body.JustAttributes()
+	assert.Equal(t, "json-override", getCtyValue(attrs["input"].Expr, nil))
+	assert.Equal(t, []any{float64(80), float64(443)}, getCtyValue(attrs["ports"].Expr, nil))
+	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, nil))
+	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, &hcl.EvalContext{}))
 }

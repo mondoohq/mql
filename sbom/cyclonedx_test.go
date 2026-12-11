@@ -86,7 +86,7 @@ func TestCycloneDxJsonDecoding(t *testing.T) {
 		// verify we have the right asset and platform information.
 		assert.Equal(t, "ubuntu", bom.Asset.Platform.Name)
 		assert.Equal(t, "20.04", bom.Asset.Platform.Version)
-		assert.Equal(t, []string{"linux", "unix", "os"}, bom.Asset.Platform.Family)
+		assert.Equal(t, []string{"debian", "linux", "unix", "os"}, bom.Asset.Platform.Family)
 		assert.Equal(t, "Ubuntu 20.04.6 LTS", bom.Asset.Platform.Title)
 		// this is the bom-ref
 		assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/docker/images/e3cf4bf83104fade"}, bom.Asset.PlatformIds)
@@ -114,7 +114,7 @@ func TestCycloneDxJsonDecoding(t *testing.T) {
 		// verify we have the right asset and platform information.
 		assert.Equal(t, "ubuntu", bom.Asset.Platform.Name)
 		assert.Equal(t, "22.04", bom.Asset.Platform.Version)
-		assert.Equal(t, []string{"linux", "unix", "os"}, bom.Asset.Platform.Family)
+		assert.Equal(t, []string{"debian", "linux", "unix", "os"}, bom.Asset.Platform.Family)
 		assert.Equal(t, "Ubuntu 22.04.5 LTS", bom.Asset.Platform.Title)
 		// this is the bom-ref
 		assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/docker/images/2e194621f3c81dfe"}, bom.Asset.PlatformIds)
@@ -189,7 +189,7 @@ func TestCycloneDxJsonDecoding_Alpine_syft(t *testing.T) {
 // thing left to derive it from, and CentOS Stream is named in full there rather
 // than as centos.
 //
-// The expected chain is spelled out rather than read back from familyMap: an
+// The expected chain is spelled out rather than read back from osFamilies: an
 // expectation taken from the same map the implementation reads agrees with it
 // by construction and cannot fail.
 func TestCycloneDxJsonDecoding_CentosStreamFamily(t *testing.T) {
@@ -222,7 +222,42 @@ func TestCycloneDxJsonDecoding_CentosStreamFamily(t *testing.T) {
 
 	assert.Equal(t, "centos-stream", bom.Asset.Platform.Name)
 	assert.Equal(t, "9", bom.Asset.Platform.Version)
-	assert.Equal(t, []string{"linux", "unix", "os"}, bom.Asset.Platform.Family)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, bom.Asset.Platform.Family)
+}
+
+// TestCycloneDxJsonDecoding_TrivyRedHat covers a Trivy SBOM of a Red Hat UBI 8
+// image. Trivy names the OS "redhat", which is also mql's name for it, but the
+// reader's fallback only knew "rhel", so the platform came back with no family.
+// The SBOM query pack is filtered on asset.family.contains("unix"), so it then
+// collected no packages and the image got no vulnerability analysis at all.
+//
+// Measured: Trivy 0.77.0, CycloneDX 1.7, Red Hat UBI 8.10 image. The image
+// name, digests, ids and timestamp are placeholders; the OS and package rows
+// are as Trivy writes them.
+func TestCycloneDxJsonDecoding_TrivyRedHat(t *testing.T) {
+	f, err := os.Open("./testdata/trivy-ubi8-cyclonedx.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	bom, err := sbom.NewCycloneDX(sbom.FormatCycloneDxJSON).Parse(f)
+	require.NoError(t, err)
+	require.NotNil(t, bom)
+
+	assert.Equal(t, "redhat", bom.Asset.Platform.Name)
+	assert.Equal(t, "8.10", bom.Asset.Platform.Version)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, bom.Asset.Platform.Family)
+	assert.Equal(t, "trivy", bom.Generator.Name)
+
+	purls := []string{}
+	for _, pkg := range bom.Packages {
+		if pkg.Purl != "" {
+			purls = append(purls, pkg.Purl)
+		}
+	}
+	assert.Equal(t, []string{
+		"pkg:rpm/redhat/glibc@2.28-251.el8_10.25?arch=x86_64&distro=redhat-8.10",
+		"pkg:rpm/redhat/openssl-libs@1.1.1k-14.el8_6?arch=x86_64&distro=redhat-8.10&epoch=1",
+	}, purls)
 }
 
 func TestCycloneDXRoundTripPreservesDependencyGraph(t *testing.T) {
