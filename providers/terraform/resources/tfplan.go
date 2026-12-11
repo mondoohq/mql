@@ -50,8 +50,8 @@ func initTerraformPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 
 	args["formatVersion"] = llx.StringData(plan.FormatVersion)
 	args["terraformVersion"] = llx.StringData(plan.TerraformVersion)
-	args["applyable"] = llx.BoolData(plan.Applyable)
-	args["errored"] = llx.BoolData(plan.Errored)
+	args["applyable"] = llx.BoolDataPtr(plan.Applyable)
+	args["errored"] = llx.BoolDataPtr(plan.Errored)
 	args["variables"] = llx.ArrayData(
 		variablesToArrayInterface(runtime, plan.Variables),
 		types.Resource("terraform.plan.variable"),
@@ -73,14 +73,12 @@ func (t *mqlTerraformPlan) resourceChanges() ([]any, error) {
 	// normally reached, but guard here to stay panic-safe if that changes. Return
 	// the same zero-value as the empty-ResourceChanges path below for consistency.
 	if plan == nil {
-		return nil, nil
+		return []any{}, nil
 	}
 
-	if plan.ResourceChanges == nil {
-		return nil, nil
-	}
-
-	var list []any
+	// A plan with no changes has no `resource_changes` key at all. That is an
+	// empty change set, not an unknown one.
+	list := []any{}
 	for i := range plan.ResourceChanges {
 
 		rc := plan.ResourceChanges[i]
@@ -231,7 +229,7 @@ func (t *mqlTerraformPlanConfiguration) providerConfig() ([]any, error) {
 	}
 
 	if plan.Configuration == nil {
-		return nil, nil
+		return []any{}, nil
 	}
 
 	pc := PlanConfiguration{}
@@ -265,7 +263,7 @@ func (t *mqlTerraformPlanConfiguration) resources() ([]any, error) {
 	}
 
 	if plan.Configuration == nil {
-		return nil, nil
+		return []any{}, nil
 	}
 
 	pc := PlanConfiguration{}
@@ -286,7 +284,7 @@ func (t *mqlTerraformPlanConfiguration) resources() ([]any, error) {
 }
 
 func variablesToArrayInterface(runtime *plugin.Runtime, variables connection.Variables) []any {
-	var list []any
+	list := []any{}
 	for k, v := range variables {
 		// Variable.Value is a json.RawMessage with omitempty, so a variable
 		// serialized as {} arrives as nil and json.Unmarshal(nil, ...) fails.

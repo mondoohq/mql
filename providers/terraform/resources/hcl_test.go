@@ -1365,3 +1365,101 @@ resource "aws_s3_bucket_policy" "p" {
 	require.NoError(t, err)
 	assert.Len(t, related, 1, "a block referenced twice must produce one related edge")
 }
+
+// Measured: `terraform init` (Terraform 1.17.3) and `tofu init` (OpenTofu
+// 1.13.11), 2026-12-10, on a root module calling `./modules/vpc`. Both wrote
+// this modules.json byte for byte, root record included.
+const measuredModulesJSON = `{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"vpc","Source":"./modules/vpc","Dir":"modules/vpc"}]}`
+
+// The root record of modules.json (empty key and source) is the configuration
+// itself. Listing it made terraform.modules one too long and gave
+// `source + "@" + version` a bare "@".
+func TestTerraformModules_SkipsRootRecord(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf":                         "module \"vpc\" {\n  source = \"./modules/vpc\"\n}\n",
+		"modules/vpc/main.tf":             "variable \"cidr\" {}\n",
+		".terraform/modules/modules.json": measuredModulesJSON,
+	})
+	tf := newTerraformSingleton(t, newRuntimeForDir(t, dir))
+
+	list, err := tf.modules()
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	m := list[0].(*mqlTerraformModule)
+	assert.Equal(t, "vpc", m.Key.Data)
+	assert.Equal(t, "./modules/vpc", m.Source.Data)
+}
+
+// Synthetic: a manifest holding only the root record; no target showed this
+// (Terraform skips modules.json when there are no module calls).
+func TestTerraformModules_RootOnlyManifestIsEmptyList(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf":                         "variable \"cidr\" {}\n",
+		".terraform/modules/modules.json": `{"Modules":[{"Key":"","Source":"","Dir":"."}]}`,
+	})
+	tf := newTerraformSingleton(t, newRuntimeForDir(t, dir))
+
+	list, err := tf.modules()
+	require.NoError(t, err)
+	assert.NotNil(t, list, "a manifest without module calls is an empty list, not null")
+	assert.Empty(t, list)
+}
+
+// Without any `terraform {}` block, backend was filled with an empty list for
+// a dict field. It must be an empty dict, like the path that finds a terraform
+// block without a backend.
+func TestTerraformSettings_NoTerraformBlockBackendIsDict(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf": "resource \"aws_s3_bucket\" \"b\" {}\n",
+	})
+	_, res, err := initTerraformSettings(newRuntimeForDir(t, dir), map[string]*llx.RawData{})
+	require.NoError(t, err)
+	settings := res.(*mqlTerraformSettings)
+	assert.Equal(t, map[string]any{}, settings.Backend.Data)
+}
+
+// Measured: the layout used for the `terraform init` run above, where the root
+// splits required_providers and backend across two `terraform {}` blocks and
+// the local module repeats the same aws requirement.
+func TestTerraformSettings_SplitBlocksAndRepeatedRequirement(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf": `terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+terraform {
+  backend "s3" {
+    bucket = "tf-state"
+    key    = "prod.tfstate"
+    region = "us-east-1"
+  }
+}
+`,
+		"modules/vpc/main.tf": `terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+`,
+	})
+	args, _, err := initTerraformSettings(newRuntimeForDir(t, dir), map[string]*llx.RawData{})
+	require.NoError(t, err)
+
+	backend := args["backend"].Value.(map[string]any)
+	assert.Equal(t, "s3", backend["type"])
+	assert.Equal(t, "tf-state", backend["bucket"])
+
+	list := args["requiredProviders"].Value.([]any)
+	require.Len(t, list, 1, "an identical requirement in two files is listed once")
+	rp := list[0].(*mqlTerraformSettingsRequiredProvider)
+	assert.Equal(t, "hashicorp/aws", rp.Source.Data)
+	assert.Equal(t, "~> 5.0", rp.Version.Data)
+}

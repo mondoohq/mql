@@ -26,6 +26,7 @@ func TestTerraformPlanResourceChanges_NilPlan(t *testing.T) {
 
 	res, err := p.resourceChanges()
 	require.NoError(t, err)
+	assert.NotNil(t, res)
 	assert.Empty(t, res)
 }
 
@@ -142,4 +143,72 @@ func TestTerraformPlanVariables_ValuelessVariableIsKept(t *testing.T) {
 	assert.Equal(t, "us-east-1", byName["region"].Value.Data)
 	assert.Nil(t, byName["db_password"].Value.Data,
 		"the valueless variable must read as null, not be missing")
+}
+
+// Measured: `terraform show -json` of a plan with no changes, Terraform
+// 1.17.3, 2026-12-10. It has no `resource_changes` and no `variables` key.
+const measuredTerraformEmptyPlan = `{"format_version":"1.2","terraform_version":"1.17.3","planned_values":{"root_module":{}},"configuration":{"root_module":{}},"timestamp":"2026-12-11T05:04:29Z","applyable":false,"complete":true,"errored":false}`
+
+// Measured: `tofu show -json` of a plan creating one output, OpenTofu 1.13.11,
+// 2026-12-10. OpenTofu writes no `applyable` key at all.
+const measuredTofuOutputPlan = `{"format_version":"1.2","terraform_version":"1.13.11","planned_values":{"outputs":{"x":{"sensitive":false,"type":"number","value":1}},"root_module":{}},"output_changes":{"x":{"actions":["create"],"before":null,"after":1,"after_unknown":false,"before_sensitive":false,"after_sensitive":false}},"prior_state":{"format_version":"1.0","terraform_version":"1.13.11","values":{"outputs":{"x":{"sensitive":false,"value":1,"type":"number"}},"root_module":{}}},"configuration":{"root_module":{"outputs":{"x":{"expression":{"constant_value":1}}}}},"timestamp":"2026-12-11T05:04:31Z","errored":false}`
+
+// A plan without changes omits `resource_changes`, and resourceChanges was
+// null, so `resourceChanges.where(...).length == 0` could not pass.
+func TestTerraformPlanResourceChanges_NoChangesIsEmptyList(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, measuredTerraformEmptyPlan)
+	obj, err := NewResource(rt, "terraform.plan", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	plan := obj.(*mqlTerraformPlan)
+
+	list, err := plan.resourceChanges()
+	require.NoError(t, err)
+	assert.NotNil(t, list)
+	assert.Empty(t, list)
+
+	assert.NotNil(t, plan.Variables.Data, "a plan without variables has an empty list")
+	assert.Empty(t, plan.Variables.Data)
+
+	require.False(t, plan.Applyable.IsNull(), "Terraform writes applyable")
+	assert.False(t, plan.Applyable.Data)
+	require.False(t, plan.Errored.IsNull(), "Terraform writes errored")
+	assert.False(t, plan.Errored.Data)
+}
+
+// Synthetic: `"resource_changes": []`; no target showed this, Terraform omits
+// the key instead.
+func TestTerraformPlanResourceChanges_EmptyArrayIsEmptyList(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, `{"format_version":"1.2","resource_changes":[]}`)
+	obj, err := NewResource(rt, "terraform.plan", map[string]*llx.RawData{})
+	require.NoError(t, err)
+
+	list, err := obj.(*mqlTerraformPlan).resourceChanges()
+	require.NoError(t, err)
+	assert.NotNil(t, list)
+	assert.Empty(t, list)
+}
+
+// OpenTofu omits `applyable`. Reading it as false claimed the plan cannot be
+// applied, which the plan never said.
+func TestTerraformPlan_AbsentApplyableIsNull(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, measuredTofuOutputPlan)
+	args, _, err := initTerraformPlan(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+
+	assert.Nil(t, args["applyable"].Value, "an absent applyable is null, not false")
+	assert.Equal(t, false, args["errored"].Value)
+}
+
+// Synthetic: a plan with no `configuration` key; no target showed this.
+func TestTerraformPlanConfiguration_AbsentIsEmptyList(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, `{"format_version":"1.2"}`)
+	c := &mqlTerraformPlanConfiguration{}
+	c.MqlRuntime = rt
+
+	res, err := c.resources()
+	require.NoError(t, err)
+	assert.NotNil(t, res)
+	pc, err := c.providerConfig()
+	require.NoError(t, err)
+	assert.NotNil(t, pc)
 }

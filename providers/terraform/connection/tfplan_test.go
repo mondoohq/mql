@@ -32,6 +32,8 @@ func TestTfWithDynamicBlocksAndVariables(t *testing.T) {
 	assert.NotNil(t, plan)
 	_, ok := plan.Variables["environment"] // this exist in the testdata
 	assert.True(t, ok)
-	assert.True(t, plan.Applyable)
-	assert.False(t, plan.Errored)
+	require.NotNil(t, plan.Applyable)
+	assert.True(t, *plan.Applyable)
+	require.NotNil(t, plan.Errored)
+	assert.False(t, *plan.Errored)
 }

@@ -448,3 +448,50 @@ func TestNewMqlStateOutput_ConcurrentStamping(t *testing.T) {
 		}
 	}
 }
+
+// Measured: `terraform show -json` after applying a configuration with no
+// resources, Terraform 1.17.3, 2026-12-10. An empty state has no `values`.
+const measuredTerraformEmptyState = `{"format_version":"1.0"}`
+
+// Measured: `tofu show -json` after applying a configuration with one output
+// and no resources, OpenTofu 1.13.11, 2026-12-10.
+const measuredTofuOutputOnlyState = `{"format_version":"1.0","terraform_version":"1.13.11","values":{"outputs":{"x":{"sensitive":false,"value":1,"type":"number"}},"root_module":{}}}`
+
+// outputs was null on an empty state while modules and resources were empty
+// lists; every collection is an empty list now.
+func TestTerraformState_EmptyStateCollectionsAreEmptyLists(t *testing.T) {
+	rt := newRuntimeForStateJSON(t, measuredTerraformEmptyState)
+	obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	state := obj.(*mqlTerraformState)
+
+	outputs, err := state.outputs()
+	require.NoError(t, err)
+	assert.NotNil(t, outputs)
+	assert.Empty(t, outputs)
+}
+
+// A root module without resources or child modules had null lists, so
+// `rootModule.resources.length == 0` could not pass.
+func TestTerraformStateModule_NoResourcesIsEmptyList(t *testing.T) {
+	rt := newRuntimeForStateJSON(t, measuredTofuOutputOnlyState)
+	obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	state := obj.(*mqlTerraformState)
+
+	outputs, err := state.outputs()
+	require.NoError(t, err)
+	assert.Len(t, outputs, 1)
+
+	root, err := state.rootModule()
+	require.NoError(t, err)
+	require.NotNil(t, root)
+	res, err := root.resources()
+	require.NoError(t, err)
+	assert.NotNil(t, res)
+	assert.Empty(t, res)
+	children, err := root.childModules()
+	require.NoError(t, err)
+	assert.NotNil(t, children)
+	assert.Empty(t, children)
+}

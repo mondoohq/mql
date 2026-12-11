@@ -55,11 +55,13 @@ func (t *mqlTerraformState) outputs() ([]any, error) {
 		return nil, errNoState
 	}
 
+	// An empty state is written as `{"format_version":"1.0"}` with no
+	// `values`: it has no outputs, which is an empty list, not an unknown one.
 	if state.Values == nil {
-		return nil, nil
+		return []any{}, nil
 	}
 
-	var list []any
+	list := []any{}
 	for k := range state.Values.Outputs {
 		output := state.Values.Outputs[k]
 
@@ -349,7 +351,7 @@ func (t *mqlTerraformStateModule) resources() ([]any, error) {
 		return nil, nil
 	}
 
-	var list []any
+	list := []any{}
 	for i := range module.Resources {
 		resource := module.Resources[i]
 		r, err := newMqlResource(t.MqlRuntime, resource)
@@ -401,7 +403,7 @@ func (t *mqlTerraformStateModule) childModules() ([]any, error) {
 		return nil, nil
 	}
 
-	var list []any
+	list := []any{}
 	for i := range module.ChildModules {
 		r, err := newMqlModule(t.MqlRuntime, module.ChildModules[i])
 		if err != nil {
