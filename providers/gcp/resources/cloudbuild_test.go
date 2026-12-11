@@ -16,7 +16,7 @@ import (
 
 func TestBuildTriggerGithubConfig(t *testing.T) {
 	t.Run("nil input returns nil", func(t *testing.T) {
-		result, err := buildTriggerGithubConfig(nil, "parent", nil)
+		result, err := buildTriggerGithubConfig(nil, "parent", "my-project", nil)
 		require.NoError(t, err)
 		assert.Nil(t, result)
 	})
@@ -60,6 +60,24 @@ func TestBuildWorkerPoolWorkerConfig(t *testing.T) {
 		result, err := buildWorkerPoolWorkerConfig(nil, "parent", cfg)
 		require.NoError(t, err)
 		assert.Nil(t, result)
+	})
+}
+
+func TestMachineSeriesNames(t *testing.T) {
+	// Synthetic: a pool ranking N before E; no target showed this.
+	t.Run("names keep the ranking order", func(t *testing.T) {
+		got := machineSeriesNames([]cloudbuildpb.MachineSeries{
+			cloudbuildpb.MachineSeries_MACHINE_SERIES_N,
+			cloudbuildpb.MachineSeries_MACHINE_SERIES_E,
+		})
+		assert.Equal(t, []any{"MACHINE_SERIES_N", "MACHINE_SERIES_E"}, got)
+	})
+
+	// Synthetic: a pool that leaves the series to Cloud Build; no target showed this.
+	t.Run("no ranking is an empty list", func(t *testing.T) {
+		got := machineSeriesNames(nil)
+		assert.NotNil(t, got)
+		assert.Empty(t, got)
 	})
 }
 

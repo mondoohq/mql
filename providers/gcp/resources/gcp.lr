@@ -22995,6 +22995,89 @@ private gcp.project.cloudBuildService {
   workerPools() []gcp.project.cloudBuildService.workerPool
   // History of Cloud Build build executions
   builds() []gcp.project.cloudBuildService.build
+  // GitHub Enterprise host connections in every location
+  githubEnterpriseConfigs() []gcp.project.cloudBuildService.githubEnterpriseConfig
+  // Bitbucket Server host connections in every location
+  bitbucketServerConfigs() []gcp.project.cloudBuildService.bitbucketServerConfig
+}
+
+// Google Cloud (GCP) Cloud Build GitHub Enterprise host connection
+//
+// Connection from Cloud Build to a self-hosted GitHub Enterprise server.
+// `hostUrl` is the server, `appId` the Cloud Build GitHub App installed on
+// it, and `peeredNetwork` the VPC network used to reach a server that is not
+// on the public internet (null when calls go over the public internet).
+// `hasSslCa` reports whether a custom CA certificate is pinned for the
+// server. The Secret Manager secrets holding the app's private key, webhook
+// secret, and OAuth credentials are `privateKeySecret`, `webhookSecret`,
+// `oauthSecret`, and `oauthClientIdSecret`.
+private gcp.project.cloudBuildService.githubEnterpriseConfig @defaults("displayName hostUrl") {
+  // Project ID
+  projectId string
+  // Full resource name
+  name string
+  // Location of the connection, such as `global` or `us-central1`
+  location string
+  // Display name
+  displayName string
+  // URL of the GitHub Enterprise server
+  hostUrl string
+  // ID of the Cloud Build GitHub App on the server
+  appId int
+  // Time the connection was associated with the project
+  createTime time
+  // VPC network used to reach the server
+  peeredNetwork() gcp.project.computeService.network
+  // Whether a custom SSL CA certificate is set for the server
+  hasSslCa bool
+  // Secret holding the GitHub App private key
+  privateKeySecret() gcp.project.secretmanagerService.secret
+  // Secret holding the webhook secret
+  webhookSecret() gcp.project.secretmanagerService.secret
+  // Secret holding the OAuth client secret
+  oauthSecret() gcp.project.secretmanagerService.secret
+  // Secret holding the OAuth client ID
+  oauthClientIdSecret() gcp.project.secretmanagerService.secret
+}
+
+// Google Cloud (GCP) Cloud Build Bitbucket Server host connection
+//
+// Connection from Cloud Build to a self-hosted Bitbucket Server instance.
+// `hostUri` is the server, `username` the account Cloud Build acts as, and
+// `connectedRepositories` the repositories connected to Cloud Build, each as
+// `PROJECT_KEY/repo-slug`. `peeredNetwork` and `peeredNetworkIpRange` give
+// the VPC network used to reach a server that is not on the public internet
+// (null when calls go over the public internet), and `hasSslCa` reports
+// whether a custom CA certificate is pinned for the server. The Secret
+// Manager secrets holding the access tokens and webhook secret are
+// `adminAccessTokenSecret`, `readAccessTokenSecret`, and `webhookSecret`.
+private gcp.project.cloudBuildService.bitbucketServerConfig @defaults("hostUri username") {
+  // Project ID
+  projectId string
+  // Full resource name
+  name string
+  // Location of the connection, such as `global` or `us-central1`
+  location string
+  // URI of the Bitbucket Server instance
+  hostUri string
+  // Bitbucket Server account Cloud Build uses
+  username string
+  // Time the connection was created
+  createTime time
+  // VPC network used to reach the server
+  peeredNetwork() gcp.project.computeService.network
+  // IP range in the peered network, in CIDR notation
+  peeredNetworkIpRange string
+  // Whether a custom SSL CA certificate is set for the server
+  hasSslCa bool
+  // Repositories connected to Cloud Build, each as PROJECT_KEY/repo-slug
+  connectedRepositories []string
+  // Secret holding the admin access token
+  adminAccessTokenSecret() gcp.project.secretmanagerService.secret
+  // Secret holding the read access token
+  readAccessTokenSecret() gcp.project.secretmanagerService.secret
+  // Secret holding the webhook secret
+  webhookSecret() gcp.project.secretmanagerService.secret
 }
 
 // Google Cloud (GCP) Cloud Build trigger
@@ -23035,6 +23118,15 @@ private gcp.project.cloudBuildService.trigger @defaults("name description disabl
   repositoryEventConfig gcp.project.cloudBuildService.trigger.repositoryEventConfig
   // Creation time
   createTime time
+  // Whether build logs are sent to GitHub
+  //
+  // INCLUDE_BUILD_LOGS_WITH_STATUS sends the full build logs into the GitHub
+  // check runs of the commit, where anyone who can read the repository sees
+  // them, including any secret a build step prints. INCLUDE_BUILD_LOGS_UNSPECIFIED
+  // keeps the logs out of GitHub.
+  includeBuildLogs string
+  // Kind of event that fires the trigger (REPO, WEBHOOK, PUBSUB, MANUAL, or EVENT_TYPE_UNSPECIFIED)
+  eventType string
 }
 
 // Google Cloud (GCP) Cloud Build trigger GitHub events configuration
@@ -23066,6 +23158,8 @@ private gcp.project.cloudBuildService.trigger.githubEventsConfig @defaults("owne
   // COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY), and `invertRegex`
   // (when true, match branches that do not match the regex).
   pullRequest dict
+  // GitHub Enterprise host connection the trigger's installation uses, null for github.com
+  enterpriseConfig() gcp.project.cloudBuildService.githubEnterpriseConfig
 }
 
 // Google Cloud (GCP) Cloud Build trigger Pub/Sub configuration
@@ -23180,6 +23274,11 @@ private gcp.project.cloudBuildService.workerPool.workerConfig @defaults("machine
   diskSizeGb int
   // Whether nested virtualization is enabled
   enableNestedVirtualization bool
+  // Machine series to provision workers from, highest priority first
+  //
+  // Each entry is a series such as MACHINE_SERIES_E, MACHINE_SERIES_N, or
+  // MACHINE_SERIES_C. Empty when Cloud Build picks the series.
+  rankedMachineSeries []string
 }
 
 // Google Cloud (GCP) Cloud Build worker pool network configuration
