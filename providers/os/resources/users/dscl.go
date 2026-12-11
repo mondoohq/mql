@@ -107,12 +107,13 @@ func (s *OSXUserManager) List() ([]*User, error) {
 			log.Error().Err(err).Str("user", k).Msg("could not parse uid")
 		}
 
-		// dscl does not report whether an account is disabled
+		// Enabled stays false until AuthenticationAuthority says otherwise:
+		// dscl omits records without the attribute, which is how macOS
+		// disables root, so an account missing from that list is disabled.
 		users[k] = &User{
-			ID:             m[k],
-			Name:           k,
-			Uid:            uid,
-			EnabledUnknown: true,
+			ID:   m[k],
+			Name: k,
+			Uid:  uid,
 		}
 	}
 
