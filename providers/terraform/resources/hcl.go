@@ -146,8 +146,10 @@ func (t *mqlTerraform) ensureCache() error {
 	conn, ok := t.MqlRuntime.Connection.(*connection.Connection)
 	if ok && conn != nil {
 		if parser := conn.Parser(); parser != nil {
-			files := parser.Files()
-			// Sort the paths before building the block list. parser.Files() is a
+			// Override files merged in: an object an override file changes is
+			// one block holding the values Terraform applies, not two.
+			files := conn.ModuleFiles()
+			// Sort the paths before building the block list. The files are a
 			// Go map, so ranging it directly randomizes block order per process
 			// — and several accessors take a last-writer-wins value while
 			// iterating (terraform.settings.backend most visibly). A policy
@@ -1500,7 +1502,7 @@ func (t *mqlTerraformFile) blocks() ([]any, error) {
 		return []any{}, nil
 	}
 
-	files := parser.Files()
+	files := conn.ModuleFiles()
 	file, ok := files[conn.SourcePath(p)]
 	if !ok || file == nil {
 		// The requested path isn't a parsed HCL file (unknown path, .tf.json,
@@ -1528,7 +1530,7 @@ func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
 		return nil, nil
 	}
 
-	files := parser.Files()
+	files := conn.ModuleFiles()
 
 	var mqlHclBlock *mqlTerraformBlock
 	for k := range files {

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	hcljson "github.com/hashicorp/hcl/v2/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zclconf/go-cty/cty"
@@ -1706,4 +1707,54 @@ func TestGetCtyValue_JSONExpressions(t *testing.T) {
 	unresolved, err := hclResolvedAttributesToDict(attrs, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "app-${var.env}", unresolved["name"])
+}
+
+// TestTerraformBlocks_OverrideFiles reads a configuration where
+// main_override.tf changes a resource declared in main.tf.
+// Measured: terraform 1.17.3 `plan` on these files planned input =
+// "tf-override", 2026-12-10. Before override files were merged, the resource
+// was listed twice, once with the "base" value Terraform never applies.
+func TestTerraformBlocks_OverrideFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"main.tf":          "resource \"terraform_data\" \"x\" {\n  input = \"base\"\n}\n",
+		"main_override.tf": "resource \"terraform_data\" \"x\" {\n  input = \"tf-override\"\n}\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600))
+	}
+	rt := newRuntimeForDir(t, dir)
+
+	args, _, err := initTerraformResources(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list := args["list"].Value.([]any)
+	require.Len(t, list, 1)
+	block := list[0].(*mqlTerraformBlock)
+	arguments, err := block.arguments()
+	require.NoError(t, err)
+	assert.Equal(t, "tf-override", arguments["input"])
+
+	fileBlocks := func(name string) []any {
+		f := &mqlTerraformFile{MqlRuntime: rt}
+		f.Path = plugin.TValue[string]{Data: filepath.Join(dir, name), State: plugin.StateIsSet}
+		blocks, err := f.blocks()
+		require.NoError(t, err)
+		return blocks
+	}
+	// The file views add up to terraform.blocks: main.tf holds the merged
+	// block, the override file nothing left of its own.
+	require.Len(t, fileBlocks("main.tf"), 1)
+	assert.Empty(t, fileBlocks("main_override.tf"))
+}
+
+func TestGetCtyValue_JSONSyntax(t *testing.T) {
+	// Synthetic: arguments of a .tf.json file. A literal evaluates to its
+	// value. A template that cannot be resolved is returned as written, with
+	// or without a context.
+	f, diags := hcljson.Parse([]byte(`{"input": "json-override", "ports": [80, 443], "ref": "${var.missing}"}`), "main_override.tf.json")
+	require.False(t, diags.HasErrors(), diags.Error())
+	attrs, _ := f.Body.JustAttributes()
+	assert.Equal(t, "json-override", getCtyValue(attrs["input"].Expr, nil))
+	assert.Equal(t, []any{float64(80), float64(443)}, getCtyValue(attrs["ports"].Expr, nil))
+	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, nil))
+	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, &hcl.EvalContext{}))
 }
