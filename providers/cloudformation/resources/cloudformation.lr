@@ -122,9 +122,9 @@ cloudformation.resource @defaults("name") @context("cloudformation.context") {
   // when the attribute is not declared (CloudFormation then applies the
   // `Delete` default). A policy chosen by an intrinsic function is never
   // empty: a `Ref` gives `${ParameterName}` and any other function its
-  // compact JSON form, for example `{"Fn::If":["IsProd","Retain","Delete"]}`. Stateful resources such as `AWS::RDS::DBInstance`
-  // or `AWS::S3::Bucket` typically require `Retain` to avoid accidental
-  // data loss on stack deletion.
+  // compact JSON form, for example `{"Fn::If":["IsProd","Retain","Delete"]}`.
+  // Stateful resources such as `AWS::RDS::DBInstance` or `AWS::S3::Bucket`
+  // typically require `Retain` to avoid accidental data loss on stack deletion.
   deletionPolicy string
   // `UpdateReplacePolicy` attribute
   //
