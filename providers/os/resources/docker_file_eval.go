@@ -88,6 +88,9 @@ type dockerfileEval struct {
 	meta *dockerfileVars
 	// stages are the evaluated stages by lowercased stage name
 	stages map[string]*dockerfileStageEval
+	// globalDefaults are the defaults of the global ARGs, per ARG
+	// instruction and pair; nil for an ARG without one
+	globalDefaults [][]*string
 }
 
 // dockerfileStageEval is the state a stage leaves for a stage built FROM it.
@@ -107,7 +110,9 @@ func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *do
 		stages: map[string]*dockerfileStageEval{},
 	}
 	for _, cmd := range metaArgs {
-		for _, kv := range cmd.Args {
+		defaults := make([]*string, len(cmd.Args))
+		e.globalDefaults = append(e.globalDefaults, defaults)
+		for j, kv := range cmd.Args {
 			// Like BuildKit, a global ARG without a default adds no value (and
 			// keeps an earlier one). A stage that redeclares it then finds no
 			// value, and whatever reads it is unknown.
@@ -117,9 +122,11 @@ func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *do
 			x, err := e.expand(*kv.Value, e.meta)
 			if err != nil {
 				e.meta.set(kv.Key, *kv.Value, false)
+				defaults[j] = kv.Value
 				continue
 			}
 			e.meta.set(kv.Key, x.value, x.known)
+			defaults[j] = &x.value
 		}
 	}
 	return e

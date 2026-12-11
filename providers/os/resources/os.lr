@@ -9496,6 +9496,12 @@ docker.file @defaults("file.path instructions.length stages.length") {
   instructions(file) dict
   // Build stages defined in this Dockerfile
   stages(file) []docker.file.stage
+  // Global build arguments, declared before the first `FROM`
+  //
+  // They set defaults for the `FROM` lines and for stage ARGs of the same name.
+  // A stage sees one only when it declares the ARG again. Their names and
+  // defaults are worth auditing for secrets, like stage ARGs.
+  globalArgs(file) []docker.file.arg
   // Parser directives declared at the top of the Dockerfile
   //
   // Keys include `syntax` (frontend image pin, e.g. `docker/dockerfile:1.7`),
@@ -9531,6 +9537,12 @@ docker.file @defaults("file.path instructions.length stages.length") {
 private docker.file.stage @defaults("from.name") {
   // Base image this stage builds on, from its `FROM` instruction
   from docker.file.from
+  // Earlier stage this stage is built on, when `FROM` names one
+  //
+  // Null when the stage is built on an image.
+  baseStage docker.file.stage
+  // Author set by the deprecated `MAINTAINER` instruction; empty when not set
+  maintainer string
   // Dockerfile this stage belongs to
   file docker.file
   // ENV instructions in this stage
@@ -9782,6 +9794,12 @@ private docker.file.run @defaults("script") @context("file.context") {
   mountsSecret bool
   // Whether the instruction declares a `--mount=type=ssh`
   mountsSsh bool
+  // Devices made available to the step with `--device`
+  //
+  // Device names as written, for example a CDI name such as
+  // `vendor.com/class=name`. The step can access these host devices while
+  // it runs.
+  devices []string
   // Individual commands parsed from the instruction
   //
   // The script split on the shell operators `&&`, `||`, `;`, and `|` (and
@@ -9836,6 +9854,10 @@ private docker.file.run.mount @defaults("type target") {
   source string
   // Stage or image to bind-mount from (`--from=<name>`)
   from string
+  // Stage that `from` names
+  //
+  // Null when `from` is empty or names an image.
+  fromStage() docker.file.stage
   // Identifier the build uses
   //
   // For `cache` mounts, the cache id. For `secret` mounts, the secret id:
@@ -9888,6 +9910,15 @@ private docker.file.add @defaults("src dst") @context("file.context") {
   checksum string
   // Patterns excluded from the copy (`--exclude=<pattern>`)
   excludes []string
+  // Whether the `.git` directory of a Git source is kept (`--keep-git-dir`)
+  //
+  // Null when the flag is not set, in which case the build drops it.
+  keepGitDir bool
+  // Whether an archive source is extracted (`--unpack`)
+  //
+  // Null when the flag is not set, in which case the build extracts local
+  // archives and copies remote ones as files.
+  unpack bool
 }
 
 // Dockerfile COPY instruction
@@ -9909,6 +9940,10 @@ private docker.file.copy @defaults("src dst") @context("file.context") {
   // Set when `COPY --from=<stage>` references the output of an earlier
   // multi-stage build or an external image such as `nginx:1.27`.
   from string
+  // Stage that `from` names, by name or by index
+  //
+  // Null when `from` is empty or names an image.
+  fromStage() docker.file.stage
   // Whether `--link` was set, enabling cache-friendly layered copies
   link bool
   // Patterns excluded from the copy (`--exclude=<pattern>`)
