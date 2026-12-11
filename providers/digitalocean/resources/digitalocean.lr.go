@@ -3477,12 +3477,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.app.component.terminationGracePeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanAppComponent).GetTerminationGracePeriodSeconds()).ToDataRes(types.Int)
 	},
-	"digitalocean.app.component.runCommand": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlDigitaloceanAppComponent).GetRunCommand()).ToDataRes(types.String)
-	},
-	"digitalocean.app.component.buildCommand": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlDigitaloceanAppComponent).GetBuildCommand()).ToDataRes(types.String)
-	},
 	"digitalocean.app.component.dockerfilePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanAppComponent).GetDockerfilePath()).ToDataRes(types.String)
 	},
@@ -9386,14 +9380,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.app.component.terminationGracePeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanAppComponent).TerminationGracePeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
-	"digitalocean.app.component.runCommand": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlDigitaloceanAppComponent).RunCommand, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"digitalocean.app.component.buildCommand": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlDigitaloceanAppComponent).BuildCommand, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"digitalocean.app.component.dockerfilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22112,8 +22098,6 @@ type mqlDigitaloceanAppComponent struct {
 	HealthCheckPort               plugin.TValue[int64]
 	LivenessHealthCheckHttpPath   plugin.TValue[string]
 	TerminationGracePeriodSeconds plugin.TValue[int64]
-	RunCommand                    plugin.TValue[string]
-	BuildCommand                  plugin.TValue[string]
 	DockerfilePath                plugin.TValue[string]
 }
 
@@ -22243,14 +22227,6 @@ func (c *mqlDigitaloceanAppComponent) GetLivenessHealthCheckHttpPath() *plugin.T
 
 func (c *mqlDigitaloceanAppComponent) GetTerminationGracePeriodSeconds() *plugin.TValue[int64] {
 	return &c.TerminationGracePeriodSeconds
-}
-
-func (c *mqlDigitaloceanAppComponent) GetRunCommand() *plugin.TValue[string] {
-	return &c.RunCommand
-}
-
-func (c *mqlDigitaloceanAppComponent) GetBuildCommand() *plugin.TValue[string] {
-	return &c.BuildCommand
 }
 
 func (c *mqlDigitaloceanAppComponent) GetDockerfilePath() *plugin.TValue[string] {

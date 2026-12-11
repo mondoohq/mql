@@ -3084,10 +3084,6 @@ private digitalocean.app.component @defaults("name type sourceType") {
   livenessHealthCheckHttpPath string
   // Seconds an instance has to shut down before it is killed; null when the platform default applies
   terminationGracePeriodSeconds int
-  // Command that overrides the component's default run command; null when unset
-  runCommand string
-  // Command run while building the component from source; null when unset
-  buildCommand string
   // Path of the Dockerfile the component builds from; null when it builds with buildpacks or from an image
   dockerfilePath string
 }

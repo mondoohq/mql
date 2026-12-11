@@ -204,8 +204,6 @@ type appComponentOps struct {
 	healthCheckPort             *llx.RawData
 	livenessHealthCheckHTTPPath *llx.RawData
 	terminationGracePeriod      *llx.RawData
-	runCommand                  *llx.RawData
-	buildCommand                *llx.RawData
 	dockerfilePath              *llx.RawData
 }
 
@@ -218,8 +216,6 @@ func componentOps(c godo.AppComponentSpec) appComponentOps {
 		healthCheckPort:             llx.NilData,
 		livenessHealthCheckHTTPPath: llx.NilData,
 		terminationGracePeriod:      llx.NilData,
-		runCommand:                  llx.NilData,
-		buildCommand:                llx.NilData,
 		dockerfilePath:              llx.NilData,
 	}
 	liveness := func(h *godo.HealthCheckSpec) {
@@ -244,26 +240,19 @@ func componentOps(c godo.AppComponentSpec) appComponentOps {
 		if t.Termination != nil {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
-		ops.runCommand = stringOrNull(t.RunCommand)
-		ops.buildCommand = stringOrNull(t.BuildCommand)
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
 	case *godo.AppWorkerSpec:
 		liveness(t.LivenessHealthCheck)
 		if t.Termination != nil {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
-		ops.runCommand = stringOrNull(t.RunCommand)
-		ops.buildCommand = stringOrNull(t.BuildCommand)
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
 	case *godo.AppJobSpec:
 		if t.Termination != nil {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
-		ops.runCommand = stringOrNull(t.RunCommand)
-		ops.buildCommand = stringOrNull(t.BuildCommand)
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
 	case *godo.AppStaticSiteSpec:
-		ops.buildCommand = stringOrNull(t.BuildCommand)
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
 	}
 	return ops
@@ -328,8 +317,6 @@ func (r *mqlDigitaloceanApp) components() ([]any, error) {
 			"healthCheckPort":               ops.healthCheckPort,
 			"livenessHealthCheckHttpPath":   ops.livenessHealthCheckHTTPPath,
 			"terminationGracePeriodSeconds": ops.terminationGracePeriod,
-			"runCommand":                    ops.runCommand,
-			"buildCommand":                  ops.buildCommand,
 			"dockerfilePath":                ops.dockerfilePath,
 		})
 		if err != nil {

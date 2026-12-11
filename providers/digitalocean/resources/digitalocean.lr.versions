@@ -163,7 +163,6 @@ digitalocean.app.component.appId 14.0.3
 digitalocean.app.component.autoscalingMaxInstances 14.0.3
 digitalocean.app.component.autoscalingMinInstances 14.0.3
 digitalocean.app.component.branch 14.0.3
-digitalocean.app.component.buildCommand 14.11.2
 digitalocean.app.component.deployOnPush 14.0.3
 digitalocean.app.component.dockerfilePath 14.11.2
 digitalocean.app.component.healthCheckHttpPath 14.11.2
@@ -182,7 +181,6 @@ digitalocean.app.component.protocol 14.11.2
 digitalocean.app.component.registryCredentialsConfigured 14.0.3
 digitalocean.app.component.repository 14.0.3
 digitalocean.app.component.routes 14.0.3
-digitalocean.app.component.runCommand 14.11.2
 digitalocean.app.component.sourceType 14.0.3
 digitalocean.app.component.terminationGracePeriodSeconds 14.11.2
 digitalocean.app.component.type 14.0.3

@@ -52,8 +52,6 @@ func TestComponentOps(t *testing.T) {
 	// Measured: static site of a temporary app, DigitalOcean API, 2026-12-10.
 	spec := decodeAppSpec(t, measuredStaticAppSpec)
 	ops := componentOps(spec.StaticSites[0])
-	assert.Equal(t, "echo build", ops.buildCommand.Value)
-	assert.Nil(t, ops.runCommand.Value)
 	assert.Nil(t, ops.protocol.Value)
 	assert.Nil(t, ops.healthCheckHTTPPath.Value)
 	assert.Nil(t, ops.healthCheckPort.Value)
@@ -76,8 +74,6 @@ func TestComponentOps(t *testing.T) {
 	assert.Equal(t, int64(8081), ops.healthCheckPort.Value)
 	assert.Equal(t, "/livez", ops.livenessHealthCheckHTTPPath.Value)
 	assert.Equal(t, int64(45), ops.terminationGracePeriod.Value)
-	assert.Equal(t, "./server", ops.runCommand.Value)
-	assert.Equal(t, "make", ops.buildCommand.Value)
 	assert.Equal(t, "Dockerfile", ops.dockerfilePath.Value)
 
 	// Synthetic: a spec written before http_path replaced path.
@@ -94,6 +90,5 @@ func TestComponentOps(t *testing.T) {
 	ops = componentOps(&w)
 	assert.Nil(t, ops.protocol.Value)
 	assert.Nil(t, ops.healthCheckHTTPPath.Value)
-	assert.Equal(t, "./work", ops.runCommand.Value)
 	assert.Equal(t, int64(10), ops.terminationGracePeriod.Value)
 }
