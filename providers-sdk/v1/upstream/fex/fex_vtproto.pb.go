@@ -182,6 +182,27 @@ func (m *FindingsUploadRequest) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0x4a
 	}
+	if len(m.IncompleteAssets) > 0 {
+		for iNdEx := len(m.IncompleteAssets) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.IncompleteAssets[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0x42
+		}
+	}
+	if len(m.ReportedAssetMrns) > 0 {
+		for iNdEx := len(m.ReportedAssetMrns) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.ReportedAssetMrns[iNdEx])
+			copy(dAtA[i:], m.ReportedAssetMrns[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ReportedAssetMrns[iNdEx])))
+			i--
+			dAtA[i] = 0x3a
+		}
+	}
 	if m.ImportStartedAt != nil {
 		size, err := (*timestamppb.Timestamp)(m.ImportStartedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
@@ -3656,6 +3677,18 @@ func (m *FindingsUploadRequest) SizeVT() (n int) {
 		l = (*timestamppb.Timestamp)(m.ImportStartedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
+	if len(m.ReportedAssetMrns) > 0 {
+		for _, s := range m.ReportedAssetMrns {
+			l = len(s)
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if len(m.IncompleteAssets) > 0 {
+		for _, e := range m.IncompleteAssets {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
 	if len(m.CompleteKinds) > 0 {
 		l = 0
 		for _, e := range m.CompleteKinds {
@@ -5474,6 +5507,72 @@ func (m *FindingsUploadRequest) UnmarshalVT(dAtA []byte) error {
 				m.ImportStartedAt = &timestamppb1.Timestamp{}
 			}
 			if err := (*timestamppb.Timestamp)(m.ImportStartedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ReportedAssetMrns", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ReportedAssetMrns = append(m.ReportedAssetMrns, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		case 8:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IncompleteAssets", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.IncompleteAssets = append(m.IncompleteAssets, &Component{})
+			if err := m.IncompleteAssets[len(m.IncompleteAssets)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
