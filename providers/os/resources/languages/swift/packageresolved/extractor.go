@@ -57,7 +57,7 @@ func (pr *packageResolved) Transitive() languages.Packages {
 			packages = append(packages, &languages.Package{
 				Name:         p.Identity,
 				Version:      p.State.Version,
-				Purl:         swift.NewSpmPackageUrl(p.Identity, p.State.Version),
+				Purl:         p.purl(),
 				Cpes:         swift.NewCpes(p.Identity, p.State.Version),
 				EvidenceList: swift.NewEvidenceList(pr.evidence),
 			})
@@ -68,7 +68,7 @@ func (pr *packageResolved) Transitive() languages.Packages {
 			packages = append(packages, &languages.Package{
 				Name:         p.Package,
 				Version:      p.State.Version,
-				Purl:         swift.NewSpmPackageUrl(p.Package, p.State.Version),
+				Purl:         swift.NewSpmPackageUrl(p.RepositoryURL, p.State.Version, p.State.Revision),
 				Cpes:         swift.NewCpes(p.Package, p.State.Version),
 				EvidenceList: swift.NewEvidenceList(pr.evidence),
 			})
@@ -76,4 +76,14 @@ func (pr *packageResolved) Transitive() languages.Packages {
 	}
 
 	return packages
+}
+
+// purl is the pin's package URL, or "" for a pin that names a directory on the
+// build machine rather than a published package.
+func (p pin) purl() string {
+	switch p.Kind {
+	case "localSourceControl", "fileSystem":
+		return ""
+	}
+	return swift.NewSpmPackageUrl(p.Location, p.State.Version, p.State.Revision)
 }
