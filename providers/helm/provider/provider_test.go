@@ -4,8 +4,14 @@
 package provider
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -110,7 +116,7 @@ func TestConnect(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
-	_, resp := newTestService("../testdata/mychart")
+	_, resp := newTestService(copyOutOfCheckout(t, "../testdata/mychart"))
 	assert.Equal(t, "helm", resp.Asset.Platform.Name)
 	assert.Equal(t, []string{"helm"}, resp.Asset.Platform.Family)
 	assert.Equal(t, "Helm Chart", resp.Asset.Platform.Title)
@@ -131,7 +137,7 @@ func TestDetectKeepsAssetName(t *testing.T) {
 			Connections: []*inventory.Config{
 				{
 					Type:    DefaultConnectionType,
-					Options: map[string]string{"path": "../testdata/mychart"},
+					Options: map[string]string{"path": copyOutOfCheckout(t, "../testdata/mychart")},
 				},
 			},
 		},
@@ -139,6 +145,81 @@ func TestDetectKeepsAssetName(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "payments chart", resp.Asset.Name)
 	assert.Contains(t, resp.Asset.Id, "//platformid.api.mondoo.app/runtime/helm/hash/")
+}
+
+// copyOutOfCheckout copies src, a file or a directory, into a new temporary
+// directory and returns the copy's path. The fixtures sit inside this
+// repository's own checkout, where detect() would identify them by the
+// repository instead of by their path.
+func copyOutOfCheckout(t *testing.T, src string) string {
+	t.Helper()
+	dst := filepath.Join(t.TempDir(), filepath.Base(src))
+	fi, err := os.Stat(src)
+	require.NoError(t, err)
+	if fi.IsDir() {
+		require.NoError(t, os.CopyFS(dst, os.DirFS(src)))
+		return dst
+	}
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(dst, data, 0o644))
+	return dst
+}
+
+// gitCheckout turns dir into a git checkout with the given origin remote and
+// commits everything in it on master. It returns the commit hash.
+func gitCheckout(t *testing.T, dir, origin string) string {
+	t.Helper()
+	repo, err := git.PlainInit(dir, false)
+	require.NoError(t, err)
+	_, err = repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{origin}})
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	require.NoError(t, wt.AddWithOptions(&git.AddOptions{All: true}))
+	hash, err := wt.Commit("seed", &git.CommitOptions{Author: &object.Signature{Name: "test", Email: "test@example.com", When: time.Unix(0, 0)}})
+	require.NoError(t, err)
+	return hash.String()
+}
+
+// A chart inside a git checkout is identified by the repository and its path
+// in it, the identity a git integration gives the same chart.
+func TestDetect_GitCheckout(t *testing.T) {
+	repo := t.TempDir()
+	require.NoError(t, os.CopyFS(filepath.Join(repo, "charts", "mychart"), os.DirFS("../testdata/mychart")))
+	commit := gitCheckout(t, repo, "git@github.com:exampleorg/charts.git")
+
+	_, resp := newTestService(filepath.Join(repo, "charts", "mychart"))
+	assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/helm/domain/github.com/org/exampleorg/repo/charts/path/charts/mychart"}, resp.Asset.PlatformIds)
+	assert.Equal(t, resp.Asset.PlatformIds[0], resp.Asset.Id)
+	assert.Equal(t, "Helm Chart exampleorg/charts/charts/mychart", resp.Asset.Name)
+	assert.Equal(t, map[string]string{
+		plugin.GitUrlOptionKey:   "https://github.com/exampleorg/charts",
+		plugin.GitBranchLabelKey: "master",
+		plugin.GitCommitLabelKey: commit,
+	}, resp.Asset.Labels)
+
+	srv := Init()
+	cloned, err := srv.Connect(&plugin.ConnectReq{Asset: &inventory.Asset{
+		Connections: []*inventory.Config{{Type: DefaultConnectionType, Options: map[string]string{
+			"ssh-url":  "git@github.com:exampleorg/charts.git",
+			"http-url": "file://" + repo,
+			"path":     "charts/mychart",
+		}}},
+	}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, resp.Asset.PlatformIds, cloned.Asset.PlatformIds, "a checkout and a clone of one repository are one asset")
+	assert.Equal(t, "master", cloned.Asset.Labels[plugin.GitBranchLabelKey])
+	assert.Equal(t, commit, cloned.Asset.Labels[plugin.GitCommitLabelKey])
+}
+
+// The platform version of a single chart is the version in its Chart.yaml.
+func TestDetect_ChartVersion(t *testing.T) {
+	_, single := newTestService(copyOutOfCheckout(t, "../testdata/mychart"))
+	assert.Equal(t, "1.2.3", single.Asset.Platform.Version)
+
+	_, multi := newTestService(copyOutOfCheckout(t, "../testdata/multi-chart"))
+	assert.Equal(t, "", multi.Asset.Platform.Version, "a directory of several charts has no one version")
 }
 
 func TestParseNameFromPath(t *testing.T) {

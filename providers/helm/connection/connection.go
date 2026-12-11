@@ -45,6 +45,9 @@ type HelmConnection struct {
 	charts     []LoadedChart
 	renderOpts RenderOptions
 	closer     func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
 func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*HelmConnection, error) {
@@ -83,6 +86,7 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 			return nil, err
 		}
 		conn.closer = closer
+		conn.cloneRoot = clonePath
 		helmPath = filepath.Join(clonePath, helmPath)
 	}
 
@@ -120,6 +124,12 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 
 	cleanupClone = false
 	return conn, nil
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *HelmConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.

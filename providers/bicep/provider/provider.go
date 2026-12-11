@@ -147,6 +147,11 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.BicepConnectio
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
+			if root := conn.CloneRoot(); root != "" {
+				if gc, found := plugin.ReadGitCheckout(root); found {
+					gc.SetLabels(asset)
+				}
+			}
 			if asset.Name == "" {
 				asset.Name = assetNamePrefix(conn) + org + "/" + repo
 			}
@@ -161,10 +166,20 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.BicepConnectio
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/bicep/hash/" + hash
+		name := parseNameFromPath(projectPath)
+		// A path inside a git checkout is identified by the repository it
+		// belongs to, not by where the checkout sits on disk, so the same
+		// repository checked out on two CI runners stays one asset.
+		if gc, found := plugin.ReadGitCheckout(absPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("bicep"), gc.Name()
+			}
+			gc.SetLabels(asset)
+		}
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
 		if asset.Name == "" {
-			asset.Name = assetNamePrefix(conn) + parseNameFromPath(projectPath)
+			asset.Name = assetNamePrefix(conn) + name
 		}
 		return nil
 	}
