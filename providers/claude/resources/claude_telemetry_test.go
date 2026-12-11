@@ -101,6 +101,7 @@ func TestTelemetryDestinationArgsTracesDeliveryHealth(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), args["tracesLastSuccessAt"].Value.(*time.Time).UTC())
 	// The deprecated fields keep their values when the top-level copy is gone.
 	assert.Equal(t, "TLS failure", args["lastError"].Value)
+	assert.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), args["lastErrorAt"].Value.(*time.Time).UTC())
 	assert.Equal(t, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), args["lastSuccessAt"].Value.(*time.Time).UTC())
 }
 
