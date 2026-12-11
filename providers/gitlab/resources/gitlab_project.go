@@ -1792,6 +1792,12 @@ type mqlGitlabProjectIssueInternal struct {
 // lockVersion reads the issue's lock_version, which GitLab sends only on the
 // single-issue endpoint, not in issue listings.
 func (i *mqlGitlabProjectIssue) lockVersion() (int64, error) {
+	// Without the project id and iid there is no issue to read; an issue
+	// built outside a project listing does not carry the project id.
+	if i.cacheProjectID <= 0 || i.InternalId.Data <= 0 {
+		i.LockVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
 	conn := i.MqlRuntime.Connection.(*connection.GitLabConnection)
 	v, err := getIssueLockVersion(conn.Client(), i.cacheProjectID, i.InternalId.Data)
 	if err != nil {
