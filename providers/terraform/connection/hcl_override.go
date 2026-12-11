@@ -515,11 +515,11 @@ func (m *mergedBody) PartialContent(schema *hcl.BodySchema) (*hcl.BodyContent, h
 
 func (m *mergedBody) JustAttributes() (hcl.Attributes, hcl.Diagnostics) {
 	attrs := hcl.Attributes{}
-	ba, _ := m.base.JustAttributes()
-	oa, _ := m.over.JustAttributes()
+	ba, bDiags := m.base.JustAttributes()
+	oa, oDiags := m.over.JustAttributes()
 	maps.Copy(attrs, ba)
 	maps.Copy(attrs, oa)
-	return attrs, nil
+	return attrs, append(bDiags, oDiags...)
 }
 
 func (m *mergedBody) MissingItemRange() hcl.Range {
