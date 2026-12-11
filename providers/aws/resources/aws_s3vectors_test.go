@@ -42,3 +42,20 @@ func TestS3VectorBucketArnOfIndex(t *testing.T) {
 	assert.Empty(t, s3VectorBucketArnOfIndex("not-an-arn"))
 	assert.Empty(t, s3VectorBucketArnOfIndex(""))
 }
+
+func TestS3VectorsLoggingTarget(t *testing.T) {
+	// Synthetic: logging disabled, reported with or without an empty status; no target showed this.
+	assert.Nil(t, s3VectorsLoggingTarget(nil))
+	assert.Nil(t, s3VectorsLoggingTarget(&s3vtypes.VectorBucketLoggingStatus{}))
+	assert.Nil(t, s3VectorsLoggingTarget(&s3vtypes.VectorBucketLoggingStatus{LoggingEnabled: &s3vtypes.LoggingEnabled{}}))
+
+	// Synthetic: logging to a bucket with an empty prefix; no target showed this.
+	got := s3VectorsLoggingTarget(&s3vtypes.VectorBucketLoggingStatus{LoggingEnabled: &s3vtypes.LoggingEnabled{
+		TargetBucket: aws.String("access-logs"),
+		TargetPrefix: aws.String(""),
+	}})
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "access-logs", aws.ToString(got.TargetBucket))
+		assert.Equal(t, "", aws.ToString(got.TargetPrefix))
+	}
+}

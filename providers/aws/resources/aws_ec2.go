@@ -37,6 +37,19 @@ import (
 // imdsSupport returns a human-readable IMDS support value. The AWS API only
 // returns a value ("v2.0") when IMDSv2 is explicitly configured on the AMI.
 // For all other images the field is empty, so we default to "none".
+// imageOwnerOrganizationPaths returns the organization paths stamped on an
+// image, skipping entries without a path. Empty when nothing was stamped.
+func imageOwnerOrganizationPaths(paths []ec2types.OwnerOrganizationPath) []any {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		if p.Path == nil || *p.Path == "" {
+			continue
+		}
+		res = append(res, *p.Path)
+	}
+	return res
+}
+
 func imdsSupport(v ec2types.ImdsSupportValues) string {
 	if v == "" {
 		return "none"
@@ -1178,6 +1191,7 @@ func (a *mqlAwsEc2) getImagesJob(conn *connection.AwsConnection) []*jobpool.Job 
 						"sourceInstanceId":         llx.StringDataPtr(image.SourceInstanceId),
 						"productCodes":             llx.ArrayData(imageProductCodes, types.Dict),
 						"watermarks":               llx.ArrayData(watermarks, types.Resource(ResourceAwsEc2ImageWatermark)),
+						"ownerOrganizationPaths":   llx.ArrayData(imageOwnerOrganizationPaths(image.OwnerOrganizationPaths), types.String),
 					}
 					maps.Copy(imageArgs, imageScanResultArgs(image.ScanResults))
 					mqlImage, err := CreateResource(a.MqlRuntime, ResourceAwsEc2Image, imageArgs)
@@ -2270,6 +2284,7 @@ func initAwsEc2Image(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		args["sourceInstanceId"] = llx.NilData
 		args["productCodes"] = llx.NilData
 		args["watermarks"] = llx.NilData
+		args["ownerOrganizationPaths"] = llx.NilData
 		maps.Copy(args, imageScanResultArgs(nil))
 		return args, nil, nil
 	}
@@ -2322,6 +2337,7 @@ func initAwsEc2Image(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		}
 		args["productCodes"] = llx.ArrayData(imageProductCodes, types.Dict)
 		args["watermarks"] = llx.ArrayData(watermarks, types.Resource(ResourceAwsEc2ImageWatermark))
+		args["ownerOrganizationPaths"] = llx.ArrayData(imageOwnerOrganizationPaths(image.OwnerOrganizationPaths), types.String)
 		maps.Copy(args, imageScanResultArgs(image.ScanResults))
 		if image.CreationDate == nil {
 			args["createdAt"] = llx.NilData
@@ -2932,6 +2948,7 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 			"trimOnAttach":                    volumeTrimOnAttach(vol.TrimOnAttach),
 			"multiAzConfigurationType":        llx.StringDataPtr(volumeMultiAzConfigurationType(vol.MultiAvailabilityZoneConfiguration)),
 			"multiAzStandbyAvailabilityZones": volumeMultiAzStandbyZones(vol.MultiAvailabilityZoneConfiguration),
+			"placementPartitionNumber":        volumePlacementPartitionNumber(vol.VolumePlacement),
 		})
 	if err != nil {
 		return nil, err
@@ -2940,6 +2957,9 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	v.cacheKmsKeyId = vol.KmsKeyId
 	v.cacheSourceVolumeId = vol.SourceVolumeId
 	v.cacheInstanceIds = volumeAttachedInstanceIds(vol.Attachments)
+	if vol.VolumePlacement != nil {
+		v.cachePlacementGroupId = convert.ToValue(vol.VolumePlacement.GroupId)
+	}
 	return v, nil
 }
 
@@ -2984,6 +3004,33 @@ type mqlAwsEc2VolumeInternal struct {
 	cacheKmsKeyId       *string
 	cacheSourceVolumeId *string
 	cacheInstanceIds    []string
+
+	cachePlacementGroupId string
+}
+
+// volumePlacementPartitionNumber returns the placement group partition of a
+// volume, null when the volume reports none.
+func volumePlacementPartitionNumber(p *ec2types.VolumePlacementResponse) *llx.RawData {
+	if p == nil || p.PartitionNumber == nil {
+		return llx.NilData
+	}
+	return llx.IntData(int64(*p.PartitionNumber))
+}
+
+func (a *mqlAwsEc2Volume) placementGroup() (*mqlAwsEc2PlacementGroup, error) {
+	if a.cachePlacementGroupId == "" {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	pg, err := placementGroupByID(a.MqlRuntime, a.Region.Data, a.cachePlacementGroupId)
+	if err != nil {
+		return nil, err
+	}
+	if pg == nil {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pg, nil
 }
 
 // volumeAttachedInstanceIds returns the ids of the instances a volume is

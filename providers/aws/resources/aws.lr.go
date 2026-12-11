@@ -245,6 +245,8 @@ const (
 	ResourceAwsEsDomain                                                         string = "aws.es.domain"
 	ResourceAwsOpensearch                                                       string = "aws.opensearch"
 	ResourceAwsOpensearchDomain                                                 string = "aws.opensearch.domain"
+	ResourceAwsOpensearchDomainIngestionStream                                  string = "aws.opensearch.domain.ingestionStream"
+	ResourceAwsOpensearchDomainIngestionJob                                     string = "aws.opensearch.domain.ingestionJob"
 	ResourceAwsOsis                                                             string = "aws.osis"
 	ResourceAwsOsisPipeline                                                     string = "aws.osis.pipeline"
 	ResourceAwsOsisPipelineEndpoint                                             string = "aws.osis.pipelineEndpoint"
@@ -685,6 +687,7 @@ const (
 	ResourceAwsEc2CustomerGateway                                               string = "aws.ec2.customerGateway"
 	ResourceAwsEc2EgressOnlyInternetGateway                                     string = "aws.ec2.egressOnlyInternetGateway"
 	ResourceAwsEc2PlacementGroup                                                string = "aws.ec2.placementGroup"
+	ResourceAwsEc2OrganizationsFeatureState                                     string = "aws.ec2.organizationsFeatureState"
 	ResourceAwsEc2CapacityReservation                                           string = "aws.ec2.capacityReservation"
 	ResourceAwsEc2InstanceType                                                  string = "aws.ec2.instanceType"
 	ResourceAwsEc2InstanceTypeAccelerator                                       string = "aws.ec2.instanceType.accelerator"
@@ -978,6 +981,7 @@ const (
 	ResourceAwsLightsailDisk                                                    string = "aws.lightsail.disk"
 	ResourceAwsLightsailBucket                                                  string = "aws.lightsail.bucket"
 	ResourceAwsCloudformation                                                   string = "aws.cloudformation"
+	ResourceAwsCloudformationExtension                                          string = "aws.cloudformation.extension"
 	ResourceAwsCloudformationStack                                              string = "aws.cloudformation.stack"
 	ResourceAwsCloudformationStackResource                                      string = "aws.cloudformation.stack.resource"
 	ResourceAwsCloudformationStackSet                                           string = "aws.cloudformation.stackSet"
@@ -2202,6 +2206,14 @@ func init() {
 		"aws.opensearch.domain": {
 			Init:   initAwsOpensearchDomain,
 			Create: createAwsOpensearchDomain,
+		},
+		"aws.opensearch.domain.ingestionStream": {
+			// to override args, implement: initAwsOpensearchDomainIngestionStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchDomainIngestionStream,
+		},
+		"aws.opensearch.domain.ingestionJob": {
+			// to override args, implement: initAwsOpensearchDomainIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchDomainIngestionJob,
 		},
 		"aws.osis": {
 			// to override args, implement: initAwsOsis(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3963,6 +3975,10 @@ func init() {
 			// to override args, implement: initAwsEc2PlacementGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEc2PlacementGroup,
 		},
+		"aws.ec2.organizationsFeatureState": {
+			// to override args, implement: initAwsEc2OrganizationsFeatureState(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEc2OrganizationsFeatureState,
+		},
 		"aws.ec2.capacityReservation": {
 			Init:   initAwsEc2CapacityReservation,
 			Create: createAwsEc2CapacityReservation,
@@ -5134,6 +5150,10 @@ func init() {
 		"aws.cloudformation": {
 			// to override args, implement: initAwsCloudformation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsCloudformation,
+		},
+		"aws.cloudformation.extension": {
+			// to override args, implement: initAwsCloudformationExtension(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsCloudformationExtension,
 		},
 		"aws.cloudformation.stack": {
 			// to override args, implement: initAwsCloudformationStack(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -13657,6 +13677,99 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.opensearch.domain.serverlessVectorAccelerationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchDomain).GetServerlessVectorAccelerationEnabled()).ToDataRes(types.Bool)
 	},
+	"aws.opensearch.domain.ingestionStreams": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetIngestionStreams()).ToDataRes(types.Array(types.Resource("aws.opensearch.domain.ingestionStream")))
+	},
+	"aws.opensearch.domain.ingestionJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetIngestionJobs()).ToDataRes(types.Array(types.Resource("aws.opensearch.domain.ingestionJob")))
+	},
+	"aws.opensearch.domain.ingestionStream.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetArn()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetDomain()).ToDataRes(types.Resource("aws.opensearch.domain"))
+	},
+	"aws.opensearch.domain.ingestionStream.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetState()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.indexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.failureIndexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetFailureIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionStream.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearch.domain.ingestionStream.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearch.domain.ingestionStream.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.opensearch.domain.ingestionStream.sqsQueue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetSqsQueue()).ToDataRes(types.Resource("aws.sqs.queue"))
+	},
+	"aws.opensearch.domain.ingestionStream.sourceBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetSourceBuckets()).ToDataRes(types.Array(types.Resource("aws.s3.bucket")))
+	},
+	"aws.opensearch.domain.ingestionStream.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionStream).GetFailureReasons()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.opensearch.domain.ingestionJob.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetArn()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetDomain()).ToDataRes(types.Resource("aws.opensearch.domain"))
+	},
+	"aws.opensearch.domain.ingestionJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetState()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.indexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.failureIndexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetFailureIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearch.domain.ingestionJob.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearch.domain.ingestionJob.sourceBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetSourceBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.opensearch.domain.ingestionJob.sourceKeyPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetSourceKeyPrefix()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.ingestionJob.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomainIngestionJob).GetFailureReasons()).ToDataRes(types.Array(types.Dict))
+	},
 	"aws.osis.pipelines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOsis).GetPipelines()).ToDataRes(types.Array(types.Resource("aws.osis.pipeline")))
 	},
@@ -14322,6 +14435,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.elb.targetgroup.healthyThresholdCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbTargetgroup).GetHealthyThresholdCount()).ToDataRes(types.Int)
+	},
+	"aws.elb.targetgroup.quicCidEncryptionSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbTargetgroup).GetQuicCidEncryptionSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.elb.targetgroup.quicCidEncryptionSecretStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbTargetgroup).GetQuicCidEncryptionSecretStatus()).ToDataRes(types.String)
+	},
+	"aws.elb.targetgroup.quicCidEncryptionReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbTargetgroup).GetQuicCidEncryptionReason()).ToDataRes(types.String)
 	},
 	"aws.elb.targetgroup.attributes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbTargetgroup).GetAttributes()).ToDataRes(types.Resource("aws.elb.targetgroup.attributes"))
@@ -26470,6 +26592,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.lambda.layer.licenseInfo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLambdaLayer).GetLicenseInfo()).ToDataRes(types.String)
 	},
+	"aws.lambda.layer.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaLayer).GetState()).ToDataRes(types.String)
+	},
 	"aws.lambda.layer.versions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLambdaLayer).GetVersions()).ToDataRes(types.Array(types.Resource("aws.lambda.layer.version")))
 	},
@@ -26889,6 +27014,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.applicationStatusChecks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetApplicationStatusChecks()).ToDataRes(types.Array(types.Resource("aws.ec2.applicationStatusCheck")))
+	},
+	"aws.ec2.organizationsFeatureStates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2).GetOrganizationsFeatureStates()).ToDataRes(types.Array(types.Resource("aws.ec2.organizationsFeatureState")))
 	},
 	"aws.ec2.applicationStatusCheck.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2ApplicationStatusCheck).GetId()).ToDataRes(types.String)
@@ -27889,6 +28017,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.placementGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2PlacementGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.ec2.organizationsFeatureState.feature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2OrganizationsFeatureState).GetFeature()).ToDataRes(types.String)
+	},
+	"aws.ec2.organizationsFeatureState.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2OrganizationsFeatureState).GetState()).ToDataRes(types.String)
+	},
+	"aws.ec2.organizationsFeatureState.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2OrganizationsFeatureState).GetRegion()).ToDataRes(types.String)
+	},
 	"aws.ec2.capacityReservation.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2CapacityReservation).GetId()).ToDataRes(types.String)
 	},
@@ -28662,6 +28799,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.volume.multiAzStandbyAvailabilityZones": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Volume).GetMultiAzStandbyAvailabilityZones()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.volume.placementGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Volume).GetPlacementGroup()).ToDataRes(types.Resource("aws.ec2.placementGroup"))
+	},
+	"aws.ec2.volume.placementPartitionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Volume).GetPlacementPartitionNumber()).ToDataRes(types.Int)
 	},
 	"aws.signer.signingProfiles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSigner).GetSigningProfiles()).ToDataRes(types.Array(types.Resource("aws.signer.signingProfile")))
@@ -29475,6 +29618,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.image.watermarks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Image).GetWatermarks()).ToDataRes(types.Array(types.Resource("aws.ec2.image.watermark")))
+	},
+	"aws.ec2.image.ownerOrganizationPaths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Image).GetOwnerOrganizationPaths()).ToDataRes(types.Array(types.String))
 	},
 	"aws.ec2.image.inspectorScannedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Image).GetInspectorScannedAt()).ToDataRes(types.Time)
@@ -35698,6 +35844,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.dsql.cluster.witnessRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDsqlCluster).GetWitnessRegion()).ToDataRes(types.String)
 	},
+	"aws.dsql.cluster.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDsqlCluster).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"aws.dsql.cluster.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDsqlCluster).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.dsql.cluster.recoveryPeriodInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDsqlCluster).GetRecoveryPeriodInDays()).ToDataRes(types.Int)
+	},
+	"aws.dsql.cluster.earliestRecoverableTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDsqlCluster).GetEarliestRecoverableTime()).ToDataRes(types.Time)
+	},
+	"aws.dsql.cluster.sourceCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDsqlCluster).GetSourceCluster()).ToDataRes(types.Resource("aws.dsql.cluster"))
+	},
 	"aws.dsql.cluster.streams": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDsqlCluster).GetStreams()).ToDataRes(types.Array(types.Resource("aws.dsql.cluster.stream")))
 	},
@@ -38415,6 +38576,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudformation.stackSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudformation).GetStackSets()).ToDataRes(types.Array(types.Resource("aws.cloudformation.stackSet")))
+	},
+	"aws.cloudformation.extensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformation).GetExtensions()).ToDataRes(types.Array(types.Resource("aws.cloudformation.extension")))
+	},
+	"aws.cloudformation.extension.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetArn()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetName()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetType()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.defaultVersionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetDefaultVersionId()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.activated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetActivated()).ToDataRes(types.Bool)
+	},
+	"aws.cloudformation.extension.publisherId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetPublisherId()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.publisherName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetPublisherName()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.originalTypeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetOriginalTypeName()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.publicVersionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetPublicVersionNumber()).ToDataRes(types.String)
+	},
+	"aws.cloudformation.extension.lastUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetLastUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.cloudformation.extension.typePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetTypePolicy()).ToDataRes(types.Dict)
+	},
+	"aws.cloudformation.extension.typePolicyUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudformationExtension).GetTypePolicyUpdatedAt()).ToDataRes(types.Time)
 	},
 	"aws.cloudformation.stack.stackId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudformationStack).GetStackId()).ToDataRes(types.String)
@@ -45408,6 +45614,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3vectors.vectorBucket.indexes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsVectorBucket).GetIndexes()).ToDataRes(types.Array(types.Resource("aws.s3vectors.index")))
+	},
+	"aws.s3vectors.vectorBucket.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3vectorsVectorBucket).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.s3vectors.vectorBucket.loggingTargetBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3vectorsVectorBucket).GetLoggingTargetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.s3vectors.vectorBucket.loggingTargetPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3vectorsVectorBucket).GetLoggingTargetPrefix()).ToDataRes(types.String)
 	},
 	"aws.s3vectors.index.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsIndex).GetArn()).ToDataRes(types.String)
@@ -59940,6 +60155,138 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsOpensearchDomain).ServerlessVectorAccelerationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.opensearch.domain.ingestionStreams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).IngestionStreams, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).IngestionJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Domain, ok = plugin.RawToTValue[*mqlAwsOpensearchDomain](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.indexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).IndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.failureIndexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).FailureIndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.sqsQueue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).SqsQueue, ok = plugin.RawToTValue[*mqlAwsSqsQueue](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.sourceBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).SourceBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionStream.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionStream).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Domain, ok = plugin.RawToTValue[*mqlAwsOpensearchDomain](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.indexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).IndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.failureIndexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).FailureIndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.sourceBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).SourceBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.sourceKeyPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).SourceKeyPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.ingestionJob.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomainIngestionJob).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.osis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOsis).__id, ok = v.Value.(string)
 		return
@@ -60902,6 +61249,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.elb.targetgroup.healthyThresholdCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsElbTargetgroup).HealthyThresholdCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.elb.targetgroup.quicCidEncryptionSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbTargetgroup).QuicCidEncryptionSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.elb.targetgroup.quicCidEncryptionSecretStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbTargetgroup).QuicCidEncryptionSecretStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.elb.targetgroup.quicCidEncryptionReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbTargetgroup).QuicCidEncryptionReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.elb.targetgroup.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -78600,6 +78959,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsLambdaLayer).LicenseInfo, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.lambda.layer.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaLayer).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.lambda.layer.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsLambdaLayer).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -79194,6 +79557,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.applicationStatusChecks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2).ApplicationStatusChecks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.organizationsFeatureStates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2).OrganizationsFeatureStates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.applicationStatusCheck.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -80676,6 +81043,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2PlacementGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.organizationsFeatureState.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2OrganizationsFeatureState).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.organizationsFeatureState.feature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2OrganizationsFeatureState).Feature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.organizationsFeatureState.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2OrganizationsFeatureState).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.organizationsFeatureState.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2OrganizationsFeatureState).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.capacityReservation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2CapacityReservation).__id, ok = v.Value.(string)
 		return
@@ -81758,6 +82141,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.volume.multiAzStandbyAvailabilityZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2Volume).MultiAzStandbyAvailabilityZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.volume.placementGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Volume).PlacementGroup, ok = plugin.RawToTValue[*mqlAwsEc2PlacementGroup](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.volume.placementPartitionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Volume).PlacementPartitionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.signer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -82922,6 +83313,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.image.watermarks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2Image).Watermarks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.image.ownerOrganizationPaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Image).OwnerOrganizationPaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.image.inspectorScannedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91944,6 +92339,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsDsqlCluster).WitnessRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.dsql.cluster.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDsqlCluster).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.dsql.cluster.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDsqlCluster).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.dsql.cluster.recoveryPeriodInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDsqlCluster).RecoveryPeriodInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.dsql.cluster.earliestRecoverableTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDsqlCluster).EarliestRecoverableTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.dsql.cluster.sourceCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDsqlCluster).SourceCluster, ok = plugin.RawToTValue[*mqlAwsDsqlCluster](v.Value, v.Error)
+		return
+	},
 	"aws.dsql.cluster.streams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDsqlCluster).Streams, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -95882,6 +96297,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudformation.stackSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudformation).StackSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformation).Extensions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.cloudformation.extension.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.defaultVersionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).DefaultVersionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.activated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).Activated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.publisherId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).PublisherId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.publisherName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).PublisherName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.originalTypeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).OriginalTypeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.publicVersionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).PublicVersionNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.lastUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).LastUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.typePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).TypePolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudformation.extension.typePolicyUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudformationExtension).TypePolicyUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.cloudformation.stack.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -105994,6 +106473,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3vectors.vectorBucket.indexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3vectorsVectorBucket).Indexes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.s3vectors.vectorBucket.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3vectorsVectorBucket).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3vectors.vectorBucket.loggingTargetBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3vectorsVectorBucket).LoggingTargetBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.s3vectors.vectorBucket.loggingTargetPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3vectorsVectorBucket).LoggingTargetPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.s3vectors.index.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -139782,6 +140273,8 @@ type mqlAwsOpensearchDomain struct {
 	NaturalLanguageQueryGenerationState        plugin.TValue[string]
 	S3VectorsEngineEnabled                     plugin.TValue[bool]
 	ServerlessVectorAccelerationEnabled        plugin.TValue[bool]
+	IngestionStreams                           plugin.TValue[[]any]
+	IngestionJobs                              plugin.TValue[[]any]
 }
 
 // createAwsOpensearchDomain creates a new instance of this resource
@@ -140361,6 +140854,343 @@ func (c *mqlAwsOpensearchDomain) GetS3VectorsEngineEnabled() *plugin.TValue[bool
 
 func (c *mqlAwsOpensearchDomain) GetServerlessVectorAccelerationEnabled() *plugin.TValue[bool] {
 	return &c.ServerlessVectorAccelerationEnabled
+}
+
+func (c *mqlAwsOpensearchDomain) GetIngestionStreams() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionStreams, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain", c.__id, "ingestionStreams")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingestionStreams()
+	})
+}
+
+func (c *mqlAwsOpensearchDomain) GetIngestionJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain", c.__id, "ingestionJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingestionJobs()
+	})
+}
+
+// mqlAwsOpensearchDomainIngestionStream for the aws.opensearch.domain.ingestionStream resource
+type mqlAwsOpensearchDomainIngestionStream struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchDomainIngestionStreamInternal
+	Arn              plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Domain           plugin.TValue[*mqlAwsOpensearchDomain]
+	Status           plugin.TValue[string]
+	State            plugin.TValue[string]
+	IndexName        plugin.TValue[string]
+	FailureIndexName plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	IamRole          plugin.TValue[*mqlAwsIamRole]
+	SqsQueue         plugin.TValue[*mqlAwsSqsQueue]
+	SourceBuckets    plugin.TValue[[]any]
+	FailureReasons   plugin.TValue[[]any]
+}
+
+// createAwsOpensearchDomainIngestionStream creates a new instance of this resource
+func createAwsOpensearchDomainIngestionStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchDomainIngestionStream{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearch.domain.ingestionStream", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) MqlName() string {
+	return "aws.opensearch.domain.ingestionStream"
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetDomain() *plugin.TValue[*mqlAwsOpensearchDomain] {
+	return plugin.GetOrCompute[*mqlAwsOpensearchDomain](&c.Domain, func() (*mqlAwsOpensearchDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionStream", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOpensearchDomain), nil
+			}
+		}
+
+		return c.domain()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetIndexName() *plugin.TValue[string] {
+	return &c.IndexName
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetFailureIndexName() *plugin.TValue[string] {
+	return &c.FailureIndexName
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionStream", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetSqsQueue() *plugin.TValue[*mqlAwsSqsQueue] {
+	return plugin.GetOrCompute[*mqlAwsSqsQueue](&c.SqsQueue, func() (*mqlAwsSqsQueue, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionStream", c.__id, "sqsQueue")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSqsQueue), nil
+			}
+		}
+
+		return c.sqsQueue()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetSourceBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SourceBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionStream", c.__id, "sourceBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sourceBuckets()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionStream) GetFailureReasons() *plugin.TValue[[]any] {
+	return &c.FailureReasons
+}
+
+// mqlAwsOpensearchDomainIngestionJob for the aws.opensearch.domain.ingestionJob resource
+type mqlAwsOpensearchDomainIngestionJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchDomainIngestionJobInternal
+	Arn              plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Domain           plugin.TValue[*mqlAwsOpensearchDomain]
+	Status           plugin.TValue[string]
+	State            plugin.TValue[string]
+	IndexName        plugin.TValue[string]
+	FailureIndexName plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	SourceBucket     plugin.TValue[*mqlAwsS3Bucket]
+	SourceKeyPrefix  plugin.TValue[string]
+	FailureReasons   plugin.TValue[[]any]
+}
+
+// createAwsOpensearchDomainIngestionJob creates a new instance of this resource
+func createAwsOpensearchDomainIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchDomainIngestionJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearch.domain.ingestionJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) MqlName() string {
+	return "aws.opensearch.domain.ingestionJob"
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetDomain() *plugin.TValue[*mqlAwsOpensearchDomain] {
+	return plugin.GetOrCompute[*mqlAwsOpensearchDomain](&c.Domain, func() (*mqlAwsOpensearchDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionJob", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOpensearchDomain), nil
+			}
+		}
+
+		return c.domain()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetIndexName() *plugin.TValue[string] {
+	return &c.IndexName
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetFailureIndexName() *plugin.TValue[string] {
+	return &c.FailureIndexName
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetSourceBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.SourceBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearch.domain.ingestionJob", c.__id, "sourceBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.sourceBucket()
+	})
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetSourceKeyPrefix() *plugin.TValue[string] {
+	return &c.SourceKeyPrefix
+}
+
+func (c *mqlAwsOpensearchDomainIngestionJob) GetFailureReasons() *plugin.TValue[[]any] {
+	return &c.FailureReasons
 }
 
 // mqlAwsOsis for the aws.osis resource
@@ -142648,28 +143478,31 @@ type mqlAwsElbTargetgroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsElbTargetgroupInternal
-	Name                       plugin.TValue[string]
-	Arn                        plugin.TValue[string]
-	Port                       plugin.TValue[int64]
-	Protocol                   plugin.TValue[string]
-	ProtocolVersion            plugin.TValue[string]
-	IpAddressType              plugin.TValue[string]
-	HealthCheckEnabled         plugin.TValue[bool]
-	HealthCheckIntervalSeconds plugin.TValue[int64]
-	HealthCheckPath            plugin.TValue[string]
-	HealthCheckPort            plugin.TValue[string]
-	HealthCheckProtocol        plugin.TValue[string]
-	HealthCheckTimeoutSeconds  plugin.TValue[int64]
-	TargetType                 plugin.TValue[string]
-	UnhealthyThresholdCount    plugin.TValue[int64]
-	HealthyThresholdCount      plugin.TValue[int64]
-	Attributes                 plugin.TValue[*mqlAwsElbTargetgroupAttributes]
-	Vpc                        plugin.TValue[*mqlAwsVpc]
-	Ec2Targets                 plugin.TValue[[]any]
-	LambdaTargets              plugin.TValue[[]any]
-	IpTargets                  plugin.TValue[[]any]
-	Region                     plugin.TValue[string]
-	Tags                       plugin.TValue[map[string]any]
+	Name                          plugin.TValue[string]
+	Arn                           plugin.TValue[string]
+	Port                          plugin.TValue[int64]
+	Protocol                      plugin.TValue[string]
+	ProtocolVersion               plugin.TValue[string]
+	IpAddressType                 plugin.TValue[string]
+	HealthCheckEnabled            plugin.TValue[bool]
+	HealthCheckIntervalSeconds    plugin.TValue[int64]
+	HealthCheckPath               plugin.TValue[string]
+	HealthCheckPort               plugin.TValue[string]
+	HealthCheckProtocol           plugin.TValue[string]
+	HealthCheckTimeoutSeconds     plugin.TValue[int64]
+	TargetType                    plugin.TValue[string]
+	UnhealthyThresholdCount       plugin.TValue[int64]
+	HealthyThresholdCount         plugin.TValue[int64]
+	QuicCidEncryptionSecret       plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	QuicCidEncryptionSecretStatus plugin.TValue[string]
+	QuicCidEncryptionReason       plugin.TValue[string]
+	Attributes                    plugin.TValue[*mqlAwsElbTargetgroupAttributes]
+	Vpc                           plugin.TValue[*mqlAwsVpc]
+	Ec2Targets                    plugin.TValue[[]any]
+	LambdaTargets                 plugin.TValue[[]any]
+	IpTargets                     plugin.TValue[[]any]
+	Region                        plugin.TValue[string]
+	Tags                          plugin.TValue[map[string]any]
 }
 
 // createAwsElbTargetgroup creates a new instance of this resource
@@ -142767,6 +143600,30 @@ func (c *mqlAwsElbTargetgroup) GetUnhealthyThresholdCount() *plugin.TValue[int64
 
 func (c *mqlAwsElbTargetgroup) GetHealthyThresholdCount() *plugin.TValue[int64] {
 	return &c.HealthyThresholdCount
+}
+
+func (c *mqlAwsElbTargetgroup) GetQuicCidEncryptionSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.QuicCidEncryptionSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.elb.targetgroup", c.__id, "quicCidEncryptionSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.quicCidEncryptionSecret()
+	})
+}
+
+func (c *mqlAwsElbTargetgroup) GetQuicCidEncryptionSecretStatus() *plugin.TValue[string] {
+	return &c.QuicCidEncryptionSecretStatus
+}
+
+func (c *mqlAwsElbTargetgroup) GetQuicCidEncryptionReason() *plugin.TValue[string] {
+	return &c.QuicCidEncryptionReason
 }
 
 func (c *mqlAwsElbTargetgroup) GetAttributes() *plugin.TValue[*mqlAwsElbTargetgroupAttributes] {
@@ -188515,6 +189372,7 @@ type mqlAwsLambdaLayer struct {
 	CompatibleArchitectures plugin.TValue[[]any]
 	CreatedDate             plugin.TValue[*time.Time]
 	LicenseInfo             plugin.TValue[string]
+	State                   plugin.TValue[string]
 	Versions                plugin.TValue[[]any]
 }
 
@@ -188589,6 +189447,10 @@ func (c *mqlAwsLambdaLayer) GetCreatedDate() *plugin.TValue[*time.Time] {
 
 func (c *mqlAwsLambdaLayer) GetLicenseInfo() *plugin.TValue[string] {
 	return &c.LicenseInfo
+}
+
+func (c *mqlAwsLambdaLayer) GetState() *plugin.TValue[string] {
+	return &c.State
 }
 
 func (c *mqlAwsLambdaLayer) GetVersions() *plugin.TValue[[]any] {
@@ -189753,6 +190615,7 @@ type mqlAwsEc2 struct {
 	InstanceConnectEndpoints         plugin.TValue[[]any]
 	Ipams                            plugin.TValue[[]any]
 	ApplicationStatusChecks          plugin.TValue[[]any]
+	OrganizationsFeatureStates       plugin.TValue[[]any]
 }
 
 // createAwsEc2 creates a new instance of this resource
@@ -190235,6 +191098,22 @@ func (c *mqlAwsEc2) GetApplicationStatusChecks() *plugin.TValue[[]any] {
 		}
 
 		return c.applicationStatusChecks()
+	})
+}
+
+func (c *mqlAwsEc2) GetOrganizationsFeatureStates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OrganizationsFeatureStates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2", c.__id, "organizationsFeatureStates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.organizationsFeatureStates()
 	})
 }
 
@@ -193924,6 +194803,60 @@ func (c *mqlAwsEc2PlacementGroup) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
 }
 
+// mqlAwsEc2OrganizationsFeatureState for the aws.ec2.organizationsFeatureState resource
+type mqlAwsEc2OrganizationsFeatureState struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2OrganizationsFeatureStateInternal it will be used here
+	Feature plugin.TValue[string]
+	State   plugin.TValue[string]
+	Region  plugin.TValue[string]
+}
+
+// createAwsEc2OrganizationsFeatureState creates a new instance of this resource
+func createAwsEc2OrganizationsFeatureState(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2OrganizationsFeatureState{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.organizationsFeatureState", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2OrganizationsFeatureState) MqlName() string {
+	return "aws.ec2.organizationsFeatureState"
+}
+
+func (c *mqlAwsEc2OrganizationsFeatureState) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2OrganizationsFeatureState) GetFeature() *plugin.TValue[string] {
+	return &c.Feature
+}
+
+func (c *mqlAwsEc2OrganizationsFeatureState) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsEc2OrganizationsFeatureState) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
 // mqlAwsEc2CapacityReservation for the aws.ec2.capacityReservation resource
 type mqlAwsEc2CapacityReservation struct {
 	MqlRuntime *plugin.Runtime
@@ -195900,6 +196833,8 @@ type mqlAwsEc2Volume struct {
 	TrimOnAttach                    plugin.TValue[bool]
 	MultiAzConfigurationType        plugin.TValue[string]
 	MultiAzStandbyAvailabilityZones plugin.TValue[[]any]
+	PlacementGroup                  plugin.TValue[*mqlAwsEc2PlacementGroup]
+	PlacementPartitionNumber        plugin.TValue[int64]
 }
 
 // createAwsEc2Volume creates a new instance of this resource
@@ -196103,6 +197038,26 @@ func (c *mqlAwsEc2Volume) GetMultiAzConfigurationType() *plugin.TValue[string] {
 
 func (c *mqlAwsEc2Volume) GetMultiAzStandbyAvailabilityZones() *plugin.TValue[[]any] {
 	return &c.MultiAzStandbyAvailabilityZones
+}
+
+func (c *mqlAwsEc2Volume) GetPlacementGroup() *plugin.TValue[*mqlAwsEc2PlacementGroup] {
+	return plugin.GetOrCompute[*mqlAwsEc2PlacementGroup](&c.PlacementGroup, func() (*mqlAwsEc2PlacementGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.volume", c.__id, "placementGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2PlacementGroup), nil
+			}
+		}
+
+		return c.placementGroup()
+	})
+}
+
+func (c *mqlAwsEc2Volume) GetPlacementPartitionNumber() *plugin.TValue[int64] {
+	return &c.PlacementPartitionNumber
 }
 
 // mqlAwsSigner for the aws.signer resource
@@ -198560,6 +199515,7 @@ type mqlAwsEc2Image struct {
 	SourceInstance                          plugin.TValue[*mqlAwsEc2Instance]
 	ProductCodes                            plugin.TValue[[]any]
 	Watermarks                              plugin.TValue[[]any]
+	OwnerOrganizationPaths                  plugin.TValue[[]any]
 	InspectorScannedAt                      plugin.TValue[*time.Time]
 	InspectorHighestSeverity                plugin.TValue[string]
 	InspectorCriticalFixAvailableSince      plugin.TValue[*time.Time]
@@ -198789,6 +199745,10 @@ func (c *mqlAwsEc2Image) GetProductCodes() *plugin.TValue[[]any] {
 
 func (c *mqlAwsEc2Image) GetWatermarks() *plugin.TValue[[]any] {
 	return &c.Watermarks
+}
+
+func (c *mqlAwsEc2Image) GetOwnerOrganizationPaths() *plugin.TValue[[]any] {
+	return &c.OwnerOrganizationPaths
 }
 
 func (c *mqlAwsEc2Image) GetInspectorScannedAt() *plugin.TValue[*time.Time] {
@@ -221880,6 +222840,11 @@ type mqlAwsDsqlCluster struct {
 	KmsKey                    plugin.TValue[*mqlAwsKmsKey]
 	MultiRegionPeers          plugin.TValue[[]any]
 	WitnessRegion             plugin.TValue[string]
+	DeletedAt                 plugin.TValue[*time.Time]
+	StatusReason              plugin.TValue[string]
+	RecoveryPeriodInDays      plugin.TValue[int64]
+	EarliestRecoverableTime   plugin.TValue[*time.Time]
+	SourceCluster             plugin.TValue[*mqlAwsDsqlCluster]
 	Streams                   plugin.TValue[[]any]
 	Tags                      plugin.TValue[map[string]any]
 }
@@ -221989,6 +222954,46 @@ func (c *mqlAwsDsqlCluster) GetMultiRegionPeers() *plugin.TValue[[]any] {
 func (c *mqlAwsDsqlCluster) GetWitnessRegion() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.WitnessRegion, func() (string, error) {
 		return c.witnessRegion()
+	})
+}
+
+func (c *mqlAwsDsqlCluster) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.DeletedAt, func() (*time.Time, error) {
+		return c.deletedAt()
+	})
+}
+
+func (c *mqlAwsDsqlCluster) GetStatusReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.StatusReason, func() (string, error) {
+		return c.statusReason()
+	})
+}
+
+func (c *mqlAwsDsqlCluster) GetRecoveryPeriodInDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.RecoveryPeriodInDays, func() (int64, error) {
+		return c.recoveryPeriodInDays()
+	})
+}
+
+func (c *mqlAwsDsqlCluster) GetEarliestRecoverableTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EarliestRecoverableTime, func() (*time.Time, error) {
+		return c.earliestRecoverableTime()
+	})
+}
+
+func (c *mqlAwsDsqlCluster) GetSourceCluster() *plugin.TValue[*mqlAwsDsqlCluster] {
+	return plugin.GetOrCompute[*mqlAwsDsqlCluster](&c.SourceCluster, func() (*mqlAwsDsqlCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.dsql.cluster", c.__id, "sourceCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsDsqlCluster), nil
+			}
+		}
+
+		return c.sourceCluster()
 	})
 }
 
@@ -231708,8 +232713,9 @@ type mqlAwsCloudformation struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsCloudformationInternal it will be used here
-	Stacks    plugin.TValue[[]any]
-	StackSets plugin.TValue[[]any]
+	Stacks     plugin.TValue[[]any]
+	StackSets  plugin.TValue[[]any]
+	Extensions plugin.TValue[[]any]
 }
 
 // createAwsCloudformation creates a new instance of this resource
@@ -231778,6 +232784,140 @@ func (c *mqlAwsCloudformation) GetStackSets() *plugin.TValue[[]any] {
 		}
 
 		return c.stackSets()
+	})
+}
+
+func (c *mqlAwsCloudformation) GetExtensions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Extensions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudformation", c.__id, "extensions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.extensions()
+	})
+}
+
+// mqlAwsCloudformationExtension for the aws.cloudformation.extension resource
+type mqlAwsCloudformationExtension struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsCloudformationExtensionInternal
+	Arn                 plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Type                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	Description         plugin.TValue[string]
+	DefaultVersionId    plugin.TValue[string]
+	Activated           plugin.TValue[bool]
+	PublisherId         plugin.TValue[string]
+	PublisherName       plugin.TValue[string]
+	OriginalTypeName    plugin.TValue[string]
+	PublicVersionNumber plugin.TValue[string]
+	LastUpdatedAt       plugin.TValue[*time.Time]
+	TypePolicy          plugin.TValue[any]
+	TypePolicyUpdatedAt plugin.TValue[*time.Time]
+}
+
+// createAwsCloudformationExtension creates a new instance of this resource
+func createAwsCloudformationExtension(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsCloudformationExtension{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.cloudformation.extension", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsCloudformationExtension) MqlName() string {
+	return "aws.cloudformation.extension"
+}
+
+func (c *mqlAwsCloudformationExtension) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsCloudformationExtension) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsCloudformationExtension) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsCloudformationExtension) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsCloudformationExtension) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsCloudformationExtension) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsCloudformationExtension) GetDefaultVersionId() *plugin.TValue[string] {
+	return &c.DefaultVersionId
+}
+
+func (c *mqlAwsCloudformationExtension) GetActivated() *plugin.TValue[bool] {
+	return &c.Activated
+}
+
+func (c *mqlAwsCloudformationExtension) GetPublisherId() *plugin.TValue[string] {
+	return &c.PublisherId
+}
+
+func (c *mqlAwsCloudformationExtension) GetPublisherName() *plugin.TValue[string] {
+	return &c.PublisherName
+}
+
+func (c *mqlAwsCloudformationExtension) GetOriginalTypeName() *plugin.TValue[string] {
+	return &c.OriginalTypeName
+}
+
+func (c *mqlAwsCloudformationExtension) GetPublicVersionNumber() *plugin.TValue[string] {
+	return &c.PublicVersionNumber
+}
+
+func (c *mqlAwsCloudformationExtension) GetLastUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUpdatedAt
+}
+
+func (c *mqlAwsCloudformationExtension) GetTypePolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.TypePolicy, func() (any, error) {
+		return c.typePolicy()
+	})
+}
+
+func (c *mqlAwsCloudformationExtension) GetTypePolicyUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.TypePolicyUpdatedAt, func() (*time.Time, error) {
+		return c.typePolicyUpdatedAt()
 	})
 }
 
@@ -257746,18 +258886,21 @@ type mqlAwsS3vectorsVectorBucket struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsS3vectorsVectorBucketInternal
-	Arn               plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Region            plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	SseType           plugin.TValue[string]
-	KmsKey            plugin.TValue[*mqlAwsKmsKey]
-	Policy            plugin.TValue[string]
-	PolicyStatements  plugin.TValue[[]any]
-	IsPublic          plugin.TValue[bool]
-	HasWildcardPolicy plugin.TValue[bool]
-	Tags              plugin.TValue[map[string]any]
-	Indexes           plugin.TValue[[]any]
+	Arn                 plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	SseType             plugin.TValue[string]
+	KmsKey              plugin.TValue[*mqlAwsKmsKey]
+	Policy              plugin.TValue[string]
+	PolicyStatements    plugin.TValue[[]any]
+	IsPublic            plugin.TValue[bool]
+	HasWildcardPolicy   plugin.TValue[bool]
+	Tags                plugin.TValue[map[string]any]
+	Indexes             plugin.TValue[[]any]
+	LoggingEnabled      plugin.TValue[bool]
+	LoggingTargetBucket plugin.TValue[*mqlAwsS3Bucket]
+	LoggingTargetPrefix plugin.TValue[string]
 }
 
 // createAwsS3vectorsVectorBucket creates a new instance of this resource
@@ -257883,6 +259026,34 @@ func (c *mqlAwsS3vectorsVectorBucket) GetIndexes() *plugin.TValue[[]any] {
 		}
 
 		return c.indexes()
+	})
+}
+
+func (c *mqlAwsS3vectorsVectorBucket) GetLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LoggingEnabled, func() (bool, error) {
+		return c.loggingEnabled()
+	})
+}
+
+func (c *mqlAwsS3vectorsVectorBucket) GetLoggingTargetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.LoggingTargetBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3vectors.vectorBucket", c.__id, "loggingTargetBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.loggingTargetBucket()
+	})
+}
+
+func (c *mqlAwsS3vectorsVectorBucket) GetLoggingTargetPrefix() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LoggingTargetPrefix, func() (string, error) {
+		return c.loggingTargetPrefix()
 	})
 }
 

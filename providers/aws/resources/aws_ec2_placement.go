@@ -82,6 +82,25 @@ func (a *mqlAwsEc2) getPlacementGroups(conn *connection.AwsConnection) []*jobpoo
 	return tasks
 }
 
+// placementGroupByID finds a placement group by region and group ID in the
+// already-listed placement groups, nil when it is not listed.
+func placementGroupByID(runtime *plugin.Runtime, region, groupID string) (*mqlAwsEc2PlacementGroup, error) {
+	obj, err := CreateResource(runtime, ResourceAwsEc2, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	groups := obj.(*mqlAwsEc2).GetPlacementGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	for _, raw := range groups.Data {
+		if pg, ok := raw.(*mqlAwsEc2PlacementGroup); ok && pg.Region.Data == region && pg.Id.Data == groupID {
+			return pg, nil
+		}
+	}
+	return nil, nil
+}
+
 func (a *mqlAwsEc2PlacementGroup) id() (string, error) {
 	return a.Arn.Data, nil
 }
