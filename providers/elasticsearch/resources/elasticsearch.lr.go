@@ -16,15 +16,18 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceElasticsearch                   string = "elasticsearch"
-	ResourceElasticsearchCluster            string = "elasticsearch.cluster"
-	ResourceElasticsearchSecurity           string = "elasticsearch.security"
-	ResourceElasticsearchUser               string = "elasticsearch.user"
-	ResourceElasticsearchRole               string = "elasticsearch.role"
-	ResourceElasticsearchRoleIndexPrivilege string = "elasticsearch.role.indexPrivilege"
-	ResourceElasticsearchRoleMapping        string = "elasticsearch.roleMapping"
-	ResourceElasticsearchApiKey             string = "elasticsearch.apiKey"
-	ResourceElasticsearchCertificate        string = "elasticsearch.certificate"
+	ResourceElasticsearch                              string = "elasticsearch"
+	ResourceElasticsearchCluster                       string = "elasticsearch.cluster"
+	ResourceElasticsearchSecurity                      string = "elasticsearch.security"
+	ResourceElasticsearchUser                          string = "elasticsearch.user"
+	ResourceElasticsearchRole                          string = "elasticsearch.role"
+	ResourceElasticsearchRoleManageRolesIndexPrivilege string = "elasticsearch.role.manageRolesIndexPrivilege"
+	ResourceElasticsearchRoleIndexPrivilege            string = "elasticsearch.role.indexPrivilege"
+	ResourceElasticsearchRoleMapping                   string = "elasticsearch.roleMapping"
+	ResourceElasticsearchApiKey                        string = "elasticsearch.apiKey"
+	ResourceElasticsearchCertificate                   string = "elasticsearch.certificate"
+	ResourceElasticsearchServiceAccount                string = "elasticsearch.serviceAccount"
+	ResourceElasticsearchSnapshotRepository            string = "elasticsearch.snapshotRepository"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -51,6 +54,10 @@ func init() {
 			// to override args, implement: initElasticsearchRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createElasticsearchRole,
 		},
+		"elasticsearch.role.manageRolesIndexPrivilege": {
+			// to override args, implement: initElasticsearchRoleManageRolesIndexPrivilege(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createElasticsearchRoleManageRolesIndexPrivilege,
+		},
 		"elasticsearch.role.indexPrivilege": {
 			// to override args, implement: initElasticsearchRoleIndexPrivilege(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createElasticsearchRoleIndexPrivilege,
@@ -66,6 +73,14 @@ func init() {
 		"elasticsearch.certificate": {
 			// to override args, implement: initElasticsearchCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createElasticsearchCertificate,
+		},
+		"elasticsearch.serviceAccount": {
+			// to override args, implement: initElasticsearchServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createElasticsearchServiceAccount,
+		},
+		"elasticsearch.snapshotRepository": {
+			// to override args, implement: initElasticsearchSnapshotRepository(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createElasticsearchSnapshotRepository,
 		},
 	}
 }
@@ -180,6 +195,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elasticsearch.cluster.apiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetApiKeys()).ToDataRes(types.Array(types.Resource("elasticsearch.apiKey")))
 	},
+	"elasticsearch.cluster.serviceAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetServiceAccounts()).ToDataRes(types.Array(types.Resource("elasticsearch.serviceAccount")))
+	},
+	"elasticsearch.cluster.snapshotRepositories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetSnapshotRepositories()).ToDataRes(types.Array(types.Resource("elasticsearch.snapshotRepository")))
+	},
 	"elasticsearch.cluster.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetCertificates()).ToDataRes(types.Array(types.Resource("elasticsearch.certificate")))
 	},
@@ -236,6 +257,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"elasticsearch.role.indexPrivileges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchRole).GetIndexPrivileges()).ToDataRes(types.Array(types.Resource("elasticsearch.role.indexPrivilege")))
+	},
+	"elasticsearch.role.manageApplications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchRole).GetManageApplications()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.role.manageRolesIndexPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchRole).GetManageRolesIndexPrivileges()).ToDataRes(types.Array(types.Resource("elasticsearch.role.manageRolesIndexPrivilege")))
+	},
+	"elasticsearch.role.writeProfileApplications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchRole).GetWriteProfileApplications()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.role.manageRolesIndexPrivilege.names": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchRoleManageRolesIndexPrivilege).GetNames()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.role.manageRolesIndexPrivilege.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchRoleManageRolesIndexPrivilege).GetPrivileges()).ToDataRes(types.Array(types.String))
 	},
 	"elasticsearch.role.indexPrivilege.names": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchRoleIndexPrivilege).GetNames()).ToDataRes(types.Array(types.String))
@@ -305,6 +341,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"elasticsearch.certificate.hasPrivateKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCertificate).GetHasPrivateKey()).ToDataRes(types.Bool)
+	},
+	"elasticsearch.serviceAccount.principal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetPrincipal()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetNamespace()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetService()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetType()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"elasticsearch.serviceAccount.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.serviceAccount.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetDescription()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"elasticsearch.serviceAccount.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"elasticsearch.serviceAccount.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"elasticsearch.serviceAccount.clusterPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetClusterPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.serviceAccount.indexPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetIndexPrivileges()).ToDataRes(types.Array(types.Resource("elasticsearch.role.indexPrivilege")))
+	},
+	"elasticsearch.serviceAccount.tokenCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetTokenCount()).ToDataRes(types.Int)
+	},
+	"elasticsearch.serviceAccount.indexTokenNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetIndexTokenNames()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.serviceAccount.fileTokenNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchServiceAccount).GetFileTokenNames()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.snapshotRepository.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetName()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetType()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.uuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetUuid()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.readonly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetReadonly()).ToDataRes(types.Bool)
+	},
+	"elasticsearch.snapshotRepository.compress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetCompress()).ToDataRes(types.Bool)
+	},
+	"elasticsearch.snapshotRepository.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetLocation()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetBucket()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetContainer()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.basePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetBasePath()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.client": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetClient()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.serverSideEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetServerSideEncryption()).ToDataRes(types.Bool)
+	},
+	"elasticsearch.snapshotRepository.storageClass": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetStorageClass()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.dataAccessTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetDataAccessTier()).ToDataRes(types.String)
+	},
+	"elasticsearch.snapshotRepository.metadataAccessTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchSnapshotRepository).GetMetadataAccessTier()).ToDataRes(types.String)
 	},
 }
 
@@ -380,6 +506,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"elasticsearch.cluster.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchCluster).ApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.serviceAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).ServiceAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.snapshotRepositories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).SnapshotRepositories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"elasticsearch.cluster.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -468,6 +602,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"elasticsearch.role.indexPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchRole).IndexPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.role.manageApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRole).ManageApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.role.manageRolesIndexPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRole).ManageRolesIndexPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.role.writeProfileApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRole).WriteProfileApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.role.manageRolesIndexPrivilege.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRoleManageRolesIndexPrivilege).__id, ok = v.Value.(string)
+		return
+	},
+	"elasticsearch.role.manageRolesIndexPrivilege.names": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRoleManageRolesIndexPrivilege).Names, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.role.manageRolesIndexPrivilege.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchRoleManageRolesIndexPrivilege).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"elasticsearch.role.indexPrivilege.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -578,6 +736,134 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlElasticsearchCertificate).HasPrivateKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"elasticsearch.serviceAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"elasticsearch.serviceAccount.principal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Principal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Service, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.clusterPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).ClusterPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.indexPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).IndexPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.tokenCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).TokenCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.indexTokenNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).IndexTokenNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.serviceAccount.fileTokenNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchServiceAccount).FileTokenNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).__id, ok = v.Value.(string)
+		return
+	},
+	"elasticsearch.snapshotRepository.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.uuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Uuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.readonly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Readonly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.compress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Compress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Bucket, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Container, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.basePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).BasePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.client": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).Client, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.serverSideEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).ServerSideEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.storageClass": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).StorageClass, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.dataAccessTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).DataAccessTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.snapshotRepository.metadataAccessTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchSnapshotRepository).MetadataAccessTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -651,21 +937,23 @@ type mqlElasticsearchCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlElasticsearchClusterInternal it will be used here
-	Name          plugin.TValue[string]
-	Uuid          plugin.TValue[string]
-	Version       plugin.TValue[string]
-	Distribution  plugin.TValue[string]
-	BuildFlavor   plugin.TValue[string]
-	LuceneVersion plugin.TValue[string]
-	HealthStatus  plugin.TValue[string]
-	NodeCount     plugin.TValue[int64]
-	DataNodeCount plugin.TValue[int64]
-	Security      plugin.TValue[*mqlElasticsearchSecurity]
-	Users         plugin.TValue[[]any]
-	Roles         plugin.TValue[[]any]
-	RoleMappings  plugin.TValue[[]any]
-	ApiKeys       plugin.TValue[[]any]
-	Certificates  plugin.TValue[[]any]
+	Name                 plugin.TValue[string]
+	Uuid                 plugin.TValue[string]
+	Version              plugin.TValue[string]
+	Distribution         plugin.TValue[string]
+	BuildFlavor          plugin.TValue[string]
+	LuceneVersion        plugin.TValue[string]
+	HealthStatus         plugin.TValue[string]
+	NodeCount            plugin.TValue[int64]
+	DataNodeCount        plugin.TValue[int64]
+	Security             plugin.TValue[*mqlElasticsearchSecurity]
+	Users                plugin.TValue[[]any]
+	Roles                plugin.TValue[[]any]
+	RoleMappings         plugin.TValue[[]any]
+	ApiKeys              plugin.TValue[[]any]
+	ServiceAccounts      plugin.TValue[[]any]
+	SnapshotRepositories plugin.TValue[[]any]
+	Certificates         plugin.TValue[[]any]
 }
 
 // createElasticsearchCluster creates a new instance of this resource
@@ -813,6 +1101,38 @@ func (c *mqlElasticsearchCluster) GetApiKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.apiKeys()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetServiceAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.cluster", c.__id, "serviceAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccounts()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetSnapshotRepositories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SnapshotRepositories, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.cluster", c.__id, "snapshotRepositories")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshotRepositories()
 	})
 }
 
@@ -975,12 +1295,15 @@ type mqlElasticsearchRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlElasticsearchRoleInternal
-	Name              plugin.TValue[string]
-	IsReserved        plugin.TValue[bool]
-	ClusterPrivileges plugin.TValue[[]any]
-	ApplicationNames  plugin.TValue[[]any]
-	RunAs             plugin.TValue[[]any]
-	IndexPrivileges   plugin.TValue[[]any]
+	Name                       plugin.TValue[string]
+	IsReserved                 plugin.TValue[bool]
+	ClusterPrivileges          plugin.TValue[[]any]
+	ApplicationNames           plugin.TValue[[]any]
+	RunAs                      plugin.TValue[[]any]
+	IndexPrivileges            plugin.TValue[[]any]
+	ManageApplications         plugin.TValue[[]any]
+	ManageRolesIndexPrivileges plugin.TValue[[]any]
+	WriteProfileApplications   plugin.TValue[[]any]
 }
 
 // createElasticsearchRole creates a new instance of this resource
@@ -1049,6 +1372,79 @@ func (c *mqlElasticsearchRole) GetIndexPrivileges() *plugin.TValue[[]any] {
 
 		return c.indexPrivileges()
 	})
+}
+
+func (c *mqlElasticsearchRole) GetManageApplications() *plugin.TValue[[]any] {
+	return &c.ManageApplications
+}
+
+func (c *mqlElasticsearchRole) GetManageRolesIndexPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManageRolesIndexPrivileges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.role", c.__id, "manageRolesIndexPrivileges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.manageRolesIndexPrivileges()
+	})
+}
+
+func (c *mqlElasticsearchRole) GetWriteProfileApplications() *plugin.TValue[[]any] {
+	return &c.WriteProfileApplications
+}
+
+// mqlElasticsearchRoleManageRolesIndexPrivilege for the elasticsearch.role.manageRolesIndexPrivilege resource
+type mqlElasticsearchRoleManageRolesIndexPrivilege struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlElasticsearchRoleManageRolesIndexPrivilegeInternal it will be used here
+	Names      plugin.TValue[[]any]
+	Privileges plugin.TValue[[]any]
+}
+
+// createElasticsearchRoleManageRolesIndexPrivilege creates a new instance of this resource
+func createElasticsearchRoleManageRolesIndexPrivilege(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlElasticsearchRoleManageRolesIndexPrivilege{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("elasticsearch.role.manageRolesIndexPrivilege", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlElasticsearchRoleManageRolesIndexPrivilege) MqlName() string {
+	return "elasticsearch.role.manageRolesIndexPrivilege"
+}
+
+func (c *mqlElasticsearchRoleManageRolesIndexPrivilege) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlElasticsearchRoleManageRolesIndexPrivilege) GetNames() *plugin.TValue[[]any] {
+	return &c.Names
+}
+
+func (c *mqlElasticsearchRoleManageRolesIndexPrivilege) GetPrivileges() *plugin.TValue[[]any] {
+	return &c.Privileges
 }
 
 // mqlElasticsearchRoleIndexPrivilege for the elasticsearch.role.indexPrivilege resource
@@ -1320,4 +1716,250 @@ func (c *mqlElasticsearchCertificate) GetExpiresAt() *plugin.TValue[*time.Time] 
 
 func (c *mqlElasticsearchCertificate) GetHasPrivateKey() *plugin.TValue[bool] {
 	return &c.HasPrivateKey
+}
+
+// mqlElasticsearchServiceAccount for the elasticsearch.serviceAccount resource
+type mqlElasticsearchServiceAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlElasticsearchServiceAccountInternal
+	Principal         plugin.TValue[string]
+	Namespace         plugin.TValue[string]
+	Service           plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Enabled           plugin.TValue[bool]
+	Roles             plugin.TValue[[]any]
+	Description       plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	CreatedBy         plugin.TValue[string]
+	UpdatedAt         plugin.TValue[*time.Time]
+	UpdatedBy         plugin.TValue[string]
+	ClusterPrivileges plugin.TValue[[]any]
+	IndexPrivileges   plugin.TValue[[]any]
+	TokenCount        plugin.TValue[int64]
+	IndexTokenNames   plugin.TValue[[]any]
+	FileTokenNames    plugin.TValue[[]any]
+}
+
+// createElasticsearchServiceAccount creates a new instance of this resource
+func createElasticsearchServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlElasticsearchServiceAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("elasticsearch.serviceAccount", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlElasticsearchServiceAccount) MqlName() string {
+	return "elasticsearch.serviceAccount"
+}
+
+func (c *mqlElasticsearchServiceAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlElasticsearchServiceAccount) GetPrincipal() *plugin.TValue[string] {
+	return &c.Principal
+}
+
+func (c *mqlElasticsearchServiceAccount) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlElasticsearchServiceAccount) GetService() *plugin.TValue[string] {
+	return &c.Service
+}
+
+func (c *mqlElasticsearchServiceAccount) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlElasticsearchServiceAccount) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlElasticsearchServiceAccount) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlElasticsearchServiceAccount) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlElasticsearchServiceAccount) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlElasticsearchServiceAccount) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlElasticsearchServiceAccount) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlElasticsearchServiceAccount) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlElasticsearchServiceAccount) GetClusterPrivileges() *plugin.TValue[[]any] {
+	return &c.ClusterPrivileges
+}
+
+func (c *mqlElasticsearchServiceAccount) GetIndexPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IndexPrivileges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.serviceAccount", c.__id, "indexPrivileges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.indexPrivileges()
+	})
+}
+
+func (c *mqlElasticsearchServiceAccount) GetTokenCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TokenCount, func() (int64, error) {
+		return c.tokenCount()
+	})
+}
+
+func (c *mqlElasticsearchServiceAccount) GetIndexTokenNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IndexTokenNames, func() ([]any, error) {
+		return c.indexTokenNames()
+	})
+}
+
+func (c *mqlElasticsearchServiceAccount) GetFileTokenNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FileTokenNames, func() ([]any, error) {
+		return c.fileTokenNames()
+	})
+}
+
+// mqlElasticsearchSnapshotRepository for the elasticsearch.snapshotRepository resource
+type mqlElasticsearchSnapshotRepository struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlElasticsearchSnapshotRepositoryInternal it will be used here
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Uuid                 plugin.TValue[string]
+	Readonly             plugin.TValue[bool]
+	Compress             plugin.TValue[bool]
+	Location             plugin.TValue[string]
+	Bucket               plugin.TValue[string]
+	Container            plugin.TValue[string]
+	BasePath             plugin.TValue[string]
+	Client               plugin.TValue[string]
+	ServerSideEncryption plugin.TValue[bool]
+	StorageClass         plugin.TValue[string]
+	DataAccessTier       plugin.TValue[string]
+	MetadataAccessTier   plugin.TValue[string]
+}
+
+// createElasticsearchSnapshotRepository creates a new instance of this resource
+func createElasticsearchSnapshotRepository(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlElasticsearchSnapshotRepository{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("elasticsearch.snapshotRepository", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlElasticsearchSnapshotRepository) MqlName() string {
+	return "elasticsearch.snapshotRepository"
+}
+
+func (c *mqlElasticsearchSnapshotRepository) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetUuid() *plugin.TValue[string] {
+	return &c.Uuid
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetReadonly() *plugin.TValue[bool] {
+	return &c.Readonly
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetCompress() *plugin.TValue[bool] {
+	return &c.Compress
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetBucket() *plugin.TValue[string] {
+	return &c.Bucket
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetContainer() *plugin.TValue[string] {
+	return &c.Container
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetBasePath() *plugin.TValue[string] {
+	return &c.BasePath
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetClient() *plugin.TValue[string] {
+	return &c.Client
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetServerSideEncryption() *plugin.TValue[bool] {
+	return &c.ServerSideEncryption
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetStorageClass() *plugin.TValue[string] {
+	return &c.StorageClass
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetDataAccessTier() *plugin.TValue[string] {
+	return &c.DataAccessTier
+}
+
+func (c *mqlElasticsearchSnapshotRepository) GetMetadataAccessTier() *plugin.TValue[string] {
+	return &c.MetadataAccessTier
 }
