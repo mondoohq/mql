@@ -10,6 +10,12 @@ An mql provider is a thin layer over a vendor SDK, so an SDK upgrade is two jobs
 not breaking what we already ship, and harvesting what the new version exposes. Doing only
 the first leaves the schema stale for months; doing only the second breaks customers.
 
+**The harvest is the point.** A dependency bump on its own is chores that a weekly job
+already does. The reason to run this skill is to find every new thing the SDK can tell us
+and ship it. A run that ends with "nothing new to add" is almost always a run that did not
+look hard enough. Phase 6 is not optional, not a sampling exercise, and not something to
+argue down: list everything new, then let the user cut.
+
 `go get path@latest` cannot do the first job at all — it only searches within the current
 major and never discovers that the dep now lives at `path/v3`. The bundled `probe.py`
 handles that; the rest of this skill is about the parts that need judgment.
@@ -131,8 +137,18 @@ python3 $P/changelog.py github.com/cloudflare/cloudflare-go/v6 v6.10.0 v7.8.0
 It resolves the module to its source repo (GitHub, and the vanity paths like
 `go.mongodb.org/...`, `cloud.google.com/go/...`, `k8s.io/...`), pulls GitHub Releases and
 `CHANGELOG.md` sections in range, and follows any migration-guide link it finds, inlining
-the guide. Run it for **every module crossing a major**. Patch and minor bumps inside a
-major are covered by SDK compatibility promises and rarely repay the time.
+the guide. Run it for **every module crossing a major**, with `--full`: without it the
+output is cut off and the "Features Added" section, which is what Phase 6 needs, is often
+the part that goes missing. For breaking changes, patch and minor bumps inside a major are
+covered by SDK compatibility promises. For new capability they are not skippable: minor
+bumps are where most new fields and operations arrive, and `discover.py` (Phase 6) reads
+them for you.
+
+**A held-back major is not a dead end.** Before excluding a major because of a break, read
+its Features Added and the `.lr` deprecation notes for the field it breaks. A field that
+was already deprecated in anticipation of the new API version is a planned migration, not
+a blocker. A major that carries a whole new service area is worth its own PR even when the
+break needs handling.
 
 What you are reading for, in priority order:
 
@@ -249,31 +265,54 @@ SDKs — go-github, okta, the Atlas SDK — type every enum field as a plain str
 tool will tell you it has nothing to compare against. For those, enumerated values have to
 be checked against the vendor's API docs by hand, or left alone.
 
-## Phase 6 — Propose additions, then stop
+## Phase 6 — Find everything new, propose it, then stop
 
-This is the half of the upgrade that gets skipped, and the reason to bother upgrading at
-all. Produce a **numbered, ranked list** and let the user choose. Don't implement anything
-in this phase.
+This is the reason to run the skill. Produce a **numbered, ranked list of everything new
+the upgraded SDKs expose** and let the user choose. Don't implement anything in this phase.
+
+Run discovery over **every** upgraded module, majors and minors alike, from probe's JSON:
 
 ```bash
-# Tier A — new fields on types the provider already uses
-python3 $P/structdiff.py "$OLD" "$NEW" --types-from providers/cloudflare
-
-# Tier B — whole services the SDK gained (drop the filter, read the NEW TYPES list,
-# and diff the client's service accessors)
-python3 $P/structdiff.py "$OLD" "$NEW" | head -60
+python3 $P/probe.py --provider=azure,gcp --json > /tmp/probe.json   # same rows as Phase 1
+python3 $P/discover.py /tmp/probe.json > /tmp/discover.md
 ```
+
+`discover.py` reports, per module: new client operations, every changed response type with
+each gained field marked `in .lr` or `not in .lr`, new types, and for majors the release
+notes' Features Added. Read all of it. Then turn it into candidates:
+
+- **New operations** (a new `List*`/`Get*`, a new client in a client factory) are Tier B:
+  a new resource, or new fields fed by a new call. A new client in a major is often a whole
+  service area (cognitiveservices v4 added agent applications, managed networks, outbound
+  rules and external safety providers in one release). Every readable one is a candidate.
+- **Gained fields marked `not in .lr`** are Tier A candidates, including those that already
+  reach a `dict` or `[]dict` the provider builds from the SDK struct. A dict key is not a
+  typed field: a policy author has to know the nested key path, gets no docs, no type, and
+  no null-versus-zero guarantee. "It already flows through the dict" is a reason to propose
+  a typed field, never a reason to drop the candidate.
+- **Gained fields on types the provider never names** still count. The provider reaches
+  most response types through a value (`resp.Items[i].State`), so a filter on type names
+  hides them. Do not narrow discovery with `structdiff.py --types-from`; use it only in
+  Phase 4 to find breaks.
+- **A service or package the provider does not model yet** is a Tier B candidate, not a
+  rejection. "We don't model Elasticsearch" means "here is a new resource we could add".
+
+Discovery checks that cannot be skipped: (1) every module in the probe set was diffed
+(re-run `modfetch.sh` for any FETCH FAILED line, large modules need the proxy CDN host);
+(2) every new operation and every `not in .lr` field appears either in the list or under
+"Considered and rejected" with a reason from the allowed set in
+`references/proposal-format.md`. Silence is not a reason.
 
 Rank by audit value per unit of effort, and separate the tiers, because their costs differ
 by an order of magnitude: Tier A is fields on resources we already ship and often needs no
 new API call, while Tier B needs a lister, an `__id` scheme, and a schema review.
 
-Before listing anything, check it isn't already exposed (`grep` the `.lr`) and that it
-isn't stub data. **`references/proposal-format.md`** has the format and the ranking
-criteria.
+Before listing anything, check it isn't already a typed field (`grep` the `.lr`, on the
+resource you mean) and that it isn't stub data. **`references/proposal-format.md`** has
+the format, the ranking criteria and the only acceptable rejection reasons.
 
-Present the list, ask which numbers they want, and wait. The user picks — that's the point
-of the phase.
+Present the list, ask which numbers they want, and wait. The user picks, so put everything
+on the list; your job is to make the choice complete, not to make it for them.
 
 On a sweep, their answer also settles the PR split from Phase 0: every provider they pick
 a field on leaves the combined PR and gets its own, and a provider they pick nothing on
@@ -337,5 +376,6 @@ Provider versions in `config/config.go` are **not** bumped here; that's the rele
 | `changelog.py` | Fetch release notes, CHANGELOGs, and migration guides between two versions |
 | `modfetch.sh` | Extract any module version from the proxy, no module context needed |
 | `apidiff.sh` | Exported symbols added and removed between two versions |
-| `structdiff.py` | Struct fields gained, lost, and retyped, filtered to types we use |
+| `discover.py` | Phase 6: everything new across all upgraded modules (operations, changed types with schema status, new types, Features Added) |
+| `structdiff.py` | Struct fields gained, lost, and retyped; `--types-from` narrows to types we name (Phase 4 breaks only, never discovery) |
 | `enumdrift.py` | `.lr` enum comments that no longer match the SDK's constants |
