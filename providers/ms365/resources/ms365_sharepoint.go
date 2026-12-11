@@ -38,7 +38,7 @@ function Step($name) {
   [Console]::Error.WriteLine("sharepoint-report-step $name $($sw.ElapsedMilliseconds)")
   $sw.Restart()
 }
-Install-Module PnP.PowerShell -Force -Scope CurrentUser
+if (-not (Get-Module -ListAvailable -Name PnP.PowerShell)) { Install-Module -Name PnP.PowerShell -Scope CurrentUser -Force }
 Step "install-module"
 Import-Module PnP.PowerShell
 Step "import-module"
