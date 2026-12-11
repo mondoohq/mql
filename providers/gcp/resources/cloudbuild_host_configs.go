@@ -220,34 +220,64 @@ func (g *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) webhookSecret() (*
 // enterpriseConfig resolves the GitHub Enterprise host connection a trigger's
 // GitHub installation names, against the connections listed for the project.
 func (g *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) enterpriseConfig() (*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig, error) {
-	want := g.cacheEnterpriseConfigName
-	if want == "" || g.cacheProjectId == "" {
+	res, err := findCloudBuildHostConfig(g.MqlRuntime, g.cacheEnterpriseConfigName, g.cacheProjectId, "githubEnterpriseConfigs",
+		(*mqlGcpProjectCloudBuildService).GetGithubEnterpriseConfigs,
+		func(r any) string { return r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).Name.Data })
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
 		g.EnterpriseConfig.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	projectNumber := projectNumberOf(g.MqlRuntime, g.cacheProjectId)
-	project := projectOfResourceName(normalizeCloudBuildConfigName(want), "githubEnterpriseConfigs", g.cacheProjectId, projectNumber)
+	return res.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig), nil
+}
+
+// bitbucketServerConfig resolves the Bitbucket Server host connection a
+// trigger names, against the connections listed for the project.
+func (g *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) bitbucketServerConfig() (*mqlGcpProjectCloudBuildServiceBitbucketServerConfig, error) {
+	res, err := findCloudBuildHostConfig(g.MqlRuntime, g.cacheConfigName, g.cacheProjectId, "bitbucketServerConfigs",
+		(*mqlGcpProjectCloudBuildService).GetBitbucketServerConfigs,
+		func(r any) string { return r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).Name.Data })
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		g.BitbucketServerConfig.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig), nil
+}
+
+// findCloudBuildHostConfig resolves a host connection name of the given kind
+// (githubEnterpriseConfigs, bitbucketServerConfigs) against the connections
+// list returns for the project the name points at. It returns nil when the
+// name is empty, malformed, names another project by number, or matches no
+// listed connection.
+func findCloudBuildHostConfig(runtime *plugin.Runtime, want, projectId, kind string, list func(*mqlGcpProjectCloudBuildService) *plugin.TValue[[]any], nameOf func(any) string) (any, error) {
+	if want == "" || projectId == "" {
+		return nil, nil
+	}
+	projectNumber := projectNumberOf(runtime, projectId)
+	project := projectOfResourceName(normalizeCloudBuildConfigName(want), kind, projectId, projectNumber)
 	if project == "" {
-		g.EnterpriseConfig.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.cloudBuildService", map[string]*llx.RawData{
+	obj, err := CreateResource(runtime, "gcp.project.cloudBuildService", map[string]*llx.RawData{
 		"projectId": llx.StringData(project),
 	})
 	if err != nil {
 		return nil, err
 	}
-	configs := obj.(*mqlGcpProjectCloudBuildService).GetGithubEnterpriseConfigs()
+	configs := list(obj.(*mqlGcpProjectCloudBuildService))
 	if configs.Error != nil {
 		return nil, configs.Error
 	}
 	for _, c := range configs.Data {
-		cfg := c.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig)
-		if sameCloudBuildConfigName(cfg.Name.Data, want, g.cacheProjectId, projectNumber) {
-			return cfg, nil
+		if sameCloudBuildConfigName(nameOf(c), want, projectId, projectNumber) {
+			return c, nil
 		}
 	}
-	g.EnterpriseConfig.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
 

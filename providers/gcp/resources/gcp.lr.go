@@ -594,6 +594,8 @@ const (
 	ResourceGcpProjectCloudBuildServiceGithubEnterpriseConfig                          string = "gcp.project.cloudBuildService.githubEnterpriseConfig"
 	ResourceGcpProjectCloudBuildServiceBitbucketServerConfig                           string = "gcp.project.cloudBuildService.bitbucketServerConfig"
 	ResourceGcpProjectCloudBuildServiceTrigger                                         string = "gcp.project.cloudBuildService.trigger"
+	ResourceGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig              string = "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig"
+	ResourceGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig              string = "gcp.project.cloudBuildService.trigger.developerConnectEventConfig"
 	ResourceGcpProjectCloudBuildServiceTriggerGithubEventsConfig                       string = "gcp.project.cloudBuildService.trigger.githubEventsConfig"
 	ResourceGcpProjectCloudBuildServiceTriggerPubsubConfig                             string = "gcp.project.cloudBuildService.trigger.pubsubConfig"
 	ResourceGcpProjectCloudBuildServiceTriggerWebhookConfig                            string = "gcp.project.cloudBuildService.trigger.webhookConfig"
@@ -602,6 +604,7 @@ const (
 	ResourceGcpProjectCloudBuildServiceWorkerPoolWorkerConfig                          string = "gcp.project.cloudBuildService.workerPool.workerConfig"
 	ResourceGcpProjectCloudBuildServiceWorkerPoolNetworkConfig                         string = "gcp.project.cloudBuildService.workerPool.networkConfig"
 	ResourceGcpProjectCloudBuildServiceBuild                                           string = "gcp.project.cloudBuildService.build"
+	ResourceGcpProjectCloudBuildServiceBuildArtifact                                   string = "gcp.project.cloudBuildService.build.artifact"
 	ResourceGcpProjectAssetService                                                     string = "gcp.project.assetService"
 	ResourceGcpProjectAssetServiceResource                                             string = "gcp.project.assetService.resource"
 	ResourceGcpProjectAssetServiceIamPolicy                                            string = "gcp.project.assetService.iamPolicy"
@@ -2976,6 +2979,14 @@ func init() {
 			// to override args, implement: initGcpProjectCloudBuildServiceTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectCloudBuildServiceTrigger,
 		},
+		"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig": {
+			// to override args, implement: initGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig,
+		},
+		"gcp.project.cloudBuildService.trigger.developerConnectEventConfig": {
+			// to override args, implement: initGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig,
+		},
 		"gcp.project.cloudBuildService.trigger.githubEventsConfig": {
 			// to override args, implement: initGcpProjectCloudBuildServiceTriggerGithubEventsConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectCloudBuildServiceTriggerGithubEventsConfig,
@@ -3007,6 +3018,10 @@ func init() {
 		"gcp.project.cloudBuildService.build": {
 			// to override args, implement: initGcpProjectCloudBuildServiceBuild(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectCloudBuildServiceBuild,
+		},
+		"gcp.project.cloudBuildService.build.artifact": {
+			// to override args, implement: initGcpProjectCloudBuildServiceBuildArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudBuildServiceBuildArtifact,
 		},
 		"gcp.project.assetService": {
 			Init:   initGcpProjectAssetService,
@@ -23442,6 +23457,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudBuildService.trigger.eventType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetEventType()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetBitbucketServer()).ToDataRes(types.Resource("gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig"))
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetDeveloperConnect()).ToDataRes(types.Resource("gcp.project.cloudBuildService.trigger.developerConnectEventConfig"))
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.projectKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetProjectKey()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.repoSlug": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetRepoSlug()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.bitbucketServerConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetBitbucketServerConfig()).ToDataRes(types.Resource("gcp.project.cloudBuildService.bitbucketServerConfig"))
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPushBranch()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPushTag()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushInvertRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPushInvertRegex()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPullRequestBranch()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestCommentControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPullRequestCommentControl()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestInvertRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetPullRequestInvertRegex()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.gitRepositoryLink": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetGitRepositoryLink()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.gitRepositoryLinkType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetGitRepositoryLinkType()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPushBranch()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPushTag()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushInvertRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPushInvertRegex()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPullRequestBranch()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestCommentControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPullRequestCommentControl()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestInvertRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GetPullRequestInvertRegex()).ToDataRes(types.Bool)
+	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).GetId()).ToDataRes(types.String)
 	},
@@ -23612,6 +23684,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudBuildService.build.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceBuild).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.build.pushedArtifacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuild).GetPushedArtifacts()).ToDataRes(types.Array(types.Resource("gcp.project.cloudBuildService.build.artifact")))
+	},
+	"gcp.project.cloudBuildService.build.artifact.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).GetKind()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.build.artifact.uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).GetUri()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.build.artifact.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).GetDigest()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.build.artifact.artifactRegistryPackage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).GetArtifactRegistryPackage()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.build.artifact.ociMediaType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).GetOciMediaType()).ToDataRes(types.String)
 	},
 	"gcp.project.assetService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAssetService).GetProjectId()).ToDataRes(types.String)
@@ -54295,6 +54385,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudBuildServiceTrigger).EventType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).BitbucketServer, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).DeveloperConnect, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.projectKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).ProjectKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.repoSlug": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).RepoSlug, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.bitbucketServerConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).BitbucketServerConfig, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceBitbucketServerConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PushBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PushTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushInvertRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PushInvertRegex, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PullRequestBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestCommentControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PullRequestCommentControl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pullRequestInvertRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).PullRequestInvertRegex, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.gitRepositoryLink": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GitRepositoryLink, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.gitRepositoryLinkType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).GitRepositoryLinkType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PushBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PushTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pushInvertRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PushInvertRegex, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PullRequestBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestCommentControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PullRequestCommentControl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.developerConnectEventConfig.pullRequestInvertRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig).PullRequestInvertRegex, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).__id, ok = v.Value.(string)
 		return
@@ -54553,6 +54727,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudBuildService.build.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceBuild).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.pushedArtifacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuild).PushedArtifacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.artifactRegistryPackage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).ArtifactRegistryPackage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.build.artifact.ociMediaType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBuildArtifact).OciMediaType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.assetService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -127883,6 +128085,8 @@ type mqlGcpProjectCloudBuildServiceTrigger struct {
 	CreateTime            plugin.TValue[*time.Time]
 	IncludeBuildLogs      plugin.TValue[string]
 	EventType             plugin.TValue[string]
+	BitbucketServer       plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig]
+	DeveloperConnect      plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig]
 }
 
 // createGcpProjectCloudBuildServiceTrigger creates a new instance of this resource
@@ -128000,6 +128204,189 @@ func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIncludeBuildLogs() *plugin.TV
 
 func (c *mqlGcpProjectCloudBuildServiceTrigger) GetEventType() *plugin.TValue[string] {
 	return &c.EventType
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetBitbucketServer() *plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig] {
+	return &c.BitbucketServer
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetDeveloperConnect() *plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig] {
+	return &c.DeveloperConnect
+}
+
+// mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig for the gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig resource
+type mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfigInternal
+	ProjectKey                plugin.TValue[string]
+	RepoSlug                  plugin.TValue[string]
+	BitbucketServerConfig     plugin.TValue[*mqlGcpProjectCloudBuildServiceBitbucketServerConfig]
+	PushBranch                plugin.TValue[string]
+	PushTag                   plugin.TValue[string]
+	PushInvertRegex           plugin.TValue[bool]
+	PullRequestBranch         plugin.TValue[string]
+	PullRequestCommentControl plugin.TValue[string]
+	PullRequestInvertRegex    plugin.TValue[bool]
+}
+
+// createGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig creates a new instance of this resource
+func createGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) MqlName() string {
+	return "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig"
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetProjectKey() *plugin.TValue[string] {
+	return &c.ProjectKey
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetRepoSlug() *plugin.TValue[string] {
+	return &c.RepoSlug
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetBitbucketServerConfig() *plugin.TValue[*mqlGcpProjectCloudBuildServiceBitbucketServerConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectCloudBuildServiceBitbucketServerConfig](&c.BitbucketServerConfig, func() (*mqlGcpProjectCloudBuildServiceBitbucketServerConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig", c.__id, "bitbucketServerConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig), nil
+			}
+		}
+
+		return c.bitbucketServerConfig()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPushBranch() *plugin.TValue[string] {
+	return &c.PushBranch
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPushTag() *plugin.TValue[string] {
+	return &c.PushTag
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPushInvertRegex() *plugin.TValue[bool] {
+	return &c.PushInvertRegex
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPullRequestBranch() *plugin.TValue[string] {
+	return &c.PullRequestBranch
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPullRequestCommentControl() *plugin.TValue[string] {
+	return &c.PullRequestCommentControl
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig) GetPullRequestInvertRegex() *plugin.TValue[bool] {
+	return &c.PullRequestInvertRegex
+}
+
+// mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig for the gcp.project.cloudBuildService.trigger.developerConnectEventConfig resource
+type mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfigInternal it will be used here
+	GitRepositoryLink         plugin.TValue[string]
+	GitRepositoryLinkType     plugin.TValue[string]
+	PushBranch                plugin.TValue[string]
+	PushTag                   plugin.TValue[string]
+	PushInvertRegex           plugin.TValue[bool]
+	PullRequestBranch         plugin.TValue[string]
+	PullRequestCommentControl plugin.TValue[string]
+	PullRequestInvertRegex    plugin.TValue[bool]
+}
+
+// createGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig creates a new instance of this resource
+func createGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudBuildService.trigger.developerConnectEventConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) MqlName() string {
+	return "gcp.project.cloudBuildService.trigger.developerConnectEventConfig"
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetGitRepositoryLink() *plugin.TValue[string] {
+	return &c.GitRepositoryLink
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetGitRepositoryLinkType() *plugin.TValue[string] {
+	return &c.GitRepositoryLinkType
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPushBranch() *plugin.TValue[string] {
+	return &c.PushBranch
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPushTag() *plugin.TValue[string] {
+	return &c.PushTag
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPushInvertRegex() *plugin.TValue[bool] {
+	return &c.PushInvertRegex
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPullRequestBranch() *plugin.TValue[string] {
+	return &c.PullRequestBranch
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPullRequestCommentControl() *plugin.TValue[string] {
+	return &c.PullRequestCommentControl
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig) GetPullRequestInvertRegex() *plugin.TValue[bool] {
+	return &c.PullRequestInvertRegex
 }
 
 // mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig for the gcp.project.cloudBuildService.trigger.githubEventsConfig resource
@@ -128576,6 +128963,7 @@ type mqlGcpProjectCloudBuildServiceBuild struct {
 	IamServiceAccount plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
 	Substitutions     plugin.TValue[map[string]any]
 	Tags              plugin.TValue[[]any]
+	PushedArtifacts   plugin.TValue[[]any]
 }
 
 // createGcpProjectCloudBuildServiceBuild creates a new instance of this resource
@@ -128709,6 +129097,86 @@ func (c *mqlGcpProjectCloudBuildServiceBuild) GetSubstitutions() *plugin.TValue[
 
 func (c *mqlGcpProjectCloudBuildServiceBuild) GetTags() *plugin.TValue[[]any] {
 	return &c.Tags
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuild) GetPushedArtifacts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PushedArtifacts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.build", c.__id, "pushedArtifacts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pushedArtifacts()
+	})
+}
+
+// mqlGcpProjectCloudBuildServiceBuildArtifact for the gcp.project.cloudBuildService.build.artifact resource
+type mqlGcpProjectCloudBuildServiceBuildArtifact struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCloudBuildServiceBuildArtifactInternal it will be used here
+	Kind                    plugin.TValue[string]
+	Uri                     plugin.TValue[string]
+	Digest                  plugin.TValue[string]
+	ArtifactRegistryPackage plugin.TValue[string]
+	OciMediaType            plugin.TValue[string]
+}
+
+// createGcpProjectCloudBuildServiceBuildArtifact creates a new instance of this resource
+func createGcpProjectCloudBuildServiceBuildArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudBuildServiceBuildArtifact{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudBuildService.build.artifact", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) MqlName() string {
+	return "gcp.project.cloudBuildService.build.artifact"
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) GetUri() *plugin.TValue[string] {
+	return &c.Uri
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) GetArtifactRegistryPackage() *plugin.TValue[string] {
+	return &c.ArtifactRegistryPackage
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBuildArtifact) GetOciMediaType() *plugin.TValue[string] {
+	return &c.OciMediaType
 }
 
 // mqlGcpProjectAssetService for the gcp.project.assetService resource
