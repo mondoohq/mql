@@ -38,6 +38,9 @@ func TestParseFwupd(t *testing.T) {
 	assert.False(t, ime.Updatable)
 	assert.Len(t, ime.Guid, 2)
 	assert.Contains(t, ime.Purl, "pkg:generic/intel-corporation/intel-management-engine@14.1.53.1649")
+	// No Releases key: fwupd has no metadata for the device.
+	assert.NotNil(t, ime.Releases)
+	assert.Empty(t, ime.Releases)
 
 	// UEFI Device — has "updatable" flag
 	uefi := devices[1]
@@ -240,6 +243,57 @@ func TestParseFwupdNoDevices(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, devices)
 	assert.Empty(t, devices)
+}
+
+// Measured: fwupdmgr 2.0.20 on Ubuntu 24.04 with the fwupd test device at
+// 1.2.2 and the fwupd-tests and lvfs remotes offering 1.2.3 and 1.2.4.
+func TestParseFwupdUpdateAvailable(t *testing.T) {
+	f, err := os.Open("testdata/fwupd_update_available_2.0.20.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	devices, err := ParseFwupd(f)
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	assert.Equal(t, "1.2.2", devices[0].Version)
+
+	releases := devices[0].Releases
+	require.Len(t, releases, 3)
+	assert.Equal(t, Release{
+		Name:     "FakeDevice",
+		Version:  "1.2.4",
+		Summary:  "Firmware for the ACME Corp Integrated Webcam",
+		Vendor:   "LVFS",
+		RemoteId: "lvfs",
+		Created:  1705795200,
+		Flags:    []string{"trusted-metadata", "is-upgrade"},
+		Upgrade:  true,
+	}, releases[1])
+	assert.True(t, releases[0].Upgrade)
+	assert.Equal(t, "1.2.3", releases[2].Version)
+	assert.True(t, releases[2].Upgrade)
+}
+
+// Measured: the same host after fwupdmgr update installed 1.2.4. The
+// releases of the installed version carry no direction flag, and 1.2.3 is a
+// downgrade.
+func TestParseFwupdUpToDate(t *testing.T) {
+	f, err := os.Open("testdata/fwupd_up_to_date_2.0.20.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	devices, err := ParseFwupd(f)
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	assert.Equal(t, "1.2.4", devices[0].Version)
+
+	releases := devices[0].Releases
+	require.Len(t, releases, 3)
+	for _, r := range releases {
+		assert.False(t, r.Upgrade, r.RemoteId+" "+r.Version)
+	}
+	assert.Equal(t, "1.2.3", releases[2].Version)
+	assert.Contains(t, releases[2].Flags, "is-downgrade")
 }
 
 // Synthetic: any other error object is returned with its code, so the caller

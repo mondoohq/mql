@@ -663,6 +663,34 @@ private firmware.device @defaults("name version vendor") {
   updatable bool
   // Package URL
   purl string
+  // Firmware releases published for this device
+  //
+  // The releases in the update metadata fwupd has downloaded, for Linux. A
+  // release with `upgrade` set is newer than the installed version, so
+  // `releases.any(upgrade)` finds a device with a pending firmware update.
+  // Empty when fwupd has no metadata for the device, which is also the case
+  // when the metadata was never downloaded. Null on macOS and Windows.
+  releases []firmware.release
+}
+
+// Firmware release published for a device
+private firmware.release @defaults("version upgrade remoteId") {
+  // Release name
+  name string
+  // Firmware version of the release
+  version string
+  // Release summary
+  summary string
+  // Vendor that published the release
+  vendor string
+  // ID of the fwupd remote that offers the release (e.g., "lvfs")
+  remoteId string
+  // Time the release was published
+  created time
+  // Release flags (e.g., "is-upgrade", "trusted-metadata")
+  flags []string
+  // Whether installing the release raises the device's firmware version
+  upgrade bool
 }
 
 // Operating system information
