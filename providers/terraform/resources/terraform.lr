@@ -25,7 +25,12 @@ terraform @root {
   // files. Values are surfaced verbatim, without resolving var.* or
   // local.* references.
   tfvars() dict
-  // All referenced Terraform modules
+  // Modules installed for the configuration
+  //
+  // Read from `.terraform/modules/modules.json`, which `terraform init` or
+  // `tofu init` writes, so it lists the module calls of an initialized
+  // configuration and not of the HCL alone. The root module itself is not
+  // listed. Null when the scanned directory has no `modules.json`.
   modules() []terraform.module
   // Raw HCL blocks
   blocks() []terraform.block

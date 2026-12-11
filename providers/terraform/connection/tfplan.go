@@ -24,8 +24,11 @@ type Plan struct {
 	ResourceDrift      []ResourceChange   `json:"resource_drift,omitempty"`
 	RelevantAttributes []resourceAttr     `json:"relevant_attributes,omitempty"`
 	OutputChanges      map[string]change  `json:"output_changes,omitempty"`
-	Applyable          bool               `json:"applyable,omitempty"`
-	Errored            bool               `json:"errored,omitempty"`
+	// Applyable and Errored are pointers because not every writer emits them:
+	// OpenTofu omits `applyable` entirely, and older Terraform releases omit
+	// both. An absent key stays nil rather than reading as false.
+	Applyable *bool `json:"applyable,omitempty"`
+	Errored   *bool `json:"errored,omitempty"`
 }
 
 type plannedStateValues struct {

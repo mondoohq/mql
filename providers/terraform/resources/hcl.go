@@ -90,9 +90,15 @@ func (t *mqlTerraform) modules() ([]any, error) {
 		return nil, nil
 	}
 
-	var mqlModules []any
+	mqlModules := []any{}
 	for i := range manifest.Records {
 		record := manifest.Records[i]
+		// Every modules.json carries a record for the root module itself, with
+		// an empty key and source. It is the configuration under scan, not a
+		// module it references.
+		if record.Key == "" {
+			continue
+		}
 
 		r, err := CreateResource(t.MqlRuntime, "terraform.module", map[string]*llx.RawData{
 			"key":     llx.StringData(record.Key),
@@ -1469,7 +1475,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 		return nil, &mqlTerraformSettings{
 			Block:             plugin.TValue[*mqlTerraformBlock]{State: plugin.StateIsSet | plugin.StateIsNull},
 			RequiredProviders: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{}},
-			Backend:           plugin.TValue[any]{State: plugin.StateIsSet, Data: []any{}},
+			Backend:           plugin.TValue[any]{State: plugin.StateIsSet, Data: map[string]any{}},
 		}, nil
 	}
 
@@ -1478,6 +1484,10 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 	// as much information as possible back
 	args["block"] = llx.ResourceData(blocks[0], "terraform.block")
 	requiredProviders := []any{}
+	// The same requirement declared in several files (the root and a local
+	// module both pinning hashicorp/aws "~> 5.0") would show up as identical
+	// entries that nothing tells apart, so list each requirement once.
+	seenProviders := map[string]struct{}{}
 	args["backend"] = llx.DictData(map[string]any{})
 
 	for _, settingsBlock := range blocks {
@@ -1504,6 +1514,11 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 						// Shorthand syntax: aws = "~> 3.74"
 						version = v
 					}
+					seenKey := name + "\x00" + source + "\x00" + version
+					if _, ok := seenProviders[seenKey]; ok {
+						continue
+					}
+					seenProviders[seenKey] = struct{}{}
 					// Qualify the cache key by the file that declares the
 					// constraint. This init deliberately collects the
 					// required_providers of EVERY `terraform {}` block in the
