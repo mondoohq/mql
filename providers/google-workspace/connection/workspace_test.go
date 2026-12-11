@@ -40,6 +40,8 @@ func TestDefaultWorkspaceClientScopes(t *testing.T) {
 		"https://www.googleapis.com/auth/cloud-identity.groups.readonly",
 		"https://www.googleapis.com/auth/cloud-identity.devices.readonly",
 		"https://www.googleapis.com/auth/cloud-identity.policies.readonly",
+		// chat
+		"https://www.googleapis.com/auth/chat.admin.spaces.readonly",
 	}
 	assert.ElementsMatch(t, want, DefaultWorkspaceClientScopes)
 }

@@ -18,7 +18,8 @@ option root = "googleworkspace"
 // endpoints (Chrome OS, Android, iOS, Windows, macOS, Linux) reported
 // through Google endpoint management and endpoint verification, and the
 // admin-configured policy settings resolved across the organization
-// through the Cloud Identity Policy API. This is the surface auditors
+// through the Cloud Identity Policy API, and the Google Chat spaces with
+// their external-access, history and permission settings. This is the surface auditors
 // use for identity hygiene, sharing reviews, 2-step-verification
 // enforcement checks, device-compliance audits, and domain-wide
 // security-posture review.
@@ -61,6 +62,12 @@ googleworkspace @root {
   mobileDevices() []googleworkspace.mobileDevice
   // Admin role assignments to users and groups across the organization
   roleAssignments() []googleworkspace.role.assignment
+  // Google Chat spaces in the organization
+  //
+  // Every named space of the customer as an administrator sees it, including
+  // spaces the impersonated administrator is not a member of. Group chats and
+  // direct messages are not included.
+  chatSpaces() []googleworkspace.chatSpace
 }
 
 // Google Workspace calendar
@@ -1040,6 +1047,83 @@ private googleworkspace.policy @defaults("settingType type orgUnit") {
   // value carries `webSessionDuration`, while a `settings/security.password`
   // value carries `allowedStrength`, `minimumLength`, and `enforceRequirementsAtLogin`.
   value dict
+}
+
+// Google Chat space
+//
+// Named Google Chat space in the organization, as returned by the Chat API
+// admin space search. Covers whether people outside the organization can be
+// members (`externalUserAllowed`), whether message history is kept
+// (`spaceHistoryState`), who can discover and join the space (`accessState`,
+// `audience`), how many people and groups joined it, when it was last active,
+// and which space roles may manage members, post messages or change settings
+// (`permissionSettings`). The `name` field identifies the space, for example
+// `googleworkspace.chatSpaces.where(externalUserAllowed)`. Requires a service
+// account impersonating an administrator with the manage chat and spaces
+// conversations privilege and the `chat.admin.spaces.readonly` scope.
+private googleworkspace.chatSpace @defaults("displayName spaceType externalUserAllowed") {
+  // Resource name of the space in the format spaces/{space}
+  name string
+  // Display name of the space
+  displayName string
+  // Space type
+  //
+  // One of `SPACE`, `GROUP_CHAT`, or `DIRECT_MESSAGE`. The admin space search
+  // returns `SPACE` only.
+  spaceType string
+  // Threading state
+  //
+  // One of `THREADED_MESSAGES`, `GROUPED_MESSAGES`, or `UNTHREADED_MESSAGES`.
+  spaceThreadingState string
+  // Message history state
+  //
+  // `HISTORY_ON` keeps messages for as long as the organization's Vault
+  // retention rules specify. `HISTORY_OFF` keeps messages for 24 hours.
+  spaceHistoryState string
+  // Whether any Google Chat user, including users outside the organization, can be a member
+  externalUserAllowed bool
+  // Access state
+  //
+  // `PRIVATE` when only individually added or invited users and groups can
+  // discover and access the space, `DISCOVERABLE` when a target audience can
+  // also discover and join it.
+  accessState string
+  // Resource name of the target audience that can discover and join the space
+  //
+  // In the format audiences/{audience}, for example `audiences/default` for the
+  // organization's default audience. Empty when no target audience is set.
+  audience string
+  // Number of human users that joined the space directly, not through a group
+  joinedDirectHumanUserCount int
+  // Number of groups that joined the space directly
+  joinedGroupCount int
+  // Time the space was created
+  createTime time
+  // Time of the last message in the space
+  lastActiveTime time
+  // Whether a Google Workspace administrator created the space (direct messages with a Chat app)
+  adminInstalled bool
+  // Whether the space was created in import mode as part of a data migration
+  importMode bool
+  // Time the space is deleted if it is still in import mode
+  importModeExpireTime time
+  // URI a user opens to access the space
+  spaceUri string
+  // Space permission settings
+  //
+  // Keyed by setting (`manageMembersAndGroups`, `modifySpaceDetails`,
+  // `toggleHistory`, `useAtMentionAll`, `manageApps`, `manageWebhooks`,
+  // `postMessages`, `replyMessages`, `viewSpaceMembership`). Each value carries
+  // `managersAllowed`, `assistantManagersAllowed`, and `membersAllowed`. Null
+  // when the API does not return permission settings for the space.
+  permissionSettings dict
+  // Session state
+  //
+  // `NOT_SUPPORTED` when the space has no session support, `THREAD` when it
+  // supports sessions based on threads.
+  sessionState string
+  // Time session support became enabled for the space
+  sessionEnableTime time
 }
 
 // Chrome OS device

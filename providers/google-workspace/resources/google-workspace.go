@@ -13,6 +13,7 @@ import (
 	directory "google.golang.org/api/admin/directory/v1"
 	reports "google.golang.org/api/admin/reports/v1"
 	"google.golang.org/api/calendar/v3"
+	chat "google.golang.org/api/chat/v1"
 	cloudidentity "google.golang.org/api/cloudidentity/v1"
 	"google.golang.org/api/groupssettings/v1"
 	"google.golang.org/api/option"
@@ -213,4 +214,13 @@ func groupSettingsService(conn *connection.GoogleWorkspaceConnection, scopes ...
 
 	groupssettingsService, err := groupssettings.NewService(context.Background(), option.WithHTTPClient(client))
 	return groupssettingsService, err
+}
+
+func chatService(conn *connection.GoogleWorkspaceConnection) (*chat.Service, error) {
+	client, err := conn.Client(chat.ChatAdminSpacesReadonlyScope)
+	if err != nil {
+		return nil, err
+	}
+
+	return chat.NewService(context.Background(), option.WithHTTPClient(client))
 }
