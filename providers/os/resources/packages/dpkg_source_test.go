@@ -621,3 +621,150 @@ func TestOpenPGPKeysMultipleArmoredBlocks(t *testing.T) {
 		assert.Contains(t, keys, "51D6647EC21AD6EA")
 	})
 }
+
+func TestDpkgSourcesBaseRelease(t *testing.T) {
+	keyMirror := []string{"AAAA111122223333"}
+	keyVendor := []string{"BBBB111122223333"}
+	hostPkgs := []Package{
+		debPkg("dpkg", "1.22.21", "amd64"),
+		debPkg("libc6", "2.41-12", "amd64"),
+		debPkg("base-files", "13.8", "amd64"),
+		debPkg("haproxy", "3.0.11-1", "amd64"),
+		debPkg("apache2", "2.4.65-1", "amd64"),
+	}
+	list := func(r *aptRelease, names ...string) map[string][]aptIndexEntry {
+		out := map[string][]aptIndexEntry{}
+		for _, n := range names {
+			for _, p := range hostPkgs {
+				if p.Name == n {
+					out[n] = append(out[n], aptIndexEntry{version: p.Version, arch: p.Arch, release: r})
+				}
+			}
+		}
+		return out
+	}
+	merge := func(ms ...map[string][]aptIndexEntry) aptIndexes {
+		idx := aptIndexes{any: true, complete: true, byName: map[string][]aptIndexEntry{}}
+		for _, m := range ms {
+			for k, v := range m {
+				idx.byName[k] = append(idx.byName[k], v...)
+			}
+		}
+		return idx
+	}
+	osSource := func(name string) Source {
+		return Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: name}
+	}
+	vendorSource := func(name string) Source {
+		return Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: name}
+	}
+	anchors := []string{"dpkg", "libc6", "base-files"}
+
+	tests := []struct {
+		name string
+		pkgs []Package
+		idx  func() aptIndexes
+		want map[string]Source
+	}{
+		{
+			name: "a mirror that lists the base system is the operating system's, whoever signed it",
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", trustKnown: true, issuers: keyMirror}
+				return merge(list(m, append(anchors, "haproxy")...))
+			},
+			want: map[string]Source{"haproxy": osSource("Pulp 3"), "libc6": osSource("Pulp 3")},
+		},
+		{
+			name: "a second suite of the mirror with no anchor, signed by the same key, is the operating system's",
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", trustKnown: true, issuers: keyMirror}
+				sec := &aptRelease{origin: "Pulp 3 security", trustKnown: true, issuers: []string{"CCCC111122223333", keyMirror[0]}}
+				return merge(list(m, anchors...), list(sec, "haproxy"))
+			},
+			want: map[string]Source{"haproxy": osSource("Pulp 3 security"), "dpkg": osSource("Pulp 3")},
+		},
+		{
+			name: "a vendor release with another key stays a vendor's next to a mirror",
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", trustKnown: true, issuers: keyMirror}
+				v := &aptRelease{origin: "Apache", trustKnown: true, issuers: keyVendor}
+				return merge(list(m, anchors...), list(v, "apache2"))
+			},
+			want: map[string]Source{"apache2": vendorSource("Apache"), "libc6": osSource("Pulp 3")},
+		},
+		{
+			name: "a release that lists only base-files does not qualify",
+			idx: func() aptIndexes {
+				v := &aptRelease{origin: "Armbian", trustKnown: true, issuers: keyVendor}
+				return merge(list(v, "base-files", "haproxy"))
+			},
+			want: map[string]Source{"haproxy": vendorSource("Armbian"), "base-files": vendorSource("Armbian")},
+		},
+		{
+			name: "an unsigned release that lists the base system is the operating system's",
+			idx: func() aptIndexes {
+				m := &aptRelease{host: "repo.example/debian", trustKnown: true}
+				return merge(list(m, append(anchors, "haproxy")...))
+			},
+			want: map[string]Source{"haproxy": osSource("repo.example/debian")},
+		},
+		{
+			name: "an unsigned release without the base system is unchanged",
+			idx: func() aptIndexes {
+				m := &aptRelease{host: "repo.example/debian", trustKnown: true}
+				v := &aptRelease{origin: "Local", trustKnown: true}
+				return merge(list(m, anchors...), list(v, "haproxy"))
+			},
+			want: map[string]Source{"haproxy": vendorSource("Local")},
+		},
+		{
+			name: "a base release is the operating system's when the keys are unknown",
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", issuers: keyMirror}
+				return merge(list(m, append(anchors, "haproxy")...))
+			},
+			want: map[string]Source{"haproxy": osSource("Pulp 3")},
+		},
+		{
+			name: "a release without the base system stays unknown when the keys are unknown",
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", issuers: keyMirror}
+				v := &aptRelease{origin: "Apache", issuers: keyVendor}
+				return merge(list(m, anchors...), list(v, "apache2"))
+			},
+			want: map[string]Source{"apache2": {Channel: ChannelUnknown, Name: "Apache"}},
+		},
+		{
+			name: "a signed Debian release next to vendor releases is unchanged",
+			idx: func() aptIndexes {
+				d := &aptRelease{origin: "Debian", trustKnown: true, osSigned: true, issuers: []string{"DDDD111122223333"}}
+				v := &aptRelease{origin: "Apache", trustKnown: true, issuers: keyVendor}
+				return merge(list(d, append(anchors, "haproxy")...), list(v, "apache2"))
+			},
+			want: map[string]Source{"haproxy": osSource("Debian"), "apache2": vendorSource("Apache")},
+		},
+		{
+			name: "fewer than two anchors installed: the rule does not apply",
+			pkgs: []Package{debPkg("libc6", "2.41-12", "amd64"), debPkg("haproxy", "3.0.11-1", "amd64")},
+			idx: func() aptIndexes {
+				m := &aptRelease{origin: "Pulp 3", trustKnown: true, issuers: keyMirror}
+				return merge(list(m, "libc6", "haproxy"))
+			},
+			want: map[string]Source{"haproxy": vendorSource("Pulp 3")},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pkgs := hostPkgs
+			if tc.pkgs != nil {
+				pkgs = tc.pkgs
+			}
+			got := dpkgSources(pkgs, tc.idx(), "debian")
+			for i, p := range pkgs {
+				if want, ok := tc.want[p.Name]; ok {
+					assert.Equal(t, want, got[i], p.Name)
+				}
+			}
+		})
+	}
+}
