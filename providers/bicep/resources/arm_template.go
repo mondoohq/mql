@@ -108,6 +108,108 @@ func (t *mqlBicepTemplate) contentVersion() (string, error) {
 	return tmpl.ContentVersion, nil
 }
 
+func (t *mqlBicepTemplate) languageVersion() (string, error) {
+	tmpl := t.getARMTemplate()
+	if tmpl == nil {
+		return "", nil
+	}
+	return tmpl.LanguageVersion, nil
+}
+
+// armGenerator is the `metadata._generator` block the Bicep compiler writes.
+type armGenerator struct {
+	Name         string `json:"name"`
+	Version      string `json:"version"`
+	TemplateHash string `json:"templateHash"`
+}
+
+// armTemplateGenerator decodes `metadata._generator` from a template's raw
+// top-level metadata. It returns nil when the template has no metadata, no
+// generator block, or one that is not an object.
+func armTemplateGenerator(metadata json.RawMessage) *armGenerator {
+	if len(metadata) == 0 {
+		return nil
+	}
+	var md struct {
+		Generator json.RawMessage `json:"_generator"`
+	}
+	if err := json.Unmarshal(metadata, &md); err != nil || len(md.Generator) == 0 {
+		return nil
+	}
+	var g armGenerator
+	if err := json.Unmarshal(md.Generator, &g); err != nil {
+		return nil
+	}
+	return &g
+}
+
+func (t *mqlBicepTemplate) generator() (*mqlBicepTemplateGenerator, error) {
+	tmpl := t.getARMTemplate()
+	var g *armGenerator
+	if tmpl != nil {
+		g = armTemplateGenerator(tmpl.Metadata)
+	}
+	if g == nil {
+		t.Generator.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	id, err := t.id()
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(t.MqlRuntime, "bicep.template.generator", map[string]*llx.RawData{
+		"__id":         llx.StringData(id + ":generator"),
+		"name":         llx.StringData(g.Name),
+		"version":      llx.StringData(g.Version),
+		"templateHash": llx.StringData(g.TemplateHash),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlBicepTemplateGenerator), nil
+}
+
+func (t *mqlBicepTemplate) definitionNames() ([]any, error) {
+	tmpl := t.getARMTemplate()
+	if tmpl == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(sortedKeys(tmpl.Definitions)), nil
+}
+
+// armFunctionNamespaces returns the `namespace` of each entry of a template's
+// `functions` array, in template order. Entries that are not objects or carry
+// no namespace are skipped.
+func armFunctionNamespaces(functions json.RawMessage) []string {
+	if len(functions) == 0 {
+		return nil
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(functions, &entries); err != nil {
+		log.Debug().Err(err).Msg("ARM template `functions` is not an array")
+		return nil
+	}
+	out := make([]string, 0, len(entries))
+	for _, raw := range entries {
+		var fn struct {
+			Namespace string `json:"namespace"`
+		}
+		if err := json.Unmarshal(raw, &fn); err != nil || fn.Namespace == "" {
+			continue
+		}
+		out = append(out, fn.Namespace)
+	}
+	return out
+}
+
+func (t *mqlBicepTemplate) functionNamespaces() ([]any, error) {
+	tmpl := t.getARMTemplate()
+	if tmpl == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(armFunctionNamespaces(tmpl.Functions)), nil
+}
+
 // parameters/variables/outputs return an empty slice (not nil) when the
 // ARM template is unavailable. The connection layer already distinguishes
 // "no ARM template at all" by returning a nil bicep.template resource, so

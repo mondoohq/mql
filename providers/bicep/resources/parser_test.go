@@ -1437,3 +1437,103 @@ func TestParseBicepNestedResources(t *testing.T) {
 		assert.Empty(t, kv.parent)
 	})
 }
+
+func TestParseExtensionStatements(t *testing.T) {
+	// The `extension kubernetes with {...} as k8s` form is measured: Bicep CLI
+	// 0.46.1 (2026-12-10) compiles it into an `imports.k8s` entry. Bicep 0.46.1
+	// rejects the `provider` and `import ... with` forms, which older files
+	// still carry; those cases are synthetic, written from the older syntax.
+	src := `@secure()
+param kubeConfig string
+
+extension kubernetes with {
+  namespace: 'default'
+  kubeConfig: kubeConfig
+} as k8s
+
+extension microsoftGraphV1
+extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview' as graph
+extension 'br/public:extensions/custom:1.2.3' // trailing comment
+extension 'br:example.azurecr.io/ext/foo@sha256:abc123' as foo
+
+provider kubernetes with {
+  namespace: 'default' // as notAnAlias
+  kubeConfig: ''
+} as legacyK8s
+provider 'microsoftGraph@1.0.0'
+
+import 'kubernetes@1.0.0' with { namespace: 'x as y', kubeConfig: '' } as importedK8s
+import 'az@2.0.0'
+import { sku } from './shared.bicep'
+import * as shared from './shared.bicep'
+
+resource ns 'core/Namespace@v1' = {
+  metadata: { name: 'demo' }
+}
+`
+	got := parseBicep(src)
+	assert.Equal(t, []parsedExtension{
+		{name: "kubernetes", alias: "k8s", source: "kubernetes"},
+		{name: "microsoftGraphV1", source: "microsoftGraphV1"},
+		{
+			name:    "mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0",
+			alias:   "graph",
+			version: "0.1.8-preview",
+			source:  "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview",
+		},
+		{name: "extensions/custom", version: "1.2.3", source: "br/public:extensions/custom:1.2.3"},
+		{name: "example.azurecr.io/ext/foo", alias: "foo", version: "sha256:abc123", source: "br:example.azurecr.io/ext/foo@sha256:abc123"},
+		{name: "kubernetes", alias: "legacyK8s", source: "kubernetes", legacy: true},
+		{name: "microsoftGraph", version: "1.0.0", source: "microsoftGraph@1.0.0", legacy: true},
+		{name: "kubernetes", alias: "importedK8s", version: "1.0.0", source: "kubernetes@1.0.0", legacy: true},
+		{name: "az", version: "2.0.0", source: "az@2.0.0", legacy: true},
+	}, got.extensions)
+
+	// The provider-style imports stay imports too.
+	sources := make([]string, 0, len(got.imports))
+	for _, imp := range got.imports {
+		sources = append(sources, imp.source)
+	}
+	assert.Equal(t, []string{"kubernetes@1.0.0", "az@2.0.0", "./shared.bicep", "./shared.bicep"}, sources)
+
+	// The extension statements don't disturb the declarations around them.
+	require.Len(t, got.parameters, 1)
+	require.Len(t, got.resources, 1)
+	assert.Equal(t, "core/Namespace@v1", got.resources[0].typ+"@"+got.resources[0].apiVersion)
+}
+
+func TestParseExtensionDeclRejectsMalformed(t *testing.T) {
+	// Synthetic: statements that start with an extension keyword but aren't
+	// extension declarations.
+	for _, text := range []string{
+		"extension",
+		"extension 'unterminated",
+		"extension kubernetes with",
+		"extension kubernetes as",
+		"extension kubernetes extra tokens",
+		"import { sku } from './shared.bicep'",
+		"import * as shared from './shared.bicep'",
+		"import kubernetes",
+	} {
+		_, ok := parseExtensionDecl(text)
+		assert.False(t, ok, text)
+	}
+}
+
+func TestSplitExtensionRef(t *testing.T) {
+	cases := []struct{ ref, name, version string }{
+		{"kubernetes", "kubernetes", ""},
+		{"kubernetes@1.0.0", "kubernetes", "1.0.0"},
+		{"br:mcr.microsoft.com/bicep/extensions/microsoftgraph/beta:0.1.8-preview", "mcr.microsoft.com/bicep/extensions/microsoftgraph/beta", "0.1.8-preview"},
+		{"br/public:path/ext:1.2.3", "path/ext", "1.2.3"},
+		{"br:registry.io/path/ext@sha256:abc", "registry.io/path/ext", "sha256:abc"},
+		// Synthetic: a registry with a port and no tag keeps the port.
+		{"br:localhost:5000/ext", "localhost:5000/ext", ""},
+		{"br:localhost:5000/ext:2.0", "localhost:5000/ext", "2.0"},
+	}
+	for _, tc := range cases {
+		name, version := splitExtensionRef(tc.ref)
+		assert.Equal(t, tc.name, name, tc.ref)
+		assert.Equal(t, tc.version, version, tc.ref)
+	}
+}

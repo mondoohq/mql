@@ -46,6 +46,11 @@ bicep @root {
   // too, so its resources appear both here and in `resources`. Version control
   // directories and `node_modules` are not scanned.
   templates() []bicep.template
+  // Bicep configuration of the scanned project
+  //
+  // The `bicepconfig.json` in the scanned directory, or next to the scanned
+  // file when the scan names a single file. Null when there is none.
+  config() bicep.config
 }
 
 // Bicep source file
@@ -82,6 +87,13 @@ bicep.file @defaults("path") {
   functions() []bicep.function
   // Import statements
   imports() []bicep.import
+  // Extension statements
+  //
+  // Each `extension` statement of the file, for example `extension kubernetes
+  // with { ... } as k8s` or `extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview' as graph`,
+  // plus the older `provider` statements and `import '<name>@<version>'`
+  // provider imports that declared extensions before the `extension` keyword.
+  extensions() []bicep.file.extension
   // File-level metadata
   //
   // Key/value pairs from `metadata <name> = '<value>'` statements. Only
@@ -692,6 +704,31 @@ bicep.template @defaults("schema") {
   schema() string
   // Content version
   contentVersion() string
+  // ARM template language version
+  //
+  // The template's `languageVersion`, for example `2.0`. `bicep build` sets it
+  // when the source uses user-defined types, functions or extensions, which
+  // also switches `resources` to an object keyed by symbolic name. Empty for a
+  // template that declares none.
+  languageVersion() string
+  // Tool that generated the template
+  //
+  // The `metadata._generator` block the Bicep compiler writes into every
+  // template it builds: the generator name, its version and the template
+  // hash. Null for a template that carries no generator block, such as one
+  // written by hand.
+  generator() bicep.template.generator
+  // Names of the user-defined types in the template
+  //
+  // The keys of the template's `definitions` object, sorted. `bicep build`
+  // emits one entry for each `type` declaration the template uses.
+  definitionNames() []string
+  // Namespaces of the user-defined functions in the template
+  //
+  // The `namespace` of each entry of the template's `functions` array, in
+  // template order. Bicep compiles `func` declarations into the `__bicep`
+  // namespace; a hand-written template names its own.
+  functionNamespaces() []string
   // Compiled parameters
   parameters() []bicep.template.parameter
   // Compiled variables
@@ -700,6 +737,19 @@ bicep.template @defaults("schema") {
   resources() []bicep.template.resource
   // Compiled outputs
   outputs() []bicep.template.output
+}
+
+// Generator of a compiled ARM template
+//
+// The `metadata._generator` block that names the tool which built the
+// template, its version and the hash it computed over the template.
+private bicep.template.generator @defaults("name version") {
+  // Generator name, for example `bicep`
+  name string
+  // Generator version, for example `0.46.1.21595`
+  version string
+  // Template hash the generator computed
+  templateHash string
 }
 
 // Parameter in the compiled ARM template
@@ -820,6 +870,83 @@ bicep.template.resource @defaults("type name") {
   resources() []bicep.template.resource
   // Full manifest
   manifest dict
+}
+
+// Extension statement in a Bicep file
+//
+// One `extension` statement, or an older `provider` or
+// `import '<name>@<version>'` statement that declared an extension.
+private bicep.file.extension @defaults("name alias") {
+  // Extension name
+  //
+  // The identifier of a built-in or configured extension (`kubernetes`,
+  // `microsoftGraphV1`), the name before `@` in a `'<name>@<version>'`
+  // reference, or the repository of an OCI registry reference
+  // (`mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0` for
+  // `br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview`).
+  name string
+  // Alias the file uses for the extension
+  //
+  // The identifier after `as`. Empty when the statement has no `as` clause.
+  alias string
+  // Extension version
+  //
+  // The version after `@` in a `'<name>@<version>'` reference, or the tag or
+  // digest of an OCI registry reference. Empty for an extension named by
+  // identifier, whose version comes from Bicep or from `bicepconfig.json`.
+  version string
+  // Extension reference as written
+  //
+  // The identifier or the quoted reference of the statement without its
+  // quotes, for example `kubernetes` or
+  // `br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview`.
+  source string
+  // Whether the statement uses an older syntax
+  //
+  // True for a `provider` statement and for an `import '<name>@<version>'`
+  // provider import, both of which current Bicep versions reject in favor of
+  // `extension`.
+  legacySyntax bool
+}
+
+// Bicep configuration file
+//
+// The `bicepconfig.json` that applies to the scanned Bicep files: module
+// registry aliases, linter settings and rule levels, enabled experimental
+// features, and the sources of named extensions.
+private bicep.config @defaults("path") {
+  // Path of the configuration file, relative to the scanned directory
+  path string
+  // Module registry and template spec aliases
+  //
+  // The `moduleAliases` object, keyed by alias kind (`br` for registries,
+  // `ts` for template specs) and then by alias name, for example
+  // `moduleAliases.br.public.registry == "mcr.microsoft.com"`.
+  moduleAliases dict
+  // Whether the Bicep linter is enabled
+  //
+  // The `analyzers.core.enabled` setting, true when the file leaves it unset,
+  // since that is the Bicep default.
+  linterEnabled bool
+  // Linter rule levels
+  //
+  // Maps each rule under `analyzers.core.rules` to its `level` (`off`, `info`,
+  // `warning` or `error`), for example
+  // `analyzerRules["outputs-should-not-contain-secrets"] == "error"`. Rules the
+  // file does not configure keep the Bicep default level and are not listed.
+  analyzerRules map[string]string
+  // Experimental features and whether each is enabled
+  //
+  // The `experimentalFeaturesEnabled` object, for example
+  // `experimentalFeatures["extensibility"] == true`.
+  experimentalFeatures map[string]bool
+  // Extension sources by name
+  //
+  // The `extensions` object, which maps the name an `extension` statement uses
+  // to the extension's source, for example
+  // `extensions["graph"] == "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview"`.
+  // Older files use the `providers` key for the same map; both are read.
+  extensions map[string]string
 }
 
 // Bicep declaration source context
