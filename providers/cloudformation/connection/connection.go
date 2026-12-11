@@ -74,6 +74,11 @@ func NewCloudformationConnection(id uint32, asset *inventory.Asset, conf *invent
 
 	// Read the raw bytes up front and parse from them, so we can later extract
 	// the source text a resource/output/parameter spans for file-context.
+	// The provider reads one template. A directory would otherwise fail in
+	// ReadFile with a bare "read <dir>: is a directory".
+	if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+		return nil, fmt.Errorf("%s is a directory, the cloudformation provider reads a single template file: pass the path of the template", path)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

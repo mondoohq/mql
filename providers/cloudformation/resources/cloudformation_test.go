@@ -5,10 +5,14 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/aws-cloudformation/rain/cft/parse"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -17,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/cloudformation/connection"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/syncx"
+	"gopkg.in/yaml.v3"
 )
 
 // loadTemplateFromString writes content to a temp .yaml file and loads it as a
@@ -497,4 +502,131 @@ func TestCloudformationResources(t *testing.T) {
 		require.NotNil(t, env)
 		require.Equal(t, []any{"production", "staging", "dev"}, env.AllowedValues.Data)
 	})
+}
+
+func TestRenderIntrinsic(t *testing.T) {
+	// Synthetic: the value shapes CloudFormation accepts for a string
+	// attribute, written as the parser leaves them after normalizing the
+	// short forms. The document key is `V`.
+	tests := map[string]struct {
+		yaml string
+		want string
+	}{
+		"literal":             {"V: literal-name", "literal-name"},
+		"Sub short form":      {`V: !Sub "${AWS::StackName}-VpcId"`, "${AWS::StackName}-VpcId"},
+		"Sub long form":       {`V: {"Fn::Sub": "${AWS::StackName}-VpcId"}`, "${AWS::StackName}-VpcId"},
+		"Sub with variables":  {"V:\n  Fn::Sub:\n    - \"${Prefix}-table\"\n    - Prefix: !Ref Stage", "${Prefix}-table"},
+		"Ref":                 {`V: !Ref Stage`, "${Stage}"},
+		"GetAtt dotted":       {`V: !GetAtt Table.Arn`, "${Table.Arn}"},
+		"GetAtt list":         {`V: {"Fn::GetAtt": [Table, Arn]}`, "${Table.Arn}"},
+		"Join":                {`V: !Join [":", [!Ref "AWS::StackName", TableArn]]`, "${AWS::StackName}:TableArn"},
+		"Join with Sub part":  {`V: !Join ["-", [!Sub "${AWS::Region}", app]]`, "${AWS::Region}-app"},
+		"ImportValue as JSON": {`V: !ImportValue SharedPrefix`, `{"Fn::ImportValue":"SharedPrefix"}`},
+		"If as JSON":          {`V: !If [IsProd, Retain, Delete]`, `{"Fn::If":["IsProd","Retain","Delete"]}`},
+		"malformed Join":      {`V: {"Fn::Join": "oops"}`, `{"Fn::Join":"oops"}`},
+		"empty mapping":       {`V: {}`, ""},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			tmpl, err := parse.String(tc.yaml)
+			require.NoError(t, err)
+			_, n, err := gatherMapValue(tmpl.Node.Content[0], "V")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, renderIntrinsic(n))
+		})
+	}
+	assert.Equal(t, "", renderIntrinsic(nil))
+}
+
+// Synthetic: nested anchors where every level joins ten aliases of the level
+// below. Fully expanded, the top level is 10^9 characters long; the render must
+// stop at its budget instead.
+func TestRenderIntrinsicBoundsNestedAliases(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("L0: &L0 xxxxxxxxxx\n")
+	for i := 1; i <= 8; i++ {
+		fmt.Fprintf(&sb, "L%d: &L%d {\"Fn::Join\": [\"\", [", i, i)
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprintf(&sb, "*L%d", i-1)
+		}
+		sb.WriteString("]]}\n")
+	}
+	sb.WriteString("V: *L8\n")
+
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(sb.String()), &doc))
+	_, n, err := gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+
+	start := time.Now()
+	got := renderIntrinsic(n)
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.LessOrEqual(t, len(got), maxRenderLen)
+	assert.NotEmpty(t, got)
+
+	// A shallow chain of the same shape renders in full: L2 is 10*10*10 x's.
+	_, n2, err := gatherMapValue(doc.Content[0], "L2")
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("x", 1000), renderIntrinsic(n2))
+}
+
+// Synthetic: nesting deeper than the depth limit stops expanding.
+func TestRenderIntrinsicBoundsDepth(t *testing.T) {
+	y := "V: " + strings.Repeat(`{"Fn::Join": ["", [`, 40) + "x" + strings.Repeat("]]}", 40) + "\n"
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(y), &doc))
+	_, n, err := gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+	assert.Equal(t, "", renderIntrinsic(n))
+
+	shallow := "V: " + strings.Repeat(`{"Fn::Join": ["", [`, 10) + "x" + strings.Repeat("]]}", 10) + "\n"
+	require.NoError(t, yaml.Unmarshal([]byte(shallow), &doc))
+	_, n, err = gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+	assert.Equal(t, "x", renderIntrinsic(n))
+}
+
+// Synthetic: each level merges ten aliases of the level below, so a lookup of
+// an absent key used to search 10^12 mappings. A key that is present is still
+// found through the merges, and an explicit key still wins.
+func TestGatherMapValueNestedMergesBounded(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("M0: &M0 {Type: AWS::S3::Bucket}\n")
+	for i := 1; i <= 12; i++ {
+		fmt.Fprintf(&sb, "M%d: &M%d {<<: [", i, i)
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprintf(&sb, "*M%d", i-1)
+		}
+		sb.WriteString("]}\n")
+	}
+	sb.WriteString("R: {<<: *M12, Condition: IsProd}\n")
+
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(sb.String()), &doc))
+	_, r, err := gatherMapValue(doc.Content[0], "R")
+	require.NoError(t, err)
+
+	start := time.Now()
+	_, _, err = gatherMapValue(r, "Missing")
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.True(t, isAbsentKey(err), err)
+
+	_, v, err := gatherMapValue(r, "Type")
+	require.NoError(t, err)
+	assert.Equal(t, "AWS::S3::Bucket", scalarValue(v))
+
+	_, v, err = gatherMapValue(r, "Condition")
+	require.NoError(t, err)
+	assert.Equal(t, "IsProd", scalarValue(v))
+
+	// A second lookup on the same node starts with a fresh search set.
+	_, v, err = gatherMapValue(r, "Type")
+	require.NoError(t, err)
+	assert.Equal(t, "AWS::S3::Bucket", scalarValue(v))
 }
