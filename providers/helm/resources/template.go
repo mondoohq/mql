@@ -81,6 +81,7 @@ var helmStubFuncs = template.FuncMap{
 
 type mqlHelmTemplateInternal struct {
 	chartName       string
+	chartID         string // __id of the owning chart
 	rawContent      string
 	renderedContent string
 	// renderErr carries the chart-level render failure when the chart's
@@ -91,11 +92,14 @@ type mqlHelmTemplateInternal struct {
 	renderErr error
 }
 
-func newMqlHelmTemplate(runtime *plugin.Runtime, chartName string, t *chart.File, renderedContent string, renderErr error) (*mqlHelmTemplate, error) {
+// newMqlHelmTemplate materializes a chart template. chartID is the owning
+// chart's __id, so same-named charts at different paths (and a subchart
+// rendered on its own) keep their own templates and rendered content.
+func newMqlHelmTemplate(runtime *plugin.Runtime, chartID string, chartName string, t *chart.File, renderedContent string, renderErr error) (*mqlHelmTemplate, error) {
 	rawContent := string(t.Data)
 
 	res, err := CreateResource(runtime, "helm.template", map[string]*llx.RawData{
-		"__id":            llx.StringData("helm.template:" + chartName + ":" + t.Name),
+		"__id":            llx.StringData(chartID + "/template:" + t.Name),
 		"name":            llx.StringData(t.Name),
 		"raw":             llx.StringData(rawContent),
 		"requiresCluster": llx.BoolData(templateUsesLookup(t.Name, rawContent)),
@@ -105,6 +109,7 @@ func newMqlHelmTemplate(runtime *plugin.Runtime, chartName string, t *chart.File
 	}
 	mqlT := res.(*mqlHelmTemplate)
 	mqlT.chartName = chartName
+	mqlT.chartID = chartID
 	mqlT.rawContent = rawContent
 	mqlT.renderedContent = renderedContent
 	mqlT.renderErr = renderErr
@@ -131,7 +136,7 @@ func (t *mqlHelmTemplate) resources() ([]any, error) {
 		return []any{}, nil
 	}
 	templateKey := t.chartName + "/" + t.Name.Data
-	resources, err := parseK8sResources(t.MqlRuntime, templateKey, t.renderedContent, false)
+	resources, err := parseK8sResources(t.MqlRuntime, t.chartID, templateKey, t.renderedContent, false)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +152,9 @@ func (t *mqlHelmTemplate) resources() ([]any, error) {
 }
 
 func (t *mqlHelmTemplate) directives() ([]any, error) {
-	return extractDirectives(t.MqlRuntime, t.Name.Data, t.rawContent)
+	// The template's __id names the directives, so the same template path
+	// in two charts doesn't share one set of cached directives.
+	return extractDirectives(t.MqlRuntime, t.__id, t.rawContent)
 }
 
 // lookupCallRE matches a call to the Helm `lookup` function inside a

@@ -10,6 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/helm/connection"
+	"helm.sh/helm/v3/pkg/chart"
 )
 
 // requiredStringArg reads the selector argument a resource can only be reached
@@ -63,7 +64,10 @@ func initHelmFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 			if f == nil || f.Name != path {
 				continue
 			}
-			mqlFile, err := newMqlHelmFile(runtime, loaded.Chart.Name(), f)
+			if loaded.Chart.Metadata == nil {
+				continue
+			}
+			mqlFile, err := newMqlHelmFile(runtime, topLevelChartID(loaded.Chart.Metadata, loaded.Path), f)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -76,9 +80,11 @@ func initHelmFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 // initHelmTemplate resolves `helm.template(name: "templates/deployment.yaml")`
 // against the loaded charts, for the same reasons as initHelmFile.
 //
-// The template is returned unrendered (no `renderedContent`), because rendering
-// is a chart-wide operation reached through `helm.chart.templates`. That is a
-// visible null rather than a fabricated empty string.
+// Rendering is chart-wide, so the template is resolved through its chart's
+// templates(): the same, fully rendered instance `helm.chart.templates`
+// returns. Building a separate unrendered template under the same __id would
+// blank `rendered` on the shared cached instance, so the answer would depend
+// on which query ran first.
 func initHelmTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	name, err := requiredStringArg(args, "helm.template", "name", `helm.template(name: "templates/deployment.yaml")`)
 	if err != nil {
@@ -93,16 +99,31 @@ func initHelmTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		if loaded.Chart == nil {
 			continue
 		}
-		for _, t := range loaded.Chart.Templates {
-			if t == nil || t.Name != name {
-				continue
+		if loaded.Chart.Metadata == nil || !chartHasTemplate(loaded.Chart.Templates, name) {
+			continue
+		}
+		mqlChart, err := newMqlHelmChart(runtime, loaded.Chart, loaded.Path, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		templates, err := mqlChart.templates()
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, t := range templates {
+			if mqlT, ok := t.(*mqlHelmTemplate); ok && mqlT.Name.Data == name {
+				return args, mqlT, nil
 			}
-			mqlTemplate, err := newMqlHelmTemplate(runtime, loaded.Chart.Name(), t, "", nil)
-			if err != nil {
-				return nil, nil, err
-			}
-			return args, mqlTemplate, nil
 		}
 	}
 	return nil, nil, fmt.Errorf("helm: no chart template named %q", name)
+}
+
+func chartHasTemplate(templates []*chart.File, name string) bool {
+	for _, t := range templates {
+		if t != nil && t.Name == name {
+			return true
+		}
+	}
+	return false
 }

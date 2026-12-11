@@ -116,6 +116,29 @@ func TestDetect(t *testing.T) {
 	assert.Equal(t, "Helm Chart", resp.Asset.Platform.Title)
 	assert.NotEmpty(t, resp.Asset.PlatformIds)
 	assert.Contains(t, resp.Asset.PlatformIds[0], "//platformid.api.mondoo.app/runtime/helm/hash/")
+	// A local chart is identified by its platform ID, not the connection type.
+	assert.Equal(t, resp.Asset.PlatformIds[0], resp.Asset.Id)
+	assert.Equal(t, "Helm Chart directory mychart", resp.Asset.Name)
+}
+
+// A caller who passed --asset-name has already named the asset; detection
+// must keep that name while still deriving identity from the path.
+func TestDetectKeepsAssetName(t *testing.T) {
+	srv := Init()
+	resp, err := srv.Connect(&plugin.ConnectReq{
+		Asset: &inventory.Asset{
+			Name: "payments chart",
+			Connections: []*inventory.Config{
+				{
+					Type:    DefaultConnectionType,
+					Options: map[string]string{"path": "../testdata/mychart"},
+				},
+			},
+		},
+	}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "payments chart", resp.Asset.Name)
+	assert.Contains(t, resp.Asset.Id, "//platformid.api.mondoo.app/runtime/helm/hash/")
 }
 
 func TestParseNameFromPath(t *testing.T) {

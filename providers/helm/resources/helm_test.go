@@ -8,7 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/helm/connection"
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 )
@@ -179,4 +181,189 @@ func TestChartIDIncludesPathToDeduplicate(t *testing.T) {
 	}, "", nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, mqlNoPath.__id)
+}
+
+const conditionalDepsChart = "../testdata/conditional-deps"
+
+// newConditionalDepsChart loads testdata/conditional-deps through a real
+// connection, so render options (--set) reach the chart as they do in a scan.
+func newConditionalDepsChart(t *testing.T, set ...string) *mqlHelmChart {
+	t.Helper()
+	opts := map[string]string{"path": conditionalDepsChart}
+	if len(set) > 0 {
+		opts[connection.OptionSet] = connection.EncodeStringList(set)
+	}
+	asset := &inventory.Asset{Connections: []*inventory.Config{{Options: opts}}}
+	conn, err := connection.NewHelmConnection(1, asset, &inventory.Config{})
+	require.NoError(t, err)
+	rt := plugin.NewRuntime(conn, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+	charts := conn.Charts()
+	require.Len(t, charts, 1)
+	c, err := newMqlHelmChart(rt, charts[0].Chart, charts[0].Path, nil)
+	require.NoError(t, err)
+	return c
+}
+
+func renderedResourceNames(t *testing.T, c *mqlHelmChart) map[string]string {
+	t.Helper()
+	res, err := c.resources()
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, r := range res {
+		hr := r.(*mqlHelmResource)
+		role := ""
+		if m, ok := hr.Manifest.Data.(map[string]any); ok {
+			if data, ok := m["data"].(map[string]any); ok {
+				role, _ = data["role"].(string)
+			}
+		}
+		out[hr.Name.Data] = role
+	}
+	return out
+}
+
+type depView struct {
+	name    string
+	alias   string
+	enabled any
+}
+
+func dependencyViews(t *testing.T, c *mqlHelmChart) ([]depView, []any) {
+	t.Helper()
+	deps, err := c.dependencies()
+	require.NoError(t, err)
+	var out []depView
+	for _, d := range deps {
+		hd := d.(*mqlHelmDependency)
+		var enabled any
+		if hd.Enabled.Error == nil {
+			enabled = hd.Enabled.Data
+		}
+		out = append(out, depView{hd.Name.Data, hd.Alias.Data, enabled})
+	}
+	return out, deps
+}
+
+// Measured: `helm template conditional-deps` (helm v4.3.3, 2026-12-10) renders
+// only conditional-deps-app, conditional-deps-primary (role "primary") and
+// conditional-deps-replica (role "replica"): postgresql is disabled by its
+// condition, metrics by its tag, and redis renders once per alias.
+func TestDependencyConditionsTagsAndAliases(t *testing.T) {
+	c := newConditionalDepsChart(t)
+
+	assert.Equal(t, map[string]string{
+		"conditional-deps-app":     "",
+		"conditional-deps-primary": "primary",
+		"conditional-deps-replica": "replica",
+	}, renderedResourceNames(t, c))
+
+	views, deps := dependencyViews(t, c)
+	assert.Equal(t, []depView{
+		{"postgresql", "", false},
+		{"redis", "primary", true},
+		{"redis", "replica", true},
+		{"metrics", "", false},
+	}, views)
+	// Two aliases of one chart are two resources, not one cached instance.
+	assert.NotSame(t, deps[1], deps[2])
+
+	// The loaded chart is untouched by dependency processing: subcharts
+	// still lists the disabled ones and declared names keep the chart name.
+	subs, err := c.subcharts()
+	require.NoError(t, err)
+	var subNames []string
+	for _, s := range subs {
+		subNames = append(subNames, s.(*mqlHelmChart).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"postgresql", "redis", "metrics"}, subNames)
+	require.Len(t, c.chartObj.Metadata.Dependencies, 4)
+	assert.Equal(t, "redis", c.chartObj.Metadata.Dependencies[1].Name)
+}
+
+// Measured: `helm template conditional-deps --set postgresql.enabled=true
+// --set tags.monitoring=true` (helm v4.3.3, 2026-12-10) adds
+// conditional-deps-postgresql (a StatefulSet) and conditional-deps-metrics.
+func TestDependencyConditionsFollowOverrides(t *testing.T) {
+	c := newConditionalDepsChart(t, "postgresql.enabled=true", "tags.monitoring=true")
+
+	names := renderedResourceNames(t, c)
+	assert.Contains(t, names, "conditional-deps-postgresql")
+	assert.Contains(t, names, "conditional-deps-metrics")
+	assert.Len(t, names, 5)
+
+	views, _ := dependencyViews(t, c)
+	for _, v := range views {
+		assert.Equal(t, true, v.enabled, "%s/%s", v.name, v.alias)
+	}
+}
+
+// Synthetic: a dependency whose parent chart shares its name with another
+// chart at a different path keeps its own entry.
+func TestDependencyIDIncludesParentPath(t *testing.T) {
+	runtime := newTestRuntime()
+	mk := func(version string) *chart.Chart {
+		return &chart.Chart{Metadata: &chart.Metadata{
+			Name: "app", Version: "1.0.0",
+			Dependencies: []*chart.Dependency{{Name: "redis", Version: version}},
+		}}
+	}
+	a, err := newMqlHelmChart(runtime, mk("1.0.0"), "/repo/a", nil)
+	require.NoError(t, err)
+	b, err := newMqlHelmChart(runtime, mk("2.0.0"), "/repo/b", nil)
+	require.NoError(t, err)
+
+	depsA, err := a.dependencies()
+	require.NoError(t, err)
+	depsB, err := b.dependencies()
+	require.NoError(t, err)
+	assert.Equal(t, "1.0.0", depsA[0].(*mqlHelmDependency).Version.Data)
+	assert.Equal(t, "2.0.0", depsB[0].(*mqlHelmDependency).Version.Data)
+}
+
+// Synthetic: two charts that share name + version at different paths (forks
+// in a multi-chart directory) keep their own templates, rendered resources,
+// files and maintainers instead of the first chart's.
+func TestSameNamedChartsKeepOwnChildren(t *testing.T) {
+	runtime := newTestRuntime()
+	mk := func(cmName, maintainer, readme string) *chart.Chart {
+		return &chart.Chart{
+			Metadata: &chart.Metadata{
+				Name: "app", Version: "1.0.0", APIVersion: "v2",
+				Maintainers: []*chart.Maintainer{{Name: maintainer}},
+			},
+			Templates: []*chart.File{{
+				Name: "templates/cm.yaml",
+				Data: []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + cmName + "\n"),
+			}},
+			Files: []*chart.File{{Name: "README.md", Data: []byte(readme)}},
+		}
+	}
+	a, err := newMqlHelmChart(runtime, mk("cm-a", "alice", "a"), "/repo/a", nil)
+	require.NoError(t, err)
+	b, err := newMqlHelmChart(runtime, mk("cm-b", "bob", "bb"), "/repo/b", nil)
+	require.NoError(t, err)
+
+	tmplA, err := a.templates()
+	require.NoError(t, err)
+	tmplB, err := b.templates()
+	require.NoError(t, err)
+	assert.Contains(t, tmplB[0].(*mqlHelmTemplate).Raw.Data, "cm-b")
+	assert.Contains(t, tmplA[0].(*mqlHelmTemplate).Raw.Data, "cm-a")
+
+	resA, err := a.resources()
+	require.NoError(t, err)
+	resB, err := b.resources()
+	require.NoError(t, err)
+	require.Len(t, resA, 1)
+	require.Len(t, resB, 1)
+	assert.Equal(t, "cm-a", resA[0].(*mqlHelmResource).Name.Data)
+	assert.Equal(t, "cm-b", resB[0].(*mqlHelmResource).Name.Data)
+
+	mB, err := b.maintainers()
+	require.NoError(t, err)
+	assert.Equal(t, "bob", mB[0].(*mqlHelmMaintainer).Name.Data)
+
+	fB, err := b.files()
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), fB[0].(*mqlHelmFile).Size.Data)
 }

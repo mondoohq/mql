@@ -173,9 +173,6 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 }
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.HelmConnection) error {
-	asset.Id = conn.Conf.Type
-	asset.Name = conn.Conf.Host
-
 	asset.Platform = &inventory.Platform{
 		TechnologyUrlSegments: []string{"iac", "helm", "chart"},
 	}
@@ -198,24 +195,39 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.HelmConnection
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
-			asset.Name = "Helm Chart " + name
+			// Only name an asset that has no name. A caller who passed --asset-name
+			// has already named this asset, and detection running afterwards must not
+			// take that back; identity still comes from the platform ID above.
+			if asset.Name == "" {
+				asset.Name = "Helm Chart " + name
+			}
 			return nil
 		}
 	}
 
 	projectPath, ok := asset.Connections[0].Options["path"]
 	if ok {
-		absPath, _ := filepath.Abs(projectPath)
+		absPath, err := filepath.Abs(projectPath)
+		if err != nil {
+			return err
+		}
 		h := sha256.New()
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/helm/hash/" + hash
+		asset.Id = platformID
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
-		asset.Name = "Helm Chart " + parseNameFromPath(projectPath)
+		if asset.Name == "" {
+			asset.Name = "Helm Chart " + parseNameFromPath(projectPath)
+		}
 		return nil
 	}
 
+	asset.Id = conn.Conf.Type
+	if asset.Name == "" {
+		asset.Name = conn.Conf.Host
+	}
 	return nil
 }
 
