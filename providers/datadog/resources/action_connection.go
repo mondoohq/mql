@@ -33,11 +33,11 @@ func (r *mqlDatadog) fetchActionConnection(id string) (*datadogV2.ActionConnecti
 	r.actionConnectionsLock.Lock()
 	defer r.actionConnectionsLock.Unlock()
 
-	if cached, ok := r.actionConnections[id]; ok {
-		return cached.data, cached.err
-	}
 	if r.actionConnections == nil {
 		r.actionConnections = map[string]actionConnectionResult{}
+	}
+	if cached, ok := r.actionConnections[id]; ok {
+		return cached.data, cached.err
 	}
 
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
