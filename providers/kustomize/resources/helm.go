@@ -236,13 +236,6 @@ func withHelmEnv(fn func() error) error {
 		set bool
 	}
 	saved := make(map[string]prev, len(pins))
-	for k, v := range pins {
-		old, ok := os.LookupEnv(k)
-		saved[k] = prev{old, ok}
-		if err := os.Setenv(k, v); err != nil {
-			return err
-		}
-	}
 	defer func() {
 		for k, p := range saved {
 			if p.set {
@@ -252,5 +245,12 @@ func withHelmEnv(fn func() error) error {
 			}
 		}
 	}()
+	for k, v := range pins {
+		old, ok := os.LookupEnv(k)
+		saved[k] = prev{old, ok}
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
 	return fn()
 }
