@@ -21,6 +21,7 @@ import (
 type mqlHetznerCertificateInternal struct {
 	cacheServerIDs       []int64
 	cacheLoadBalancerIDs []int64
+	cacheStatus          *hcloud.CertificateStatus
 }
 
 // parsedCertificate holds the security-relevant fields extracted from a
@@ -162,6 +163,7 @@ func newMqlHetznerCertificate(runtime *plugin.Runtime, cert *hcloud.Certificate)
 	m := res.(*mqlHetznerCertificate)
 	m.cacheServerIDs = serverIDs
 	m.cacheLoadBalancerIDs = lbIDs
+	m.cacheStatus = cert.Status
 	return m, nil
 }
 
@@ -207,4 +209,35 @@ func initHetznerCertificate(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	}
 	res, err := newMqlHetznerCertificate(runtime, cert)
 	return args, res, err
+}
+
+// certificateManagedStatusArgs maps a managed certificate's status. It returns
+// nil for an uploaded certificate, which carries no status.
+func certificateManagedStatusArgs(certID int64, st *hcloud.CertificateStatus) map[string]*llx.RawData {
+	if st == nil {
+		return nil
+	}
+	errMsg := ""
+	if st.Error != nil {
+		errMsg = st.Error.Error()
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(fmt.Sprintf("hetzner.certificate/%d/managedStatus", certID)),
+		"issuance": llx.StringData(string(st.Issuance)),
+		"renewal":  llx.StringData(string(st.Renewal)),
+		"error":    llx.StringData(errMsg),
+	}
+}
+
+func (m *mqlHetznerCertificate) managedStatus() (*mqlHetznerCertificateManagedStatus, error) {
+	args := certificateManagedStatusArgs(m.Id.Data, m.cacheStatus)
+	if args == nil {
+		m.ManagedStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(m.MqlRuntime, "hetzner.certificate.managedStatus", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerCertificateManagedStatus), nil
 }

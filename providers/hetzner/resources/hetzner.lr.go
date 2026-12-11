@@ -16,41 +16,48 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceHetzner                       string = "hetzner"
-	ResourceHetznerServer                 string = "hetzner.server"
-	ResourceHetznerServerPrivateNet       string = "hetzner.server.privateNet"
-	ResourceHetznerServerFirewallBinding  string = "hetzner.server.firewallBinding"
-	ResourceHetznerNetworkExposure        string = "hetzner.network.exposure"
-	ResourceHetznerAction                 string = "hetzner.action"
-	ResourceHetznerServerType             string = "hetzner.serverType"
-	ResourceHetznerServerTypeLocation     string = "hetzner.serverType.location"
-	ResourceHetznerImage                  string = "hetzner.image"
-	ResourceHetznerSshKey                 string = "hetzner.sshKey"
-	ResourceHetznerVolume                 string = "hetzner.volume"
-	ResourceHetznerNetwork                string = "hetzner.network"
-	ResourceHetznerNetworkRoute           string = "hetzner.network.route"
-	ResourceHetznerNetworkMember          string = "hetzner.network.member"
-	ResourceHetznerFloatingIp             string = "hetzner.floatingIp"
-	ResourceHetznerPrimaryIp              string = "hetzner.primaryIp"
-	ResourceHetznerLoadBalancer           string = "hetzner.loadBalancer"
-	ResourceHetznerLoadBalancerPrivateNet string = "hetzner.loadBalancer.privateNet"
-	ResourceHetznerLoadBalancerService    string = "hetzner.loadBalancer.service"
-	ResourceHetznerLoadBalancerTarget     string = "hetzner.loadBalancer.target"
-	ResourceHetznerLoadBalancerType       string = "hetzner.loadBalancerType"
-	ResourceHetznerFirewall               string = "hetzner.firewall"
-	ResourceHetznerFirewallRule           string = "hetzner.firewall.rule"
-	ResourceHetznerCertificate            string = "hetzner.certificate"
-	ResourceHetznerPlacementGroup         string = "hetzner.placementGroup"
-	ResourceHetznerIso                    string = "hetzner.iso"
-	ResourceHetznerLocation               string = "hetzner.location"
-	ResourceHetznerDatacenter             string = "hetzner.datacenter"
-	ResourceHetznerStorageBox             string = "hetzner.storageBox"
-	ResourceHetznerStorageBoxType         string = "hetzner.storageBoxType"
-	ResourceHetznerStorageBoxSubaccount   string = "hetzner.storageBox.subaccount"
-	ResourceHetznerStorageBoxSnapshot     string = "hetzner.storageBox.snapshot"
-	ResourceHetznerZone                   string = "hetzner.zone"
-	ResourceHetznerZoneRrset              string = "hetzner.zone.rrset"
-	ResourceHetznerZoneRrsetRecord        string = "hetzner.zone.rrset.record"
+	ResourceHetzner                                   string = "hetzner"
+	ResourceHetznerServer                             string = "hetzner.server"
+	ResourceHetznerServerPrivateNet                   string = "hetzner.server.privateNet"
+	ResourceHetznerServerFirewallBinding              string = "hetzner.server.firewallBinding"
+	ResourceHetznerNetworkExposure                    string = "hetzner.network.exposure"
+	ResourceHetznerAction                             string = "hetzner.action"
+	ResourceHetznerServerType                         string = "hetzner.serverType"
+	ResourceHetznerServerTypeLocation                 string = "hetzner.serverType.location"
+	ResourceHetznerImage                              string = "hetzner.image"
+	ResourceHetznerSshKey                             string = "hetzner.sshKey"
+	ResourceHetznerVolume                             string = "hetzner.volume"
+	ResourceHetznerNetwork                            string = "hetzner.network"
+	ResourceHetznerNetworkSubnet                      string = "hetzner.network.subnet"
+	ResourceHetznerNetworkRoute                       string = "hetzner.network.route"
+	ResourceHetznerNetworkMember                      string = "hetzner.network.member"
+	ResourceHetznerFloatingIp                         string = "hetzner.floatingIp"
+	ResourceHetznerPrimaryIp                          string = "hetzner.primaryIp"
+	ResourceHetznerLoadBalancer                       string = "hetzner.loadBalancer"
+	ResourceHetznerLoadBalancerPublicNetwork          string = "hetzner.loadBalancer.publicNetwork"
+	ResourceHetznerLoadBalancerPrivateNet             string = "hetzner.loadBalancer.privateNet"
+	ResourceHetznerLoadBalancerService                string = "hetzner.loadBalancer.service"
+	ResourceHetznerLoadBalancerServiceHealthProbe     string = "hetzner.loadBalancer.service.healthProbe"
+	ResourceHetznerLoadBalancerServiceHealthProbeHttp string = "hetzner.loadBalancer.service.healthProbe.http"
+	ResourceHetznerLoadBalancerServiceHttpSettings    string = "hetzner.loadBalancer.service.httpSettings"
+	ResourceHetznerLoadBalancerTarget                 string = "hetzner.loadBalancer.target"
+	ResourceHetznerLoadBalancerType                   string = "hetzner.loadBalancerType"
+	ResourceHetznerFirewall                           string = "hetzner.firewall"
+	ResourceHetznerFirewallRule                       string = "hetzner.firewall.rule"
+	ResourceHetznerCertificate                        string = "hetzner.certificate"
+	ResourceHetznerCertificateManagedStatus           string = "hetzner.certificate.managedStatus"
+	ResourceHetznerPlacementGroup                     string = "hetzner.placementGroup"
+	ResourceHetznerIso                                string = "hetzner.iso"
+	ResourceHetznerLocation                           string = "hetzner.location"
+	ResourceHetznerDatacenter                         string = "hetzner.datacenter"
+	ResourceHetznerStorageBox                         string = "hetzner.storageBox"
+	ResourceHetznerStorageBoxAutomaticSnapshotPlan    string = "hetzner.storageBox.automaticSnapshotPlan"
+	ResourceHetznerStorageBoxType                     string = "hetzner.storageBoxType"
+	ResourceHetznerStorageBoxSubaccount               string = "hetzner.storageBox.subaccount"
+	ResourceHetznerStorageBoxSnapshot                 string = "hetzner.storageBox.snapshot"
+	ResourceHetznerZone                               string = "hetzner.zone"
+	ResourceHetznerZoneRrset                          string = "hetzner.zone.rrset"
+	ResourceHetznerZoneRrsetRecord                    string = "hetzner.zone.rrset.record"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -105,6 +112,10 @@ func init() {
 			Init:   initHetznerNetwork,
 			Create: createHetznerNetwork,
 		},
+		"hetzner.network.subnet": {
+			// to override args, implement: initHetznerNetworkSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerNetworkSubnet,
+		},
 		"hetzner.network.route": {
 			// to override args, implement: initHetznerNetworkRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHetznerNetworkRoute,
@@ -125,6 +136,10 @@ func init() {
 			Init:   initHetznerLoadBalancer,
 			Create: createHetznerLoadBalancer,
 		},
+		"hetzner.loadBalancer.publicNetwork": {
+			// to override args, implement: initHetznerLoadBalancerPublicNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerLoadBalancerPublicNetwork,
+		},
 		"hetzner.loadBalancer.privateNet": {
 			// to override args, implement: initHetznerLoadBalancerPrivateNet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHetznerLoadBalancerPrivateNet,
@@ -132,6 +147,18 @@ func init() {
 		"hetzner.loadBalancer.service": {
 			// to override args, implement: initHetznerLoadBalancerService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHetznerLoadBalancerService,
+		},
+		"hetzner.loadBalancer.service.healthProbe": {
+			// to override args, implement: initHetznerLoadBalancerServiceHealthProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerLoadBalancerServiceHealthProbe,
+		},
+		"hetzner.loadBalancer.service.healthProbe.http": {
+			// to override args, implement: initHetznerLoadBalancerServiceHealthProbeHttp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerLoadBalancerServiceHealthProbeHttp,
+		},
+		"hetzner.loadBalancer.service.httpSettings": {
+			// to override args, implement: initHetznerLoadBalancerServiceHttpSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerLoadBalancerServiceHttpSettings,
 		},
 		"hetzner.loadBalancer.target": {
 			// to override args, implement: initHetznerLoadBalancerTarget(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -153,6 +180,10 @@ func init() {
 			Init:   initHetznerCertificate,
 			Create: createHetznerCertificate,
 		},
+		"hetzner.certificate.managedStatus": {
+			// to override args, implement: initHetznerCertificateManagedStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerCertificateManagedStatus,
+		},
 		"hetzner.placementGroup": {
 			Init:   initHetznerPlacementGroup,
 			Create: createHetznerPlacementGroup,
@@ -172,6 +203,10 @@ func init() {
 		"hetzner.storageBox": {
 			Init:   initHetznerStorageBox,
 			Create: createHetznerStorageBox,
+		},
+		"hetzner.storageBox.automaticSnapshotPlan": {
+			// to override args, implement: initHetznerStorageBoxAutomaticSnapshotPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHetznerStorageBoxAutomaticSnapshotPlan,
 		},
 		"hetzner.storageBoxType": {
 			Init:   initHetznerStorageBoxType,
@@ -691,6 +726,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.network.subnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerNetwork).GetSubnets()).ToDataRes(types.Array(types.Dict))
 	},
+	"hetzner.network.subnetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetwork).GetSubnetworks()).ToDataRes(types.Array(types.Resource("hetzner.network.subnet")))
+	},
 	"hetzner.network.routes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerNetwork).GetRoutes()).ToDataRes(types.Array(types.Dict))
 	},
@@ -717,6 +755,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"hetzner.network.actions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerNetwork).GetActions()).ToDataRes(types.Array(types.Resource("hetzner.action")))
+	},
+	"hetzner.network.subnet.network": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetNetwork()).ToDataRes(types.Resource("hetzner.network"))
+	},
+	"hetzner.network.subnet.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetType()).ToDataRes(types.String)
+	},
+	"hetzner.network.subnet.ipRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetIpRange()).ToDataRes(types.String)
+	},
+	"hetzner.network.subnet.networkZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetNetworkZone()).ToDataRes(types.String)
+	},
+	"hetzner.network.subnet.gateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetGateway()).ToDataRes(types.String)
+	},
+	"hetzner.network.subnet.vswitchId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerNetworkSubnet).GetVswitchId()).ToDataRes(types.Int)
 	},
 	"hetzner.network.route.network": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerNetworkRoute).GetNetwork()).ToDataRes(types.Resource("hetzner.network"))
@@ -850,6 +906,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.loadBalancer.publicNet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancer).GetPublicNet()).ToDataRes(types.Dict)
 	},
+	"hetzner.loadBalancer.publicNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancer).GetPublicNetwork()).ToDataRes(types.Resource("hetzner.loadBalancer.publicNetwork"))
+	},
 	"hetzner.loadBalancer.publicIpv4DnsPtr": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancer).GetPublicIpv4DnsPtr()).ToDataRes(types.String)
 	},
@@ -916,6 +975,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.loadBalancer.actions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancer).GetActions()).ToDataRes(types.Array(types.Resource("hetzner.action")))
 	},
+	"hetzner.loadBalancer.publicNetwork.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerPublicNetwork).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"hetzner.loadBalancer.publicNetwork.ipv4": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerPublicNetwork).GetIpv4()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.publicNetwork.ipv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerPublicNetwork).GetIpv6()).ToDataRes(types.String)
+	},
 	"hetzner.loadBalancer.privateNet.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancerPrivateNet).GetLoadBalancer()).ToDataRes(types.Resource("hetzner.loadBalancer"))
 	},
@@ -946,8 +1014,62 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.loadBalancer.service.http": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancerService).GetHttp()).ToDataRes(types.Dict)
 	},
+	"hetzner.loadBalancer.service.healthProbe": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerService).GetHealthProbe()).ToDataRes(types.Resource("hetzner.loadBalancer.service.healthProbe"))
+	},
+	"hetzner.loadBalancer.service.httpSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerService).GetHttpSettings()).ToDataRes(types.Resource("hetzner.loadBalancer.service.httpSettings"))
+	},
 	"hetzner.loadBalancer.service.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancerService).GetCertificates()).ToDataRes(types.Array(types.Resource("hetzner.certificate")))
+	},
+	"hetzner.loadBalancer.service.healthProbe.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetProtocol()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.service.healthProbe.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetPort()).ToDataRes(types.Int)
+	},
+	"hetzner.loadBalancer.service.healthProbe.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetInterval()).ToDataRes(types.Int)
+	},
+	"hetzner.loadBalancer.service.healthProbe.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetTimeout()).ToDataRes(types.Int)
+	},
+	"hetzner.loadBalancer.service.healthProbe.retries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetRetries()).ToDataRes(types.Int)
+	},
+	"hetzner.loadBalancer.service.healthProbe.http": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbe).GetHttp()).ToDataRes(types.Resource("hetzner.loadBalancer.service.healthProbe.http"))
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).GetDomain()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).GetPath()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.response": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).GetResponse()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.statusCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).GetStatusCodes()).ToDataRes(types.Array(types.String))
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.tls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).GetTls()).ToDataRes(types.Bool)
+	},
+	"hetzner.loadBalancer.service.httpSettings.redirectHttp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHttpSettings).GetRedirectHttp()).ToDataRes(types.Bool)
+	},
+	"hetzner.loadBalancer.service.httpSettings.stickySessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHttpSettings).GetStickySessions()).ToDataRes(types.Bool)
+	},
+	"hetzner.loadBalancer.service.httpSettings.cookieName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHttpSettings).GetCookieName()).ToDataRes(types.String)
+	},
+	"hetzner.loadBalancer.service.httpSettings.cookieLifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHttpSettings).GetCookieLifetime()).ToDataRes(types.Int)
+	},
+	"hetzner.loadBalancer.service.httpSettings.timeoutIdle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerLoadBalancerServiceHttpSettings).GetTimeoutIdle()).ToDataRes(types.Int)
 	},
 	"hetzner.loadBalancer.target.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerLoadBalancerTarget).GetLoadBalancer()).ToDataRes(types.Resource("hetzner.loadBalancer"))
@@ -1114,6 +1236,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.certificate.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerCertificate).GetStatus()).ToDataRes(types.Dict)
 	},
+	"hetzner.certificate.managedStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerCertificate).GetManagedStatus()).ToDataRes(types.Resource("hetzner.certificate.managedStatus"))
+	},
 	"hetzner.certificate.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerCertificate).GetCreated()).ToDataRes(types.Time)
 	},
@@ -1128,6 +1253,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"hetzner.certificate.actions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerCertificate).GetActions()).ToDataRes(types.Array(types.Resource("hetzner.action")))
+	},
+	"hetzner.certificate.managedStatus.issuance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerCertificateManagedStatus).GetIssuance()).ToDataRes(types.String)
+	},
+	"hetzner.certificate.managedStatus.renewal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerCertificateManagedStatus).GetRenewal()).ToDataRes(types.String)
+	},
+	"hetzner.certificate.managedStatus.error": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerCertificateManagedStatus).GetError()).ToDataRes(types.String)
 	},
 	"hetzner.placementGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerPlacementGroup).GetId()).ToDataRes(types.Int)
@@ -1267,6 +1401,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.storageBox.snapshotPlan": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBox).GetSnapshotPlan()).ToDataRes(types.Dict)
 	},
+	"hetzner.storageBox.automaticSnapshotPlan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBox).GetAutomaticSnapshotPlan()).ToDataRes(types.Resource("hetzner.storageBox.automaticSnapshotPlan"))
+	},
+	"hetzner.storageBox.folders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBox).GetFolders()).ToDataRes(types.Array(types.String))
+	},
 	"hetzner.storageBox.size": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBox).GetSize()).ToDataRes(types.Int)
 	},
@@ -1300,6 +1440,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.storageBox.actions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBox).GetActions()).ToDataRes(types.Array(types.Resource("hetzner.action")))
 	},
+	"hetzner.storageBox.automaticSnapshotPlan.maxSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).GetMaxSnapshots()).ToDataRes(types.Int)
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.hour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).GetHour()).ToDataRes(types.Int)
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.minute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).GetMinute()).ToDataRes(types.Int)
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.dayOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).GetDayOfWeek()).ToDataRes(types.String)
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.dayOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).GetDayOfMonth()).ToDataRes(types.Int)
+	},
 	"hetzner.storageBoxType.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBoxType).GetId()).ToDataRes(types.Int)
 	},
@@ -1323,6 +1478,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"hetzner.storageBoxType.deprecated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBoxType).GetDeprecated()).ToDataRes(types.Time)
+	},
+	"hetzner.storageBoxType.deprecationAnnounced": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerStorageBoxType).GetDeprecationAnnounced()).ToDataRes(types.Time)
 	},
 	"hetzner.storageBox.subaccount.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerStorageBoxSubaccount).GetId()).ToDataRes(types.Int)
@@ -2119,6 +2277,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerNetwork).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"hetzner.network.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetwork).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"hetzner.network.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerNetwork).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2153,6 +2315,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.network.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerNetwork).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.network.subnet.network": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).Network, ok = plugin.RawToTValue[*mqlHetznerNetwork](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.ipRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).IpRange, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.networkZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).NetworkZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.gateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).Gateway, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.network.subnet.vswitchId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerNetworkSubnet).VswitchId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"hetzner.network.route.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2351,6 +2541,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerLoadBalancer).PublicNet, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"hetzner.loadBalancer.publicNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancer).PublicNetwork, ok = plugin.RawToTValue[*mqlHetznerLoadBalancerPublicNetwork](v.Value, v.Error)
+		return
+	},
 	"hetzner.loadBalancer.publicIpv4DnsPtr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerLoadBalancer).PublicIpv4DnsPtr, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2439,6 +2633,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerLoadBalancer).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"hetzner.loadBalancer.publicNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerPublicNetwork).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.loadBalancer.publicNetwork.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerPublicNetwork).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.publicNetwork.ipv4": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerPublicNetwork).Ipv4, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.publicNetwork.ipv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerPublicNetwork).Ipv6, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"hetzner.loadBalancer.privateNet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerLoadBalancerPrivateNet).__id, ok = v.Value.(string)
 		return
@@ -2487,8 +2697,92 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerLoadBalancerService).Http, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"hetzner.loadBalancer.service.healthProbe": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerService).HealthProbe, ok = plugin.RawToTValue[*mqlHetznerLoadBalancerServiceHealthProbe](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerService).HttpSettings, ok = plugin.RawToTValue[*mqlHetznerLoadBalancerServiceHttpSettings](v.Value, v.Error)
+		return
+	},
 	"hetzner.loadBalancer.service.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerLoadBalancerService).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Interval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.retries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Retries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbe).Http, ok = plugin.RawToTValue[*mqlHetznerLoadBalancerServiceHealthProbeHttp](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.response": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).Response, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.statusCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).StatusCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.healthProbe.http.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHealthProbeHttp).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.redirectHttp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).RedirectHttp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.stickySessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).StickySessions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.cookieName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).CookieName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.cookieLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).CookieLifetime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.loadBalancer.service.httpSettings.timeoutIdle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerLoadBalancerServiceHttpSettings).TimeoutIdle, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"hetzner.loadBalancer.target.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2731,6 +3025,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerCertificate).Status, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"hetzner.certificate.managedStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerCertificate).ManagedStatus, ok = plugin.RawToTValue[*mqlHetznerCertificateManagedStatus](v.Value, v.Error)
+		return
+	},
 	"hetzner.certificate.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerCertificate).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2749,6 +3047,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.certificate.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerCertificate).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.certificate.managedStatus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerCertificateManagedStatus).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.certificate.managedStatus.issuance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerCertificateManagedStatus).Issuance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.certificate.managedStatus.renewal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerCertificateManagedStatus).Renewal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.certificate.managedStatus.error": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerCertificateManagedStatus).Error, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"hetzner.placementGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2955,6 +3269,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerStorageBox).SnapshotPlan, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"hetzner.storageBox.automaticSnapshotPlan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBox).AutomaticSnapshotPlan, ok = plugin.RawToTValue[*mqlHetznerStorageBoxAutomaticSnapshotPlan](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBox.folders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBox).Folders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"hetzner.storageBox.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerStorageBox).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -2999,6 +3321,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHetznerStorageBox).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"hetzner.storageBox.automaticSnapshotPlan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).__id, ok = v.Value.(string)
+		return
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.maxSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).MaxSnapshots, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.hour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).Hour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.minute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).Minute, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.dayOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).DayOfWeek, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBox.automaticSnapshotPlan.dayOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxAutomaticSnapshotPlan).DayOfMonth, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"hetzner.storageBoxType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerStorageBoxType).__id, ok = v.Value.(string)
 		return
@@ -3033,6 +3379,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.storageBoxType.deprecated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerStorageBoxType).Deprecated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hetzner.storageBoxType.deprecationAnnounced": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerStorageBoxType).DeprecationAnnounced, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"hetzner.storageBox.subaccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5052,6 +5402,7 @@ type mqlHetznerNetwork struct {
 	IpRange               plugin.TValue[string]
 	Created               plugin.TValue[*time.Time]
 	Subnets               plugin.TValue[[]any]
+	Subnetworks           plugin.TValue[[]any]
 	Routes                plugin.TValue[[]any]
 	StaticRoutes          plugin.TValue[[]any]
 	Servers               plugin.TValue[[]any]
@@ -5118,6 +5469,22 @@ func (c *mqlHetznerNetwork) GetCreated() *plugin.TValue[*time.Time] {
 
 func (c *mqlHetznerNetwork) GetSubnets() *plugin.TValue[[]any] {
 	return &c.Subnets
+}
+
+func (c *mqlHetznerNetwork) GetSubnetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.network", c.__id, "subnetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnetworks()
+	})
 }
 
 func (c *mqlHetznerNetwork) GetRoutes() *plugin.TValue[[]any] {
@@ -5214,6 +5581,87 @@ func (c *mqlHetznerNetwork) GetActions() *plugin.TValue[[]any] {
 
 		return c.actions()
 	})
+}
+
+// mqlHetznerNetworkSubnet for the hetzner.network.subnet resource
+type mqlHetznerNetworkSubnet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHetznerNetworkSubnetInternal
+	Network     plugin.TValue[*mqlHetznerNetwork]
+	Type        plugin.TValue[string]
+	IpRange     plugin.TValue[string]
+	NetworkZone plugin.TValue[string]
+	Gateway     plugin.TValue[string]
+	VswitchId   plugin.TValue[int64]
+}
+
+// createHetznerNetworkSubnet creates a new instance of this resource
+func createHetznerNetworkSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerNetworkSubnet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.network.subnet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerNetworkSubnet) MqlName() string {
+	return "hetzner.network.subnet"
+}
+
+func (c *mqlHetznerNetworkSubnet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerNetworkSubnet) GetNetwork() *plugin.TValue[*mqlHetznerNetwork] {
+	return plugin.GetOrCompute[*mqlHetznerNetwork](&c.Network, func() (*mqlHetznerNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.network.subnet", c.__id, "network")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerNetwork), nil
+			}
+		}
+
+		return c.network()
+	})
+}
+
+func (c *mqlHetznerNetworkSubnet) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlHetznerNetworkSubnet) GetIpRange() *plugin.TValue[string] {
+	return &c.IpRange
+}
+
+func (c *mqlHetznerNetworkSubnet) GetNetworkZone() *plugin.TValue[string] {
+	return &c.NetworkZone
+}
+
+func (c *mqlHetznerNetworkSubnet) GetGateway() *plugin.TValue[string] {
+	return &c.Gateway
+}
+
+func (c *mqlHetznerNetworkSubnet) GetVswitchId() *plugin.TValue[int64] {
+	return &c.VswitchId
 }
 
 // mqlHetznerNetworkRoute for the hetzner.network.route resource
@@ -5744,6 +6192,7 @@ type mqlHetznerLoadBalancer struct {
 	Id                plugin.TValue[int64]
 	Name              plugin.TValue[string]
 	PublicNet         plugin.TValue[any]
+	PublicNetwork     plugin.TValue[*mqlHetznerLoadBalancerPublicNetwork]
 	PublicIpv4DnsPtr  plugin.TValue[string]
 	PublicIpv6DnsPtr  plugin.TValue[string]
 	PublicIpv4Blocked plugin.TValue[bool]
@@ -5815,6 +6264,22 @@ func (c *mqlHetznerLoadBalancer) GetName() *plugin.TValue[string] {
 
 func (c *mqlHetznerLoadBalancer) GetPublicNet() *plugin.TValue[any] {
 	return &c.PublicNet
+}
+
+func (c *mqlHetznerLoadBalancer) GetPublicNetwork() *plugin.TValue[*mqlHetznerLoadBalancerPublicNetwork] {
+	return plugin.GetOrCompute[*mqlHetznerLoadBalancerPublicNetwork](&c.PublicNetwork, func() (*mqlHetznerLoadBalancerPublicNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.loadBalancer", c.__id, "publicNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerLoadBalancerPublicNetwork), nil
+			}
+		}
+
+		return c.publicNetwork()
+	})
 }
 
 func (c *mqlHetznerLoadBalancer) GetPublicIpv4DnsPtr() *plugin.TValue[string] {
@@ -6037,6 +6502,60 @@ func (c *mqlHetznerLoadBalancer) GetActions() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlHetznerLoadBalancerPublicNetwork for the hetzner.loadBalancer.publicNetwork resource
+type mqlHetznerLoadBalancerPublicNetwork struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHetznerLoadBalancerPublicNetworkInternal it will be used here
+	Enabled plugin.TValue[bool]
+	Ipv4    plugin.TValue[string]
+	Ipv6    plugin.TValue[string]
+}
+
+// createHetznerLoadBalancerPublicNetwork creates a new instance of this resource
+func createHetznerLoadBalancerPublicNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerLoadBalancerPublicNetwork{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.loadBalancer.publicNetwork", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerLoadBalancerPublicNetwork) MqlName() string {
+	return "hetzner.loadBalancer.publicNetwork"
+}
+
+func (c *mqlHetznerLoadBalancerPublicNetwork) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerLoadBalancerPublicNetwork) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlHetznerLoadBalancerPublicNetwork) GetIpv4() *plugin.TValue[string] {
+	return &c.Ipv4
+}
+
+func (c *mqlHetznerLoadBalancerPublicNetwork) GetIpv6() *plugin.TValue[string] {
+	return &c.Ipv6
+}
+
 // mqlHetznerLoadBalancerPrivateNet for the hetzner.loadBalancer.privateNet resource
 type mqlHetznerLoadBalancerPrivateNet struct {
 	MqlRuntime *plugin.Runtime
@@ -6132,6 +6651,8 @@ type mqlHetznerLoadBalancerService struct {
 	ProxyProtocol   plugin.TValue[bool]
 	HealthCheck     plugin.TValue[any]
 	Http            plugin.TValue[any]
+	HealthProbe     plugin.TValue[*mqlHetznerLoadBalancerServiceHealthProbe]
+	HttpSettings    plugin.TValue[*mqlHetznerLoadBalancerServiceHttpSettings]
 	Certificates    plugin.TValue[[]any]
 }
 
@@ -6212,6 +6733,38 @@ func (c *mqlHetznerLoadBalancerService) GetHttp() *plugin.TValue[any] {
 	return &c.Http
 }
 
+func (c *mqlHetznerLoadBalancerService) GetHealthProbe() *plugin.TValue[*mqlHetznerLoadBalancerServiceHealthProbe] {
+	return plugin.GetOrCompute[*mqlHetznerLoadBalancerServiceHealthProbe](&c.HealthProbe, func() (*mqlHetznerLoadBalancerServiceHealthProbe, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.loadBalancer.service", c.__id, "healthProbe")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerLoadBalancerServiceHealthProbe), nil
+			}
+		}
+
+		return c.healthProbe()
+	})
+}
+
+func (c *mqlHetznerLoadBalancerService) GetHttpSettings() *plugin.TValue[*mqlHetznerLoadBalancerServiceHttpSettings] {
+	return plugin.GetOrCompute[*mqlHetznerLoadBalancerServiceHttpSettings](&c.HttpSettings, func() (*mqlHetznerLoadBalancerServiceHttpSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.loadBalancer.service", c.__id, "httpSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerLoadBalancerServiceHttpSettings), nil
+			}
+		}
+
+		return c.httpSettings()
+	})
+}
+
 func (c *mqlHetznerLoadBalancerService) GetCertificates() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -6226,6 +6779,215 @@ func (c *mqlHetznerLoadBalancerService) GetCertificates() *plugin.TValue[[]any] 
 
 		return c.certificates()
 	})
+}
+
+// mqlHetznerLoadBalancerServiceHealthProbe for the hetzner.loadBalancer.service.healthProbe resource
+type mqlHetznerLoadBalancerServiceHealthProbe struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHetznerLoadBalancerServiceHealthProbeInternal
+	Protocol plugin.TValue[string]
+	Port     plugin.TValue[int64]
+	Interval plugin.TValue[int64]
+	Timeout  plugin.TValue[int64]
+	Retries  plugin.TValue[int64]
+	Http     plugin.TValue[*mqlHetznerLoadBalancerServiceHealthProbeHttp]
+}
+
+// createHetznerLoadBalancerServiceHealthProbe creates a new instance of this resource
+func createHetznerLoadBalancerServiceHealthProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerLoadBalancerServiceHealthProbe{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.loadBalancer.service.healthProbe", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) MqlName() string {
+	return "hetzner.loadBalancer.service.healthProbe"
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetInterval() *plugin.TValue[int64] {
+	return &c.Interval
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetRetries() *plugin.TValue[int64] {
+	return &c.Retries
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbe) GetHttp() *plugin.TValue[*mqlHetznerLoadBalancerServiceHealthProbeHttp] {
+	return plugin.GetOrCompute[*mqlHetznerLoadBalancerServiceHealthProbeHttp](&c.Http, func() (*mqlHetznerLoadBalancerServiceHealthProbeHttp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.loadBalancer.service.healthProbe", c.__id, "http")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerLoadBalancerServiceHealthProbeHttp), nil
+			}
+		}
+
+		return c.http()
+	})
+}
+
+// mqlHetznerLoadBalancerServiceHealthProbeHttp for the hetzner.loadBalancer.service.healthProbe.http resource
+type mqlHetznerLoadBalancerServiceHealthProbeHttp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHetznerLoadBalancerServiceHealthProbeHttpInternal it will be used here
+	Domain      plugin.TValue[string]
+	Path        plugin.TValue[string]
+	Response    plugin.TValue[string]
+	StatusCodes plugin.TValue[[]any]
+	Tls         plugin.TValue[bool]
+}
+
+// createHetznerLoadBalancerServiceHealthProbeHttp creates a new instance of this resource
+func createHetznerLoadBalancerServiceHealthProbeHttp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerLoadBalancerServiceHealthProbeHttp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.loadBalancer.service.healthProbe.http", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) MqlName() string {
+	return "hetzner.loadBalancer.service.healthProbe.http"
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) GetResponse() *plugin.TValue[string] {
+	return &c.Response
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) GetStatusCodes() *plugin.TValue[[]any] {
+	return &c.StatusCodes
+}
+
+func (c *mqlHetznerLoadBalancerServiceHealthProbeHttp) GetTls() *plugin.TValue[bool] {
+	return &c.Tls
+}
+
+// mqlHetznerLoadBalancerServiceHttpSettings for the hetzner.loadBalancer.service.httpSettings resource
+type mqlHetznerLoadBalancerServiceHttpSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHetznerLoadBalancerServiceHttpSettingsInternal it will be used here
+	RedirectHttp   plugin.TValue[bool]
+	StickySessions plugin.TValue[bool]
+	CookieName     plugin.TValue[string]
+	CookieLifetime plugin.TValue[int64]
+	TimeoutIdle    plugin.TValue[int64]
+}
+
+// createHetznerLoadBalancerServiceHttpSettings creates a new instance of this resource
+func createHetznerLoadBalancerServiceHttpSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerLoadBalancerServiceHttpSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.loadBalancer.service.httpSettings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) MqlName() string {
+	return "hetzner.loadBalancer.service.httpSettings"
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) GetRedirectHttp() *plugin.TValue[bool] {
+	return &c.RedirectHttp
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) GetStickySessions() *plugin.TValue[bool] {
+	return &c.StickySessions
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) GetCookieName() *plugin.TValue[string] {
+	return &c.CookieName
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) GetCookieLifetime() *plugin.TValue[int64] {
+	return &c.CookieLifetime
+}
+
+func (c *mqlHetznerLoadBalancerServiceHttpSettings) GetTimeoutIdle() *plugin.TValue[int64] {
+	return &c.TimeoutIdle
 }
 
 // mqlHetznerLoadBalancerTarget for the hetzner.loadBalancer.target resource
@@ -6721,6 +7483,7 @@ type mqlHetznerCertificate struct {
 	NotValidAfter      plugin.TValue[*time.Time]
 	DomainNames        plugin.TValue[[]any]
 	Status             plugin.TValue[any]
+	ManagedStatus      plugin.TValue[*mqlHetznerCertificateManagedStatus]
 	Created            plugin.TValue[*time.Time]
 	Servers            plugin.TValue[[]any]
 	LoadBalancers      plugin.TValue[[]any]
@@ -6833,6 +7596,22 @@ func (c *mqlHetznerCertificate) GetStatus() *plugin.TValue[any] {
 	return &c.Status
 }
 
+func (c *mqlHetznerCertificate) GetManagedStatus() *plugin.TValue[*mqlHetznerCertificateManagedStatus] {
+	return plugin.GetOrCompute[*mqlHetznerCertificateManagedStatus](&c.ManagedStatus, func() (*mqlHetznerCertificateManagedStatus, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.certificate", c.__id, "managedStatus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerCertificateManagedStatus), nil
+			}
+		}
+
+		return c.managedStatus()
+	})
+}
+
 func (c *mqlHetznerCertificate) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
@@ -6887,6 +7666,60 @@ func (c *mqlHetznerCertificate) GetActions() *plugin.TValue[[]any] {
 
 		return c.actions()
 	})
+}
+
+// mqlHetznerCertificateManagedStatus for the hetzner.certificate.managedStatus resource
+type mqlHetznerCertificateManagedStatus struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHetznerCertificateManagedStatusInternal it will be used here
+	Issuance plugin.TValue[string]
+	Renewal  plugin.TValue[string]
+	Error    plugin.TValue[string]
+}
+
+// createHetznerCertificateManagedStatus creates a new instance of this resource
+func createHetznerCertificateManagedStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerCertificateManagedStatus{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.certificate.managedStatus", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerCertificateManagedStatus) MqlName() string {
+	return "hetzner.certificate.managedStatus"
+}
+
+func (c *mqlHetznerCertificateManagedStatus) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerCertificateManagedStatus) GetIssuance() *plugin.TValue[string] {
+	return &c.Issuance
+}
+
+func (c *mqlHetznerCertificateManagedStatus) GetRenewal() *plugin.TValue[string] {
+	return &c.Renewal
+}
+
+func (c *mqlHetznerCertificateManagedStatus) GetError() *plugin.TValue[string] {
+	return &c.Error
 }
 
 // mqlHetznerPlacementGroup for the hetzner.placementGroup resource
@@ -7384,29 +8217,31 @@ type mqlHetznerStorageBox struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlHetznerStorageBoxInternal
-	Id                  plugin.TValue[int64]
-	Name                plugin.TValue[string]
-	Username            plugin.TValue[string]
-	Status              plugin.TValue[string]
-	StorageBoxType      plugin.TValue[*mqlHetznerStorageBoxType]
-	Location            plugin.TValue[*mqlHetznerLocation]
-	ReachableExternally plugin.TValue[bool]
-	SambaEnabled        plugin.TValue[bool]
-	SshEnabled          plugin.TValue[bool]
-	WebdavEnabled       plugin.TValue[bool]
-	ZfsEnabled          plugin.TValue[bool]
-	SnapshotPlan        plugin.TValue[any]
-	Size                plugin.TValue[int64]
-	SizeData            plugin.TValue[int64]
-	SizeSnapshots       plugin.TValue[int64]
-	Server              plugin.TValue[string]
-	System              plugin.TValue[string]
-	Protection          plugin.TValue[any]
-	Labels              plugin.TValue[map[string]any]
-	Created             plugin.TValue[*time.Time]
-	Subaccounts         plugin.TValue[[]any]
-	Snapshots           plugin.TValue[[]any]
-	Actions             plugin.TValue[[]any]
+	Id                    plugin.TValue[int64]
+	Name                  plugin.TValue[string]
+	Username              plugin.TValue[string]
+	Status                plugin.TValue[string]
+	StorageBoxType        plugin.TValue[*mqlHetznerStorageBoxType]
+	Location              plugin.TValue[*mqlHetznerLocation]
+	ReachableExternally   plugin.TValue[bool]
+	SambaEnabled          plugin.TValue[bool]
+	SshEnabled            plugin.TValue[bool]
+	WebdavEnabled         plugin.TValue[bool]
+	ZfsEnabled            plugin.TValue[bool]
+	SnapshotPlan          plugin.TValue[any]
+	AutomaticSnapshotPlan plugin.TValue[*mqlHetznerStorageBoxAutomaticSnapshotPlan]
+	Folders               plugin.TValue[[]any]
+	Size                  plugin.TValue[int64]
+	SizeData              plugin.TValue[int64]
+	SizeSnapshots         plugin.TValue[int64]
+	Server                plugin.TValue[string]
+	System                plugin.TValue[string]
+	Protection            plugin.TValue[any]
+	Labels                plugin.TValue[map[string]any]
+	Created               plugin.TValue[*time.Time]
+	Subaccounts           plugin.TValue[[]any]
+	Snapshots             plugin.TValue[[]any]
+	Actions               plugin.TValue[[]any]
 }
 
 // createHetznerStorageBox creates a new instance of this resource
@@ -7518,6 +8353,28 @@ func (c *mqlHetznerStorageBox) GetSnapshotPlan() *plugin.TValue[any] {
 	return &c.SnapshotPlan
 }
 
+func (c *mqlHetznerStorageBox) GetAutomaticSnapshotPlan() *plugin.TValue[*mqlHetznerStorageBoxAutomaticSnapshotPlan] {
+	return plugin.GetOrCompute[*mqlHetznerStorageBoxAutomaticSnapshotPlan](&c.AutomaticSnapshotPlan, func() (*mqlHetznerStorageBoxAutomaticSnapshotPlan, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner.storageBox", c.__id, "automaticSnapshotPlan")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHetznerStorageBoxAutomaticSnapshotPlan), nil
+			}
+		}
+
+		return c.automaticSnapshotPlan()
+	})
+}
+
+func (c *mqlHetznerStorageBox) GetFolders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Folders, func() ([]any, error) {
+		return c.folders()
+	})
+}
+
 func (c *mqlHetznerStorageBox) GetSize() *plugin.TValue[int64] {
 	return &c.Size
 }
@@ -7598,6 +8455,70 @@ func (c *mqlHetznerStorageBox) GetActions() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlHetznerStorageBoxAutomaticSnapshotPlan for the hetzner.storageBox.automaticSnapshotPlan resource
+type mqlHetznerStorageBoxAutomaticSnapshotPlan struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHetznerStorageBoxAutomaticSnapshotPlanInternal it will be used here
+	MaxSnapshots plugin.TValue[int64]
+	Hour         plugin.TValue[int64]
+	Minute       plugin.TValue[int64]
+	DayOfWeek    plugin.TValue[string]
+	DayOfMonth   plugin.TValue[int64]
+}
+
+// createHetznerStorageBoxAutomaticSnapshotPlan creates a new instance of this resource
+func createHetznerStorageBoxAutomaticSnapshotPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHetznerStorageBoxAutomaticSnapshotPlan{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hetzner.storageBox.automaticSnapshotPlan", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) MqlName() string {
+	return "hetzner.storageBox.automaticSnapshotPlan"
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) GetMaxSnapshots() *plugin.TValue[int64] {
+	return &c.MaxSnapshots
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) GetHour() *plugin.TValue[int64] {
+	return &c.Hour
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) GetMinute() *plugin.TValue[int64] {
+	return &c.Minute
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) GetDayOfWeek() *plugin.TValue[string] {
+	return &c.DayOfWeek
+}
+
+func (c *mqlHetznerStorageBoxAutomaticSnapshotPlan) GetDayOfMonth() *plugin.TValue[int64] {
+	return &c.DayOfMonth
+}
+
 // mqlHetznerStorageBoxType for the hetzner.storageBoxType resource
 type mqlHetznerStorageBoxType struct {
 	MqlRuntime *plugin.Runtime
@@ -7611,6 +8532,7 @@ type mqlHetznerStorageBoxType struct {
 	SubaccountsLimit       plugin.TValue[int64]
 	Size                   plugin.TValue[int64]
 	Deprecated             plugin.TValue[*time.Time]
+	DeprecationAnnounced   plugin.TValue[*time.Time]
 }
 
 // createHetznerStorageBoxType creates a new instance of this resource
@@ -7680,6 +8602,10 @@ func (c *mqlHetznerStorageBoxType) GetSize() *plugin.TValue[int64] {
 
 func (c *mqlHetznerStorageBoxType) GetDeprecated() *plugin.TValue[*time.Time] {
 	return &c.Deprecated
+}
+
+func (c *mqlHetznerStorageBoxType) GetDeprecationAnnounced() *plugin.TValue[*time.Time] {
+	return &c.DeprecationAnnounced
 }
 
 // mqlHetznerStorageBoxSubaccount for the hetzner.storageBox.subaccount resource

@@ -15,6 +15,7 @@ import (
 type mqlHetznerStorageBoxInternal struct {
 	cacheType     *hcloud.StorageBoxType
 	cacheLocation *hcloud.Location
+	cachePlan     *hcloud.StorageBoxSnapshotPlan
 }
 
 func (r *mqlHetznerStorageBox) id() (string, error) {
@@ -96,6 +97,7 @@ func newMqlHetznerStorageBox(runtime *plugin.Runtime, sb *hcloud.StorageBox) (*m
 	m := res.(*mqlHetznerStorageBox)
 	m.cacheType = sb.StorageBoxType
 	m.cacheLocation = sb.Location
+	m.cachePlan = sb.SnapshotPlan
 	return m, nil
 }
 
@@ -265,4 +267,50 @@ func newMqlHetznerStorageBoxSnapshot(runtime *plugin.Runtime, storageBoxID int64
 	m := res.(*mqlHetznerStorageBoxSnapshot)
 	m.cacheStorageBoxID = storageBoxID
 	return m, nil
+}
+
+// storageBoxSnapshotPlanArgs maps the automatic snapshot plan. It returns nil
+// when no plan is configured. An unset day of the week or month means every
+// day, and reads null.
+func storageBoxSnapshotPlanArgs(storageBoxID int64, sp *hcloud.StorageBoxSnapshotPlan) map[string]*llx.RawData {
+	if sp == nil {
+		return nil
+	}
+	dayOfWeek := llx.NilData
+	if sp.DayOfWeek != nil {
+		dayOfWeek = llx.StringData(sp.DayOfWeek.String())
+	}
+	dayOfMonth := llx.NilData
+	if sp.DayOfMonth != nil {
+		dayOfMonth = llx.IntData(int64(*sp.DayOfMonth))
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(fmt.Sprintf("hetzner.storageBox/%d/automaticSnapshotPlan", storageBoxID)),
+		"maxSnapshots": llx.IntData(int64(sp.MaxSnapshots)),
+		"hour":         llx.IntData(int64(sp.Hour)),
+		"minute":       llx.IntData(int64(sp.Minute)),
+		"dayOfWeek":    dayOfWeek,
+		"dayOfMonth":   dayOfMonth,
+	}
+}
+
+func (m *mqlHetznerStorageBox) automaticSnapshotPlan() (*mqlHetznerStorageBoxAutomaticSnapshotPlan, error) {
+	args := storageBoxSnapshotPlanArgs(m.Id.Data, m.cachePlan)
+	if args == nil {
+		m.AutomaticSnapshotPlan.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(m.MqlRuntime, "hetzner.storageBox.automaticSnapshotPlan", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerStorageBoxAutomaticSnapshotPlan), nil
+}
+
+func (m *mqlHetznerStorageBox) folders() ([]any, error) {
+	res, _, err := conn(m.MqlRuntime).Client().StorageBox.Folders(ctx(), &hcloud.StorageBox{ID: m.Id.Data}, hcloud.StorageBoxFoldersOpts{})
+	if err != nil {
+		return nil, err
+	}
+	return stringSlice(res.Folders), nil
 }
