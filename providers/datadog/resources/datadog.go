@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -49,6 +51,13 @@ type mqlDatadogInternal struct {
 
 	userIndexOnce sync.Once
 	userIndexData *userIndex
+
+	standardPatternsOnce sync.Once
+	standardPatternsList []datadogV2.SensitiveDataScannerStandardPatternsResponseItem
+	standardPatternsErr  error
+
+	actionConnectionsLock sync.Mutex
+	actionConnections     map[string]actionConnectionResult
 }
 
 // isForbidden checks if an HTTP response indicates a 403 Forbidden error,
@@ -623,7 +632,13 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 				}
 			}
 
+			queries, err := createSecurityRuleQueries(r.MqlRuntime, rule.GetId(), rule.GetQueries())
+			if err != nil {
+				return nil, err
+			}
+
 			res, err := CreateResource(r.MqlRuntime, "datadog.securityRule", map[string]*llx.RawData{
+				"queries":          llx.ArrayData(queries, types.Resource("datadog.securityRule.query")),
 				"id":               llx.StringData(rule.GetId()),
 				"name":             llx.StringData(rule.GetName()),
 				"type":             llx.StringData(string(rule.GetType())),
@@ -655,6 +670,49 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 
 func (r *mqlDatadogSecurityRule) id() (string, error) {
 	return "datadog.securityRule/" + r.Id.Data, nil
+}
+
+// securityRuleQueryArgs maps one query of a detection rule. Queries are named
+// only optionally, so position within the rule is what keys them.
+func securityRuleQueryArgs(ruleId string, i int, q datadogV2.SecurityMonitoringStandardRuleQuery) map[string]*llx.RawData {
+	var dataSource, aggregation *string
+	if q.DataSource != nil {
+		v := string(*q.DataSource)
+		dataSource = &v
+	}
+	if q.Aggregation != nil {
+		v := string(*q.Aggregation)
+		aggregation = &v
+	}
+	versions := make(map[string]any, len(q.DatasetVersions))
+	for k, v := range q.DatasetVersions {
+		versions[k] = v
+	}
+	return map[string]*llx.RawData{
+		"__id":            llx.StringData(fmt.Sprintf("datadog.securityRule/%s/query/%d", ruleId, i)),
+		"name":            llx.StringDataPtr(q.Name),
+		"query":           llx.StringDataPtr(q.Query),
+		"queryLanguage":   llx.StringDataPtr(q.QueryLanguage),
+		"dataSource":      llx.StringDataPtr(dataSource),
+		"aggregation":     llx.StringDataPtr(aggregation),
+		"groupByFields":   llx.ArrayData(toAnyStrings(q.GroupByFields), types.String),
+		"distinctFields":  llx.ArrayData(toAnyStrings(q.DistinctFields), types.String),
+		"datasetIds":      llx.ArrayData(toAnyStrings(q.DatasetIds), types.String),
+		"datasetVersions": llx.MapData(versions, types.Int),
+		"indexes":         llx.ArrayData(toAnyStrings(q.Indexes), types.String),
+	}
+}
+
+func createSecurityRuleQueries(runtime *plugin.Runtime, ruleId string, queries []datadogV2.SecurityMonitoringStandardRuleQuery) ([]any, error) {
+	out := make([]any, 0, len(queries))
+	for i, q := range queries {
+		res, err := CreateResource(runtime, "datadog.securityRule.query", securityRuleQueryArgs(ruleId, i, q))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // --- Downtimes ---
@@ -933,17 +991,30 @@ func (r *mqlDatadog) integrationAwsAccounts() ([]any, error) {
 			includedRegions = toAnyStrings(ar.AWSRegionsIncludeOnly.GetIncludeOnly())
 		}
 
+		var serviceQuotas *bool
+		var resourceTypeTagFilters []datadogV2.AWSResourceTypeTagFilter
+		if mc, ok := attrs.GetMetricsConfigOk(); ok && mc != nil {
+			serviceQuotas = mc.CollectServiceQuotas
+			resourceTypeTagFilters = mc.GetResourceTypeTagFilters()
+		}
+		tagFilters, err := createAwsResourceTypeTagFilters(r.MqlRuntime, attrs.GetAwsAccountId(), resourceTypeTagFilters)
+		if err != nil {
+			return nil, err
+		}
+
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.aws", map[string]*llx.RawData{
-			"accountId":                 llx.StringData(attrs.GetAwsAccountId()),
-			"roleName":                  llx.StringData(roleName),
-			"metricsEnabled":            llx.BoolData(metricsEnabled),
-			"resourceCollectionEnabled": llx.BoolData(resourceCollectionEnabled),
-			"logsEnabled":               llx.BoolData(logsEnabled),
-			"filterTags":                llx.ArrayData(filterTags, types.String),
-			"hostTags":                  llx.ArrayData([]any{}, types.String),
-			"accountTags":               llx.ArrayData(accountTags, types.String),
-			"excludedRegions":           llx.ArrayData([]any{}, types.String),
-			"includedRegions":           llx.ArrayData(includedRegions, types.String),
+			"serviceQuotasCollectionEnabled": llx.BoolDataPtr(serviceQuotas),
+			"resourceTypeTagFilters":         llx.ArrayData(tagFilters, types.Resource("datadog.integration.aws.resourceTypeTagFilter")),
+			"accountId":                      llx.StringData(attrs.GetAwsAccountId()),
+			"roleName":                       llx.StringData(roleName),
+			"metricsEnabled":                 llx.BoolData(metricsEnabled),
+			"resourceCollectionEnabled":      llx.BoolData(resourceCollectionEnabled),
+			"logsEnabled":                    llx.BoolData(logsEnabled),
+			"filterTags":                     llx.ArrayData(filterTags, types.String),
+			"hostTags":                       llx.ArrayData([]any{}, types.String),
+			"accountTags":                    llx.ArrayData(accountTags, types.String),
+			"excludedRegions":                llx.ArrayData([]any{}, types.String),
+			"includedRegions":                llx.ArrayData(includedRegions, types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -955,6 +1026,30 @@ func (r *mqlDatadog) integrationAwsAccounts() ([]any, error) {
 
 func (r *mqlDatadogIntegrationAws) id() (string, error) {
 	return "datadog.integration.aws/" + r.AccountId.Data, nil
+}
+
+// awsResourceTypeTagFilterArgs maps one resource type tag filter. The filters
+// carry no identifier, so position within the account separates them.
+func awsResourceTypeTagFilterArgs(accountId string, i int, f datadogV2.AWSResourceTypeTagFilter) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(fmt.Sprintf("datadog.integration.aws/%s/resourceTypeTagFilter/%d", accountId, i)),
+		"expression":    llx.StringData(f.GetExpression()),
+		"service":       llx.StringDataPtr(f.Service),
+		"resourceTypes": llx.ArrayData(toAnyStrings(f.GetResourceTypes()), types.String),
+		"custom":        llx.BoolDataPtr(f.Custom),
+	}
+}
+
+func createAwsResourceTypeTagFilters(runtime *plugin.Runtime, accountId string, filters []datadogV2.AWSResourceTypeTagFilter) ([]any, error) {
+	out := make([]any, 0, len(filters))
+	for i, f := range filters {
+		res, err := CreateResource(runtime, "datadog.integration.aws.resourceTypeTagFilter", awsResourceTypeTagFilterArgs(accountId, i, f))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // --- Teams ---

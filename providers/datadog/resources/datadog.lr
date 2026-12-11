@@ -28,7 +28,11 @@ option root = "datadog"
 // Cloudflare, Fastly, Confluent Cloud, Snowflake and Databricks. workflows
 // lists the Workflow Automation workflows and the identities they run as, and
 // securityInboxRules the rules that decide which security findings reach the
-// Security Inbox.
+// Security Inbox. statusPages lists the public, internal and private status
+// pages the organization publishes, monitorNotificationRules the rules that
+// route monitor alerts to recipients, onCallEscalationPolicies how pages
+// escalate, and agentHealthIssues the problems Datadog reports for the Agents
+// that send it data.
 datadog @root {
   // Organization the credentials authenticate against
   org() datadog.organization
@@ -123,6 +127,27 @@ datadog @root {
   // Covers both the rules Datadog manages, where isDefault is true, and the
   // rules the organization created.
   securityInboxRules() []datadog.securityInboxRule
+  // Status pages the organization publishes
+  statusPages() []datadog.statusPage
+  // Built-in patterns Sensitive Data Scanner rules can be based on
+  sensitiveDataScannerStandardPatterns() []datadog.sensitiveDataScannerStandardPattern
+  // Sensitive Data Scanner groups that scan Agent Observability data
+  //
+  // Always includes the default Agent Observability group. Groups that scan
+  // logs, RUM, events and APM data are listed in sensitiveDataScannerGroups.
+  agentObservabilityScanningGroups() []datadog.sensitiveDataScannerGroup
+  // Rules that route monitor notifications to recipients
+  monitorNotificationRules() []datadog.monitorNotificationRule
+  // On-Call escalation policies
+  onCallEscalationPolicies() []datadog.onCallEscalationPolicy
+  // Configured Oracle Cloud Infrastructure integrations
+  integrationOciTenancies() []datadog.integration.oci
+  // Problems Datadog reports for the Agents sending it data
+  agentHealthIssues() []datadog.agentHealthIssue
+  // RUM managed archive configurations
+  rumArchiveConfigs() []datadog.rumArchiveConfig
+  // Feature flag environments
+  featureFlagEnvironments() []datadog.featureFlagEnvironment
 }
 
 // Datadog Workflow Automation workflow
@@ -181,6 +206,59 @@ datadog.workflow @defaults("name published runAsUserMode") {
   // Null when the workflow reports no run-as identity, or the account has been
   // removed from the organization.
   runAsUser() datadog.user
+  // Action connections the workflow's steps authenticate through
+  //
+  // Each connection holds the credentials a step uses against Datadog or an
+  // outside service, so this list names every system a run of the workflow
+  // can act on. A connection the workflow names but that no longer exists is
+  // left out.
+  connections() []datadog.actionConnection
+}
+
+// Datadog action connection
+//
+// Stored credentials Workflow Automation and App Builder use to call Datadog
+// or an outside service. integrationType names the service, for example AWS,
+// HTTP or Github. For an AWS connection, awsAccountId and awsRoleName name
+// the role Datadog assumes. When the connection reads its secrets from AWS
+// Secrets Manager, secretsManagerConnection is the AWS connection used to
+// read them and secretsManagerRegion the region they are stored in. The
+// credentials themselves are never exposed.
+datadog.actionConnection @defaults("name integrationType") {
+  // Identifier of the connection
+  id string
+  // Name of the connection
+  name string
+  // Service the connection authenticates against
+  //
+  // One of AWS, Anthropic, Asana, Azure, CircleCI, Clickup, Cloudflare,
+  // ConfigCat, Datadog, Fastly, Freshservice, GCP, Gemini, Github, Gitlab,
+  // GreyNoise, HTTP, LaunchDarkly, Notion, Okta, OpenAI, ServiceNow, Split,
+  // Statsig, or VirusTotal, as Datadog spells the type. Datadog may add
+  // further services, which read as unknown.
+  integrationType string
+  // Tags applied to the connection
+  tags []string
+  // AWS account the connection assumes a role in
+  //
+  // Null unless integrationType is AWS.
+  awsAccountId string
+  // Name of the IAM role the connection assumes
+  //
+  // Null unless integrationType is AWS.
+  awsRoleName string
+  // Kind of external secrets manager the connection reads its secrets from
+  //
+  // Null when the secrets are stored in Datadog.
+  secretsManagerType string
+  // Region of the AWS Secrets Manager the connection reads its secrets from
+  //
+  // Null when the secrets are stored in Datadog.
+  secretsManagerRegion string
+  // AWS connection used to read the secrets from AWS Secrets Manager
+  //
+  // Null when the secrets are stored in Datadog.
+  secretsManagerConnection() datadog.actionConnection
 }
 
 // Datadog Security Inbox rule
@@ -295,7 +373,9 @@ datadog.executionPolicy @defaults("name effect integration") {
 // Narrowing that decides which objects a policy reaches once its targets have
 // selected the hosts. At most one member is populated and scopeType says
 // which: kubernetes fills kubernetesNamespaces, scripts fills scriptNames,
-// and remoteActionRshell fills remoteShellRules. A scopeType of none means
+// remoteActionRshell fills remoteShellRules, aws fills awsRegions, azure
+// fills azureSubscriptions, and slack fills slackChannelSelectors. A
+// scopeType of none means
 // the policy carries no restriction and applies wherever its targets match,
 // which is the widest reading available. A scopeType of unknown means Datadog
 // returned a restriction this provider cannot read as a single member, either
@@ -305,9 +385,9 @@ datadog.executionPolicy @defaults("name effect integration") {
 private datadog.executionPolicy.scopeRestriction @defaults("scopeType") {
   // Which member of the restriction carries the values
   //
-  // One of kubernetes, scripts, remoteActionRshell, none when the policy
-  // carries no restriction, or unknown when Datadog returned a restriction
-  // this provider cannot read as a single member.
+  // One of kubernetes, scripts, remoteActionRshell, aws, azure, slack, none
+  // when the policy carries no restriction, or unknown when Datadog returned
+  // a restriction this provider cannot read as a single member.
   scopeType string
   // Kubernetes namespaces the policy is restricted to
   kubernetesNamespaces []string
@@ -315,6 +395,12 @@ private datadog.executionPolicy.scopeRestriction @defaults("scopeType") {
   scriptNames []string
   // Remote shell paths the policy is restricted to, with the access granted on each
   remoteShellRules []datadog.executionPolicy.remoteShellRule
+  // AWS regions the policy is restricted to
+  awsRegions []string
+  // Azure subscriptions the policy is restricted to
+  azureSubscriptions []string
+  // Slack channel name selectors the policy is restricted to
+  slackChannelSelectors []string
 }
 
 // Remote shell rule of a Datadog execution policy
@@ -817,6 +903,10 @@ datadog.dashboard @defaults("id title") {
   //
   // Empty when the dashboard has never been shared.
   sharedDashboards() []datadog.sharedDashboard
+  // When the dashboard was archived
+  //
+  // Null when the dashboard is not archived.
+  archivedAt() time
 }
 
 // Datadog Synthetics Test
@@ -1002,11 +1092,50 @@ datadog.securityRule @defaults("id name type") {
   // (seconds a signal stays open on repeated matches), and
   // `maxSignalDuration` (seconds before a signal is force-closed).
   options dict
+  // Queries the rule evaluates
+  //
+  // The cases reference these by name.
+  queries []datadog.securityRule.query
   // Access control list attached to this rule
   //
   // Null when no restriction policy is set, in which case access follows the
   // organization-wide role permissions.
   restrictionPolicy() datadog.restrictionPolicy
+}
+
+// Query of a Datadog security monitoring rule
+//
+// One query a detection rule runs against incoming data. dataSource names
+// what is searched, for example logs or audit, and query the search itself.
+// groupByFields and distinctFields decide how matches are counted, and the
+// rule's cases refer to the query by name.
+private datadog.securityRule.query @defaults("name dataSource query") {
+  // Name the rule's cases refer to the query by
+  name string
+  // Search query
+  query string
+  // Language the query is written in
+  queryLanguage string
+  // Source of the data the query searches
+  //
+  // One of logs, audit, app_sec_spans, spans, security_runtime, network,
+  // events, or security_signals. Datadog may add further sources.
+  dataSource string
+  // How matches are aggregated
+  //
+  // One of count, cardinality, sum, max, new_value, geo_data, event_count,
+  // or none. Datadog may add further aggregations.
+  aggregation string
+  // Fields matches are grouped by
+  groupByFields []string
+  // Fields whose distinct values are counted
+  distinctFields []string
+  // Datasets the query reads
+  datasetIds []string
+  // Version of each dataset the query reads, keyed by dataset ID
+  datasetVersions map[string]int
+  // Log indexes the query searches
+  indexes []string
 }
 
 // Datadog Downtime
@@ -1151,7 +1280,8 @@ datadog.applicationKey @defaults("id name") {
 // the account, so auditing it exposes the delegation trust that grants
 // Datadog access. The metricsEnabled, resourceCollectionEnabled, and
 // logsEnabled flags show which data streams are active, while
-// includedRegions and filterTags narrow what Datadog ingests.
+// includedRegions, filterTags and resourceTypeTagFilters narrow what Datadog
+// ingests.
 datadog.integration.aws @defaults("accountId") {
   // AWS account ID
   accountId string
@@ -1164,6 +1294,10 @@ datadog.integration.aws @defaults("accountId") {
   // Logs collection enabled
   logsEnabled bool
   // Filter tags
+  //
+  // Tags from the per-namespace metric tag filters. An account configured
+  // with resource type tag filters instead reports an empty list here, so
+  // read resourceTypeTagFilters as well.
   filterTags []string
   // Host tags
   hostTags []string
@@ -1180,6 +1314,27 @@ datadog.integration.aws @defaults("accountId") {
   // Explicit allowlist of AWS regions Datadog collects data from. Empty
   // when the account is configured to collect from all regions.
   includedRegions []string
+  // Tag filters limiting which resources metrics are collected from
+  resourceTypeTagFilters []datadog.integration.aws.resourceTypeTagFilter
+  // Whether AWS service quotas are collected
+  serviceQuotasCollectionEnabled bool
+}
+
+// Resource type tag filter of a Datadog AWS integration
+//
+// A tag expression limiting metric collection for an AWS service or a set of
+// resource types. expression is the boolean tag expression, for example
+// `env:prod AND team:payments`, and resources that do not match it are not
+// collected.
+private datadog.integration.aws.resourceTypeTagFilter @defaults("service expression") {
+  // Tag expression resources must match to be collected
+  expression string
+  // AWS service the filter applies to
+  service string
+  // Resource types the filter applies to
+  resourceTypes []string
+  // Whether the filter is a custom filter
+  custom bool
 }
 
 // Datadog Team
@@ -1207,6 +1362,16 @@ datadog.team @defaults("id name") {
   modifiedAt time
   // Users that belong to the team
   members() []datadog.user
+  // Whether any user can join the team without an invitation
+  openMembership bool
+  // What created and manages the team
+  //
+  // Null when the team was created in Datadog.
+  provisionedBy string
+  // Handles of the team, including the primary handle
+  handles []string
+  // Whether the team is managed by an external source and cannot be edited in Datadog
+  managed bool
 }
 
 // Datadog Sensitive Data Scanner Group
@@ -1216,6 +1381,9 @@ datadog.team @defaults("id name") {
 // whether redaction is active (`isEnabled`), which data sources it covers
 // (`productList`, with values such as logs and apm), and how the `filter`
 // query scopes the subset of data that gets scanned for sensitive values.
+// A group that scans Agent Observability data has a target of
+// llm_observability and no productList or filter. rules lists the detection
+// and redaction rules in the group.
 datadog.sensitiveDataScannerGroup @defaults("id name") {
   // Group ID
   id string
@@ -1229,6 +1397,116 @@ datadog.sensitiveDataScannerGroup @defaults("id name") {
   productList []string
   // Filter query
   filter string
+  // Kind of data a target-scoped group scans
+  //
+  // llm_observability for an Agent Observability group. Null for a group that
+  // scans the products in productList.
+  target string
+  // Rules in the group
+  rules() []datadog.sensitiveDataScannerRule
+}
+
+// Datadog Sensitive Data Scanner rule
+//
+// Rule that matches sensitive values with a regular expression or a
+// standard pattern and decides what happens to each match. textReplacementType
+// records whether a match is left as is (none), hashed, replaced with
+// textReplacementString, or partially masked, so a rule with none only tags
+// matches without redacting them. namespaces and excludedNamespaces limit
+// which attributes are scanned, and the suppression fields list values that
+// are never treated as matches.
+datadog.sensitiveDataScannerRule @defaults("name isEnabled textReplacementType") {
+  // Identifier of the rule
+  id string
+  // Name of the rule
+  name string
+  // Description of the rule
+  description string
+  // Whether the rule is enabled
+  isEnabled bool
+  // Regular expression the rule matches
+  //
+  // Null for a rule based on a standard pattern, whose expression is the
+  // pattern of standardPattern.
+  pattern string
+  // Kind of rule in an Agent Observability group
+  //
+  // One of regex_custom_rule, regex_standard_rule, or
+  // machine_learning_standard_rule. Null for a rule in a group that scans
+  // logs, RUM, events or APM data.
+  ruleType string
+  // Priority of the rule, from 1 (highest) to 5
+  //
+  // Null for a rule in an Agent Observability group, which reports
+  // priorityLevel instead.
+  priority int
+  // Priority level of a rule in an Agent Observability group
+  //
+  // One of critical, high, medium, low, or info.
+  priorityLevel string
+  // Attributes the rule scans
+  //
+  // Empty when the rule scans the whole event.
+  namespaces []string
+  // Attributes the rule does not scan
+  excludedNamespaces []string
+  // Tags applied to the rule
+  tags []string
+  // What happens to a match
+  //
+  // One of none, hash, replacement_string,
+  // partial_replacement_from_beginning, or partial_replacement_from_end.
+  textReplacementType string
+  // Text a match is replaced with
+  //
+  // Null unless textReplacementType is replacement_string.
+  textReplacementString string
+  // Number of characters a partial replacement masks
+  textReplacementCharacterCount int
+  // Values starting with any of these are not treated as matches
+  suppressionStartsWith []string
+  // Values ending with any of these are not treated as matches
+  suppressionEndsWith []string
+  // Values equal to any of these are not treated as matches
+  suppressionExactMatch []string
+  // Whether Datadog's recommended suppressions are applied
+  useRecommendedSuppressions bool
+  // Standard pattern the rule is based on
+  //
+  // Null for a rule with its own regular expression.
+  standardPattern() datadog.sensitiveDataScannerStandardPattern
+}
+
+// Datadog Sensitive Data Scanner standard pattern
+//
+// Built-in pattern Datadog maintains for a common kind of sensitive value,
+// such as credit card numbers or AWS access keys, that rules can be based
+// on. pattern is the regular expression, includedKeywords the words that
+// must appear near a match, and the suppression fields the values never
+// treated as matches.
+datadog.sensitiveDataScannerStandardPattern @defaults("name") {
+  // Identifier of the pattern
+  id string
+  // Name of the pattern
+  name string
+  // Description of the pattern
+  description string
+  // Regular expression the pattern matches
+  pattern string
+  // Default priority of rules based on the pattern, from 1 (highest) to 5
+  priority int
+  // Tags applied to the pattern
+  tags []string
+  // Keywords that must appear near a match
+  includedKeywords []string
+  // Values starting with any of these are not treated as matches
+  suppressionStartsWith []string
+  // Values ending with any of these are not treated as matches
+  suppressionEndsWith []string
+  // Values equal to any of these are not treated as matches
+  suppressionExactMatch []string
+  // Whether Datadog's recommended suppressions are applied
+  useRecommendedSuppressions bool
 }
 
 // Datadog Security Monitoring Filter
@@ -1379,6 +1657,33 @@ datadog.rumApplication @defaults("id name") {
   orgId string
   // Is active
   isActive bool
+  // When the application was disabled
+  //
+  // Null when the application has not been disabled.
+  disabledAt time
+  // User that disabled the application
+  //
+  // Null when the application has not been disabled, or the account has
+  // been removed from the organization.
+  disabledBy() datadog.user
+  // Tags applied to the application
+  tags []string
+  // External feeds the application receives data from
+  externalFeeds []string
+  // Identifier of the remote configuration attached to the application
+  remoteConfigId string
+  // Short name of the application
+  shortName string
+  // Identifier of the API key the application is linked to
+  apiKeyId int
+  // Whether APM flat sampling of session replays is enabled
+  apmFlatSamplingReplayEnabled bool
+  // Percentage of sessions replayed under APM flat sampling
+  apmFlatSamplingReplaySampleRate float
+  // Percentage of Product Analytics sessions replayed
+  productAnalyticsReplaySampleRate int
+  // Whether the Error Tracking exclusion filter is enabled
+  errorTrackingExclusionFilterEnabled bool
 }
 
 // Datadog Synthetics Global Variable
@@ -1759,4 +2064,334 @@ datadog.integration.databricks @defaults("name workspaceUrl authType") {
   // Each value records whether that collection is enabled. A collection
   // Datadog reports without an enabled state is left out.
   dataflows map[string]bool
+}
+
+// Datadog status page
+//
+// Status page that tells customers or employees about incidents and
+// maintenance. type records who can read it: public pages are open to
+// anyone, internal pages to members of the organization, and private pages
+// to the email addresses emailAccessPolicies allow. pageUrl is where the
+// page is served, customDomain the domain it is also served on when
+// customDomainEnabled is set, and the subscription fields record the
+// channels readers can follow updates through. The `id` selects a page, for
+// example datadog.statusPages.where(id == "1c9e5b46-0000-0000-0000-000000000000").
+datadog.statusPage @defaults("name type enabled") {
+  // Identifier of the status page
+  id string
+  // Name of the status page
+  name string
+  // Who can read the page
+  //
+  // One of public, internal, or private. Datadog may add further types.
+  type string
+  // Whether the page is published
+  enabled bool
+  // URL the page is served at
+  pageUrl string
+  // Subdomain prefix of the page
+  domainPrefix string
+  // Custom domain the page is served on
+  //
+  // Null when no custom domain is configured.
+  customDomain string
+  // Whether the page is served on its custom domain
+  customDomainEnabled bool
+  // Whether readers can subscribe to updates
+  subscriptionsEnabled bool
+  // Whether subscribers are notified by email
+  emailNotificationsEnabled bool
+  // Whether the page publishes an RSS feed
+  rssFeedEnabled bool
+  // Whether readers can subscribe through Microsoft Teams
+  msTeamsSubscriptionsEnabled bool
+  // Whether readers can subscribe through Slack
+  slackSubscriptionsEnabled bool
+  // When the page was created
+  createdAt time
+  // When the page was last modified
+  modifiedAt time
+  // User that created the page
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+  // User that last modified the page
+  //
+  // Null when the account has been removed from the organization.
+  modifiedBy() datadog.user
+  // Policies deciding which email addresses can read a private page
+  emailAccessPolicies() []datadog.statusPage.emailAccessPolicy
+}
+
+// Email access policy of a Datadog status page
+//
+// Pattern matched against a reader's email address, with an effect of allow
+// or deny. A pattern such as `*@example.com` allowed on a private page opens
+// it to everyone with an address in that domain.
+private datadog.statusPage.emailAccessPolicy @defaults("effect pattern") {
+  // Identifier of the policy
+  id string
+  // Whether matching addresses are allowed or denied
+  //
+  // One of allow or deny.
+  effect string
+  // Email address pattern the policy matches
+  pattern string
+  // When the policy was created
+  createdAt time
+  // User that created the policy
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+}
+
+// Datadog monitor notification rule
+//
+// Rule that adds recipients to the notifications of every monitor it
+// matches, selected either by monitor tags (filterTags) or by a scope query
+// (filterScope). recipients are always notified, while conditions route a
+// notification to further recipients when its scope matches, with
+// fallbackRecipients used when none does. A rule matching a broad set of
+// monitors and sending to an outside handle is where alert data leaves the
+// organization. The `id` selects a rule, for example
+// datadog.monitorNotificationRules.where(id == "00000000-0000-0000-0000-000000000000").
+datadog.monitorNotificationRule @defaults("name recipients") {
+  // Identifier of the rule
+  id string
+  // Name of the rule
+  name string
+  // Monitor tags a monitor must carry for the rule to apply
+  //
+  // Null when the rule selects monitors by filterScope.
+  filterTags []string
+  // Scope query selecting the monitors the rule applies to
+  //
+  // Null when the rule selects monitors by filterTags.
+  filterScope string
+  // Recipients notified for every matching monitor
+  //
+  // Each is a notification handle such as slack-alerts or an email address.
+  recipients []string
+  // Conditions routing a notification to further recipients by its scope
+  conditions []datadog.monitorNotificationRule.condition
+  // Recipients notified when no condition matches
+  fallbackRecipients []string
+  // Whether notifications are sent as threads where the channel supports it
+  isThreaded bool
+  // Seconds notifications are bundled for before being sent
+  //
+  // Null when notifications are not bundled.
+  bundleDuration int
+  // When the rule was created
+  createdAt time
+  // When the rule was last modified
+  modifiedAt time
+  // User that created the rule
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+}
+
+// Condition of a Datadog monitor notification rule
+//
+// Scope a notification must match for recipients to be notified.
+private datadog.monitorNotificationRule.condition @defaults("scope recipients") {
+  // Scope a notification must match
+  scope string
+  // Recipients notified when the scope matches
+  recipients []string
+}
+
+// Datadog On-Call escalation policy
+//
+// Order in which On-Call pages are escalated: each step names the users,
+// teams and schedules paged and how long to wait before moving to the next
+// step. retries counts how many times the policy repeats once its last step
+// has been reached, and resolvePageOnPolicyEnd whether the page is resolved
+// when the policy runs out. teams lists the teams the policy belongs to.
+// The `id` selects a policy, for example
+// datadog.onCallEscalationPolicies.where(id == "00000000-0000-0000-0000-000000000000").
+datadog.onCallEscalationPolicy @defaults("name retries") {
+  // Identifier of the policy
+  id string
+  // Name of the policy
+  name string
+  // Times the policy repeats after its last step
+  retries int
+  // Whether the page is resolved when the policy ends
+  resolvePageOnPolicyEnd bool
+  // Tags applied to the policy
+  tags []string
+  // Steps of the policy, in order
+  steps []datadog.onCallEscalationPolicy.step
+  // Teams the policy belongs to
+  teams() []datadog.team
+}
+
+// Step of a Datadog On-Call escalation policy
+//
+// One stage of an escalation: who is paged and how long to wait before
+// escalating further. assignment is default when every target is paged at
+// once and round-robin when the targets take turns.
+private datadog.onCallEscalationPolicy.step @defaults("escalateAfterSeconds assignment") {
+  // Identifier of the step
+  id string
+  // Seconds to wait before escalating to the next step
+  escalateAfterSeconds int
+  // How the step's targets are paged
+  //
+  // One of default or round-robin.
+  assignment string
+  // Users paged by the step
+  users() []datadog.user
+  // Teams paged by the step
+  teams() []datadog.team
+  // Identifiers of the On-Call schedules paged by the step
+  scheduleIds []string
+}
+
+// Oracle Cloud Infrastructure integration
+//
+// An OCI tenancy Datadog collects from as the user userOcid names. The
+// collection flags record which data streams are switched on: metrics, logs,
+// events, resources, costs and service quotas. enabledRegions and
+// disabledRegions record where collection runs, and the service lists narrow
+// what is collected. The user's API key is never exposed.
+datadog.integration.oci @defaults("tenancyName homeRegion") {
+  // OCID of the tenancy
+  id string
+  // Name of the tenancy
+  tenancyName string
+  // Home region of the tenancy
+  homeRegion string
+  // OCID of the OCI user Datadog authenticates as
+  userOcid string
+  // Whether metric collection is enabled
+  metricsEnabled bool
+  // OCI services metrics are not collected from
+  metricsExcludedServices []string
+  // Whether log collection is enabled
+  logsEnabled bool
+  // OCI services logs are collected from
+  logsEnabledServices []string
+  // Whether event collection is enabled
+  eventsCollectionEnabled bool
+  // Whether resource collection is enabled
+  resourceCollectionEnabled bool
+  // Whether cost collection is enabled
+  costCollectionEnabled bool
+  // Whether service quota collection is enabled
+  serviceQuotaCollectionEnabled bool
+  // Regions collection is enabled in
+  enabledRegions []string
+  // Regions collection is disabled in
+  disabledRegions []string
+  // OCI defined tags applied to the resources Datadog creates in the tenancy
+  definedTags []string
+  // Tags applied to every metric from this tenancy
+  accountTags []string
+  // Version of the Datadog infrastructure-as-code stack deployed in the tenancy
+  ddIacVersion string
+}
+
+// Datadog Agent health issue
+//
+// Problem Datadog detected with an Agent on a host, deployment or cluster,
+// such as a check failing to run or a configuration error. severity and state
+// separate urgent open issues from resolved ones, resourceKind and
+// resourceId name what is affected, and remediationSteps lists how to fix
+// it. An open issue on an Agent means the telemetry and security data that
+// Agent should send may be missing.
+datadog.agentHealthIssue @defaults("title severity state") {
+  // Identifier of the issue
+  id string
+  // Name of the issue
+  issueName string
+  // Kind of issue
+  issueType string
+  // Title of the issue
+  title string
+  // Description of the issue
+  description string
+  // Category of the issue
+  category string
+  // Severity of the issue
+  //
+  // One of high, medium, low, or unknown. Datadog may add further levels.
+  severity string
+  // State of the issue
+  state string
+  // Kind of resource affected
+  //
+  // One of host, deployment, cluster, cluster_agent, or otel. Datadog may
+  // add further kinds.
+  resourceKind string
+  // Identifier of the affected resource
+  resourceId string
+  // Type of the affected resource
+  resourceType string
+  // Tags of the affected resource
+  tags []string
+  // When the issue was first seen
+  firstSeenAt time
+  // When the issue was last updated
+  updatedAt time
+  // Summary of how to fix the issue
+  remediationSummary string
+  // Steps to fix the issue, in order
+  remediationSteps []string
+}
+
+// Datadog RUM archive configuration
+//
+// Whether Real User Monitoring sessions are kept in a Datadog managed archive
+// after their regular retention ends, and for how many days.
+datadog.rumArchiveConfig @defaults("enabled retentionDays") {
+  // Identifier of the configuration
+  id string
+  // Whether sessions are archived
+  enabled bool
+  // Days archived sessions are kept
+  retentionDays int
+  // When the configuration was last updated
+  updatedAt time
+  // User that last updated the configuration
+  //
+  // Null when the account has been removed from the organization.
+  updatedBy() datadog.user
+}
+
+// Datadog feature flag environment
+//
+// Environment feature flags are evaluated in, such as production or
+// staging. requireFeatureFlagApproval records whether a change to a flag in
+// the environment needs approval, which matters most where isProduction is
+// set. subjectAuthorizationState records whether flag evaluations must carry
+// a subject token from the OIDC provider subjectAuthorizationOidcProviderId
+// names.
+datadog.featureFlagEnvironment @defaults("name isProduction requireFeatureFlagApproval") {
+  // Identifier of the environment
+  id string
+  // Name of the environment
+  name string
+  // Whether the environment is a production environment
+  isProduction bool
+  // Whether changes to flags in the environment need approval
+  requireFeatureFlagApproval bool
+  // Whether full evaluation data is recorded
+  observeFullEvaluationData bool
+  // Queries selecting the Datadog environments that map to this environment
+  queries []string
+  // Whether evaluations must carry an authorized subject
+  //
+  // One of enabled or disabled.
+  subjectAuthorizationState string
+  // Identifier of the OIDC provider that authorizes subjects
+  //
+  // Null when subject authorization is not configured.
+  subjectAuthorizationOidcProviderId string
+  // When the environment was created
+  createdAt time
+  // When the environment was last updated
+  updatedAt time
 }

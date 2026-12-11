@@ -153,3 +153,56 @@ func TestDatabricksDataflows(t *testing.T) {
 		t.Fatalf("expected authType null without authentication, got %v", v)
 	}
 }
+
+func TestOciTenancyArgs(t *testing.T) {
+	// Synthetic: a tenancy with metrics and logs configured, field names from
+	// the SDK's TenancyConfigData; no target showed this.
+	tc := decodeAs[datadogV2.TenancyConfigData](t, `{
+		"id": "ocid1.tenancy.oc1..aaaa", "type": "oci_tenancy",
+		"attributes": {
+			"tenancy_name": "acme", "home_region": "us-ashburn-1", "user_ocid": "ocid1.user.oc1..bbbb",
+			"metrics_config": {"enabled": true, "excluded_services": ["oci_waf"]},
+			"logs_config": {"enabled": false, "enabled_services": []},
+			"regions_config": {"enabled": ["us-ashburn-1"], "disabled": ["eu-frankfurt-1"]},
+			"service_quota_collection_enabled": true,
+			"defined_tags": ["datadog.managed"],
+			"dd_iac_version": "1.2.3"
+		}
+	}`)
+	args := ociTenancyArgs(tc)
+	for field, want := range map[string]any{
+		"tenancyName":                   "acme",
+		"homeRegion":                    "us-ashburn-1",
+		"userOcid":                      "ocid1.user.oc1..bbbb",
+		"metricsEnabled":                true,
+		"logsEnabled":                   false,
+		"serviceQuotaCollectionEnabled": true,
+		"ddIacVersion":                  "1.2.3",
+	} {
+		if got := args[field].Value; got != want {
+			t.Errorf("expected %s %v, got %v", field, want, got)
+		}
+	}
+	if got := args["metricsExcludedServices"].Value.([]any); len(got) != 1 || got[0] != "oci_waf" {
+		t.Fatalf("unexpected metricsExcludedServices %v", got)
+	}
+	if got := args["disabledRegions"].Value.([]any); len(got) != 1 || got[0] != "eu-frankfurt-1" {
+		t.Fatalf("unexpected disabledRegions %v", got)
+	}
+	// Collections the tenancy does not report must read null, not false.
+	for _, field := range []string{"eventsCollectionEnabled", "resourceCollectionEnabled", "costCollectionEnabled"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
+
+func TestOciTenancyArgsWithoutRegionsConfig(t *testing.T) {
+	// Synthetic: no regions config, so neither region list is known.
+	args := ociTenancyArgs(decodeAs[datadogV2.TenancyConfigData](t, `{"id":"ocid1.tenancy.oc1..cccc","type":"oci_tenancy","attributes":{}}`))
+	for _, field := range []string{"enabledRegions", "disabledRegions", "metricsEnabled", "logsEnabled"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
