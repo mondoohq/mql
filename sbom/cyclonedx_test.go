@@ -5,6 +5,7 @@ package sbom_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -272,4 +273,67 @@ func TestCycloneDXImportDropsSelfAndEmptyEdges(t *testing.T) {
 	require.Len(t, out.Dependencies, 1, "the targetless entry must not become an edge")
 	assert.Equal(t, []string{"pkg:maven/g/b@2"}, out.Dependencies[0].DependencyRefs,
 		"the self-edge must be dropped")
+}
+
+// TestCycloneDXRootTypeFollowsTheSubject: the root
+// was hardcoded to `device`, which CycloneDX defines as hardware, for every
+// subject including a source tree.
+func TestCycloneDXRootTypeFollowsTheSubject(t *testing.T) {
+	render := func(asset *sbom.Asset) string {
+		var buf bytes.Buffer
+		require.NoError(t, sbom.NewCycloneDX("json").Render(&buf, &sbom.Sbom{Asset: asset}))
+		var doc struct {
+			Metadata struct {
+				Component struct {
+					Type string `json:"type"`
+				} `json:"component"`
+			} `json:"metadata"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+		return doc.Metadata.Component.Type
+	}
+	// Measured: the asset xgrep c65a59ed builds for a source tree.
+	assert.Equal(t, "application", render(&sbom.Asset{Name: "hugo", Platform: &sbom.Platform{Name: "filesystem"}}))
+	// Synthetic: a host scan.
+	assert.Equal(t, "operating-system", render(&sbom.Asset{Name: "web-1",
+		Platform: &sbom.Platform{Name: "ubuntu", Version: "24.04", Family: []string{"debian", "linux", "unix", "os"}}}))
+	// Synthetic: an image.
+	assert.Equal(t, "container", render(&sbom.Asset{Name: "alpine:3.19",
+		PlatformIds: []string{"//platformid.api.mondoo.app/runtime/docker/images/sha256:abc"},
+		Platform:    &sbom.Platform{Name: "alpine", Family: []string{"alpine", "linux"}}}))
+}
+
+// TestCycloneDXCarriesAVersionRange: a declared range
+// and whether the version is its floor survive a round trip, and the range is
+// never written as the component's version.
+func TestCycloneDXCarriesAVersionRange(t *testing.T) {
+	floor := true
+	in := &sbom.Sbom{
+		Asset: &sbom.Asset{Name: "app"},
+		Packages: []*sbom.Package{
+			// Synthetic: a manifest declaration with no lockfile.
+			{Name: "debug", Version: "4.3.4", Purl: "pkg:npm/debug@4.3.4", Type: "npm",
+				VersionRange: "^4.3.4", VersionIsFloor: &floor},
+			// Synthetic: a resolved version states neither.
+			{Name: "ms", Version: "2.1.3", Purl: "pkg:npm/ms@2.1.3", Type: "npm"},
+		},
+	}
+	var buf bytes.Buffer
+	cdx := sbom.NewCycloneDX("json")
+	require.NoError(t, cdx.Render(&buf, in))
+	assert.NotContains(t, buf.String(), `"version": "^4.3.4"`)
+
+	out, err := cdx.Parse(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	byName := map[string]*sbom.Package{}
+	for _, p := range out.Packages {
+		byName[p.Name] = p
+	}
+	require.Contains(t, byName, "debug")
+	assert.Equal(t, "^4.3.4", byName["debug"].VersionRange)
+	require.NotNil(t, byName["debug"].VersionIsFloor)
+	assert.True(t, *byName["debug"].VersionIsFloor)
+	require.Contains(t, byName, "ms")
+	assert.Empty(t, byName["ms"].VersionRange)
+	assert.Nil(t, byName["ms"].VersionIsFloor, "absent means resolved, not false")
 }

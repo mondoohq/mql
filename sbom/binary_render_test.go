@@ -153,8 +153,9 @@ func TestSpdxBinary(t *testing.T) {
 		} `json:"packages"`
 	}
 	require.NoError(t, json.Unmarshal(renderBinaryBom(t, FormatSpdxJSON), &doc))
-	require.Len(t, doc.Packages, 1)
-	p := doc.Packages[0]
+	// packages[0] is the root the document DESCRIBES; the scanned package follows it.
+	require.Len(t, doc.Packages, 2)
+	p := doc.Packages[1]
 
 	// the binary is the file: its path is the package's file name
 	assert.Equal(t, `C:\Program Files\Mondoo\cnspec.exe`, p.PackageFileName)

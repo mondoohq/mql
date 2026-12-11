@@ -165,13 +165,27 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 	// can be translated out of protobom's node space into the same reference
 	// space Sbom.Dependencies uses everywhere else (BomRefFor).
 	refByNode := map[string]string{}
+	roots := map[string]bool{}
+	for _, id := range doc.GetNodeList().GetRootElements() {
+		roots[id] = true
+	}
 
 	for _, node := range doc.GetNodeList().GetNodes() {
+		// The element a document describes, when nothing identifies it, is
+		// the scanned subject (a directory, an image, this package's own SPDX
+		// root), not something installed in it. Importing it adds a package
+		// that is not there and that nothing can match. Skipped before the
+		// purpose check: a subject named after a host is not the platform's
+		// name.
+		if roots[node.GetId()] && len(node.GetIdentifiers()) == 0 {
+			continue
+		}
 		pkg := &Package{
 			Name:    node.Name,
 			Version: node.Version,
 		}
 		readNodeLicensing(pkg, node)
+		readSpdxPackageComment(pkg, node.GetComment())
 
 		for key, identifier := range node.GetIdentifiers() {
 			if key == int32(protobom_sbom.SoftwareIdentifierType_PURL) {

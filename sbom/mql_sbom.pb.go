@@ -1213,8 +1213,17 @@ type Package struct {
 	// because it is in the scanned head; a version that only appears in history
 	// is not listed as a package.
 	PresenceIntervals []*PresenceInterval `protobuf:"bytes,38,rep,name=presence_intervals,json=presenceIntervals,proto3" json:"presence_intervals,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// 'version_range' is the declared range a package was listed from when its
+	// source states no installed version: "^4.3.4" in a package.json with no
+	// lockfile. It is never written as the version, which consumers match
+	// advisories against.
+	VersionRange string `protobuf:"bytes,39,opt,name=version_range,json=versionRange,proto3" json:"version_range,omitempty"`
+	// 'version_is_floor' is true when 'version' is the lower bound of
+	// 'version_range' rather than an installed version. A floor is matched as if
+	// it were installed, which reports what was fixed after it.
+	VersionIsFloor *bool `protobuf:"varint,40,opt,name=version_is_floor,json=versionIsFloor,proto3,oneof" json:"version_is_floor,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Package) Reset() {
@@ -1428,6 +1437,20 @@ func (x *Package) GetPresenceIntervals() []*PresenceInterval {
 		return x.PresenceIntervals
 	}
 	return nil
+}
+
+func (x *Package) GetVersionRange() string {
+	if x != nil {
+		return x.VersionRange
+	}
+	return ""
+}
+
+func (x *Package) GetVersionIsFloor() bool {
+	if x != nil && x.VersionIsFloor != nil {
+		return *x.VersionIsFloor
+	}
+	return false
 }
 
 // IdentityEvidence is how one field of a package's identity was concluded,
@@ -2010,7 +2033,7 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x04cpes\x18\x17 \x03(\tR\x04cpes\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc9\a\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb2\b\n" +
 	"\aPackage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\"\n" +
@@ -2038,8 +2061,11 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\vos_provided\x18$ \x01(\bH\x00R\n" +
 	"osProvided\x88\x01\x01\x125\n" +
 	"\x06source\x18% \x01(\v2\x1d.mondoo.sbom.v1.PackageSourceR\x06source\x12O\n" +
-	"\x12presence_intervals\x18& \x03(\v2 .mondoo.sbom.v1.PresenceIntervalR\x11presenceIntervalsB\x0e\n" +
-	"\f_os_provided\"\xa5\x01\n" +
+	"\x12presence_intervals\x18& \x03(\v2 .mondoo.sbom.v1.PresenceIntervalR\x11presenceIntervals\x12#\n" +
+	"\rversion_range\x18' \x01(\tR\fversionRange\x12-\n" +
+	"\x10version_is_floor\x18( \x01(\bH\x01R\x0eversionIsFloor\x88\x01\x01B\x0e\n" +
+	"\f_os_providedB\x13\n" +
+	"\x11_version_is_floor\"\xa5\x01\n" +
 	"\x10IdentityEvidence\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12'\n" +
 	"\x0fconcluded_value\x18\x02 \x01(\tR\x0econcludedValue\x12\x1c\n" +

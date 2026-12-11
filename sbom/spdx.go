@@ -100,11 +100,12 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			}
 		}
 
-		if pkg.Purl != "" {
+		purl := emittablePurl(pkg)
+		if purl != "" {
 			refs = append(refs, &spdx.PackageExternalReference{
 				RefType:  spdx.PackageManagerPURL,
 				Category: spdx.CategoryPackageManager,
-				Locator:  pkg.Purl,
+				Locator:  purl,
 			})
 		}
 
@@ -156,9 +157,13 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			concluded = declared
 		}
 		doc.Packages = append(doc.Packages, &spdx.Package{
-			PackageSPDXIdentifier:     id,
-			PackageName:               pkg.Name,
-			PackageVersion:            pkg.Version,
+			PackageSPDXIdentifier: id,
+			PackageName:           pkg.Name,
+			PackageVersion:        emittedVersion(pkg, purl),
+			// The model records no download URL, and SPDX 2.3 requires the
+			// field: NOASSERTION says this document does not know, where
+			// NONE would claim there is nowhere to download from.
+			PackageDownloadLocation:   spdxNoAssertionValue,
 			PackageLicenseDeclared:    declared,
 			PackageLicenseConcluded:   concluded,
 			PackageCopyrightText:      spdxNoAssertion(strings.Join(pkg.Copyright, "\n")),
@@ -181,6 +186,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 
 	// Emit the package→package dependency graph as SPDX DEPENDS_ON relationships,
 	// skipping any edge whose endpoints are not in this document.
+	hasInbound := map[spdx.ElementID]bool{}
 	for _, dep := range bom.Dependencies {
 		fromID, ok := refToID[dep.Ref]
 		if !ok {
@@ -191,6 +197,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			if !ok {
 				continue
 			}
+			hasInbound[toID] = true
 			doc.Relationships = append(doc.Relationships, &spdx.Relationship{
 				RefA:         common.MakeDocElementID("", string(fromID)),
 				RefB:         common.MakeDocElementID("", string(toID)),
@@ -199,7 +206,60 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		}
 	}
 
+	spdxDescribeSubject(doc, bom, hasInbound)
 	return doc
+}
+
+// spdxDescribeSubject adds the package for what the document describes and
+// the relationships that make every package reachable from it.
+// SPDX 2.3 requires a document to DESCRIBE at least one
+// element; without it a validating consumer has no entry point, and one that
+// walks the graph from the described element finds nothing.
+//
+// A package nothing depends on gets a DEPENDS_ON edge from the subject, so a
+// document with no dependency graph at all still connects every package.
+func spdxDescribeSubject(doc *spdx.Document, bom *Sbom, hasInbound map[spdx.ElementID]bool) {
+	subject := unnamedSubject
+	if name := strings.TrimSpace(bom.GetAsset().GetName()); name != "" {
+		subject = name
+	}
+	rootID := spdxRootID(subject)
+	root := &spdx.Package{
+		PackageSPDXIdentifier:   rootID,
+		PackageName:             subject,
+		PackageVersion:          bom.GetAsset().GetPlatform().GetVersion(),
+		PackageDownloadLocation: spdxNoAssertionValue,
+		PackageLicenseDeclared:  spdxNoAssertionValue,
+		PackageLicenseConcluded: spdxNoAssertionValue,
+		PackageCopyrightText:    spdxNoAssertionValue,
+		PrimaryPackagePurpose:   subjectOf(bom).spdxPurpose(),
+	}
+	pkgs := doc.Packages
+	doc.Packages = append([]*spdx.Package{root}, pkgs...)
+
+	rels := make([]*spdx.Relationship, 0, len(doc.Relationships)+len(pkgs)+1)
+	rels = append(rels, &spdx.Relationship{
+		RefA:         common.MakeDocElementID("", "DOCUMENT"),
+		RefB:         common.MakeDocElementID("", string(rootID)),
+		Relationship: spdx.RelationshipDescribes,
+	})
+	for _, p := range pkgs {
+		if hasInbound[p.PackageSPDXIdentifier] {
+			continue
+		}
+		rels = append(rels, &spdx.Relationship{
+			RefA:         common.MakeDocElementID("", string(rootID)),
+			RefB:         common.MakeDocElementID("", string(p.PackageSPDXIdentifier)),
+			Relationship: spdx.RelationshipDependsOn,
+		})
+	}
+	doc.Relationships = append(rels, doc.Relationships...)
+}
+
+// spdxRootID is the element id of the described subject. The "Root-" prefix
+// keeps it apart from every package id ("Package-...") and from "DOCUMENT".
+func spdxRootID(subject string) spdx.ElementID {
+	return spdx.ElementID("Root-" + expr.ReplaceAllString(subject, "-"))
 }
 
 var expr = regexp.MustCompile("[^a-zA-Z0-9.-]")
@@ -305,9 +365,20 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	name := ""
 	var pf *Platform
+	described := spdxDescribedIDs(doc)
+	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
+	// a Yocto document keeps every package.
+	yocto := isYoctoSbom(bom.Generator)
 
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
+		if !yocto && described[pkg.PackageSPDXIdentifier] && spdxIsSubjectOnly(pkg) {
+			// The element the document describes is the scanned subject (a
+			// directory, an image, this writer's own root), not a package
+			// installed in it. With no identifier it cannot be matched, and
+			// importing it adds a package that is not there.
+			continue
+		}
 
 		bomPkg := &Package{
 			Name:        pkg.PackageName,
@@ -320,6 +391,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		readSpdxPackageLicensing(bomPkg, pkg)
+		readSpdxPackageComment(bomPkg, pkg.PackageComment)
 
 		for _, ref := range pkg.PackageExternalReferences {
 			if ref.RefType == spdx.PackageManagerPURL {
@@ -360,7 +432,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	// Yocto advisories, and mark the asset as a Yocto image. bom.Packages is
 	// built 1:1 with doc.Packages above, so the index aligns to read each
 	// package's purpose.
-	if isYoctoSbom(bom.Generator) {
+	if yocto {
 		for i, bomPkg := range bom.Packages {
 			synthesizeYoctoPurl(bomPkg, spdxPackageInstalled(doc.Packages[i].PrimaryPackagePurpose))
 		}
@@ -368,6 +440,58 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	}
 
 	return bom
+}
+
+// spdxDescribedIDs is the set of elements the document DESCRIBES. A JSON
+// document's documentDescribes is read into the same relationships.
+func spdxDescribedIDs(doc *spdx.Document) map[spdx.ElementID]bool {
+	out := map[spdx.ElementID]bool{}
+	for _, rel := range doc.Relationships {
+		if rel == nil {
+			continue
+		}
+		switch strings.ToUpper(rel.Relationship) {
+		case spdx.RelationshipDescribes:
+			if rel.RefA.ElementRefID == "DOCUMENT" {
+				out[rel.RefB.ElementRefID] = true
+			}
+		case spdx.RelationshipDescribedBy:
+			if rel.RefB.ElementRefID == "DOCUMENT" {
+				out[rel.RefA.ElementRefID] = true
+			}
+		}
+	}
+	return out
+}
+
+// spdxIsSubjectOnly reports whether a package carries nothing to match it by:
+// no purl and no CPE.
+func spdxIsSubjectOnly(pkg *spdx.Package) bool {
+	for _, ref := range pkg.PackageExternalReferences {
+		if ref.RefType == spdx.PackageManagerPURL || ref.RefType == spdx.SecurityCPE23Type {
+			return false
+		}
+	}
+	return true
+}
+
+// readSpdxPackageComment restores the version-range statements
+// spdxPackageComment writes. Other lines are left alone.
+func readSpdxPackageComment(pkg *Package, comment string) {
+	for line := range strings.SplitSeq(comment, "\n") {
+		name, value, ok := strings.Cut(line, ": ")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(name) {
+		case propPackageVersionRange:
+			pkg.VersionRange = value
+		case propPackageVersionIsFloor:
+			if v, err := strconv.ParseBool(strings.TrimSpace(value)); err == nil {
+				pkg.VersionIsFloor = &v
+			}
+		}
+	}
 }
 
 // spdxPackageInstalled reports whether an SPDX 2.x package purpose describes
@@ -1014,7 +1138,8 @@ func spdxPackageFileName(pkg *Package) string {
 }
 
 // spdxPackageComment states what SPDX has no field for: how a binary's
-// identity was concluded and its code signature, one statement per line, in
+// identity was concluded, a declared version range, and its code signature,
+// one statement per line, in
 // the property names the CycloneDX rendering uses. Empty when there is none.
 func spdxPackageComment(pkg *Package) string {
 	var lines []string
@@ -1024,6 +1149,12 @@ func spdxPackageComment(pkg *Package) string {
 		}
 		lines = append(lines, fmt.Sprintf("mondoo:identity:%s: %s by %s from %s (confidence %g)",
 			e.GetField(), e.GetConcludedValue(), e.GetTechnique(), e.GetValue(), e.GetConfidence()))
+	}
+	if pkg.GetVersionRange() != "" {
+		lines = append(lines, propPackageVersionRange+": "+pkg.GetVersionRange())
+	}
+	if pkg.VersionIsFloor != nil {
+		lines = append(lines, propPackageVersionIsFloor+": "+strconv.FormatBool(pkg.GetVersionIsFloor()))
 	}
 	if sig := pkg.GetSignature(); sig != nil {
 		for _, p := range [][2]string{
