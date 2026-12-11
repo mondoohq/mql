@@ -1582,8 +1582,10 @@ func TestParseDockerfile_WindowsShellCommands(t *testing.T) {
 	require.Equal(t, []any{`C:\y`}, args(dockerfileStage(t, df, 2).Run.Data[0].(*mqlDockerFileRun)))
 
 	// Synthetic: the escape directive alone does not pick the shell. On Linux
-	// the line still runs in /bin/sh, where this runs curl.
+	// the line still runs in /bin/sh, where this runs curl. The cmd reading
+	// (one echo of the rest) and the sh reading (echo, then curl) are both
+	// reported.
 	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
 		"# escape=`\nFROM alpine:3.20\nRUN echo \\\"; curl evil\n")
-	require.Equal(t, []string{"echo", "curl"}, runCommandBinaries(t, dockerfileStage(t, df, 0).Run.Data[0].(*mqlDockerFileRun)))
+	require.Equal(t, []string{"echo", "echo", "curl"}, runCommandBinaries(t, dockerfileStage(t, df, 0).Run.Data[0].(*mqlDockerFileRun)))
 }
