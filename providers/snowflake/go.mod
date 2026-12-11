@@ -13,7 +13,7 @@ require (
 	// pin v1.2.2-0.20261105182226-8a7d19b230d4
 	github.com/Snowflake-Labs/terraform-provider-snowflake v1.2.2-0.20261105182226-8a7d19b230d4
 	github.com/rs/zerolog v1.35.1
-	github.com/snowflakedb/gosnowflake/v2 v2.4.0
+	github.com/snowflakedb/gosnowflake/v2 v2.4.1
 	github.com/stretchr/testify v1.12.1
 	go.mondoo.com/mql v0.0.0-20261109064811-87180a95a1f3
 	go.mondoo.com/ranger-rpc v0.8.2
@@ -32,7 +32,6 @@ require (
 	github.com/Masterminds/semver v1.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
-	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/apache/arrow-go/v18 v18.8.0 // indirect
 	// pinned: v0.23.0 is broken on 32-bit systems; remove pin once the next release ships the fix
 	github.com/apache/thrift v0.25.0 // indirect
