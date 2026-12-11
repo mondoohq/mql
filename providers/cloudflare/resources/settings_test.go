@@ -178,6 +178,9 @@ func TestBotManagement(t *testing.T) {
 	assert.Equal(t, "only_on_ad_pages", result.AiUser.Data)
 	assert.Equal(t, "disabled", result.AiSearch.Data)
 	assert.Equal(t, "enabled", result.CrawlerProtection.Data)
+	// Synthetic: an explicit opt-out stays false rather than null.
+	assert.False(t, result.SiteInsightsSharingEnabled.IsNull())
+	assert.False(t, result.SiteInsightsSharingEnabled.Data)
 }
 
 // Synthetic: a bot_management response that predates the per-behavior AI
@@ -200,6 +203,8 @@ func TestBotManagement_aiPoliciesAbsent(t *testing.T) {
 	assert.True(t, result.AiUser.IsNull())
 	assert.True(t, result.AiSearch.IsNull())
 	assert.True(t, result.CrawlerProtection.IsNull())
+	// No stored choice reads null, not as an opt-out.
+	assert.True(t, result.SiteInsightsSharingEnabled.IsNull())
 }
 
 func TestBotManagement_unavailable(t *testing.T) {

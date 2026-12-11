@@ -281,6 +281,9 @@ type botManagementSettings struct {
 	AIUser                       *string `json:"ai_user"`
 	AISearch                     *string `json:"ai_search"`
 	CrawlerProtection            *string `json:"crawler_protection"`
+	// SiteInsightsSharingEnabled is omitted when no explicit choice is
+	// stored, so nil reads as null rather than as an opt-out.
+	SiteInsightsSharingEnabled *bool `json:"site_insights_sharing_enabled"`
 }
 
 func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, error) {
@@ -316,6 +319,7 @@ func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, er
 		"aiUser":                       llx.StringDataPtr(bm.AIUser),
 		"aiSearch":                     llx.StringDataPtr(bm.AISearch),
 		"crawlerProtection":            llx.StringDataPtr(bm.CrawlerProtection),
+		"siteInsightsSharingEnabled":   llx.BoolDataPtr(bm.SiteInsightsSharingEnabled),
 	})
 	if err != nil {
 		return nil, err

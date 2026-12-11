@@ -37,6 +37,7 @@ func TestLogpushJobs(t *testing.T) {
 	assert.True(t, job.Enabled.Data)
 	assert.Equal(t, "high", job.Frequency.Data)
 	assert.Equal(t, "s3://mybucket/logs?region=us-east-1", job.DestinationConf.Data)
+	assert.Equal(t, "s3://mybucket/logs", job.DestinationName.Data)
 	assert.Equal(t, "", job.ErrorMessage.Data)
 	assert.False(t, job.LastComplete.Data.IsZero())
 	assert.True(t, job.FilterAttackTraffic.Data)
@@ -70,6 +71,8 @@ func TestLogpushJobsFilterAttackTraffic(t *testing.T) {
 			require.Len(t, result, 1)
 			job := result[0].(*mqlCloudflareZoneLogpushJob)
 
+			// None of these jobs report a sanitized destination.
+			assert.True(t, job.DestinationName.IsNull())
 			if tc.wantNull {
 				assert.True(t, job.FilterAttackTraffic.IsNull(), "an absent setting must read as null, not as false")
 				return

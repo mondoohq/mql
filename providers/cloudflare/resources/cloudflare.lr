@@ -171,6 +171,18 @@ private cloudflare.zone @defaults("name account.name") @root {
 	// hostname overrides the zone, or when the zone's plan does not include
 	// per-hostname TLS settings.
 	hostnameTlsSettings() []cloudflare.zone.hostnameTlsSetting
+	// Spectrum applications that proxy TCP and UDP traffic for the zone
+	//
+	// Each application forwards an edge port range to an origin, with its own
+	// TLS termination, IP Access rule enforcement and proxy protocol. Empty
+	// when the zone has none, or when its plan does not include Spectrum.
+	spectrumApps() []cloudflare.zone.spectrumApp
+	// Public key that encrypts the request payloads WAF logs for the zone
+	//
+	// When set, the WAF logs the payload of requests that match a managed
+	// rule, encrypted with this key so only the holder of the private key can
+	// read it. Null when no key is configured.
+	payloadLoggingPublicKey() string
 }
 
 // TLS settings of one hostname in a Cloudflare zone
@@ -628,6 +640,41 @@ private cloudflare.account @defaults("name") @root {
 	// (`expiresAt`). Empty for an account that registers no domains with
 	// Cloudflare.
 	registrarDomains() []cloudflare.account.registrarDomain
+
+	// Data Localization Suite region selected for Cloudflare One
+	//
+	// The region key, for example `eu`, that keeps the account's Zero Trust
+	// data in that region. Null when the account has not selected a region.
+	dataLocalizationRegion() string
+
+	// Data Localization Suite regions the account can select for Cloudflare One
+	//
+	// Empty when no region is available to the account.
+	availableDataLocalizationRegions() []string
+
+	// Whether Security Center scans run for the account
+	//
+	// False means neither on-demand nor scheduled Security Center scans run,
+	// so no new security insights are raised.
+	securityCenterScansEnabled() bool
+
+	// Public key that encrypts the request payloads WAF logs for the account
+	//
+	// Null when no key is configured.
+	payloadLoggingPublicKey() string
+
+	// Containers applications in the account
+	//
+	// Each application reports the image it runs, its command, the names of
+	// its environment variables, its instance size and whether SSH access is
+	// on. Empty for an account without Containers.
+	containerApplications() []cloudflare.containers.application
+
+	// D1 databases in the account
+	//
+	// Each database reports its size and data jurisdiction.
+	// Empty for an account without D1 databases.
+	d1Databases() []cloudflare.d1.database
 }
 
 // Domain registered through Cloudflare Registrar
@@ -690,6 +737,18 @@ private cloudflare.account.aiGateway @defaults("id authentication collectLogs") 
 	byokOnly bool
 	// Whether the gateway is the account's default gateway
 	isDefault bool
+	// Permanent identifier of the gateway
+	//
+	// Unlike `id`, which the account chooses, this identifier never changes
+	// and is never reused, even after the gateway is deleted. Null when the
+	// API does not report it.
+	internalId string
+	// Whether a model may use every provider that serves it
+	//
+	// When false, a model uses only the providers it launched with, so a
+	// provider added later receives none of its traffic. Null when the API
+	// does not report the setting.
+	multiproviderEnabled bool
 	// Whether request and response logs are stored
 	//
 	// Stored logs include the prompts and model responses passing through the
@@ -1020,6 +1079,107 @@ private cloudflare.streams.video @defaults("name uid") {
 
 	// Time the video was uploaded
 	uploaded time
+	// Whether Stream generates a preview rendition before the full encoding ladder
+	//
+	// One of `default` (only the standard encoding ladder) or `previewFirst`.
+	// Null when the video does not report it.
+	encodingMode string
+	// Status of the preview rendition
+	//
+	// For example `pending`, `ready`, `error`, or a `not-eligible-*` reason
+	// such as `not-eligible-video-codec`. Null when encodingMode is `default`.
+	previewStatus string
+}
+
+// Cloudflare Containers application
+//
+// A container application deployed on Cloudflare, selected by `name`, for
+// example `cloudflare.account.containerApplications.where(name == "api")`.
+// Reports the image it runs, the command and entrypoint it starts with, its
+// instance size, the names of its environment variables and whether SSH
+// access through Wrangler is on. Environment variable values are never
+// exposed, since they can hold secrets.
+private cloudflare.containers.application @defaults("name image") {
+	// Application identifier
+	id string
+	// Application name
+	name string
+	// Container image the application runs
+	image string
+	// Command passed to the entrypoint when the container starts
+	command []string
+	// Entrypoint the container starts with
+	//
+	// Empty when the image's own entrypoint is used.
+	entrypoint []string
+	// Names of the environment variables set on the container
+	//
+	// Values are not exposed, since they can hold secrets.
+	environmentVariableNames []string
+	// Instance type the container runs on
+	//
+	// For example `lite`, `basic` or `standard-1`. Null when the application
+	// sets its resources with vcpu, memoryMib and diskMb instead.
+	instanceType string
+	// vCPUs allocated to the container
+	//
+	// Null when the application sets an instance type instead.
+	vcpu float
+	// Memory allocated to the container, in MiB
+	//
+	// Null when the application sets an instance type instead.
+	memoryMib int
+	// Disk allocated to the container, in MB
+	//
+	// Null when the application sets an instance type instead.
+	diskMb int
+	// Whether SSH access to the container through Wrangler is on
+	//
+	// Null when the application does not report it.
+	sshEnabled bool
+	// Number of instances the application deploys
+	instances int
+	// Maximum number of instances the application scales to
+	//
+	// Null when the application does not set one.
+	maxInstances int
+	// Identifier of the rollout currently in progress
+	//
+	// Null when no rollout is active.
+	activeRolloutId string
+	// Identifier of the Durable Object namespace the application is bound to
+	//
+	// Null when the application is not backed by a Durable Object.
+	durableObjectNamespaceId string
+	// Time the application was created
+	createdAt time
+	// Time the application was last updated
+	updatedAt time
+}
+
+// Cloudflare D1 database
+//
+// A serverless SQL database, selected by `name`, for example
+// `cloudflare.account.d1Databases.where(name == "prod")`. Reports its size
+// and the jurisdiction its data is stored in.
+private cloudflare.d1.database @defaults("name") {
+	// Database identifier (UUID)
+	id string
+	// Database name
+	name string
+	// Database version
+	version string
+	// Data jurisdiction of the database
+	//
+	// For example `eu` or `fedramp`. Null when the database has no
+	// jurisdiction restriction.
+	jurisdiction string
+	// Size of the database file, in bytes
+	//
+	// Null when the database does not report it.
+	fileSize int
+	// Time the database was created
+	createdAt time
 }
 
 // Cloudflare R2 namespace
@@ -1031,6 +1191,42 @@ private cloudflare.streams.video @defaults("name uid") {
 private cloudflare.r2 @defaults("buckets") {
 	// R2 buckets in the account
 	buckets() []cloudflare.r2.bucket
+	// R2 Data Catalogs in the account
+	//
+	// The Apache Iceberg catalogs enabled on the account's buckets, each with
+	// the URI clients connect to.
+	dataCatalogs() []cloudflare.r2.dataCatalog
+}
+
+// R2 Data Catalog
+//
+// An Apache Iceberg REST catalog managed on an R2 bucket, selected by `name`,
+// for example `cloudflare.account.r2.dataCatalogs.where(status == "active")`.
+// `catalogUri` is the endpoint clients query for the tables stored in
+// `bucket`.
+private cloudflare.r2.dataCatalog @defaults("name status") {
+	// Catalog identifier
+	id string
+	// Catalog name
+	name string
+	// Bucket that stores the catalog's tables
+	//
+	// Null when the account does not list the bucket.
+	bucket() cloudflare.r2.bucket
+	// Catalog status
+	//
+	// For example `active` or `inactive`.
+	status string
+	// Iceberg REST catalog URI that clients connect to
+	//
+	// Null when the catalog does not report one.
+	catalogUri string
+	// Status of the credentials the catalog uses for maintenance
+	//
+	// Null when the catalog does not report it.
+	credentialStatus string
+	// Data jurisdiction of the catalog
+	jurisdiction string
 }
 
 // Cloudflare R2 bucket
@@ -1180,6 +1376,33 @@ private cloudflare.workers.worker @defaults("id") {
 	// retained, so there is nothing to review after an incident. Null when the
 	// Worker's settings cannot be read.
 	observabilityEnabled() bool
+	// Whether Agents observability is turned on for the Worker
+	//
+	// Null when the Worker's settings cannot be read or carry no Agents
+	// observability settings.
+	observabilityAgentsEnabled() bool
+	// Whether Agents observability data is retained for the Worker
+	//
+	// Null when the Worker's settings cannot be read or carry no Agents
+	// observability settings.
+	observabilityAgentsPersist() bool
+	// Fraction of Agents invocations recorded, from 0 to 1
+	//
+	// Null when the Worker sets no rate of its own for Agents, in which case
+	// the Worker's overall sampling rate applies, or when its settings cannot
+	// be read.
+	observabilityAgentsSamplingRate() float
+
+	// Number of subrequests the Worker may make per request
+	//
+	// Null when the Worker sets no limit, so the plan's default applies, or
+	// when its settings cannot be read.
+	subrequestLimit() int
+	// CPU time the Worker may use per request, in milliseconds
+	//
+	// Null when the Worker sets no limit, so the plan's default applies, or
+	// when its settings cannot be read.
+	cpuLimitMs() int
 }
 
 // Worker binding
@@ -1330,6 +1553,22 @@ private cloudflare.one {
 	// raises a finding of a given type: which remediations run and which
 	// webhooks are notified.
 	casbPosturePolicies() []cloudflare.one.casbPosturePolicy
+	// CASB integrations
+	//
+	// The SaaS and cloud accounts CASB connects to and scans, each with its
+	// vendor, status and enabled use cases.
+	casbIntegrations() []cloudflare.one.casbIntegration
+	// WARP client settings profiles
+	//
+	// The default profile and every custom profile, each deciding whether
+	// users can switch WARP off or leave the organization, and which traffic
+	// bypasses the tunnel.
+	deviceSettingsProfiles() []cloudflare.one.deviceSettingsProfile
+	// MCP server portals
+	//
+	// Access portals that put one or more upstream MCP servers behind a
+	// single hostname, with the tools and prompts each server exposes.
+	mcpPortals() []cloudflare.one.mcpPortal
 	// Cloud Web Security configuration
 	//
 	// Rego policies, policy sets, workloads, domain ACLs, basic-auth
@@ -1646,7 +1885,44 @@ private cloudflare.one.app @defaults("name id") {
 	// `portRange`, `l4Protocol` and `vnetId` for a private one. Keys the API
 	// does not return for a destination are left out. Null when the
 	// application does not report destinations.
-	destinations []dict
+	destinations []dict	// Whether Access acts as an OAuth authorization server for the application
+	//
+	// Null for application types without OAuth settings, such as SaaS,
+	// infrastructure and private network applications.
+	oauthEnabled bool
+	// Whether OAuth clients may use the device authorization grant
+	//
+	// The device flow lets a user approve a sign-in on a second device by
+	// entering a short code. Null when the application has no OAuth settings.
+	oauthDeviceAuthorizationEnabled bool
+	// Whether OAuth clients may register themselves without an administrator
+	//
+	// Null when the application has no OAuth settings.
+	oauthDynamicClientRegistrationEnabled bool
+	// Whether a dynamically registered client may use any localhost redirect URI
+	//
+	// Null when the application has no OAuth settings.
+	oauthAllowAnyLocalhostRedirect bool
+	// Whether a dynamically registered client may use any loopback address redirect URI
+	//
+	// Covers `127.0.0.1` and `::1`. Null when the application has no OAuth
+	// settings.
+	oauthAllowAnyLoopbackRedirect bool
+	// Redirect URIs a dynamically registered client may use
+	//
+	// Null when the application has no OAuth settings or does not report the
+	// list.
+	oauthAllowedRedirectUris []string
+	// Lifetime of the access tokens Access issues to OAuth clients
+	//
+	// A duration such as `15m` or `1h`. Null when the application has no
+	// OAuth settings or does not set one.
+	oauthAccessTokenLifetime string
+	// Lifetime of an OAuth grant before the user must authorize again
+	//
+	// A duration such as `24h`. Null when the application has no OAuth
+	// settings or does not set one.
+	oauthSessionDuration string
 }
 
 // CORS headers
@@ -1729,7 +2005,18 @@ private cloudflare.one.idp @defaults("name") {
 	// When true, Access policies can require an Entra ID conditional access
 	// authentication context. Null for identity provider types that do not
 	// report the setting.
-	conditionalAccessEnabled bool
+	conditionalAccessEnabled bool	// URL of the SAML metadata document Access reads signing certificates from
+	//
+	// When set, Access trusts whatever signing certificates the document at
+	// this URL lists, in place of the certificates in idpPublicCert. Null when
+	// the identity provider does not use a metadata URL or is not SAML-based.
+	metadataUrl string
+	// Longest SSO redirect URL the SAML identity provider accepts
+	//
+	// When the redirect URL would be longer, Access keeps the RelayState on
+	// its side and sends the identity provider a short nonce instead. Null
+	// when no limit is set or the identity provider is not SAML-based.
+	maxSsoUrlLength int
 }
 
 // Cloudflare One access policy
@@ -1982,7 +2269,14 @@ private cloudflare.one.casbPosturePolicy @defaults("displayName enabled") {
 	// When false, the policy applies only to the integrations in integrationIds.
 	appliesToAllIntegrations bool
 	// Identifiers of the CASB integrations the policy applies to
-	integrationIds []string
+	//
+	// Deprecated in favor of integrations.
+	integrationIds @maturity("deprecated") []string
+	// CASB integrations the policy applies to
+	//
+	// Every integration in the account when appliesToAllIntegrations is true.
+	// An identifier the account does not list is left out.
+	integrations() []cloudflare.one.casbIntegration
 	// Automated remediations run when the finding is raised
 	remediations []cloudflare.one.casbPosturePolicy.remediation
 	// Webhooks notified when the finding is raised
@@ -1995,6 +2289,250 @@ private cloudflare.one.casbPosturePolicy @defaults("displayName enabled") {
 	createdAt time
 	// Time the policy was last updated
 	updatedAt time
+}
+
+// CASB integration
+//
+// A SaaS or cloud account that Cloudflare CASB connects to and scans for
+// misconfigurations, selected by `name`, for example
+// `cloudflare.account.one.casbIntegrations.where(name == "Corporate Google Workspace")`.
+// Reports the connected application, whether the connection is healthy
+// (`status`) or paused (`isPaused`), and which use cases it is enrolled in.
+// Credentials are never returned by the API and are not exposed.
+private cloudflare.one.casbIntegration @defaults("name status") {
+	// Integration identifier
+	id string
+	// Integration name
+	name string
+	// Connected application
+	//
+	// The vendor application the integration connects to, as the API
+	// describes it, for example its slug such as `GOOGLE_WORKSPACE`.
+	application map[string]string
+	// Integration status
+	status string
+	// Whether an administrator paused the integration
+	//
+	// A paused integration is not scanned.
+	isPaused bool
+	// Use cases enabled for the integration
+	//
+	// For example `casb`, `ces` or `auto_remediation`.
+	useCases []string
+	// Display name of the authentication method the integration uses
+	//
+	// Null when the integration reports no authentication method.
+	authMethod string
+	// Vendor-specific configuration
+	//
+	// For GitLab, `gitlab.groups` and `gitlab.projects` list the selected
+	// groups and projects, each with `id`, `displayName` and `path`. Null
+	// when the integration has no vendor-specific configuration.
+	config dict
+	// Time the integration was created
+	createdAt time
+	// Time the integration was last updated
+	updatedAt time
+}
+
+// WARP client settings profile
+//
+// The WARP client settings applied to the devices a profile matches, selected
+// by `name`, for example
+// `cloudflare.account.one.deviceSettingsProfiles.where(isDefault == true)`.
+// Custom profiles are evaluated by `precedence` against their `match`
+// expression, and devices no custom profile matches get the default profile.
+// Reports whether users can turn WARP off (`switchLocked`) or leave the
+// organization (`allowedToLeave`), how soon WARP reconnects (`autoConnect`),
+// and which traffic bypasses the tunnel (`include` and `exclude`).
+private cloudflare.one.deviceSettingsProfile @defaults("name isDefault enabled") {
+	// Profile identifier
+	//
+	// Null for the default profile.
+	id string
+	// Profile name
+	name string
+	// Profile description
+	description string
+	// Whether this is the account's default profile
+	isDefault bool
+	// Whether the profile is applied
+	//
+	// Null when the profile does not report it.
+	enabled bool
+	// Evaluation order of a custom profile, lowest first
+	//
+	// Null for the default profile.
+	precedence int
+	// Wirefilter expression that selects the devices the profile applies to
+	//
+	// Null for the default profile, which applies to every device no custom
+	// profile matches.
+	match string
+	// Whether users are prevented from turning off the WARP switch
+	//
+	// False lets a user disconnect WARP and leave Gateway inspection whenever
+	// they like.
+	switchLocked bool
+	// Whether users can switch between WARP modes
+	allowModeSwitch bool
+	// Whether users can leave the Zero Trust organization from the client
+	allowedToLeave bool
+	// Whether users are notified when a new WARP client version is available
+	allowUpdates bool
+	// Seconds after which WARP reconnects once a user turns it off
+	//
+	// 0 means WARP stays off until the user turns it back on.
+	autoConnect int
+	// Seconds after which captive portal detection turns on
+	captivePortal int
+	// Whether a fallback domain without its own DNS server stays unresolved
+	//
+	// When false, the client sends such a domain to its best guess of the
+	// system DNS resolvers.
+	disableAutoFallback bool
+	// Tunnel protocol the WARP client uses
+	//
+	// For example `wireguard` or `masque`. Null when the profile does not
+	// report it.
+	tunnelProtocol string
+	// Whether Microsoft IP ranges are added to the split tunnel exclusions
+	//
+	// When true, traffic to Microsoft 365 bypasses the tunnel and Gateway.
+	excludeOfficeIps bool
+	// Whether NetBIOS over TCP/IP is turned on for the WARP interface (Windows only)
+	enableNetbt bool
+	// Minutes a user may allow access to their LAN while WARP is on
+	//
+	// 0 allows LAN access until WARP next reconnects. Null when the profile
+	// does not set it.
+	lanAllowMinutes int
+	// Size of the local network subnet a user may allow access to
+	//
+	// Null when the profile does not set it.
+	lanAllowSubnetSize int
+	// Whether WARP reauthenticates the user silently with Microsoft Entra device credentials
+	//
+	// When false, the user reauthenticates in the browser.
+	enableDeviceCredentialAuthentication bool
+	// Whether uninstalling the WARP client requires an override code (Windows only)
+	uninstallProtection bool
+	// Support URL shown in the WARP client
+	//
+	// Null when the profile sets none.
+	supportUrl string
+	// Service mode of the WARP client
+	//
+	// For example `warp` (full tunnel), `proxy` or `posture_only`. Null when
+	// the profile does not report it.
+	serviceMode string
+	// Split tunnel include entries
+	//
+	// When set, only traffic to these destinations goes through the tunnel.
+	// Each dict carries `address` (an IP or CIDR) or `host` (a domain), and
+	// `description`. Null when the profile does not report the list.
+	include []dict
+	// Split tunnel exclude entries
+	//
+	// Traffic to these destinations bypasses the tunnel and Gateway. Each
+	// dict carries `address` (an IP or CIDR) or `host` (a domain), and
+	// `description`. Null when the profile does not report the list.
+	exclude []dict
+}
+
+// MCP server portal
+//
+// An Access portal that puts one or more upstream MCP servers behind a single
+// hostname, selected by `name`, for example
+// `cloudflare.account.one.mcpPortals.where(hostname == "mcp.example.com")`.
+// `servers` lists the upstream servers with the tools and prompts each one
+// exposes through the portal.
+private cloudflare.one.mcpPortal @defaults("name hostname") {
+	// Portal identifier
+	id string
+	// Portal name
+	name string
+	// Hostname where the portal is available
+	hostname string
+	// Portal description
+	description string
+	// Code Mode policy of the portal
+	//
+	// One of `off`, `opt_in`, `default_on` or `enforced`. Null when the
+	// portal does not report it.
+	codeMode string
+	// Whether outbound MCP traffic is routed through Gateway
+	//
+	// Null when the portal does not report it.
+	secureWebGateway bool
+	// Upstream MCP servers behind the portal
+	servers() []cloudflare.one.mcpPortal.server
+	// User who created the portal
+	createdBy string
+	// Time the portal was created
+	createdAt time
+	// User who last modified the portal
+	modifiedBy string
+	// Time the portal was last modified
+	modifiedAt time
+}
+
+// Upstream MCP server behind an MCP portal
+private cloudflare.one.mcpPortal.server @defaults("name hostname authType") {
+	// Server identifier
+	id string
+	// Server name
+	name string
+	// URL of the upstream MCP endpoint
+	hostname string
+	// Server description
+	//
+	// Null when the server sets none.
+	description string
+	// How the portal authenticates to the upstream server
+	//
+	// One of `oauth`, `bearer` or `unauthenticated`.
+	authType string
+	// Whether the portal acts on behalf of the user towards the upstream server
+	//
+	// Null when the server does not report it.
+	onBehalf bool
+	// Whether the server's tools and prompts are hidden unless enabled one by one
+	//
+	// Null when the server does not report it.
+	defaultDisabled bool
+	// Whether traffic to the server is routed through Gateway
+	//
+	// Null when the server does not report it.
+	secureWebGateway bool
+	// Sync state of the server
+	//
+	// Null when the server does not report it.
+	status string
+	// Time the server's tools and prompts were last synced successfully
+	lastSuccessfulSync time
+	// Tools the server exposes through the portal
+	tools() []cloudflare.one.mcpPortal.capability
+	// Prompts the server exposes through the portal
+	prompts() []cloudflare.one.mcpPortal.capability
+}
+
+// Tool or prompt an MCP server exposes through a portal
+private cloudflare.one.mcpPortal.capability @defaults("name enabled") {
+	// Tool or prompt name
+	name string
+	// Whether the tool or prompt is available through the portal
+	//
+	// The portal's setting when it sets one, otherwise the server's.
+	enabled bool
+	// Availability set on the portal
+	//
+	// Null when the portal does not set it.
+	portalEnabled bool
+	// Availability set on the MCP server
+	//
+	// Null when the server does not set it.
+	serverEnabled bool
 }
 
 // Automated remediation run by a CASB posture policy
@@ -2111,10 +2649,39 @@ private cloudflare.one.gatewayConfiguration @defaults("tlsDecryptEnabled activit
 	// the account's Gateway certificates.
 	interceptionCertificate() cloudflare.one.gatewayCertificate
 
+	// Per-region TLS decryption overrides
+	//
+	// One entry for each Data Localization Suite region that sets its own TLS
+	// decryption and interception certificate. A region listed here can turn
+	// TLS decryption off even when `tlsDecryptEnabled` is on account-wide.
+	// The overrides apply only once the account selects a data localization
+	// region. Empty when no region overrides the account settings.
+	regionalSettings() []cloudflare.one.gatewayConfiguration.regionSetting
+
 	// Time the Gateway configuration was created
 	createdAt time
 	// Time the Gateway configuration was last updated
 	updatedAt time
+}
+
+// TLS decryption override of one Gateway region
+//
+// The TLS decryption setting and interception certificate one Data
+// Localization Suite region uses in place of the account-wide Gateway
+// configuration, selected by `region`, for example
+// `cloudflare.account.one.gatewayConfiguration.regionalSettings.where(region == "eu")`.
+private cloudflare.one.gatewayConfiguration.regionSetting @defaults("region tlsDecryptEnabled") {
+	// Data Localization Suite region key
+	region string
+	// Whether Gateway decrypts and inspects encrypted HTTP traffic in this region
+	//
+	// Null when the region does not report the setting.
+	tlsDecryptEnabled bool
+	// Certificate Gateway presents when intercepting TLS in this region
+	//
+	// Null when the region names no account certificate, or when the
+	// certificate is not among the account's Gateway certificates.
+	interceptionCertificate() cloudflare.one.gatewayCertificate
 }
 
 // Cloudflare One Gateway certificate
@@ -2629,6 +3196,100 @@ private cloudflare.tunnel.virtualNetwork @defaults("name") {
 	deletedAt time
 }
 
+// Spectrum application
+//
+// A Spectrum application that proxies TCP or UDP traffic for a zone,
+// selected by `dnsName`, for example
+// `cloudflare.zone.spectrumApps.where(dnsName == "ssh.example.com")`. Reports
+// the edge port range (`protocol`), how TLS is terminated (`tlsMode`),
+// whether the zone's IP Access rules apply (`ipFirewall`), and where traffic
+// goes: a fixed origin (`originDirect`), an origin hostname (`originDnsName`
+// with `originPort`), or a Worker (`originWorker`).
+private cloudflare.zone.spectrumApp @defaults("dnsName protocol tlsMode") {
+	// Application identifier
+	id string
+	// Hostname of the application
+	dnsName string
+	// DNS record type of the application hostname
+	//
+	// For example `CNAME` or `ADDRESS`.
+	dnsType string
+	// Edge port configuration
+	//
+	// A protocol and a port or port range, for example `tcp/22` or
+	// `tcp/1000-2000`.
+	protocol string
+	// How TLS is terminated for the application
+	//
+	// One of `off`, `flexible`, `full` or `strict`. `off` passes encrypted
+	// traffic through untouched; `flexible` sends the origin plain text.
+	// Null when the application does not report it.
+	tlsMode string
+	// Whether the zone's IP Access rules apply to the application
+	//
+	// False lets any source reach the origin regardless of the zone's block
+	// rules. Null when the application does not report it.
+	ipFirewall bool
+	// PROXY protocol sent to the origin
+	//
+	// One of `off`, `v1`, `v2` or `simple`. Null when the application does
+	// not report it.
+	proxyProtocol string
+	// How traffic travels from the edge to the origin
+	//
+	// One of `direct`, `http`, `https` or `worker`.
+	trafficType string
+	// Whether Argo Smart Routing is on
+	//
+	// Null when the application does not report it.
+	argoSmartRouting bool
+	// ALPN protocols advertised at the edge
+	//
+	// Null when the application does not report any.
+	edgeAlpnProtocols []string
+	// Anycast IP addresses the application listens on
+	//
+	// Null when the application uses Cloudflare's dynamic edge IPs.
+	edgeIps []string
+	// Kind of edge IP assignment
+	//
+	// One of `dynamic` or `static`. Null when the application does not
+	// report it.
+	edgeIpType string
+	// IP versions the edge listens on
+	//
+	// One of `all`, `ipv4` or `ipv6`. Null when the application does not
+	// report it.
+	edgeIpConnectivity string
+	// Origin addresses traffic is sent to
+	//
+	// URIs such as `tcp://192.0.2.1:22`. Null when the application uses an
+	// origin hostname or a Worker.
+	originDirect []string
+	// Origin hostname traffic is sent to
+	//
+	// Null when the application uses a fixed origin or a Worker.
+	originDnsName string
+	// Origin port or port range used with originDnsName
+	//
+	// Null when the application does not set one.
+	originPort string
+	// Worker that receives the application's traffic
+	//
+	// Null when trafficType is not `worker`, or when the account does not
+	// list the Worker.
+	originWorker() cloudflare.workers.worker
+	// Virtual network that carries origin traffic through a tunnel
+	//
+	// Null when the application does not use one, or when the account does
+	// not list it.
+	virtualNetwork() cloudflare.tunnel.virtualNetwork
+	// Time the application was created
+	createdOn time
+	// Time the application was last modified
+	modifiedOn time
+}
+
 // Cloudflare zone ruleset
 private cloudflare.zone.ruleset @defaults("name phase") {
 	// Ruleset identifier
@@ -2906,6 +3567,11 @@ private cloudflare.zone.logpushJob @defaults("name dataset") {
 	logpullOptions string
 	// Destination configuration URI
 	destinationConf string
+	// Destination of the job with credentials removed
+	//
+	// The destination URI without the keys, tokens or passwords
+	// `destinationConf` can carry. Null when the job does not report it.
+	destinationName string
 	// Push frequency (high, low)
 	frequency string
 	// Last error message
@@ -3025,7 +3691,10 @@ private cloudflare.zone.botManagement {
 	//
 	// One of `enabled` or `disabled`; Cloudflare may add values. Null when the
 	// zone does not report it.
-	crawlerProtection string
+	crawlerProtection string	// Whether Cloudflare may collect and share insights about the zone's pages with search and AI services
+	//
+	// Null when the zone has stored no explicit choice.
+	siteInsightsSharingEnabled bool
 }
 
 // Cloudflare account role
@@ -3487,7 +4156,7 @@ private cloudflare.zone.lockdown @defaults("description paused urls") {
 // anyone to re-add and start serving, which is the standard takeover path for a
 // Cloudflare-fronted domain. Reported as null when the hold state cannot be
 // read, so an unreadable zone is never reported as one with no hold.
-private cloudflare.zone.hold @defaults("enabled includeSubdomains") {
+private cloudflare.zone.hold @defaults("enabled includesSubdomains") {
 	// Whether a hold is in force on the zone
 	enabled bool
 	// Time the hold takes effect
@@ -3495,12 +4164,17 @@ private cloudflare.zone.hold @defaults("enabled includeSubdomains") {
 	// Null when the hold is already in force or none is scheduled. A hold with
 	// a future date is not protecting the zone yet.
 	holdAfter time
+	// Whether the hold also covers subdomains of the zone, as text
+	//
+	// Deprecated in favor of includesSubdomains. Reads `true` or `false` as
+	// text.
+	includeSubdomains @maturity("deprecated") string
 	// Whether the hold also covers subdomains of the zone
 	//
-	// Reported as the API does, a string rather than a boolean. Without it a
-	// hold on the apex still leaves every subdomain free to be claimed in
-	// another account.
-	includeSubdomains string
+	// Without it a hold on the apex still leaves every subdomain free to be
+	// claimed in another account. Null when the API does not report the
+	// setting.
+	includesSubdomains bool
 }
 
 // Cloudflare email-routing configuration

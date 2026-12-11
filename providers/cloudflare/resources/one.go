@@ -54,6 +54,29 @@ type (
 		PathCookieAttribute         *bool                  `json:"path_cookie_attribute"`
 		MfaConfig                   *accessMfaConfig       `json:"mfa_config"`
 		Destinations                []accessAppDestination `json:"destinations"`
+		// OAuthConfiguration is nil for application types that have no OAuth
+		// authorization server settings.
+		OAuthConfiguration *accessOAuthConfig `json:"oauth_configuration"`
+	}
+
+	// accessOAuthConfig is the OAuth authorization server configuration of an
+	// Access application. Every field is a pointer so that a setting the API
+	// omits reads as null.
+	accessOAuthConfig struct {
+		Enabled             *bool `json:"enabled"`
+		DeviceAuthorization *struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"device_authorization"`
+		DynamicClientRegistration *struct {
+			Enabled             *bool    `json:"enabled"`
+			AllowAnyOnLocalhost *bool    `json:"allow_any_on_localhost"`
+			AllowAnyOnLoopback  *bool    `json:"allow_any_on_loopback"`
+			AllowedURIs         []string `json:"allowed_uris"`
+		} `json:"dynamic_client_registration"`
+		Grant *struct {
+			AccessTokenLifetime *string `json:"access_token_lifetime"`
+			SessionDuration     *string `json:"session_duration"`
+		} `json:"grant"`
 	}
 
 	// accessMfaConfig is the MFA configuration carried by an organization, an
@@ -184,6 +207,9 @@ type (
 			// not report them.
 			PkceEnabled              *bool `json:"pkce_enabled"`
 			ConditionalAccessEnabled *bool `json:"conditional_access_enabled"`
+			// SAML only: nil for other provider types and when unset.
+			MetadataURL     *string `json:"metadata_url"`
+			MaxSSOURLLength *int64  `json:"max_sso_url_length"`
 		} `json:"config"`
 		ScimConfig struct {
 			Enabled                bool    `json:"enabled"`
@@ -300,6 +326,40 @@ func (m *accessMfaConfig) sessionDuration() *llx.RawData {
 		return llx.NilData
 	}
 	return stringPtrOrNil(m.SessionDuration)
+}
+
+// fields returns the OAuth settings of an application as MQL data. An
+// application without OAuth configuration, or a configuration that omits a
+// setting, reads null for it.
+func (o *accessOAuthConfig) fields() map[string]*llx.RawData {
+	out := map[string]*llx.RawData{
+		"oauthEnabled":                          llx.NilData,
+		"oauthDeviceAuthorizationEnabled":       llx.NilData,
+		"oauthDynamicClientRegistrationEnabled": llx.NilData,
+		"oauthAllowAnyLocalhostRedirect":        llx.NilData,
+		"oauthAllowAnyLoopbackRedirect":         llx.NilData,
+		"oauthAllowedRedirectUris":              llx.NilData,
+		"oauthAccessTokenLifetime":              llx.NilData,
+		"oauthSessionDuration":                  llx.NilData,
+	}
+	if o == nil {
+		return out
+	}
+	out["oauthEnabled"] = llx.BoolDataPtr(o.Enabled)
+	if o.DeviceAuthorization != nil {
+		out["oauthDeviceAuthorizationEnabled"] = llx.BoolDataPtr(o.DeviceAuthorization.Enabled)
+	}
+	if d := o.DynamicClientRegistration; d != nil {
+		out["oauthDynamicClientRegistrationEnabled"] = llx.BoolDataPtr(d.Enabled)
+		out["oauthAllowAnyLocalhostRedirect"] = llx.BoolDataPtr(d.AllowAnyOnLocalhost)
+		out["oauthAllowAnyLoopbackRedirect"] = llx.BoolDataPtr(d.AllowAnyOnLoopback)
+		out["oauthAllowedRedirectUris"] = stringSliceOrNil(d.AllowedURIs)
+	}
+	if g := o.Grant; g != nil {
+		out["oauthAccessTokenLifetime"] = stringPtrOrNil(g.AccessTokenLifetime)
+		out["oauthSessionDuration"] = stringPtrOrNil(g.SessionDuration)
+	}
+	return out
 }
 
 // accessAppDestinationDicts converts an application's destinations into dicts,
@@ -436,6 +496,9 @@ func (c *mqlCloudflareOne) apps() ([]any, error) {
 			"mfaDisabled":                 rec.MfaConfig.mfaDisabled(),
 			"mfaAllowedAuthenticators":    rec.MfaConfig.allowedAuthenticators(),
 			"destinations":                accessAppDestinationDicts(rec.Destinations),
+		}
+		for k, v := range rec.OAuthConfiguration.fields() {
+			resourceData[k] = v
 		}
 
 		if rec.CorsHeaders != nil {
@@ -693,6 +756,8 @@ func (c *mqlCloudflareOne) identityProviders() ([]any, error) {
 			"scimIdentityUpdateBehavior": stringPtrOrNil(rec.ScimConfig.IdentityUpdateBehavior),
 			"pkceEnabled":                llx.BoolDataPtr(rec.Config.PkceEnabled),
 			"conditionalAccessEnabled":   llx.BoolDataPtr(rec.Config.ConditionalAccessEnabled),
+			"metadataUrl":                stringPtrOrNil(rec.Config.MetadataURL),
+			"maxSsoUrlLength":            llx.IntDataPtr(rec.Config.MaxSSOURLLength),
 		})
 		if err != nil {
 			return nil, err

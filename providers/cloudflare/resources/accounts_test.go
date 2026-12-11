@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestAccountRoles(t *testing.T) {
@@ -89,4 +90,106 @@ func TestAccountOrStub(t *testing.T) {
 	assert.Equal(t, "unknown-account", acc.Id.Data)
 	assert.True(t, acc.Name.IsNull())
 	assert.True(t, acc.CreatedOn.IsNull())
+}
+
+// Synthetic: region payloads follow cloudflare-go's ActiveAccountRegion and
+// AccountRegion tags; no target showed this.
+func TestDataLocalizationRegion(t *testing.T) {
+	t.Run("selected region", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/zerotrust/region", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"region_key":"eu"}}`)
+		})
+		region, err := acc.dataLocalizationRegion()
+		require.NoError(t, err)
+		assert.Equal(t, "eu", region)
+	})
+
+	t.Run("no region selected reads null", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/zerotrust/region", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"region_key":null}}`)
+		})
+		_, err := acc.dataLocalizationRegion()
+		require.NoError(t, err)
+		assert.True(t, acc.DataLocalizationRegion.IsNull())
+	})
+
+	t.Run("refusal with structured errors is forbidden", func(t *testing.T) {
+		enableStructuredErrors(t)
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/zerotrust/region", testAccountID), refuse(http.StatusForbidden))
+		_, err := acc.dataLocalizationRegion()
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+
+	t.Run("refusal with the flag off reads null", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/zerotrust/region", testAccountID), refuse(http.StatusForbidden))
+		_, err := acc.dataLocalizationRegion()
+		require.NoError(t, err)
+		assert.True(t, acc.DataLocalizationRegion.IsNull())
+	})
+}
+
+func TestAvailableDataLocalizationRegions(t *testing.T) {
+	env := setupTestEnv(t)
+	acc := createTestAccount(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/zerotrust/regions", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[{"region_key":"eu"},{"region_key":"us"}]}`)
+	})
+	regions, err := acc.availableDataLocalizationRegions()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"eu", "us"}, regions)
+}
+
+// Synthetic: payloads follow cloudflare-go's StateGetResponse tags; no
+// target showed this.
+func TestSecurityCenterScansEnabled(t *testing.T) {
+	t.Run("scans off stays false", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/security-center/state", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"scans_enabled":false,"recent_dormant_reactivation":false}}`)
+		})
+		enabled, err := acc.securityCenterScansEnabled()
+		require.NoError(t, err)
+		assert.False(t, enabled)
+		assert.False(t, acc.SecurityCenterScansEnabled.IsNull())
+	})
+
+	t.Run("scans on", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/security-center/state", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"scans_enabled":true}}`)
+		})
+		enabled, err := acc.securityCenterScansEnabled()
+		require.NoError(t, err)
+		assert.True(t, enabled)
+	})
+
+	t.Run("absent reads null", func(t *testing.T) {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/security-center/state", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{}}`)
+		})
+		_, err := acc.securityCenterScansEnabled()
+		require.NoError(t, err)
+		assert.True(t, acc.SecurityCenterScansEnabled.IsNull())
+	})
+
+	t.Run("401 with structured errors is unauthenticated", func(t *testing.T) {
+		enableStructuredErrors(t)
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/security-center/state", testAccountID), refuse(http.StatusUnauthorized))
+		_, err := acc.securityCenterScansEnabled()
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.KindOf(err))
+	})
 }

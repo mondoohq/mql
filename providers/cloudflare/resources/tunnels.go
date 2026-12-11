@@ -385,11 +385,19 @@ func fetchTunnelVirtualNetworks(runtime *plugin.Runtime, accountID string) ([]an
 	conn := runtime.Connection.(*connection.CloudflareConnection)
 
 	var result []any
+	seen := map[string]struct{}{}
 	iter := conn.Cf.ZeroTrust.Networks.VirtualNetworks.ListAutoPaging(context.TODO(), zero_trust.NetworkVirtualNetworkListParams{
 		AccountID: cloudflare.F(accountID),
 	})
 	for iter.Next() {
 		rec := iter.Current()
+		// The pager asks for page+1 until a page comes back empty. An
+		// endpoint that ignores the page parameter returns the first page
+		// again, so a repeated ID ends the walk instead of looping forever.
+		if _, dup := seen[rec.ID]; dup {
+			break
+		}
+		seen[rec.ID] = struct{}{}
 
 		res, err := NewResource(runtime, "cloudflare.tunnel.virtualNetwork", map[string]*llx.RawData{
 			"id":               llx.StringData(rec.ID),

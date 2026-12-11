@@ -357,3 +357,45 @@ func TestR2BucketCustomDomainsUnboundAccountIssuesNoRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, domains)
 }
+
+// Synthetic: an active catalog on a listed bucket and an inactive one on a
+// bucket the account does not list; field names follow cloudflare-go's
+// R2DataCatalogListResponseWarehouse tags. No target showed this.
+func TestR2DataCatalogs(t *testing.T) {
+	env := setupTestEnv(t)
+	r2 := createTestR2(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/basin-catalog", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"warehouses":[
+			{"id":"cat-1","bucket":"logs-archive","name":"acc_logs-archive","status":"active",
+			 "catalog_uri":"https://catalog.cloudflarestorage.com/acc/logs-archive","credential_status":"present","jurisdiction":"default"},
+			{"id":"cat-2","bucket":"gone","name":"acc_gone","status":"inactive","credential_status":null,"jurisdiction":"default"}
+		]}}`)
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/r2/buckets", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, loadFixture("r2_buckets"))
+	})
+
+	result, err := r2.dataCatalogs()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	active := result[0].(*mqlCloudflareR2DataCatalog)
+	assert.Equal(t, "cat-1", active.Id.Data)
+	assert.Equal(t, "acc_logs-archive", active.Name.Data)
+	assert.Equal(t, "active", active.Status.Data)
+	assert.Equal(t, "https://catalog.cloudflarestorage.com/acc/logs-archive", active.CatalogUri.Data)
+	assert.Equal(t, "present", active.CredentialStatus.Data)
+	assert.Equal(t, "default", active.Jurisdiction.Data)
+	bucket, err := active.bucket()
+	require.NoError(t, err)
+	require.NotNil(t, bucket)
+	assert.Equal(t, "logs-archive", bucket.Name.Data)
+
+	inactive := result[1].(*mqlCloudflareR2DataCatalog)
+	assert.True(t, inactive.CatalogUri.IsNull())
+	assert.True(t, inactive.CredentialStatus.IsNull())
+	bucket, err = inactive.bucket()
+	require.NoError(t, err)
+	assert.Nil(t, bucket)
+	assert.True(t, inactive.Bucket.IsNull())
+}

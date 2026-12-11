@@ -35,6 +35,8 @@ const aiGatewaysBody = `{
 	"result": [
 		{
 			"id": "legacy-dlp",
+			"internal_id": "6f1d1c2e-0000-4000-8000-000000000001",
+			"multiprovider_enabled": true,
 			"authentication": false,
 			"byok_only": true,
 			"is_default": true,
@@ -120,6 +122,8 @@ func TestAIGatewaysDecode(t *testing.T) {
 	assert.Equal(t, int64(10000), legacy.LogManagement.Data)
 	assert.Equal(t, "DELETE_OLDEST", legacy.LogManagementStrategy.Data)
 	assert.True(t, legacy.ZeroDataRetention.Data)
+	assert.Equal(t, "6f1d1c2e-0000-4000-8000-000000000001", legacy.InternalId.Data)
+	assert.True(t, legacy.MultiproviderEnabled.Data)
 	assert.True(t, legacy.DlpEnabled.Data)
 	assert.Equal(t, "BLOCK", legacy.DlpAction.Data)
 	assert.Equal(t, map[string]any{"S1": "BLOCK", "P1": "FLAG"}, legacy.PromptGuardrails.Data)
@@ -152,6 +156,9 @@ func TestAIGatewaysDecode(t *testing.T) {
 	assert.True(t, policy.LogManagement.IsNull())
 	assert.True(t, policy.LogManagementStrategy.IsNull())
 	assert.True(t, policy.SpendLimitsEnabled.Data)
+	// A gateway that omits them reads null, not an empty id or false.
+	assert.True(t, policy.InternalId.IsNull())
+	assert.True(t, policy.MultiproviderEnabled.IsNull())
 }
 
 func TestAIGatewayDLP(t *testing.T) {

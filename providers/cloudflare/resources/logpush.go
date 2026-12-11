@@ -28,11 +28,13 @@ func (c *mqlCloudflareZoneLogpushJob) id() (string, error) {
 // its typed struct; decoding the raw payload keeps those values available
 // without referencing deprecated SDK symbols.
 type logpushJob struct {
-	ID              int64     `json:"id"`
-	Name            string    `json:"name"`
-	Dataset         string    `json:"dataset"`
-	LogpullOptions  string    `json:"logpull_options"`
-	DestinationConf string    `json:"destination_conf"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Dataset         string `json:"dataset"`
+	LogpullOptions  string `json:"logpull_options"`
+	DestinationConf string `json:"destination_conf"`
+	// DestinationName is nil when the job does not report it.
+	DestinationName *string   `json:"destination_name"`
 	Frequency       string    `json:"frequency"`
 	ErrorMessage    string    `json:"error_message"`
 	Enabled         bool      `json:"enabled"`
@@ -102,6 +104,7 @@ func (c *mqlCloudflareZone) logpushJobs() ([]any, error) {
 		args["dataset"] = llx.StringData(rec.Dataset)
 		args["logpullOptions"] = llx.StringData(rec.LogpullOptions)
 		args["destinationConf"] = llx.StringData(rec.DestinationConf)
+		args["destinationName"] = stringPtrOrNil(rec.DestinationName)
 		args["frequency"] = llx.StringData(rec.Frequency)
 		args["errorMessage"] = llx.StringData(rec.ErrorMessage)
 		args["enabled"] = llx.BoolData(rec.Enabled)

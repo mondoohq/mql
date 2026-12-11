@@ -352,3 +352,64 @@ func isCredentialScope(apiErr *cloudflare.Error) bool {
 	}
 	return false
 }
+
+// singularErr decides how a failed read of a single value is reported. With
+// structured errors off, a response isUnavailable accepts reads as null
+// (reported as null=true), as the provider's other singular fields do. With
+// the flag on, a 401 or 403 is classified as an authentication or permission
+// error, and everything else is returned unchanged.
+func singularErr(err error, permissions ...string) (null bool, out error) {
+	if !plugin.StructuredErrors() && isUnavailable(err) {
+		return true, nil
+	}
+	return false, refusedErr(err, permissions...)
+}
+
+// planGatedErr is singularErr for a feature only some plans include. With
+// structured errors on, a 403 whose message says the plan or entitlement does
+// not include the feature, or a 400 isNotEnabled accepts, is classified as not
+// applicable; a 404 means nothing is configured and reads as null; a 401 or a
+// credential-scope 403 is an authentication or permission error. Any other
+// 403 says nothing that tells a plan gate from a missing permission, so it is
+// returned unclassified.
+func planGatedErr(err error) (null bool, out error) {
+	if !plugin.StructuredErrors() {
+		return singularErr(err)
+	}
+	var apiErr *cloudflare.Error
+	if !errors.As(err, &apiErr) {
+		return false, err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusNotFound:
+		return true, nil
+	case http.StatusUnauthorized:
+		return false, llx.Unauthenticated(err)
+	case http.StatusBadRequest:
+		if isNotEnabled(apiErr) {
+			return false, llx.NotApplicable(err)
+		}
+	case http.StatusForbidden:
+		if isCredentialScope(apiErr) {
+			return false, llx.Forbidden(err)
+		}
+		if isPlanGateMessage(apiErr) {
+			return false, llx.NotApplicable(err)
+		}
+	}
+	return false, err
+}
+
+// isPlanGateMessage reports a 403 whose message blames the plan or the
+// account's entitlements rather than the token.
+func isPlanGateMessage(apiErr *cloudflare.Error) bool {
+	for _, e := range apiErr.Errors {
+		msg := strings.ToLower(e.Message)
+		if strings.Contains(msg, "entitle") || strings.Contains(msg, "not available on your plan") ||
+			strings.Contains(msg, "plan does not") || strings.Contains(msg, "upgrade your plan") ||
+			strings.Contains(msg, "enterprise") {
+			return true
+		}
+	}
+	return false
+}
