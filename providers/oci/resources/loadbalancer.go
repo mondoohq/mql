@@ -114,6 +114,14 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 					maxBandwidth = lb.ShapeDetails.MaximumBandwidthInMbps
 				}
 
+				var icmpResponseBasedOn *string
+				var icmpBackendSetNames []string
+				if lb.IcmpConfig != nil {
+					v := string(lb.IcmpConfig.IcmpResponseBasedOn)
+					icmpResponseBasedOn = &v
+					icmpBackendSetNames = lb.IcmpConfig.IcmpBackendSetNames
+				}
+
 				hostnames := make(map[string]any, len(lb.Hostnames))
 				for name, h := range lb.Hostnames {
 					hostnames[name] = stringValue(h.Hostname)
@@ -129,6 +137,7 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 					"ipMode":                    llx.StringData(string(lb.IpMode)),
 					"isRequestIdEnabled":        llx.BoolDataPtr(lb.IsRequestIdEnabled),
 					"requestIdHeader":           llx.StringDataPtr(lb.RequestIdHeader),
+					"icmpResponseBasedOn":       llx.StringDataPtr(icmpResponseBasedOn),
 					"hostnames":                 llx.MapData(hostnames, types.String),
 					"ipAddresses":               llx.ArrayData(ipAddresses, types.Dict),
 					"addresses":                 llx.ArrayData(addresses, types.Resource("oci.loadBalancer.ipAddress")),
@@ -147,6 +156,7 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 				mqlLb.cacheNsgIDs = convert.SliceAnyToInterface(lb.NetworkSecurityGroupIds)
 				mqlLb.cacheListeners = lb.Listeners
 				mqlLb.cacheBackendSets = lb.BackendSets
+				mqlLb.cacheIcmpBackendSetNames = icmpBackendSetNames
 				mqlLb.cacheRegion = region
 				mqlLb.cacheSubnetIDs = lb.SubnetIds
 				mqlLb.cacheCipherSuites = lb.SslCipherSuites
@@ -169,6 +179,8 @@ type mqlOciLoadBalancerLoadBalancerInternal struct {
 	cacheCipherSuites map[string]loadbalancer.SslCipherSuite
 	cacheCertificates map[string]loadbalancer.Certificate
 	cacheRuleSets     map[string]loadbalancer.RuleSet
+
+	cacheIcmpBackendSetNames []string
 }
 
 func initOciLoadBalancerLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -397,6 +409,35 @@ func (o *mqlOciLoadBalancerListener) trustedCertificateAuthorities() ([]any, err
 
 func (o *mqlOciLoadBalancerListener) trustedCaBundles() ([]any, error) {
 	return resolveOciCertRefsByType(o.MqlRuntime, o.cacheTrustedCaIDs, "cabundle", "oci.certificates.caBundle")
+}
+
+func (o *mqlOciLoadBalancerLoadBalancer) icmpBackendSets() ([]any, error) {
+	if len(o.cacheIcmpBackendSetNames) == 0 {
+		return []any{}, nil
+	}
+	all := o.GetBackendSets()
+	if all.Error != nil {
+		return nil, all.Error
+	}
+	return backendSetsByName(all.Data, o.cacheIcmpBackendSetNames), nil
+}
+
+// backendSetsByName returns the backend sets whose name is in names, in the
+// order of names. A name with no matching backend set is skipped.
+func backendSetsByName(all []any, names []string) []any {
+	byName := make(map[string]any, len(all))
+	for _, r := range all {
+		if bs, ok := r.(*mqlOciLoadBalancerBackendSet); ok {
+			byName[bs.Name.Data] = bs
+		}
+	}
+	res := make([]any, 0, len(names))
+	for _, n := range names {
+		if bs, ok := byName[n]; ok {
+			res = append(res, bs)
+		}
+	}
+	return res
 }
 
 func (o *mqlOciLoadBalancerLoadBalancer) backendSets() ([]any, error) {

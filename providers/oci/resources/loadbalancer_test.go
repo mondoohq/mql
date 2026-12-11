@@ -29,3 +29,18 @@ func TestLbListenerPredefinedSuiteOnlyByName(t *testing.T) {
 	assert.Nil(t, suite)
 	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State)
 }
+
+func TestBackendSetsByName(t *testing.T) {
+	mk := func(name string) *mqlOciLoadBalancerBackendSet {
+		return &mqlOciLoadBalancerBackendSet{Name: plugin.TValue[string]{Data: name, State: plugin.StateIsSet}}
+	}
+	web, api, admin := mk("web"), mk("api"), mk("admin")
+	all := []any{web, api, admin}
+
+	// Synthetic: icmpBackendSetNames order wins over backendSets order; no target showed this.
+	assert.Equal(t, []any{admin, web}, backendSetsByName(all, []string{"admin", "web"}))
+	// Synthetic: a name the load balancer no longer has is skipped, not an error; no target showed this.
+	assert.Equal(t, []any{api}, backendSetsByName(all, []string{"gone", "api"}))
+	// Synthetic: VIP mode carries no names; no target showed this.
+	assert.Empty(t, backendSetsByName(all, nil))
+}

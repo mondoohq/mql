@@ -5585,6 +5585,16 @@ private oci.loadBalancer.loadBalancer @defaults("name") {
   exposure() oci.network.exposure
   // Backend sets
   backendSets() []oci.loadBalancer.backendSet
+  // What decides whether the load balancer answers ICMP echo (ping) requests
+  //
+  // One of VIP (the load balancer's own address answers by its default
+  // reachability) or BACKEND_SET (the backend sets in icmpBackendSets decide).
+  // Null when the load balancer reports no ICMP configuration.
+  icmpResponseBasedOn string
+  // Backend sets that decide whether the load balancer answers ICMP echo requests
+  //
+  // Set only when icmpResponseBasedOn is BACKEND_SET; empty otherwise.
+  icmpBackendSets() []oci.loadBalancer.backendSet
   // Custom SSL cipher suites defined on the load balancer
   //
   // Only user-defined suites appear here. A listener or backend set that

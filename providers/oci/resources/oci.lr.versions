@@ -2866,6 +2866,8 @@ oci.loadBalancer.loadBalancer.definedTags 13.7.2
 oci.loadBalancer.loadBalancer.exposure 13.12.0
 oci.loadBalancer.loadBalancer.freeformTags 13.7.2
 oci.loadBalancer.loadBalancer.hostnames 13.20.1
+oci.loadBalancer.loadBalancer.icmpBackendSets 14.12.2
+oci.loadBalancer.loadBalancer.icmpResponseBasedOn 14.12.2
 oci.loadBalancer.loadBalancer.id 13.0.6
 oci.loadBalancer.loadBalancer.ipAddresses 13.8.2
 oci.loadBalancer.loadBalancer.ipMode 13.20.1

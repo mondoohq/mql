@@ -6744,6 +6744,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.loadBalancer.loadBalancer.backendSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetBackendSets()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.backendSet")))
 	},
+	"oci.loadBalancer.loadBalancer.icmpResponseBasedOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetIcmpResponseBasedOn()).ToDataRes(types.String)
+	},
+	"oci.loadBalancer.loadBalancer.icmpBackendSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetIcmpBackendSets()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.backendSet")))
+	},
 	"oci.loadBalancer.loadBalancer.sslCipherSuites": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetSslCipherSuites()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.sslCipherSuite")))
 	},
@@ -21900,6 +21906,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.loadBalancer.loadBalancer.backendSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerLoadBalancer).BackendSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.icmpResponseBasedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).IcmpResponseBasedOn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.icmpBackendSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).IcmpBackendSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.loadBalancer.loadBalancer.sslCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -51560,6 +51574,8 @@ type mqlOciLoadBalancerLoadBalancer struct {
 	SecurityGroups            plugin.TValue[[]any]
 	Exposure                  plugin.TValue[*mqlOciNetworkExposure]
 	BackendSets               plugin.TValue[[]any]
+	IcmpResponseBasedOn       plugin.TValue[string]
+	IcmpBackendSets           plugin.TValue[[]any]
 	SslCipherSuites           plugin.TValue[[]any]
 	CertificateBundles        plugin.TValue[[]any]
 	RuleSets                  plugin.TValue[[]any]
@@ -51823,6 +51839,26 @@ func (c *mqlOciLoadBalancerLoadBalancer) GetBackendSets() *plugin.TValue[[]any] 
 		}
 
 		return c.backendSets()
+	})
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetIcmpResponseBasedOn() *plugin.TValue[string] {
+	return &c.IcmpResponseBasedOn
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetIcmpBackendSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IcmpBackendSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.loadBalancer.loadBalancer", c.__id, "icmpBackendSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.icmpBackendSets()
 	})
 }
 
