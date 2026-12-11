@@ -12,13 +12,13 @@ import (
 
 func TestScopeOf(t *testing.T) {
 	// An explicit dev flag always wins.
-	assert.Equal(t, languages.PackageScopeDev, scopeOf(pnpmPackageEntry{Dev: true}, 6.0))
-	assert.Equal(t, languages.PackageScopeDev, scopeOf(pnpmPackageEntry{Dev: true}, 9.0))
+	assert.Equal(t, languages.PackageScopeDev, scopeOf(Package{Dev: true}, 6.0))
+	assert.Equal(t, languages.PackageScopeDev, scopeOf(Package{Dev: true}, 9.0))
 	// v5/v6 set dev:true on dev packages, so a flag-less entry is genuinely prod.
-	assert.Equal(t, languages.PackageScopeProd, scopeOf(pnpmPackageEntry{}, 6.0))
+	assert.Equal(t, languages.PackageScopeProd, scopeOf(Package{}, 6.0))
 	// v9 carries no per-entry dev flag, so a flag-less entry is unknown — not prod
 	// (mislabeling a dev-only package as production is worse than leaving it blank).
-	assert.Equal(t, "", scopeOf(pnpmPackageEntry{}, 9.0))
+	assert.Equal(t, "", scopeOf(Package{}, 9.0))
 }
 
 func TestParseAtSeparatedKey(t *testing.T) {
@@ -56,13 +56,13 @@ func TestParseAtSeparatedKey(t *testing.T) {
 func TestSourceQualifiers(t *testing.T) {
 	// Synthetic: a tarball resolution with a pre-signed URL keeps the location
 	// and loses the signature.
-	q := sourceQualifiers(pnpmResolution{Tarball: "https://example.com/p.tgz?sig=secret"}, "")
+	q := sourceQualifiers(Resolution{Tarball: "https://example.com/p.tgz?sig=secret"}, "")
 	assert.Equal(t, "https://example.com/p.tgz", q.Map()["download_url"])
 
 	// Synthetic: a local path names the build machine, not a source.
-	assert.Nil(t, sourceQualifiers(pnpmResolution{}, "file:../local"))
+	assert.Nil(t, sourceQualifiers(Resolution{}, "file:../local"))
 
 	// Synthetic: a git key whose entry carries no repo falls back to the key.
-	q = sourceQualifiers(pnpmResolution{}, "git+https://u:p@github.com/o/r.git#c0ffee")
+	q = sourceQualifiers(Resolution{}, "git+https://u:p@github.com/o/r.git#c0ffee")
 	assert.Equal(t, "git+https://github.com/o/r.git@c0ffee", q.Map()["vcs_url"])
 }

@@ -4,16 +4,13 @@
 package pnpmlock
 
 import (
-	"errors"
 	"io"
-	"maps"
 	"strings"
 
 	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/providers/os/resources/languages/javascript"
-	"gopkg.in/yaml.v3"
 )
 
 var (
@@ -28,32 +25,17 @@ func (e *Extractor) Name() string {
 	return "pnpmlock"
 }
 
-// Parse reads every YAML document of the file. pnpm 10
-// writes an environment document ahead of the lockfile when the project pins
-// its package manager, and decoding only the first document read that
-// environment document alone: pnpm's own binaries, and none of the project's
-// dependencies. A parse error in any document fails the file, because reading
-// half of it is the failure being avoided.
+// Parse reads the lockfile with ReadLockfile, which reads every YAML document,
+// and inventories its packages and the configuration dependencies of its
+// environment document.
 func (e *Extractor) Parse(r io.Reader, filename string) (languages.Bom, error) {
-	lock := pnpmLock{Packages: map[string]pnpmPackageEntry{}}
-	dec := yaml.NewDecoder(r)
-	for {
-		var doc pnpmDocument
-		err := dec.Decode(&doc)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if doc.isEnvironment() {
-			lock.addConfigDependencies(&doc)
-			continue
-		}
-		if lock.LockfileVersion == nil {
-			lock.LockfileVersion = doc.LockfileVersion
-		}
-		maps.Copy(lock.Packages, doc.Packages)
+	lf, err := ReadLockfile(r)
+	if err != nil {
+		return nil, err
+	}
+	lock := pnpmLock{Lockfile: lf}
+	for _, doc := range lf.environment {
+		lock.addConfigDependencies(doc)
 	}
 
 	if filename != "" {
@@ -101,10 +83,10 @@ func (l *pnpmLock) Direct() languages.Packages {
 // Transitive returns all packages listed in the lockfile.
 func (l *pnpmLock) Transitive() languages.Packages {
 	var packages languages.Packages
-	ver := l.lockfileVersionFloat()
+	ver := l.Version()
 
 	for key, entry := range l.Packages {
-		name, version, ok := parsePnpmPackageKey(key, ver)
+		name, version, ok := ParsePackageKey(key, ver)
 
 		// A git or tarball dependency's key holds a location where the
 		// version would be; the entry states the version.

@@ -4,7 +4,6 @@
 package pnpmlock
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -19,7 +18,7 @@ import (
 // carry the flag per entry. So a flag-less entry means "production" only when the
 // lockfile version actually distinguishes dev (v5/v6); on v9 it means "unknown",
 // and we return "" rather than mislabel a dev-only package as production.
-func scopeOf(entry pnpmPackageEntry, lockfileVersion float64) string {
+func scopeOf(entry Package, lockfileVersion float64) string {
 	if entry.Dev {
 		return languages.PackageScopeDev
 	}
@@ -59,8 +58,7 @@ func dependsOnRefs(deps map[string]string) []string {
 // documents merged, plus the configuration dependencies of an environment
 // document.
 type pnpmLock struct {
-	LockfileVersion any
-	Packages        map[string]pnpmPackageEntry
+	*Lockfile
 	// configDeps are an environment document's configDependencies, name to
 	// resolved version, with their resolution read from that document.
 	configDeps map[string]pnpmConfigDep
@@ -69,98 +67,22 @@ type pnpmLock struct {
 	evidence []string
 }
 
-// pnpmDocument is one YAML document of a pnpm-lock.yaml. pnpm 10 writes two
-// into one file when the project pins its package manager: an environment
-// document, then the lockfile proper.
-type pnpmDocument struct {
-	LockfileVersion any                         `yaml:"lockfileVersion"`
-	Importers       map[string]pnpmImporter     `yaml:"importers"`
-	Packages        map[string]pnpmPackageEntry `yaml:"packages"`
-}
-
-// pnpmImporter is one project of an importers map. Only the sections that
-// classify a document are decoded.
-type pnpmImporter struct {
-	Dependencies               map[string]any               `yaml:"dependencies"`
-	DevDependencies            map[string]any               `yaml:"devDependencies"`
-	OptionalDependencies       map[string]any               `yaml:"optionalDependencies"`
-	ConfigDependencies         map[string]pnpmImporterEntry `yaml:"configDependencies"`
-	PackageManagerDependencies map[string]any               `yaml:"packageManagerDependencies"`
-}
-
-// pnpmImporterEntry is a dependency as an importer records it.
-type pnpmImporterEntry struct {
-	Specifier string `yaml:"specifier"`
-	Version   string `yaml:"version"`
-}
-
 type pnpmConfigDep struct {
 	version   string
 	integrity string
 }
 
-// isEnvironment reports whether a document is pnpm's environment document:
-// it has importers, and none of them declares anything but configuration and
-// package manager dependencies. Both kinds of document carry lockfileVersion,
-// packages and snapshots, so the importers are what tell them apart.
-func (d *pnpmDocument) isEnvironment() bool {
-	if len(d.Importers) == 0 {
-		return false
-	}
-	for _, imp := range d.Importers {
-		if len(imp.Dependencies) > 0 || len(imp.DevDependencies) > 0 || len(imp.OptionalDependencies) > 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// pnpmPackageEntry represents a single entry in the packages map.
-type pnpmPackageEntry struct {
-	Resolution   pnpmResolution    `yaml:"resolution"`
-	Dependencies map[string]string `yaml:"dependencies"`
-	Dev          bool              `yaml:"dev"`
-	Name         string            `yaml:"name"`
-	Version      string            `yaml:"version"`
-}
-
-// pnpmResolution describes package resolution details: an integrity hash for
-// a registry package, a tarball URL, or a git repository and commit.
-type pnpmResolution struct {
-	Integrity string `yaml:"integrity"`
-	Tarball   string `yaml:"tarball"`
-	Repo      string `yaml:"repo"`
-	Commit    string `yaml:"commit"`
-	Type      string `yaml:"type"`
-}
-
-// lockfileVersionFloat returns the lockfile version as a float64.
-func (l *pnpmLock) lockfileVersionFloat() float64 {
-	switch v := l.LockfileVersion.(type) {
-	case float64:
-		return v
-	case int:
-		return float64(v)
-	case string:
-		var f float64
-		if _, err := fmt.Sscanf(v, "%f", &f); err == nil {
-			return f
-		}
-	}
-	return 0
-}
-
-// parsePnpmPackageKey extracts the package name and version from a pnpm
-// packages map key. The format depends on the lockfile version:
+// ParsePackageKey extracts the package name and version from a key of a pnpm
+// lockfile's packages or snapshots map. lockfileVersion is Lockfile.Version(). The format depends on the lockfile version:
 //
 //	v5:  /name/version or /@scope/name/version
 //	v6:  /name@version or /@scope/name@version
 //	v9:  name@version or @scope/name@version
-func parsePnpmPackageKey(key string, version float64) (name, ver string, ok bool) {
+func ParsePackageKey(key string, lockfileVersion float64) (name, ver string, ok bool) {
 	switch {
-	case version >= 9:
+	case lockfileVersion >= 9:
 		return parseAtSeparatedKey(key)
-	case version >= 6:
+	case lockfileVersion >= 6:
 		return parsePnpmV6Key(key)
 	default:
 		return parsePnpmV5Key(key)
@@ -219,7 +141,7 @@ func isURLResolution(s string) bool {
 // scrubbed of credentials first, and one that cannot be scrubbed is left out.
 // keyResolution is what followed the name in the package's key, used when the
 // entry's resolution does not name the repository.
-func sourceQualifiers(res pnpmResolution, keyResolution string) packageurl.Qualifiers {
+func sourceQualifiers(res Resolution, keyResolution string) packageurl.Qualifiers {
 	if res.Type == "git" || res.Repo != "" || strings.HasPrefix(keyResolution, "git+") {
 		repo, commit := res.Repo, res.Commit
 		if repo == "" {
