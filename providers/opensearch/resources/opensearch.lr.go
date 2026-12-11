@@ -18,6 +18,7 @@ import (
 const (
 	ResourceOpensearch                    string = "opensearch"
 	ResourceOpensearchCluster             string = "opensearch.cluster"
+	ResourceOpensearchNode                string = "opensearch.node"
 	ResourceOpensearchNodeCertificate     string = "opensearch.nodeCertificate"
 	ResourceOpensearchSecurity            string = "opensearch.security"
 	ResourceOpensearchUser                string = "opensearch.user"
@@ -37,6 +38,10 @@ func init() {
 		"opensearch.cluster": {
 			Init:   initOpensearchCluster,
 			Create: createOpensearchCluster,
+		},
+		"opensearch.node": {
+			// to override args, implement: initOpensearchNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpensearchNode,
 		},
 		"opensearch.nodeCertificate": {
 			// to override args, implement: initOpensearchNodeCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -183,6 +188,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opensearch.cluster.nodeCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetNodeCertificates()).ToDataRes(types.Array(types.Resource("opensearch.nodeCertificate")))
+	},
+	"opensearch.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetNodes()).ToDataRes(types.Array(types.Resource("opensearch.node")))
+	},
+	"opensearch.node.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetId()).ToDataRes(types.String)
+	},
+	"opensearch.node.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetName()).ToDataRes(types.String)
+	},
+	"opensearch.node.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetHost()).ToDataRes(types.String)
+	},
+	"opensearch.node.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIp()).ToDataRes(types.String)
+	},
+	"opensearch.node.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"opensearch.node.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetVersion()).ToDataRes(types.String)
+	},
+	"opensearch.node.indexingPressureLimitBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureLimitBytes()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureCurrentBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureCurrentBytes()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureCurrentCoordinatingBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureCurrentCoordinatingBytes()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureCurrentPrimaryBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureCurrentPrimaryBytes()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureCurrentReplicaBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureCurrentReplicaBytes()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureCoordinatingRejections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureCoordinatingRejections()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressurePrimaryRejections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressurePrimaryRejections()).ToDataRes(types.Int)
+	},
+	"opensearch.node.indexingPressureReplicaRejections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNode).GetIndexingPressureReplicaRejections()).ToDataRes(types.Int)
 	},
 	"opensearch.nodeCertificate.nodeId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchNodeCertificate).GetNodeId()).ToDataRes(types.String)
@@ -384,6 +434,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opensearch.cluster.nodeCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchCluster).NodeCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).__id, ok = v.Value.(string)
+		return
+	},
+	"opensearch.node.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureLimitBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureCurrentBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureCurrentBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureCurrentCoordinatingBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureCurrentCoordinatingBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureCurrentPrimaryBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureCurrentPrimaryBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureCurrentReplicaBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureCurrentReplicaBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureCoordinatingRejections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureCoordinatingRejections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressurePrimaryRejections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressurePrimaryRejections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.node.indexingPressureReplicaRejections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNode).IndexingPressureReplicaRejections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"opensearch.nodeCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -652,6 +766,7 @@ type mqlOpensearchCluster struct {
 	Roles                      plugin.TValue[[]any]
 	RoleMappings               plugin.TValue[[]any]
 	NodeCertificates           plugin.TValue[[]any]
+	Nodes                      plugin.TValue[[]any]
 }
 
 // createOpensearchCluster creates a new instance of this resource
@@ -829,6 +944,147 @@ func (c *mqlOpensearchCluster) GetNodeCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.nodeCertificates()
+	})
+}
+
+func (c *mqlOpensearchCluster) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opensearch.cluster", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
+// mqlOpensearchNode for the opensearch.node resource
+type mqlOpensearchNode struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpensearchNodeInternal
+	Id                                       plugin.TValue[string]
+	Name                                     plugin.TValue[string]
+	Host                                     plugin.TValue[string]
+	Ip                                       plugin.TValue[string]
+	Roles                                    plugin.TValue[[]any]
+	Version                                  plugin.TValue[string]
+	IndexingPressureLimitBytes               plugin.TValue[int64]
+	IndexingPressureCurrentBytes             plugin.TValue[int64]
+	IndexingPressureCurrentCoordinatingBytes plugin.TValue[int64]
+	IndexingPressureCurrentPrimaryBytes      plugin.TValue[int64]
+	IndexingPressureCurrentReplicaBytes      plugin.TValue[int64]
+	IndexingPressureCoordinatingRejections   plugin.TValue[int64]
+	IndexingPressurePrimaryRejections        plugin.TValue[int64]
+	IndexingPressureReplicaRejections        plugin.TValue[int64]
+}
+
+// createOpensearchNode creates a new instance of this resource
+func createOpensearchNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpensearchNode{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("opensearch.node", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpensearchNode) MqlName() string {
+	return "opensearch.node"
+}
+
+func (c *mqlOpensearchNode) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpensearchNode) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpensearchNode) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpensearchNode) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlOpensearchNode) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlOpensearchNode) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlOpensearchNode) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureLimitBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureLimitBytes, func() (int64, error) {
+		return c.indexingPressureLimitBytes()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureCurrentBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureCurrentBytes, func() (int64, error) {
+		return c.indexingPressureCurrentBytes()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureCurrentCoordinatingBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureCurrentCoordinatingBytes, func() (int64, error) {
+		return c.indexingPressureCurrentCoordinatingBytes()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureCurrentPrimaryBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureCurrentPrimaryBytes, func() (int64, error) {
+		return c.indexingPressureCurrentPrimaryBytes()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureCurrentReplicaBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureCurrentReplicaBytes, func() (int64, error) {
+		return c.indexingPressureCurrentReplicaBytes()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureCoordinatingRejections() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureCoordinatingRejections, func() (int64, error) {
+		return c.indexingPressureCoordinatingRejections()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressurePrimaryRejections() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressurePrimaryRejections, func() (int64, error) {
+		return c.indexingPressurePrimaryRejections()
+	})
+}
+
+func (c *mqlOpensearchNode) GetIndexingPressureReplicaRejections() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexingPressureReplicaRejections, func() (int64, error) {
+		return c.indexingPressureReplicaRejections()
 	})
 }
 
