@@ -288,3 +288,46 @@ func TestTaskSecurityAttributesExposed(t *testing.T) {
 	templated := tasks[1].(*mqlAnsibleTask)
 	assert.Equal(t, "{{ ansible_check_mode }}", templated.IgnoreErrors.Data)
 }
+
+// A templated become or environment is only known at run time, so the
+// resource reports null instead of false or an empty map. Before, the template
+// failed the decode and the playbook could not be scanned at all. Synthetic.
+func TestTemplatedFlagsAreNull(t *testing.T) {
+	rt := newTestRuntime(t, `---
+- hosts: all
+  become: "{{ needs_root }}"
+  any_errors_fatal: yes
+  environment: "{{ proxy_env }}"
+  tasks:
+    - name: templated
+      command: /bin/true
+      become: "{{ needs_root }}"
+      notify: restart nginx
+      when:
+        - a or b
+        - c
+    - name: plain
+      command: /bin/true
+      become: on
+`)
+	a := &mqlAnsible{MqlRuntime: rt}
+	plays, err := a.plays()
+	require.NoError(t, err)
+	require.Len(t, plays, 1)
+	p := plays[0].(*mqlAnsiblePlay)
+	assert.True(t, p.Become.IsNull())
+	assert.Equal(t, true, p.AnyErrorsFatal.Data)
+	assert.True(t, p.Environment.IsNull())
+
+	tasks, err := p.tasks()
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+	templated := tasks[0].(*mqlAnsibleTask)
+	assert.True(t, templated.Become.IsNull())
+	assert.Equal(t, []any{"restart nginx"}, templated.Notify.Data)
+	assert.Equal(t, "(a or b) and (c)", templated.When.Data)
+
+	plain := tasks[1].(*mqlAnsibleTask)
+	assert.False(t, plain.Become.IsNull())
+	assert.Equal(t, true, plain.Become.Data)
+}

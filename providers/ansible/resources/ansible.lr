@@ -37,7 +37,11 @@ ansible.play @defaults("name") {
   hosts dict
   // User for the connection
   remoteUser string
-  // Become flag
+  // Whether privilege escalation is activated for the play
+  //
+  // Reads Ansible's boolean spellings (`yes`, `on`, `1`). Null when the value
+  // is a Jinja2 template (for example `"{{ needs_root }}"`), which is only
+  // resolved at run time.
   become bool
   // User to become (e.g., root)
   becomeUser string
@@ -60,8 +64,12 @@ ansible.play @defaults("name") {
   // Max percentage of failed hosts before aborting
   maxFailPercentage int
   // Whether to ignore unreachable hosts
+  //
+  // Null when the value is a Jinja2 template, which is only resolved at run time.
   ignoreUnreachable bool
   // Whether any task failure aborts the play
+  //
+  // Null when the value is a Jinja2 template, which is only resolved at run time.
   anyErrorsFatal bool
   // Fact-gathering policy for the play
   //
@@ -92,6 +100,9 @@ ansible.play @defaults("name") {
   // sha512_crypt), and `salt_size`.
   varsPrompt []dict
   // Environment variables applied to every task in the play
+  //
+  // A list of mappings is merged in order. Null when the value is a Jinja2
+  // template (for example `"{{ proxy_env }}"`), which is only resolved at run time.
   environment map[string]dict
   // Collection search order for unqualified module names
   collections []string
@@ -141,6 +152,10 @@ ansible.task @defaults("name"){
   // Variable name to store task result
   register string
   // Whether privilege escalation is activated for the task
+  //
+  // Reads Ansible's boolean spellings (`yes`, `on`, `1`). Null when the value
+  // is a Jinja2 template (for example `"{{ needs_root }}"`), which is only
+  // resolved at run time.
   become bool
   // User to become for the task (e.g., root)
   becomeUser string
@@ -151,6 +166,9 @@ ansible.task @defaults("name"){
   // Host the task is delegated to
   delegateTo string
   // Environment variables set for the task
+  //
+  // A list of mappings is merged in order. Null when the value is a Jinja2
+  // template (for example `"{{ proxy_env }}"`), which is only resolved at run time.
   environment map[string]dict
   // Whether sensitive task output is hidden from logs
   //
@@ -174,10 +192,17 @@ ansible.task @defaults("name"){
   // boolean case.
   runOnce dict
   // Jinja2 condition for task execution
+  //
+  // A `when:` list, whose entries must all hold, is joined into one expression
+  // as `(a) and (b)`.
   when string
   // Condition that marks task as failed
+  //
+  // A list of conditions is joined into one expression as `(a) and (b)`.
   failedWhen string
   // Condition that marks task as changed
+  //
+  // A list of conditions is joined into one expression as `(a) and (b)`.
   changedWhen string
   // Handlers to trigger on change
   notify []string
@@ -257,7 +282,10 @@ ansible.project @defaults("path") {
   roles() []ansible.role
   // Static inventory and host/group variables
   inventory() ansible.inventory
-  // External roles and collections declared in requirements.yml
+  // External roles and collections declared in the project's requirements files
+  //
+  // Merges requirements.yml at the project root, roles/requirements.yml, and
+  // collections/requirements.yml (or their .yaml spellings).
   requirements() ansible.galaxy.requirements
   // Collections vendored under collections/ansible_collections/
   collections() []ansible.collection
@@ -271,7 +299,10 @@ ansible.project @defaults("path") {
   vault() ansible.vault
   // Path of the project's ansible-lint configuration, when present
   lintConfig() string
-  // Names of Molecule test scenarios defined under molecule/
+  // Names of Molecule test scenarios defined under the project's molecule/ directory
+  //
+  // Each scenario is a subdirectory holding a molecule.yml. Scenarios kept
+  // inside a role are listed on that role's `moleculeScenarios`.
   moleculeScenarios() []string
 }
 
@@ -326,6 +357,8 @@ ansible.role @defaults("name") {
   templates []string
   // Relative paths of files under files/
   files []string
+  // Names of Molecule test scenarios defined under the role's molecule/ directory
+  moleculeScenarios []string
 }
 
 // Ansible role metadata
@@ -394,7 +427,11 @@ ansible.inventory.host @defaults("name") {
 // dependency records its source and the pinned version, exposed through the
 // `roles` and `collections` fields for traversal into each entry.
 ansible.galaxy.requirements @defaults("path") {
-  // Absolute path of the requirements file
+  // Absolute path of the first requirements file found
+  //
+  // The roles and collections merge every requirements file in the project;
+  // this is the first one in the order requirements.yml, roles/requirements.yml,
+  // collections/requirements.yml.
   path string
   // External roles required by the project
   roles() []ansible.galaxy.role
@@ -452,6 +489,12 @@ ansible.config @defaults("path") {
   // with the values kept as strings.
   sections map[string]dict
   // Whether SSH host-key checking is enabled (defaults to true when unset)
+  //
+  // False when host_key_checking is off, or when the ssh arguments in
+  // [ssh_connection] (ssh_args, ssh_common_args, ssh_extra_args) set
+  // `StrictHostKeyChecking=no`, or `accept-new` together with
+  // `UserKnownHostsFile=/dev/null`. As in ssh, the first StrictHostKeyChecking
+  // on the command line Ansible builds wins.
   hostKeyChecking bool
   // Whether privilege escalation is enabled by default
   become bool

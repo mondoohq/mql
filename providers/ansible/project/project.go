@@ -109,16 +109,25 @@ func Load(root string) (*Project, error) {
 	return p, nil
 }
 
-// loadMoleculeScenarios returns the names of the scenarios under molecule/ —
-// each subdirectory is a scenario — as a signal of test maturity.
-func loadMoleculeScenarios(root string) []string {
-	entries, err := os.ReadDir(filepath.Join(root, "molecule"))
+// loadMoleculeScenarios returns the names of the Molecule scenarios under
+// <dir>/molecule/, as a signal of test maturity. A scenario is a subdirectory
+// holding a molecule.yml, which is how Molecule finds them, so a shared
+// directory such as molecule/resources/ is not counted.
+func loadMoleculeScenarios(dir string) []string {
+	base := filepath.Join(dir, "molecule")
+	entries, err := os.ReadDir(base)
 	if err != nil {
 		return nil
 	}
 	var scenarios []string
 	for _, e := range entries {
-		if e.IsDir() {
+		if !e.IsDir() {
+			continue
+		}
+		if firstExisting(
+			filepath.Join(base, e.Name(), "molecule.yml"),
+			filepath.Join(base, e.Name(), "molecule.yaml"),
+		) != "" {
 			scenarios = append(scenarios, e.Name())
 		}
 	}
@@ -141,6 +150,11 @@ func (p *Project) RoleByName(name string) *Role {
 // playbooks/ directory. A YAML file counts as a playbook when at least one
 // top-level entry carries a `hosts:` or `import_playbook:` key, which keeps
 // task files and var files from being mistaken for playbooks.
+//
+// Discovery deliberately stays at these two directories. Deeper trees hold
+// files that pass the `hosts:` test without being project playbooks: Molecule
+// converge/verify playbooks, roles/*/tests/test.yml, and playbooks vendored
+// inside collections.
 func loadPlaybooks(root string) ([]*PlaybookFile, error) {
 	out := []*PlaybookFile{}
 	seen := map[string]bool{}

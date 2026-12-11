@@ -34,52 +34,87 @@ type GalaxyCollection struct {
 	Type    string
 }
 
-// loadRequirements parses the project's Galaxy requirements file. Returns nil
-// when none is found.
+// requirementsFiles are the places a project declares Galaxy requirements.
+// Projects often split them, for example roles in roles/requirements.yml and
+// collections in collections/requirements.yml, so every file present counts.
+var requirementsFiles = [][]string{
+	{"requirements.yml"},
+	{"requirements.yaml"},
+	{"roles", "requirements.yml"},
+	{"roles", "requirements.yaml"},
+	{"collections", "requirements.yml"},
+	{"collections", "requirements.yaml"},
+}
+
+// loadRequirements parses the project's Galaxy requirements files and merges
+// their roles and collections. Path is the first file found. An entry that
+// appears identically in more than one file is listed once; entries that
+// differ (for example the same collection pinned to two versions) are all
+// kept. Returns nil when no file is found or none parses.
 func loadRequirements(root string) (*Requirements, error) {
-	path := firstExisting(
-		filepath.Join(root, "requirements.yml"),
-		filepath.Join(root, "requirements.yaml"),
-		filepath.Join(root, "roles", "requirements.yml"),
-		filepath.Join(root, "collections", "requirements.yml"),
-	)
-	if path == "" {
-		return nil, nil
+	var req *Requirements
+	seenRoles := map[GalaxyRole]bool{}
+	seenCollections := map[GalaxyCollection]bool{}
+
+	for _, parts := range requirementsFiles {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		roles, collections, ok := parseRequirements(data)
+		if !ok {
+			// An unparseable requirements file should not abort the whole
+			// project load; skip it, matching loadPlaybooks' skip behavior.
+			continue
+		}
+		if req == nil {
+			req = &Requirements{Path: path}
+		}
+		for _, r := range roles {
+			if !seenRoles[*r] {
+				seenRoles[*r] = true
+				req.Roles = append(req.Roles, r)
+			}
+		}
+		for _, c := range collections {
+			if !seenCollections[*c] {
+				seenCollections[*c] = true
+				req.Collections = append(req.Collections, c)
+			}
+		}
 	}
+	return req, nil
+}
 
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
+// parseRequirements decodes one requirements file, either the keyed form
+// (`roles:` and/or `collections:`) or the old bare list of roles.
+func parseRequirements(data []byte) ([]*GalaxyRole, []*GalaxyCollection, bool) {
+	var roles []*GalaxyRole
+	var collections []*GalaxyCollection
 
-	req := &Requirements{Path: path}
-
-	// New style: a mapping with `roles:` and/or `collections:` keys.
 	var keyed struct {
 		Roles       []any `yaml:"roles"`
 		Collections []any `yaml:"collections"`
 	}
 	if err := yaml.Unmarshal(data, &keyed); err == nil && (keyed.Roles != nil || keyed.Collections != nil) {
 		for _, r := range keyed.Roles {
-			req.Roles = append(req.Roles, parseGalaxyRole(r))
+			roles = append(roles, parseGalaxyRole(r))
 		}
 		for _, c := range keyed.Collections {
-			req.Collections = append(req.Collections, parseGalaxyCollection(c))
+			collections = append(collections, parseGalaxyCollection(c))
 		}
-		return req, nil
+		return roles, collections, true
 	}
 
-	// Old style: a bare list of roles.
 	var list []any
 	if err := yaml.Unmarshal(data, &list); err != nil {
-		// An unparseable requirements file should not abort the whole project
-		// load; treat it as absent, matching loadPlaybooks' skip behavior.
-		return nil, nil
+		return nil, nil, false
 	}
 	for _, r := range list {
-		req.Roles = append(req.Roles, parseGalaxyRole(r))
+		roles = append(roles, parseGalaxyRole(r))
 	}
-	return req, nil
+	return roles, collections, true
 }
 
 // parseGalaxyRole normalizes a role entry, which may be a bare string (the role

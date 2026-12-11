@@ -74,3 +74,50 @@ func TestStripInlineComment(t *testing.T) {
 	assert.Equal(t, ";a", stripInlineComment(";a"))
 	assert.Equal(t, "", stripInlineComment(""))
 }
+
+// The ssh arguments Ansible passes can turn host-key checking off even when
+// host_key_checking is unset. The expected values follow the ssh command line
+// Ansible's ssh connection plugin builds (ssh_args, then
+// `-o StrictHostKeyChecking=no` when host_key_checking is off, then
+// ssh_common_args and ssh_extra_args) and ssh's rule that the first value of
+// an option wins.
+func TestLoadConfigHostKeyCheckingSSHArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  string
+		want bool
+	}{
+		// Synthetic: the common way to disable checking through ssh_args.
+		{"ssh_args no", "[ssh_connection]\nssh_args = -C -o ControlMaster=auto -o ControlPersist=60s -o StrictHostKeyChecking=no\n", false},
+		{"ssh_args off joined", "[ssh_connection]\nssh_args = -oStrictHostKeyChecking=off\n", false},
+		{"ssh_args lower-case key", "[ssh_connection]\nssh_args = -o stricthostkeychecking=no\n", false},
+		{"ssh_args quoted space form", "[ssh_connection]\nssh_args = -o 'StrictHostKeyChecking no'\n", false},
+		{"ssh_extra_args no", "[ssh_connection]\nssh_extra_args = -o StrictHostKeyChecking=no\n", false},
+		{"ssh_common_args no", "[ssh_connection]\nssh_common_args = -o StrictHostKeyChecking=no\n", false},
+		// Synthetic: accept-new still refuses a changed key.
+		{"accept-new", "[ssh_connection]\nssh_args = -o StrictHostKeyChecking=accept-new\n", true},
+		// Synthetic: accept-new with no known-hosts file accepts every key.
+		{"accept-new without known hosts", "[ssh_connection]\nssh_args = -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null\n", false},
+		{"explicit yes", "[ssh_connection]\nssh_args = -o StrictHostKeyChecking=yes\n", true},
+		// Synthetic: ssh_args comes before the option host_key_checking adds,
+		// and ssh keeps the first value.
+		{"ssh_args yes beats host_key_checking off", "[defaults]\nhost_key_checking = False\n[ssh_connection]\nssh_args = -o StrictHostKeyChecking=yes\n", true},
+		// Synthetic: host_key_checking off comes before ssh_extra_args.
+		{"host_key_checking off beats extra yes", "[defaults]\nhost_key_checking = False\n[ssh_connection]\nssh_extra_args = -o StrictHostKeyChecking=yes\n", false},
+		{"first of two wins", "[ssh_connection]\nssh_args = -o StrictHostKeyChecking=no -o StrictHostKeyChecking=yes\n", false},
+		// Synthetic: ssh_args in [defaults] is not read by the ssh plugin.
+		{"ssh_args in wrong section", "[defaults]\nssh_args = -o StrictHostKeyChecking=no\n", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, writeConfig(t, tt.cfg).HostKeyChecking)
+		})
+	}
+}
+
+func TestSplitShellArgs(t *testing.T) {
+	// Synthetic: words, single and double quotes, repeated whitespace.
+	assert.Equal(t, []string{"-o", "A=b c", "-C", "x y"}, splitShellArgs(`-o 'A=b c'   -C "x y"`))
+	assert.Equal(t, []string{""}, splitShellArgs(`''`))
+	assert.Nil(t, splitShellArgs("  "))
+}

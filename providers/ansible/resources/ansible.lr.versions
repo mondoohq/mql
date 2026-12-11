@@ -110,6 +110,7 @@ ansible.role.meta 13.1.2
 ansible.role.meta.dependencies 13.1.2
 ansible.role.meta.galaxyInfo 13.1.2
 ansible.role.meta.minAnsibleVersion 13.1.2
+ansible.role.moleculeScenarios 14.1.1
 ansible.role.name 13.1.2
 ansible.role.path 13.1.2
 ansible.role.tasks 13.1.2

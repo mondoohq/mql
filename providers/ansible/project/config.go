@@ -40,6 +40,7 @@ func loadConfig(path string) *Config {
 			cfg.HostKeyChecking = v
 		}
 	}
+	cfg.HostKeyChecking = effectiveHostKeyChecking(cfg.HostKeyChecking, cfg.Sections["ssh_connection"])
 	if esc, ok := cfg.Sections["privilege_escalation"]; ok {
 		if v, ok := boolValue(esc["become"]); ok {
 			cfg.Become = v
@@ -108,4 +109,109 @@ func boolValue(v any) (bool, bool) {
 		return true, true
 	}
 	return false, true
+}
+
+// effectiveHostKeyChecking decides whether ssh verifies host keys once the
+// ssh connection plugin's arguments are applied. Ansible builds the ssh
+// command line as ssh_args, then `-o StrictHostKeyChecking=no` when
+// host_key_checking is off, then ssh_common_args and ssh_extra_args. ssh keeps
+// the first value it sees for an option, so the first StrictHostKeyChecking
+// on that command line decides:
+//   - `no` or `off` disables verification;
+//   - `accept-new` still refuses a changed key, so it counts as enabled,
+//     unless UserKnownHostsFile is /dev/null: then every host is new and
+//     every key is accepted;
+//   - anything else, or no option at all (ssh asks), counts as enabled.
+//
+// ANSIBLE_HOST_KEY_CHECKING and ANSIBLE_SSH_ARGS can override these settings
+// at run time; they are not part of the project and are not read here.
+func effectiveHostKeyChecking(hostKeyChecking bool, sshSection map[string]any) bool {
+	var args []string
+	if s, ok := sshSection["ssh_args"].(string); ok {
+		args = append(args, splitShellArgs(s)...)
+	}
+	if !hostKeyChecking {
+		args = append(args, "-o", "StrictHostKeyChecking=no")
+	}
+	for _, key := range []string{"ssh_common_args", "ssh_extra_args"} {
+		if s, ok := sshSection[key].(string); ok {
+			args = append(args, splitShellArgs(s)...)
+		}
+	}
+
+	opts := sshOptions(args)
+	switch strings.ToLower(opts["stricthostkeychecking"]) {
+	case "no", "off":
+		return false
+	case "accept-new":
+		return opts["userknownhostsfile"] != "/dev/null"
+	}
+	return true
+}
+
+// sshOptions collects the `-o Key=Value` options from an ssh argument list,
+// keyed by lower-cased option name. The first value of an option wins, as in
+// ssh. Both `-o Key=Value` and `-oKey=Value` are recognized, and the value may
+// be separated by `=` or whitespace.
+func sshOptions(args []string) map[string]string {
+	opts := map[string]string{}
+	for i := 0; i < len(args); i++ {
+		var opt string
+		switch {
+		case args[i] == "-o" && i+1 < len(args):
+			i++
+			opt = args[i]
+		case strings.HasPrefix(args[i], "-o") && len(args[i]) > 2:
+			opt = args[i][2:]
+		default:
+			continue
+		}
+		opt = strings.TrimSpace(opt)
+		idx := strings.IndexAny(opt, "= \t")
+		if idx < 0 {
+			continue
+		}
+		key := strings.ToLower(opt[:idx])
+		val := strings.TrimSpace(strings.TrimLeft(opt[idx:], "= \t"))
+		if _, seen := opts[key]; !seen {
+			opts[key] = val
+		}
+	}
+	return opts
+}
+
+// splitShellArgs splits a command-line string into arguments the way a POSIX
+// shell does for plain words and single- or double-quoted strings, which is
+// how Ansible splits ssh_args (shlex).
+func splitShellArgs(s string) []string {
+	var args []string
+	var cur strings.Builder
+	inArg := false
+	var quote rune
+	for _, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '\'' || r == '"':
+			quote = r
+			inArg = true
+		case r == ' ' || r == '\t' || r == '\n':
+			if inArg {
+				args = append(args, cur.String())
+				cur.Reset()
+				inArg = false
+			}
+		default:
+			cur.WriteRune(r)
+			inArg = true
+		}
+	}
+	if inArg {
+		args = append(args, cur.String())
+	}
+	return args
 }

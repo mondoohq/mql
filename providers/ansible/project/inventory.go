@@ -16,7 +16,8 @@ import (
 
 // Inventory is the parsed static inventory of a project: which hosts and groups
 // exist and the variables that apply to them (including group_vars/host_vars).
-// Dynamic inventory plugins are out of scope.
+// Dynamic inventory (plugin configs and inventory scripts) is not parsed,
+// since its hosts are only known once Ansible runs it.
 type Inventory struct {
 	Groups []*InventoryGroup
 	Hosts  []*InventoryHost
@@ -115,7 +116,7 @@ func loadInventory(root string) (*Inventory, error) {
 
 	for _, src := range inventorySources(root) {
 		data, err := os.ReadFile(src)
-		if err != nil || isVaultEncrypted(data) {
+		if err != nil || isVaultEncrypted(data) || !isStaticInventory(src, data) {
 			continue
 		}
 		if isINIInventory(data) {
@@ -176,6 +177,43 @@ func inventorySources(root string) []string {
 		}
 	}
 	return sources
+}
+
+// inventoryIgnoreExts are the extensions Ansible skips in an inventory
+// directory by default (INVENTORY_IGNORE_EXTS), so a README.md beside the
+// inventory files is not read as a list of hosts.
+var inventoryIgnoreExts = []string{".pyc", ".pyo", ".swp", ".bak", "~", ".rpm", ".md", ".txt", ".rst", ".orig", ".cfg", ".retry"}
+
+// isStaticInventory reports whether an inventory source holds static
+// inventory that can be parsed without running anything. It rejects:
+//   - files Ansible ignores by extension (INVENTORY_IGNORE_EXTS),
+//   - inventory scripts (a `#!` shebang), whose hosts only exist once the
+//     script runs,
+//   - inventory plugin configs, a YAML mapping with a top-level `plugin:` key
+//     (for example `plugin: amazon.aws.aws_ec2`), whose hosts come from an API.
+//
+// Ansible's own yaml inventory plugin refuses a file with a `plugin` key for
+// the same reason.
+func isStaticInventory(path string, data []byte) bool {
+	name := filepath.Base(path)
+	for _, ext := range inventoryIgnoreExts {
+		if strings.HasSuffix(name, ext) {
+			return false
+		}
+	}
+	if strings.HasPrefix(string(data), "#!") {
+		return false
+	}
+	return !isInventoryPluginConfig(data)
+}
+
+func isInventoryPluginConfig(data []byte) bool {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	_, ok := doc["plugin"].(string)
+	return ok
 }
 
 // isINIInventory heuristically distinguishes an INI inventory from a YAML one:
