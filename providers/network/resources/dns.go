@@ -540,6 +540,10 @@ func (d *mqlDns) spf(fqdn string) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Convert to the params shape so the TXT answer goes through the same
+	// parsing and failed-lookup handling (lookupFailed reads the dict keys)
+	// as before. It is one record, so the round-trip costs nothing worth
+	// a second parser.
 	params, err := convert.JsonToDict(records)
 	if err != nil {
 		return nil, err
