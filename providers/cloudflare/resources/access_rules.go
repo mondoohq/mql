@@ -164,8 +164,9 @@ func (c *mqlCloudflareZone) hold() (*mqlCloudflareZoneHold, error) {
 		"enabled":   llx.BoolData(resp.Hold),
 		"holdAfter": cfTimeString(resp.HoldAfter),
 		// The SDK types this as a bool; the shipped field is a string, so keep
-		// the "true"/"false" text the API value always had.
-		"includeSubdomains":  llx.StringData(strconv.FormatBool(resp.IncludeSubdomains)),
+		// the "true"/"false" text the API value always had, and "" when the
+		// API leaves it out.
+		"includeSubdomains":  llx.StringData(holdSubdomainsText(resp.IncludeSubdomains, resp.JSON.IncludeSubdomains.IsNull())),
 		"includesSubdomains": boolOrNil(resp.IncludeSubdomains, resp.JSON.IncludeSubdomains.IsNull()),
 	})
 	if err != nil {
@@ -173,4 +174,13 @@ func (c *mqlCloudflareZone) hold() (*mqlCloudflareZoneHold, error) {
 	}
 
 	return res.(*mqlCloudflareZoneHold), nil
+}
+
+// holdSubdomainsText renders the hold's subdomain flag as the string the
+// deprecated includeSubdomains field has always returned.
+func holdSubdomainsText(v bool, absent bool) string {
+	if absent {
+		return ""
+	}
+	return strconv.FormatBool(v)
 }

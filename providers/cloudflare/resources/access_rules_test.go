@@ -162,6 +162,9 @@ func TestZoneHold_subdomainsAbsentIsNull(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, hold)
 	assert.True(t, hold.IncludesSubdomains.IsNull())
+	// The deprecated string field keeps the "" it returned before the SDK
+	// typed the value as a bool.
+	assert.Equal(t, "", hold.IncludeSubdomains.Data)
 }
 
 func TestZoneHold_unreadableIsNullNotUnprotected(t *testing.T) {
