@@ -47,22 +47,22 @@ func newMqlAnsiblePlay(runtime *plugin.Runtime, id, baseDir string, p *play.Play
 		"name":              llx.StringData(p.Name),
 		"hosts":             dictData(p.Hosts),
 		"remoteUser":        llx.StringData(p.RemoteUser),
-		"become":            llx.BoolData(p.Become),
+		"become":            flagData(p.Become),
 		"becomeUser":        llx.StringData(p.BecomeUser),
 		"becomeMethod":      llx.StringData(p.BecomeMethod),
 		"becomeFlags":       llx.StringData(p.BecomeFlags),
 		"serial":            dictData(p.Serial),
 		"strategy":          llx.StringData(p.Strategy),
 		"maxFailPercentage": llx.IntData(p.MaxFailPercentageValue()),
-		"ignoreUnreachable": llx.BoolData(p.IgnoreUnreachable),
-		"anyErrorsFatal":    llx.BoolData(p.AnyErrorsFatal),
+		"ignoreUnreachable": flagData(p.IgnoreUnreachable),
+		"anyErrorsFatal":    flagData(p.AnyErrorsFatal),
 		"gatherFacts":       llx.StringData(p.GatherFacts),
 		"vars":              dictMapData(p.Vars),
 		"tags":              llx.ArrayData(convert.SliceAnyToInterface(p.Tags), types.String),
 		"roles":             llx.ArrayData(convert.SliceAnyToInterface(p.RoleNames()), types.String),
 		"varsFiles":         llx.ArrayData(convert.SliceAnyToInterface(p.VarsFiles), types.String),
 		"varsPrompt":        llx.ArrayData(dictSlice(p.VarsPrompt), types.Dict),
-		"environment":       dictMapData(p.Environment),
+		"environment":       environmentData(p.Environment),
 		"collections":       llx.ArrayData(convert.SliceAnyToInterface(p.Collections), types.String),
 	})
 	if err != nil {
@@ -175,25 +175,25 @@ func newMqlAnsibleTask(runtime *plugin.Runtime, id, baseDir string, task *play.T
 		"vars":            dictMapData(task.Vars),
 		"tags":            llx.ArrayData(convert.SliceAnyToInterface(task.Tags), types.String),
 		"register":        llx.StringData(task.Register),
-		"become":          llx.BoolData(task.Become),
+		"become":          flagData(task.Become),
 		"becomeUser":      llx.StringData(task.BecomeUser),
 		"becomeMethod":    llx.StringData(task.BecomeMethod),
 		"becomeFlags":     llx.StringData(task.BecomeFlags),
 		"delegateTo":      llx.StringData(task.DelegateTo),
-		"environment":     dictMapData(task.Environment),
+		"environment":     environmentData(task.Environment),
 		"noLog":           dictData(task.NoLog),
 		"ignoreErrors":    dictData(task.IgnoreErrors),
 		"runOnce":         dictData(task.RunOnce),
-		"when":            llx.StringData(task.When),
-		"failedWhen":      llx.StringData(task.FailedWhen),
-		"changedWhen":     llx.StringData(task.ChangedWhen),
+		"when":            llx.StringData(string(task.When)),
+		"failedWhen":      llx.StringData(string(task.FailedWhen)),
+		"changedWhen":     llx.StringData(string(task.ChangedWhen)),
 		"notify":          llx.ArrayData(convert.SliceAnyToInterface(task.Notify), types.String),
 		"loop":            dictData(task.Loop),
 		"loopControl":     dictData(task.LoopControl),
 		"importPlaybook":  llx.StringData(task.ImportPlaybook),
 		"includePlaybook": llx.StringData(task.IncludePlaybook),
-		"importTasks":     llx.StringData(task.ImportTasks),
-		"includeTasks":    llx.StringData(task.IncludeTasks),
+		"importTasks":     llx.StringData(string(task.ImportTasks)),
+		"includeTasks":    llx.StringData(string(task.IncludeTasks)),
 	})
 	if err != nil {
 		return nil, err
@@ -285,7 +285,7 @@ func (r *mqlAnsibleTask) importedTasks() ([]any, error) {
 	if r.task == nil {
 		return []any{}, nil
 	}
-	ref := firstNonEmpty(r.task.ImportTasks, r.task.IncludeTasks)
+	ref := firstNonEmpty(string(r.task.ImportTasks), string(r.task.IncludeTasks))
 	path := r.resolveRef(ref)
 	if path == "" {
 		return []any{}, nil
@@ -380,6 +380,26 @@ func firstNonEmpty(values ...string) string {
 // dictData wraps a YAML-decoded value as a dict RawData after normalizing it.
 func dictData(v any) *llx.RawData {
 	return llx.DictData(normalizeDict(v))
+}
+
+// flagData returns a boolean playbook keyword. A value only known at run time
+// (a Jinja2 template such as `become: "{{ needs_root }}"`) is null rather
+// than a guess.
+func flagData(f play.Flag) *llx.RawData {
+	if !f.Known() {
+		return &llx.RawData{Type: types.Bool}
+	}
+	return llx.BoolData(f.Value)
+}
+
+// environmentData returns the environment keyword. A templated environment
+// (`environment: "{{ proxy_env }}"`) is null, since the variables it sets are
+// only known at run time.
+func environmentData(e play.Environment) *llx.RawData {
+	if e.Expr != "" {
+		return &llx.RawData{Type: types.Map(types.String, types.Dict)}
+	}
+	return dictMapData(e.Values)
 }
 
 // dictMapData wraps a YAML-decoded map as a map[string]dict RawData, normalizing

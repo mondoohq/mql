@@ -86,3 +86,29 @@ func TestNewAnsibleConnection_Success(t *testing.T) {
 	require.Len(t, conn.Playbook()[0].Tasks, 1)
 	assert.Equal(t, "ping", conn.Playbook()[0].Tasks[0].Name)
 }
+
+// A playbook handed over directly whose task uses `notify:` as a scalar and
+// `tags:` as a scalar used to fail the decode and be reported as "not a
+// playbook". Synthetic.
+func TestNewAnsibleConnection_ScalarNotifyAndTags(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "site.yml")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+- hosts: web
+  become: yes
+  tasks:
+    - name: config
+      template: {src: a.j2, dest: /etc/a}
+      notify: restart nginx
+      tags: web
+`), 0o600))
+
+	asset := &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{"path": path},
+	}}}
+	conn, err := NewAnsibleConnection(1, asset, &inventory.Config{})
+	require.NoError(t, err)
+	require.Len(t, conn.Playbook(), 1)
+	require.Len(t, conn.Playbook()[0].Tasks, 1)
+	assert.Equal(t, []string{"restart nginx"}, []string(conn.Playbook()[0].Tasks[0].Notify))
+}

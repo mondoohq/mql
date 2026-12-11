@@ -252,14 +252,15 @@ type mqlAnsibleRoleInternal struct {
 
 func newMqlAnsibleRole(runtime *plugin.Runtime, role *project.Role) (*mqlAnsibleRole, error) {
 	res, err := CreateResource(runtime, "ansible.role", map[string]*llx.RawData{
-		"__id":          llx.StringData(role.Path),
-		"name":          llx.StringData(role.Name),
-		"path":          llx.StringData(role.Path),
-		"defaults":      dictMapData(role.Defaults),
-		"vars":          dictMapData(role.Vars),
-		"argumentSpecs": dictData(role.ArgumentSpecs),
-		"templates":     llx.ArrayData(convert.SliceAnyToInterface(role.Templates), types.String),
-		"files":         llx.ArrayData(convert.SliceAnyToInterface(role.Files), types.String),
+		"__id":              llx.StringData(role.Path),
+		"name":              llx.StringData(role.Name),
+		"path":              llx.StringData(role.Path),
+		"defaults":          dictMapData(role.Defaults),
+		"vars":              dictMapData(role.Vars),
+		"argumentSpecs":     dictData(role.ArgumentSpecs),
+		"templates":         llx.ArrayData(convert.SliceAnyToInterface(role.Templates), types.String),
+		"files":             llx.ArrayData(convert.SliceAnyToInterface(role.Files), types.String),
+		"moleculeScenarios": llx.ArrayData(convert.SliceAnyToInterface(role.MoleculeScenarios), types.String),
 	})
 	if err != nil {
 		return nil, err

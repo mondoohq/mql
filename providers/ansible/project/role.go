@@ -25,6 +25,9 @@ type Role struct {
 	Templates       []string
 	Files           []string
 	DependencyNames []string // role names from meta/main.yml, resolved to typed refs at the resource layer
+	// MoleculeScenarios are the Molecule scenarios under the role's molecule/
+	// directory, where `molecule init` puts them for a standalone role.
+	MoleculeScenarios []string
 }
 
 // RoleMeta is the parsed meta/main.yml of a role.
@@ -104,6 +107,7 @@ func loadRole(name, path string) (*Role, error) {
 
 	role.Templates = listDirFiles(filepath.Join(path, "templates"))
 	role.Files = listDirFiles(filepath.Join(path, "files"))
+	role.MoleculeScenarios = loadMoleculeScenarios(path)
 
 	return role, nil
 }
@@ -154,6 +158,15 @@ type rawRoleMeta struct {
 	Dependencies      []any          `yaml:"dependencies"`
 }
 
+// rawGalaxyVersion reads galaxy_info.min_ansible_version as written. Decoded
+// into a map, an unquoted `2.9` becomes a float (and `2.10` becomes 2.1), so
+// it is decoded into a string field, which keeps the source text.
+type rawGalaxyVersion struct {
+	GalaxyInfo struct {
+		MinAnsibleVersion string `yaml:"min_ansible_version"`
+	} `yaml:"galaxy_info"`
+}
+
 func decodeRoleMeta(data []byte) (*RoleMeta, error) {
 	var raw rawRoleMeta
 	if err := yaml.Unmarshal(data, &raw); err != nil {
@@ -166,8 +179,9 @@ func decodeRoleMeta(data []byte) (*RoleMeta, error) {
 	}
 	// min_ansible_version historically lived under galaxy_info.
 	if meta.MinAnsibleVersion == "" && raw.GalaxyInfo != nil {
-		if v, ok := raw.GalaxyInfo["min_ansible_version"].(string); ok {
-			meta.MinAnsibleVersion = v
+		var gv rawGalaxyVersion
+		if yaml.Unmarshal(data, &gv) == nil {
+			meta.MinAnsibleVersion = gv.GalaxyInfo.MinAnsibleVersion
 		}
 	}
 

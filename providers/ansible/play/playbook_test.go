@@ -4,10 +4,13 @@
 package play
 
 import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"os"
-	"testing"
 )
 
 func TestPlaybookDecoding(t *testing.T) {
@@ -134,21 +137,21 @@ func TestPlaybookDecoding(t *testing.T) {
 		require.NotNil(t, playbook)
 
 		p := playbook[0]
-		assert.Equal(t, []string{"web", "provisioning"}, p.Tags)
+		assert.Equal(t, TagList{"web", "provisioning"}, p.Tags)
 
 		require.Equal(t, 1, len(p.PreTasks))
 		assert.Equal(t, "Wait for the host to come online", p.PreTasks[0].Name)
-		assert.Equal(t, []string{"bootstrap"}, p.PreTasks[0].Tags)
+		assert.Equal(t, TagList{"bootstrap"}, p.PreTasks[0].Tags)
 
 		require.Equal(t, 1, len(p.PostTasks))
 		assert.Equal(t, "Notify monitoring system", p.PostTasks[0].Name)
-		assert.Equal(t, []string{"notify"}, p.PostTasks[0].Tags)
+		assert.Equal(t, TagList{"notify"}, p.PostTasks[0].Tags)
 
 		require.GreaterOrEqual(t, len(p.Tasks), 2)
 
 		installTask := p.Tasks[0]
 		assert.Equal(t, "Install packages", installTask.Name)
-		assert.Equal(t, []string{"packages"}, installTask.Tags)
+		assert.Equal(t, TagList{"packages"}, installTask.Tags)
 		assert.Equal(t, []any{"httpd", "memcached"}, installTask.Loop)
 		assert.Equal(t, "pkg", installTask.LoopControl["loop_var"])
 		assert.Equal(t, "{{ pkg }}", installTask.LoopControl["label"])
@@ -172,14 +175,14 @@ func TestPlaybookDecoding(t *testing.T) {
 		require.Equal(t, 2, len(p.Tasks))
 
 		privileged := p.Tasks[0]
-		assert.True(t, privileged.Become)
+		assert.Equal(t, Flag{Value: true}, privileged.Become)
 		assert.Equal(t, "root", privileged.BecomeUser)
 		assert.Equal(t, "sudo", privileged.BecomeMethod)
 		assert.Equal(t, "-H -S -n", privileged.BecomeFlags)
 		assert.Equal(t, "localhost", privileged.DelegateTo)
 		assert.Equal(t, true, privileged.NoLog)
 		assert.Equal(t, true, privileged.RunOnce)
-		assert.Equal(t, "http://proxy.example.com:8080", privileged.Environment["HTTP_PROXY"])
+		assert.Equal(t, "http://proxy.example.com:8080", privileged.Environment.Values["HTTP_PROXY"])
 
 		// A templated string for ignore_errors must not break parsing.
 		templated := p.Tasks[1]
@@ -249,4 +252,239 @@ func TestMaxFailPercentagePercentStringDecodes(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, pb, 1)
 	assert.Equal(t, int64(30), pb[0].MaxFailPercentageValue())
+}
+
+// Each case is a keyword shape that Ansible accepts and that a strict Go type
+// rejected, failing the whole file. Synthetic: written from the playbook
+// keyword documentation; the shapes are common in published roles.
+func TestTolerantKeywordShapes(t *testing.T) {
+	t.Run("notify as a scalar", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- name: conf\n  template: {src: a, dest: b}\n  notify: restart nginx\n"))
+		require.NoError(t, err)
+		assert.Equal(t, StringList{"restart nginx"}, tasks[0].Notify)
+	})
+
+	t.Run("notify as a list", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- command: x\n  notify: [a, b]\n"))
+		require.NoError(t, err)
+		assert.Equal(t, StringList{"a", "b"}, tasks[0].Notify)
+	})
+
+	t.Run("tags as a scalar and comma separated", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- command: x\n  tags: web\n- command: y\n  tags: web, db\n- command: z\n  tags: [1, two]\n"))
+		require.NoError(t, err)
+		assert.Equal(t, TagList{"web"}, tasks[0].Tags)
+		assert.Equal(t, TagList{"web", "db"}, tasks[1].Tags)
+		assert.Equal(t, TagList{"1", "two"}, tasks[2].Tags)
+	})
+
+	t.Run("when as a list is the conjunction of its entries", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- command: x\n  when:\n    - a or b\n    - c is defined\n"))
+		require.NoError(t, err)
+		assert.Equal(t, Condition("(a or b) and (c is defined)"), tasks[0].When)
+	})
+
+	t.Run("when as a one-entry list and as a bare boolean", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- command: x\n  when: [ready]\n  changed_when: false\n  failed_when:\n    - rc != 0\n    - \"'ok' not in out\"\n"))
+		require.NoError(t, err)
+		assert.Equal(t, Condition("ready"), tasks[0].When)
+		assert.Equal(t, Condition("false"), tasks[0].ChangedWhen)
+		assert.Equal(t, Condition("(rc != 0) and ('ok' not in out)"), tasks[0].FailedWhen)
+	})
+
+	t.Run("become in its boolean spellings", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte(`
+- command: a
+  become: yes
+- command: b
+  become: "no"
+- command: c
+  become: 1
+- command: d
+  become: "{{ needs_root }}"
+- command: e
+`))
+		require.NoError(t, err)
+		assert.Equal(t, Flag{Value: true}, tasks[0].Become)
+		assert.Equal(t, Flag{Value: false}, tasks[1].Become)
+		assert.Equal(t, Flag{Value: true}, tasks[2].Become)
+		assert.Equal(t, Flag{Expr: "{{ needs_root }}"}, tasks[3].Become)
+		assert.False(t, tasks[3].Become.Known())
+		assert.True(t, tasks[4].Become.Known())
+		assert.False(t, tasks[4].Become.Value)
+	})
+
+	t.Run("include_tasks with a file mapping", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte("- include_tasks:\n    file: setup.yml\n    apply: {tags: [setup]}\n- import_tasks: other.yml\n"))
+		require.NoError(t, err)
+		assert.Equal(t, TaskFile("setup.yml"), tasks[0].IncludeTasks)
+		assert.Equal(t, TaskFile("other.yml"), tasks[1].ImportTasks)
+	})
+
+	t.Run("templated environment and a list of environment mappings", func(t *testing.T) {
+		tasks, err := DecodeTaskList([]byte(`
+- command: a
+  environment: "{{ proxy_env }}"
+- command: b
+  environment:
+    - HTTP_PROXY: http://one
+    - HTTPS_PROXY: http://two
+      HTTP_PROXY: http://three
+`))
+		require.NoError(t, err)
+		assert.Equal(t, "{{ proxy_env }}", tasks[0].Environment.Expr)
+		assert.Nil(t, tasks[0].Environment.Values)
+		assert.Equal(t, "", tasks[1].Environment.Expr)
+		assert.Equal(t, map[string]any{"HTTP_PROXY": "http://three", "HTTPS_PROXY": "http://two"}, tasks[1].Environment.Values)
+	})
+}
+
+// A play written with every tolerant shape at once must decode with all its
+// plays and tasks, instead of the whole file being dropped. Synthetic.
+func TestDecodePlaybookMixedShapes(t *testing.T) {
+	pb, err := DecodePlaybook([]byte(`
+- hosts: [web, db]
+  become: "{{ use_sudo }}"
+  any_errors_fatal: yes
+  ignore_unreachable: "true"
+  tags: deploy
+  vars_files: vars/main.yml
+  collections: community.general
+  vars:
+    - a: 1
+    - b: 2
+  environment: "{{ proxy_env }}"
+  roles:
+    - common
+    - role: nginx
+      tags: web,frontend
+      when:
+        - nginx_enabled
+        - ansible_os_family == "Debian"
+  tasks:
+    - name: render config
+      template: {src: nginx.conf.j2, dest: /etc/nginx/nginx.conf}
+      notify: restart nginx
+      when:
+        - a or b
+        - c
+- hosts: all
+  vars_files:
+    - ["vars/{{ os }}.yml", vars/default.yml]
+    - vars/common.yml
+  tasks:
+    - include_tasks: {file: extra.yml}
+`))
+	require.NoError(t, err)
+	require.Len(t, pb, 2)
+
+	p := pb[0]
+	assert.Equal(t, []any{"web", "db"}, p.Hosts)
+	assert.Equal(t, Flag{Expr: "{{ use_sudo }}"}, p.Become)
+	assert.Equal(t, Flag{Value: true}, p.AnyErrorsFatal)
+	assert.Equal(t, Flag{Value: true}, p.IgnoreUnreachable)
+	assert.Equal(t, TagList{"deploy"}, p.Tags)
+	assert.Equal(t, StringList{"vars/main.yml"}, p.VarsFiles)
+	assert.Equal(t, StringList{"community.general"}, p.Collections)
+	assert.Equal(t, Mapping{"a": 1, "b": 2}, p.Vars)
+	assert.Equal(t, "{{ proxy_env }}", p.Environment.Expr)
+
+	apps := p.RoleApplications()
+	require.Len(t, apps, 2)
+	assert.Equal(t, []string{"web", "frontend"}, apps[1].Tags)
+	assert.Equal(t, `(nginx_enabled) and (ansible_os_family == "Debian")`, apps[1].When)
+
+	require.Len(t, p.Tasks, 1)
+	assert.Equal(t, StringList{"restart nginx"}, p.Tasks[0].Notify)
+	assert.Equal(t, Condition("(a or b) and (c)"), p.Tasks[0].When)
+
+	assert.Equal(t, StringList{"vars/{{ os }}.yml", "vars/default.yml", "vars/common.yml"}, pb[1].VarsFiles)
+	assert.Equal(t, TaskFile("extra.yml"), pb[1].Tasks[0].IncludeTasks)
+}
+
+// billionLaughs returns YAML anchors under an ignored play key whose last
+// anchor, &l8, expands to 10^9 scalars.
+func billionLaughs() string {
+	var b strings.Builder
+	b.WriteString("  x-anchors:\n")
+	b.WriteString("    - &l0 [lol, lol, lol, lol, lol, lol, lol, lol, lol, lol]\n")
+	for i := 1; i <= 8; i++ {
+		prev := "*l" + string(rune('0'+i-1))
+		b.WriteString("    - &l" + string(rune('0'+i)) + " [")
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(prev)
+		}
+		b.WriteString("]\n")
+	}
+	return b.String()
+}
+
+// decodeWithin runs DecodePlaybook and fails the test if it does not return
+// within the deadline, so an unbounded alias expansion shows as a failure
+// instead of a hung test run.
+func decodeWithin(t *testing.T, doc string, d time.Duration) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := DecodePlaybook([]byte(doc))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(d):
+		t.Fatal("DecodePlaybook did not return; alias expansion is unbounded")
+		return nil
+	}
+}
+
+// Nested aliases referenced from the tolerant keywords must hit yaml.v3's
+// alias-expansion limit instead of being expanded by hand. Synthetic.
+func TestTolerantKeywordsBoundAliasExpansion(t *testing.T) {
+	for _, tc := range []struct{ name, use string }{
+		{"notify", "  tasks:\n    - command: x\n      notify: *l8\n"},
+		{"tags", "  tags: *l8\n"},
+		{"when", "  tasks:\n    - command: x\n      when: *l8\n"},
+		{"vars", "  vars: [*l8]\n"},
+		{"environment", "  environment: [*l8]\n"},
+		{"become", "  become: *l8\n"},
+		{"include_tasks", "  tasks:\n    - include_tasks: *l8\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := "- hosts: all\n" + billionLaughs() + tc.use
+			err := decodeWithin(t, doc, 10*time.Second)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "excessive aliasing")
+		})
+	}
+}
+
+// Ordinary anchor reuse still decodes. Synthetic.
+func TestTolerantKeywordsFollowAliases(t *testing.T) {
+	pb, err := DecodePlaybook([]byte(`
+- hosts: all
+  x-common:
+    - &common {ntp_server: pool.ntp.org, http_port: 80}
+    - &handlers [restart nginx, reload firewall]
+    - &env {HTTP_PROXY: http://proxy}
+    - &cond [a, b]
+  vars: *common
+  environment: *env
+  tasks:
+    - command: x
+      notify: *handlers
+      tags: *handlers
+      when: *cond
+`))
+	require.NoError(t, err)
+	require.Len(t, pb, 1)
+	p := pb[0]
+	assert.Equal(t, Mapping{"ntp_server": "pool.ntp.org", "http_port": 80}, p.Vars)
+	assert.Equal(t, map[string]any{"HTTP_PROXY": "http://proxy"}, p.Environment.Values)
+	assert.Equal(t, StringList{"restart nginx", "reload firewall"}, p.Tasks[0].Notify)
+	assert.Equal(t, TagList{"restart nginx", "reload firewall"}, p.Tasks[0].Tags)
+	assert.Equal(t, Condition("(a) and (b)"), p.Tasks[0].When)
 }

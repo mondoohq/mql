@@ -454,6 +454,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.role.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleRole).GetFiles()).ToDataRes(types.Array(types.String))
 	},
+	"ansible.role.moleculeScenarios": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleRole).GetMoleculeScenarios()).ToDataRes(types.Array(types.String))
+	},
 	"ansible.role.meta.minAnsibleVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleRoleMeta).GetMinAnsibleVersion()).ToDataRes(types.String)
 	},
@@ -993,6 +996,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.role.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleRole).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.role.moleculeScenarios": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleRole).MoleculeScenarios, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ansible.role.meta.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2168,17 +2175,18 @@ type mqlAnsibleRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAnsibleRoleInternal
-	Name          plugin.TValue[string]
-	Path          plugin.TValue[string]
-	Tasks         plugin.TValue[[]any]
-	Handlers      plugin.TValue[[]any]
-	Defaults      plugin.TValue[map[string]any]
-	Vars          plugin.TValue[map[string]any]
-	Meta          plugin.TValue[*mqlAnsibleRoleMeta]
-	ArgumentSpecs plugin.TValue[any]
-	Dependencies  plugin.TValue[[]any]
-	Templates     plugin.TValue[[]any]
-	Files         plugin.TValue[[]any]
+	Name              plugin.TValue[string]
+	Path              plugin.TValue[string]
+	Tasks             plugin.TValue[[]any]
+	Handlers          plugin.TValue[[]any]
+	Defaults          plugin.TValue[map[string]any]
+	Vars              plugin.TValue[map[string]any]
+	Meta              plugin.TValue[*mqlAnsibleRoleMeta]
+	ArgumentSpecs     plugin.TValue[any]
+	Dependencies      plugin.TValue[[]any]
+	Templates         plugin.TValue[[]any]
+	Files             plugin.TValue[[]any]
+	MoleculeScenarios plugin.TValue[[]any]
 }
 
 // createAnsibleRole creates a new instance of this resource
@@ -2303,6 +2311,10 @@ func (c *mqlAnsibleRole) GetTemplates() *plugin.TValue[[]any] {
 
 func (c *mqlAnsibleRole) GetFiles() *plugin.TValue[[]any] {
 	return &c.Files
+}
+
+func (c *mqlAnsibleRole) GetMoleculeScenarios() *plugin.TValue[[]any] {
+	return &c.MoleculeScenarios
 }
 
 // mqlAnsibleRoleMeta for the ansible.role.meta resource

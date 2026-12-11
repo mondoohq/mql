@@ -152,3 +152,47 @@ func TestInventoryYAMLListHosts(t *testing.T) {
 	assert.Contains(t, hosts, "web1")
 	assert.Contains(t, hosts, "web2")
 }
+
+// A playbook mixing the shapes Ansible accepts (scalar notify and tags, a
+// `when:` list, a templated become, `become: yes`) used to fail the decode
+// and be dropped from the project's playbooks. Synthetic.
+func TestLoadPlaybooksKeepsTolerantShapes(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "site.yml"), []byte(`---
+- hosts: web
+  become: "{{ use_sudo }}"
+  tags: deploy
+  vars_files: vars/main.yml
+  tasks:
+    - name: config
+      template: {src: a.j2, dest: /etc/a}
+      notify: restart nginx
+      become: yes
+      when:
+        - ansible_os_family == "Debian"
+        - nginx_enabled
+`), 0o644))
+	// A task file must still not count as a playbook.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tasks.yml"), []byte("- name: t\n  command: x\n  notify: h\n"), 0o644))
+
+	pbs, err := loadPlaybooks(root)
+	require.NoError(t, err)
+	require.Len(t, pbs, 1)
+	assert.Equal(t, filepath.Join(root, "site.yml"), pbs[0].Path)
+	require.Len(t, pbs[0].Plays, 1)
+	require.Len(t, pbs[0].Plays[0].Tasks, 1)
+}
+
+// A scenario is a molecule/ subdirectory with a molecule.yml; a shared
+// directory such as molecule/resources/ used to be listed as a scenario.
+// Synthetic.
+func TestLoadMoleculeScenarios(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"molecule/default/molecule.yml", "molecule/ubuntu/molecule.yaml", "molecule/resources/playbooks/prepare.yml"} {
+		p := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("---\n"), 0o644))
+	}
+	assert.Equal(t, []string{"default", "ubuntu"}, loadMoleculeScenarios(root))
+	assert.Nil(t, loadMoleculeScenarios(t.TempDir()))
+}
