@@ -261,6 +261,29 @@ func TestKeyVaultCertificatePolicyArgs(t *testing.T) {
 	})
 }
 
+func TestKeyVaultCertificatePlatformManagedUsage(t *testing.T) {
+	// Synthetic: a policy body with a platformManaged section as the 2026-04-01
+	// spec defines it, decoded by the SDK; no target showed this.
+	t.Run("platform managed", func(t *testing.T) {
+		var p azcertificates.CertificatePolicy
+		require.NoError(t, p.UnmarshalJSON([]byte(`{
+			"platformManaged": {
+				"certificateUsage": "example-usage",
+				"metadata": {"owner": "platform"}
+			}
+		}`)))
+		assert.Equal(t, "example-usage", keyVaultCertificatePlatformManagedUsage(p).Value)
+	})
+
+	// Synthetic: an ordinary customer-managed certificate policy; no target showed this.
+	t.Run("not platform managed", func(t *testing.T) {
+		usage := keyVaultCertificatePlatformManagedUsage(azcertificates.CertificatePolicy{
+			KeyProperties: &azcertificates.KeyProperties{KeyType: to.Ptr(azcertificates.KeyTypeRSA)},
+		})
+		assert.Same(t, llx.NilData, usage)
+	})
+}
+
 func TestKeyVaultCertificateIDForSecret(t *testing.T) {
 	// Synthetic: Key Vault object IDs follow https://<vault>/<type>/<name>[/<version>];
 	// a certificate keeps its PFX in a managed secret of the same name and

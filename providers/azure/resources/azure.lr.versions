@@ -3682,6 +3682,7 @@ azure.subscription.keyVaultService.certificate.policy.keyProperties.exportable 1
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keySize 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keyType 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.reuseKey 11.4.26
+azure.subscription.keyVaultService.certificate.policy.platformManagedUsage 14.23.1
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties 11.4.26
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.ekus 11.4.26
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.keyUsage 11.4.26

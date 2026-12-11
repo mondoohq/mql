@@ -15013,6 +15013,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetIssuerParameters()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificate.policy.issuerParameters"))
 	},
+	"azure.subscription.keyVaultService.certificate.policy.platformManagedUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetPlatformManagedUsage()).ToDataRes(types.String)
+	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.curve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties).GetCurve()).ToDataRes(types.String)
 	},
@@ -43862,6 +43865,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).IssuerParameters, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.platformManagedUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).PlatformManagedUsage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -101439,6 +101446,7 @@ type mqlAzureSubscriptionKeyVaultServiceCertificatePolicy struct {
 	X509CertificateProperties plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties]
 	KeyProperties             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties]
 	IssuerParameters          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters]
+	PlatformManagedUsage      plugin.TValue[string]
 }
 
 // createAzureSubscriptionKeyVaultServiceCertificatePolicy creates a new instance of this resource
@@ -101524,6 +101532,10 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetIssuerParamete
 
 		return c.issuerParameters()
 	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetPlatformManagedUsage() *plugin.TValue[string] {
+	return &c.PlatformManagedUsage
 }
 
 // mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties for the azure.subscription.keyVaultService.certificate.policy.keyProperties resource

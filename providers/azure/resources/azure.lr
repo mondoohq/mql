@@ -12176,6 +12176,13 @@ private azure.subscription.keyVaultService.certificate.policy @defaults("x509Cer
   keyProperties() azure.subscription.keyVaultService.certificate.policy.keyProperties
   // Issuer parameters (name, etc.)
   issuerParameters() azure.subscription.keyVaultService.certificate.policy.issuerParameters
+  // Intended usage of a platform-managed certificate
+  //
+  // Set when the Azure platform manages the certificate on the vault owner's
+  // behalf. Azure documents this as a free-form string for a feature intended
+  // for internal platform use, with no published list of values. Null when the
+  // certificate is not platform managed.
+  platformManagedUsage @maturity("preview") string
 }
 
 // Azure Key Vault certificate policy key properties
@@ -19879,7 +19886,9 @@ azure.subscription.containerInstanceService.containerGroup @defaults("name locat
   // `gitRepo`. A secret volume lists the file names it mounts as the keys of
   // its `secret` map, with every value null: the file contents are deliberately
   // not published. The Azure File storage account key is likewise absent, while
-  // the share name, storage account name, and read-only flag are reported.
+  // the share name, storage account name, and read-only flag are reported. The
+  // client id of a managed identity that reaches the share is reported under
+  // both `userManagedIdentityClientId` and `userAssignedIdentityClientId`.
   volumes []dict
   // Convenience: any volume of type "secret"
   hasSecretVolume bool
