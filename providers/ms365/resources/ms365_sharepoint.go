@@ -234,10 +234,11 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 	log.Debug().Dur("duration", time.Since(start)).Int("exit", res.ExitStatus).Msg("ms365> ran sharepoint online report script")
 	report := &SharepointOnlineReport{}
 	if res.ExitStatus == 0 {
-		if stderr, err := io.ReadAll(res.Stderr); err == nil {
-			if rest := logSharepointReportSteps(stderr); rest != "" {
-				log.Debug().Str("stderr", rest).Msg("ms365> sharepoint online report script")
-			}
+		stderr, err := io.ReadAll(res.Stderr)
+		if err != nil {
+			log.Debug().Err(err).Msg("ms365> failed to read sharepoint online report stderr")
+		} else if rest := logSharepointReportSteps(stderr); rest != "" {
+			log.Debug().Str("stderr", rest).Msg("ms365> sharepoint online report script")
 		}
 		data, err := io.ReadAll(res.Stdout)
 		if err != nil {
@@ -258,13 +259,12 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 
 		// keep the step timings out of the error, log them instead
 		str := logSharepointReportSteps(data)
-		data = []byte(str)
 		if strings.Contains(strings.ToLower(str), "unauthorized") {
 			return errHandler(errors.New("access denied, please ensure the credentials have the right permissions in Azure AD"))
 		}
 
-		logger.DebugDumpJSON("sharepoint-online-report", string(data))
-		return errHandler(fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, string(data)))
+		logger.DebugDumpJSON("sharepoint-online-report", str)
+		return errHandler(fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, str))
 	}
 
 	spoTenant, spoTenantErr := convert.JsonToDict(report.SpoTenant)
