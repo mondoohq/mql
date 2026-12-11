@@ -39,9 +39,9 @@ type Connection struct {
 	cloneRoot string
 
 	// dialect records whether this configuration is Terraform's or OpenTofu's.
-	// For HCL it is detected from the files on disk; for state and plan files,
-	// whose JSON representations are identical, it comes from the connector the
-	// user invoked.
+	// A connector or inventory option chooses it; without one, HCL detects it
+	// from the files on disk and plan and state files from the registry their
+	// providers were installed from.
 	dialect Dialect
 
 	// features carries the active MQL feature flags (encoded bitset) for this

@@ -310,3 +310,99 @@ func TestClassifyHclLoadError(t *testing.T) {
 		llx.KindOf(classifyHclLoadError(&os.PathError{Op: "open", Path: "x.tf", Err: os.ErrNotExist})),
 		"a missing or dangling file is neither malformed nor forbidden")
 }
+
+func TestHclConnectionDetectsOpenTofuWorkingDir(t *testing.T) {
+	tofuLock, err := os.ReadFile("testdata/dialect/tofu.lock.hcl")
+	require.NoError(t, err)
+	terraformLock, err := os.ReadFile("testdata/dialect/terraform.lock.hcl")
+	require.NoError(t, err)
+
+	// Measured: the lock files written by `tofu init` (OpenTofu 1.13.11) and
+	// `terraform init` (Terraform 1.17.3), 2026-12-10, beside plain .tf files.
+	t.Run("a tofu lock file makes a .tf configuration opentofu", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource, LockFileName: string(tofuLock)})
+		conn, err := hclConnectionFor(dir)
+		require.NoError(t, err)
+		assert.Equal(t, DialectOpenTofu, conn.Dialect())
+
+		// The lock file read for detection is the one the resources get.
+		lf, err := conn.LockFile()
+		require.NoError(t, err)
+		require.NotNil(t, lf)
+		assert.Equal(t, DialectOpenTofu, lf.WrittenBy)
+	})
+
+	t.Run("a terraform lock file keeps terraform", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource, LockFileName: string(terraformLock)})
+		conn, err := hclConnectionFor(dir)
+		require.NoError(t, err)
+		assert.Equal(t, DialectTerraform, conn.Dialect())
+	})
+
+	t.Run("a terraform lock file outranks an encryption block", func(t *testing.T) {
+		// Synthetic: the lock file is the stronger signal.
+		dir := writeFiles(t, map[string]string{"main.tf": measuredEncryptionConfig, LockFileName: string(terraformLock)})
+		conn, err := hclConnectionFor(dir)
+		require.NoError(t, err)
+		assert.Equal(t, DialectTerraform, conn.Dialect())
+	})
+
+	t.Run("the terraform connector stays authoritative", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource, LockFileName: string(tofuLock)})
+		conn, err := hclConnectionAs(dir, DialectTerraform)
+		require.NoError(t, err)
+		assert.Equal(t, DialectTerraform, conn.Dialect())
+	})
+
+	t.Run("an encryption block makes it opentofu", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": measuredEncryptionConfig})
+		conn, err := hclConnectionFor(dir)
+		require.NoError(t, err)
+		assert.Equal(t, DialectOpenTofu, conn.Dialect())
+	})
+
+	t.Run("the opentofu provider cache makes it opentofu", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource})
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".terraform/providers/registry.opentofu.org/hashicorp"), 0o755))
+		conn, err := hclConnectionFor(dir)
+		require.NoError(t, err)
+		assert.Equal(t, DialectOpenTofu, conn.Dialect())
+	})
+
+	t.Run("ignore-dot-terraform skips the provider cache", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource})
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".terraform/providers/registry.opentofu.org/hashicorp"), 0o755))
+		conn, err := NewHclConnection(0, &inventory.Asset{
+			Connections: []*inventory.Config{{Options: map[string]string{"path": dir, "ignore-dot-terraform": "true"}}},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, DialectTerraform, conn.Dialect())
+	})
+
+	t.Run("a single file reads the lock file beside it", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"main.tf": validResource, LockFileName: string(tofuLock)})
+		conn, err := hclConnectionFor(filepath.Join(dir, "main.tf"))
+		require.NoError(t, err)
+		assert.Equal(t, DialectOpenTofu, conn.Dialect())
+	})
+}
+
+func TestHclConnectionIgnoresTofuvars(t *testing.T) {
+	// Measured: OpenTofu 1.13.11, 2026-12-10. With terraform.tfvars and
+	// terraform.tofuvars side by side, `tofu plan` used terraform.tfvars; with
+	// only terraform.tofuvars it used the variable's default.
+	dir := writeFiles(t, map[string]string{
+		"main.tf":            `variable "env" { default = "dev" }`,
+		"terraform.tfvars":   `env = "fromtfvars"`,
+		"terraform.tofuvars": `env = "fromtofuvars"`,
+	})
+	conn, err := hclConnectionFor(dir)
+	require.NoError(t, err)
+	assert.Equal(t, DialectTerraform, conn.Dialect())
+
+	attr := conn.TfVars()["env"]
+	require.NotNil(t, attr)
+	v, diags := attr.Expr.Value(nil)
+	require.False(t, diags.HasErrors())
+	assert.Equal(t, "fromtfvars", v.AsString())
+}

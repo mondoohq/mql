@@ -128,12 +128,11 @@ const (
 
 func tfvarsRank(name string) int {
 	switch {
-	case name == "terraform.tfvars", name == "terraform.tofuvars":
+	case name == "terraform.tfvars":
 		return rankDefault
-	case name == "terraform.tfvars.json", name == "terraform.tofuvars.json":
+	case name == "terraform.tfvars.json":
 		return rankDefaultJSON
-	case strings.HasSuffix(name, ".auto.tfvars"), strings.HasSuffix(name, ".auto.tfvars.json"),
-		strings.HasSuffix(name, ".auto.tofuvars"), strings.HasSuffix(name, ".auto.tofuvars.json"):
+	case strings.HasSuffix(name, ".auto.tfvars"), strings.HasSuffix(name, ".auto.tfvars.json"):
 		return rankAuto
 	default:
 		return rankExplicit
@@ -393,7 +392,28 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		modulesManifest = &ModuleManifest{Records: manifestRecords}
 	}
 
-	return &Connection{
+	// A .tofu-flavored file settles the dialect. Without one, a configuration
+	// can still be OpenTofu's: most are plain .tf files, and what tells them
+	// apart is what `tofu init` left in the root module directory.
+	lockFile, lockFileErr := readLockFile(lockFileDir)
+	dialect := resolved.Dialect
+	// Under the terraform connector the check still runs, to warn about an
+	// OpenTofu working directory read as Terraform.
+	if !resolved.hasTofuFiles() || forcedDialect == DialectTerraform {
+		detected, signal := detectWorkingDirDialect(lockFile, loader.GetParser().Files(), lockFileDir, includeDotTerraform)
+		switch {
+		case detected == "":
+		case forcedDialect == "":
+			log.Debug().Str("path", path).Str("dialect", string(detected)).Str("signal", signal).
+				Msg("detected the configuration's dialect")
+			dialect = detected
+		case detected != forcedDialect:
+			log.Warn().Str("path", path).Str("connector", string(forcedDialect)).Str("detected", string(detected)).Str("signal", signal).
+				Msgf("this configuration's %s says %s manages it; it is read as %s because the %s connector was used", signal, detected, forcedDialect, forcedDialect)
+		}
+	}
+
+	conn := &Connection{
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
 		assetType:  assetType,
@@ -401,9 +421,14 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		parsed:          loader.GetParser(),
 		tfVars:          tfVars,
 		modulesManifest: modulesManifest,
-		dialect:         resolved.Dialect,
+		dialect:         dialect,
 		lockFileDir:     lockFileDir,
-	}, nil
+	}
+	// The lock file was read for detection; keep it, so it is not read twice.
+	conn.lockFileOnce.Do(func() {
+		conn.lockFile, conn.lockFileErr = lockFile, lockFileErr
+	})
+	return conn, nil
 }
 
 func NewHclGitConnection(id uint32, asset *inventory.Asset) (*Connection, error) {

@@ -65,7 +65,7 @@ func validateStateDocument(data []byte) error {
 	switch kind {
 	case documentEncrypted:
 		return fmt.Errorf("state file is encrypted and cannot be read. " +
-			"Decrypt it by running `terraform show -json` (or `tofu show -json`) " +
+			"State and plan encryption is an OpenTofu feature: run `tofu show -json` " +
 			"with the encryption key configured, and scan that output")
 	case documentNativeState:
 		return fmt.Errorf("this is a raw state file, which this provider cannot read. " +
@@ -91,7 +91,7 @@ func validatePlanDocument(data []byte) error {
 	switch kind {
 	case documentEncrypted:
 		return fmt.Errorf("plan file is encrypted and cannot be read. " +
-			"Decrypt it by running `terraform show -json` (or `tofu show -json`) " +
+			"State and plan encryption is an OpenTofu feature: run `tofu show -json` " +
 			"with the encryption key configured, and scan that output")
 	case documentNativeState, documentUnrecognized:
 		return fmt.Errorf("plan file is missing the `format_version` field, so it is not " +

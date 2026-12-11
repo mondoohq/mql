@@ -81,15 +81,14 @@ Examples:
 
 A directory is read the way OpenTofu itself reads it. Where a .tofu-flavored
 file shares a name with its Terraform equivalent, the .tofu file wins and the
-.tf file is not read: main.tofu replaces main.tf, and .tofu.json, .tofuvars and
-.tofuvars.json replace their .tf equivalents in the same way. Files with no
-.tofu counterpart are read as they are, so a configuration that has not been
-renamed is queried unchanged.
+.tf file is not read: main.tofu replaces main.tf, and main.tofu.json replaces
+main.tf.json. Files with no .tofu counterpart are read as they are, so a
+configuration that has not been renamed is queried unchanged. Variable files
+are the same for both tools: terraform.tfvars, terraform.tfvars.json and
+*.auto.tfvars[.json].
 
-Plan and state files carry no marker of their own -- their JSON is identical
-between the two tools -- so the connector is what says which tool produced them.
-It selects the platform the asset is reported under; the file is read the same
-way either way.
+Plan and state files are read the same way by both connectors. The connector
+selects the platform the asset is reported under.
 
 Available commands:
   plan                       OpenTofu plan file

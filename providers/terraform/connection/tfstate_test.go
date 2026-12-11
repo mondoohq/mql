@@ -6,10 +6,12 @@ package connection
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestTfstate(t *testing.T) {
@@ -20,4 +22,58 @@ func TestTfstate(t *testing.T) {
 	err = json.Unmarshal(data, &state)
 	require.NoError(t, err)
 	assert.NotNil(t, state)
+}
+
+func TestStateConnectionDialect(t *testing.T) {
+	// Measured: `tofu show -json` (OpenTofu 1.13.11) and `terraform show -json`
+	// (Terraform 1.17.3) of the same applied configuration, 2026-12-10. Both
+	// record a terraform_version, and the numbers overlap, so only the provider
+	// registry tells them apart.
+	tests := []struct {
+		file   string
+		option string
+		want   Dialect
+	}{
+		{"testdata/dialect/tofu-state.json", "", DialectOpenTofu},
+		{"testdata/dialect/terraform-state.json", "", DialectTerraform},
+		{"testdata/dialect/tofu-state.json", "opentofu", DialectOpenTofu},
+		// A chosen connector is kept over the content.
+		{"testdata/dialect/tofu-state.json", "terraform", DialectTerraform},
+		{"testdata/dialect/terraform-state.json", "tofu", DialectOpenTofu},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file+",option="+tc.option, func(t *testing.T) {
+			assert.Equal(t, tc.want, documentConnectionDialect(t, NewStateConnection, tc.file, tc.option))
+		})
+	}
+
+	// Synthetic: no provider names a registry, so the default applies.
+	t.Run("built-in providers only", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"state.json": `{"format_version":"1.0","terraform_version":"1.13.11","values":{"root_module":{
+			"resources":[{"address":"terraform_data.b","provider_name":"terraform.io/builtin/terraform"}]}}}`})
+		assert.Equal(t, DialectTerraform, documentConnectionDialect(t, NewStateConnection, filepath.Join(dir, "state.json"), ""))
+	})
+
+	// Synthetic: the provider address sits in a child module only.
+	t.Run("child module", func(t *testing.T) {
+		dir := writeFiles(t, map[string]string{"state.json": `{"format_version":"1.0","values":{"root_module":{
+			"child_modules":[{"address":"module.a","child_modules":[{"address":"module.a.module.b",
+			"resources":[{"address":"module.a.module.b.null_resource.x","provider_name":"registry.opentofu.org/hashicorp/null"}]}]}]}}}`})
+		assert.Equal(t, DialectOpenTofu, documentConnectionDialect(t, NewStateConnection, filepath.Join(dir, "state.json"), ""))
+	})
+}
+
+// documentConnectionDialect opens a plan or state file with the given iac-tool
+// option and returns the connection's dialect.
+func documentConnectionDialect(t *testing.T, open func(uint32, *inventory.Asset) (*Connection, error), path, option string) Dialect {
+	t.Helper()
+	opts := map[string]string{"path": path}
+	if option != "" {
+		opts[OptionDialect] = option
+	}
+	conn, err := open(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: opts}},
+	})
+	require.NoError(t, err)
+	return conn.Dialect()
 }

@@ -19,9 +19,8 @@ import (
 )
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) error {
-	// The dialect selects between the terraform-* and opentofu-* platforms. For
-	// HCL it was detected from the files on disk; for state and plan files it
-	// comes from the connector the user invoked.
+	// The dialect selects between the terraform-* and opentofu-* platforms. The
+	// connector chose it, or the connection detected it from the files.
 	dialect := connection.DialectTerraform
 	if conn != nil {
 		dialect = conn.Dialect()

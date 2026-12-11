@@ -4,13 +4,15 @@
 package connection
 
 import (
-	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/hcl/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestParseDialect(t *testing.T) {
@@ -73,8 +75,6 @@ func TestClassifyConfigFile(t *testing.T) {
 
 		{"main.tofu", true, classConfig, DialectOpenTofu, "main"},
 		{"main.tofu.json", true, classConfigJSON, DialectOpenTofu, "main"},
-		{"prod.tofuvars", true, classVars, DialectOpenTofu, "prod"},
-		{"prod.tofuvars.json", true, classVarsJSON, DialectOpenTofu, "prod"},
 
 		// The stem is what a .tofu file overrides, so it must survive a path.
 		{"/repo/env/main.tofu", true, classConfig, DialectOpenTofu, "main"},
@@ -88,6 +88,11 @@ func TestClassifyConfigFile(t *testing.T) {
 		{"main.go", false, 0, "", ""},
 		{"main.tofutest.hcl", false, 0, "", ""},
 		{"main.tftest.hcl", false, 0, "", ""},
+		// OpenTofu has no variable-file flavor of its own: `tofu plan` with
+		// terraform.tofuvars and x.auto.tofuvars beside a variable left it at its
+		// default (measured: OpenTofu 1.13.11, 2026-12-10).
+		{"terraform.tofuvars", false, 0, "", ""},
+		{"prod.tofuvars.json", false, 0, "", ""},
 		// no name left to match an override against
 		{".tf", false, 0, "", ""},
 		{".tofu", false, 0, "", ""},
@@ -154,11 +159,13 @@ func TestResolveConfigFilesDetectsTheDialect(t *testing.T) {
 		assert.Equal(t, []string{"a/main.tf"}, got.Overridden)
 	})
 
-	t.Run("tofuvars overrides tfvars", func(t *testing.T) {
-		got := resolveConfigFiles([]string{"a/prod.tfvars", "a/prod.tofuvars"}, "")
-		assert.Equal(t, DialectOpenTofu, got.Dialect)
-		assert.Equal(t, []string{"a/prod.tofuvars"}, got.Vars)
-		assert.Equal(t, []string{"a/prod.tfvars"}, got.Overridden)
+	t.Run("a tofuvars file neither overrides tfvars nor marks the dialect", func(t *testing.T) {
+		// Measured: OpenTofu 1.13.11, 2026-12-10. With terraform.tfvars and
+		// terraform.tofuvars side by side, `tofu plan` used the .tfvars value.
+		got := resolveConfigFiles([]string{"a/main.tf", "a/terraform.tfvars", "a/terraform.tofuvars"}, "")
+		assert.Equal(t, DialectTerraform, got.Dialect)
+		assert.Equal(t, []string{"a/terraform.tfvars"}, got.Vars)
+		assert.Empty(t, got.Overridden)
 	})
 
 	t.Run("json variants override each other", func(t *testing.T) {
@@ -188,7 +195,7 @@ func TestResolveConfigFilesDetectsTheDialect(t *testing.T) {
 }
 
 func TestResolveConfigFilesForcedDialect(t *testing.T) {
-	files := []string{"a/main.tf", "a/main.tofu", "a/prod.tfvars", "a/prod.tofuvars"}
+	files := []string{"a/main.tf", "a/main.tofu", "a/prod.tfvars"}
 
 	t.Run("forced terraform ignores tofu files entirely", func(t *testing.T) {
 		// This is how Terraform itself reads a directory shared between the two
@@ -200,14 +207,14 @@ func TestResolveConfigFilesForcedDialect(t *testing.T) {
 		assert.Empty(t, got.Overridden)
 		// Reported, not just dropped: it is what lets the connection explain a
 		// directory it read nothing out of.
-		assert.Equal(t, []string{"a/main.tofu", "a/prod.tofuvars"}, got.Ignored)
+		assert.Equal(t, []string{"a/main.tofu"}, got.Ignored)
 	})
 
 	t.Run("forced opentofu applies precedence", func(t *testing.T) {
 		got := resolveConfigFiles(files, DialectOpenTofu)
 		assert.Equal(t, DialectOpenTofu, got.Dialect)
 		assert.Equal(t, []string{"a/main.tofu"}, got.Configs)
-		assert.Equal(t, []string{"a/prod.tofuvars"}, got.Vars)
+		assert.Equal(t, []string{"a/prod.tfvars"}, got.Vars)
 		assert.Empty(t, got.Ignored, "OpenTofu reads both flavors, so nothing is ignored")
 	})
 
@@ -225,7 +232,7 @@ func TestHclConnectionReadsOpenTofuFiles(t *testing.T) {
 		dir := writeFiles(t, map[string]string{
 			"main.tofu":      validResource,
 			"variables.tofu": `variable "region" { default = "us-east-1" }`,
-			"prod.tofuvars":  `region = "eu-west-1"`,
+			"prod.tfvars":    `region = "eu-west-1"`,
 		})
 
 		conn, err := hclConnectionFor(dir)
@@ -293,8 +300,8 @@ func TestTerraformConnectorRejectsAnOpenTofuOnlyTree(t *testing.T) {
 	// project not one line of which was read.
 	t.Run("a directory of only .tofu files", func(t *testing.T) {
 		dir := writeFiles(t, map[string]string{
-			"main.tofu":     validResource,
-			"prod.tofuvars": `region = "eu-west-1"`,
+			"main.tofu":   validResource,
+			"prod.tfvars": `region = "eu-west-1"`,
 		})
 
 		_, err := hclConnectionAs(dir, DialectTerraform)
@@ -345,37 +352,6 @@ func TestTerraformConnectorRejectsAnOpenTofuOnlyTree(t *testing.T) {
 	})
 }
 
-func TestStateConnectionDialect(t *testing.T) {
-	// State JSON is identical between the two tools, so the dialect can only
-	// come from the connector the user invoked.
-	const showJSON = `{"format_version":"1.0","terraform_version":"1.9.0","values":{"root_module":{}}}`
-
-	for _, tc := range []struct {
-		option string
-		want   Dialect
-	}{
-		{"", DialectTerraform},
-		{"terraform", DialectTerraform},
-		{"opentofu", DialectOpenTofu},
-		{"tofu", DialectOpenTofu},
-	} {
-		t.Run("option="+tc.option, func(t *testing.T) {
-			dir := writeFiles(t, map[string]string{"state.json": showJSON})
-			conn, err := NewStateConnection(0, &inventory.Asset{
-				Connections: []*inventory.Config{{
-					Options: map[string]string{
-						"path":        filepath.Join(dir, "state.json"),
-						OptionDialect: tc.option,
-					},
-					Type: "state",
-				}},
-			})
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, conn.Dialect())
-		})
-	}
-}
-
 func TestConnectionRuntimeTracksDialect(t *testing.T) {
 	// The platform catalog's opentofu-* entries declare a runtime of
 	// "opentofu"; a connection that kept reporting "terraform" would contradict
@@ -401,4 +377,196 @@ func keysOf[V any](m map[string]V) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+func TestDialectFromProviderAddresses(t *testing.T) {
+	tests := []struct {
+		name  string
+		addrs []string
+		want  Dialect
+	}{
+		// Measured: `tofu show -json` and `terraform show -json` of a plan with
+		// hashicorp/null and the built-in terraform_data, OpenTofu 1.13.11 and
+		// Terraform 1.17.3, 2026-12-10.
+		{"opentofu plan", []string{"registry.opentofu.org/hashicorp/null", "terraform.io/builtin/terraform"}, DialectOpenTofu},
+		{"terraform plan", []string{"registry.terraform.io/hashicorp/null", "terraform.io/builtin/terraform"}, DialectTerraform},
+		// Measured: a plan holding only terraform_data, written by both tools
+		// with the same address (OpenTofu 1.13.11, Terraform 1.17.3, 2026-12-10).
+		{"built-in providers only", []string{"terraform.io/builtin/terraform"}, ""},
+
+		// Synthetic: edge cases no measured file showed.
+		{"no addresses", nil, ""},
+		{"empty address", []string{""}, ""},
+		{"host case is ignored", []string{"Registry.OpenTofu.org/hashicorp/aws"}, DialectOpenTofu},
+		{"private registry names neither tool", []string{"tf.example.com/acme/thing"}, ""},
+		{"private registry beside a public one", []string{"tf.example.com/acme/thing", "registry.opentofu.org/hashicorp/aws"}, DialectOpenTofu},
+		{"one provider pinned to the other registry is ambiguous", []string{"registry.opentofu.org/hashicorp/aws", "registry.terraform.io/hashicorp/google"}, ""},
+		{"a bare host is not an address", []string{"registry.opentofu.org"}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, dialectFromProviderAddresses(tc.addrs))
+		})
+	}
+}
+
+func TestResolveDocumentDialect(t *testing.T) {
+	tests := []struct {
+		option   string
+		detected Dialect
+		want     Dialect
+	}{
+		// No connector chosen: the content decides, Terraform otherwise.
+		{"", DialectOpenTofu, DialectOpenTofu},
+		{"", DialectTerraform, DialectTerraform},
+		{"", "", DialectTerraform},
+		// A chosen connector is kept, even when the content disagrees.
+		{"terraform", DialectOpenTofu, DialectTerraform},
+		{"opentofu", DialectTerraform, DialectOpenTofu},
+		{"opentofu", "", DialectOpenTofu},
+	}
+	for _, tc := range tests {
+		t.Run("option="+tc.option+",detected="+string(tc.detected), func(t *testing.T) {
+			assert.Equal(t, tc.want, resolveDocumentDialect(tc.option, tc.detected, "plan", "plan.json"))
+		})
+	}
+}
+
+func TestLockFileWriter(t *testing.T) {
+	// Measured: the lock files `tofu init` (OpenTofu 1.13.11) and
+	// `terraform init` (Terraform 1.17.3) wrote, 2026-12-10.
+	for _, tc := range []struct {
+		file string
+		want Dialect
+	}{
+		{"testdata/dialect/tofu.lock.hcl", DialectOpenTofu},
+		{"testdata/dialect/terraform.lock.hcl", DialectTerraform},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			src, err := os.ReadFile(tc.file)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lockFileWriter(src))
+		})
+	}
+
+	// Synthetic: a header naming neither tool, and one beyond the first lines.
+	t.Run("no header", func(t *testing.T) {
+		assert.Equal(t, Dialect(""), lockFileWriter([]byte(`provider "registry.opentofu.org/hashicorp/null" {}`)))
+	})
+	t.Run("header text deep in the file is not the header", func(t *testing.T) {
+		src := strings.Repeat("#\n", 400) + `# maintained automatically by "tofu init"`
+		assert.Equal(t, Dialect(""), lockFileWriter([]byte(src)))
+	})
+}
+
+func TestLockFileDialect(t *testing.T) {
+	// Synthetic: header and provider combinations.
+	tests := []struct {
+		name string
+		lf   *LockFile
+		want Dialect
+	}{
+		{"nil", nil, ""},
+		{"the header wins over the providers", &LockFile{WrittenBy: DialectTerraform, Providers: []LockedProvider{{Source: "registry.opentofu.org/hashicorp/null"}}}, DialectTerraform},
+		{"without a header, opentofu providers", &LockFile{Providers: []LockedProvider{{Source: "registry.opentofu.org/hashicorp/null"}}}, DialectOpenTofu},
+		{"without a header, terraform providers", &LockFile{Providers: []LockedProvider{{Source: "registry.terraform.io/hashicorp/null"}}}, DialectTerraform},
+		{"without a header, mixed providers", &LockFile{Providers: []LockedProvider{{Source: "registry.terraform.io/hashicorp/null"}, {Source: "registry.opentofu.org/hashicorp/aws"}}}, ""},
+		{"without a header or providers", &LockFile{}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.lf.dialect())
+		})
+	}
+}
+
+// measuredEncryptionConfig is the configuration `tofu init` accepted and
+// `terraform init` rejected with "Unsupported block type" (OpenTofu 1.13.11,
+// Terraform 1.17.3, 2026-12-10).
+const measuredEncryptionConfig = `terraform {
+  required_version = ">= 1.6"
+  encryption {
+    key_provider "pbkdf2" "mykey" {
+      passphrase = "correct-horse-battery-staple-123"
+    }
+    method "aes_gcm" "new" {
+      keys = key_provider.pbkdf2.mykey
+    }
+    state {
+      method = method.aes_gcm.new
+    }
+  }
+}
+resource "terraform_data" "a" {
+  input = "x"
+}
+`
+
+func TestHasEncryptionBlock(t *testing.T) {
+	parse := func(t *testing.T, name, src string) map[string]*hcl.File {
+		t.Helper()
+		dir := writeFiles(t, map[string]string{name: src})
+		loader := NewHCLFileLoader()
+		require.NoError(t, loader.ParseHclFile(filepath.Join(dir, name)))
+		return loader.GetParser().Files()
+	}
+
+	t.Run("measured opentofu encryption block", func(t *testing.T) {
+		assert.True(t, hasEncryptionBlock(parse(t, "main.tf", measuredEncryptionConfig)))
+	})
+	// Synthetic: shapes no measured configuration showed.
+	t.Run("json syntax", func(t *testing.T) {
+		assert.True(t, hasEncryptionBlock(parse(t, "main.tf.json",
+			`{"terraform": {"encryption": {"state": {"enforced": true}}}}`)))
+	})
+	t.Run("a terraform block without encryption", func(t *testing.T) {
+		assert.False(t, hasEncryptionBlock(parse(t, "main.tf", `terraform { required_version = ">= 1.6" }`)))
+	})
+	t.Run("an encryption block outside terraform", func(t *testing.T) {
+		assert.False(t, hasEncryptionBlock(parse(t, "main.tf", `encryption {}`)))
+	})
+	t.Run("no files", func(t *testing.T) {
+		assert.False(t, hasEncryptionBlock(nil))
+	})
+}
+
+func TestProviderCacheDialect(t *testing.T) {
+	// Measured: `tofu init` created .terraform/providers/registry.opentofu.org
+	// and `terraform init` .terraform/providers/registry.terraform.io (OpenTofu
+	// 1.13.11, Terraform 1.17.3, 2026-12-10). The directories are recreated
+	// here; the rest are synthetic.
+	mkdirs := func(t *testing.T, dirs ...string) string {
+		t.Helper()
+		root := t.TempDir()
+		for _, d := range dirs {
+			require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o755))
+		}
+		return root
+	}
+
+	t.Run("opentofu cache", func(t *testing.T) {
+		assert.Equal(t, DialectOpenTofu, providerCacheDialect(mkdirs(t, ".terraform/providers/registry.opentofu.org/hashicorp")))
+	})
+	t.Run("terraform cache", func(t *testing.T) {
+		assert.Equal(t, DialectTerraform, providerCacheDialect(mkdirs(t, ".terraform/providers/registry.terraform.io/hashicorp")))
+	})
+	t.Run("both registries", func(t *testing.T) {
+		assert.Equal(t, Dialect(""), providerCacheDialect(mkdirs(t,
+			".terraform/providers/registry.terraform.io", ".terraform/providers/registry.opentofu.org")))
+	})
+	t.Run("no cache", func(t *testing.T) {
+		assert.Equal(t, Dialect(""), providerCacheDialect(mkdirs(t)))
+	})
+	t.Run("a symlinked .terraform is not followed", func(t *testing.T) {
+		target := mkdirs(t, "providers/registry.opentofu.org")
+		root := t.TempDir()
+		require.NoError(t, os.Symlink(target, filepath.Join(root, ".terraform")))
+		assert.Equal(t, Dialect(""), providerCacheDialect(root))
+	})
+	t.Run("a symlinked registry directory is not followed", func(t *testing.T) {
+		target := t.TempDir()
+		root := mkdirs(t, ".terraform/providers")
+		require.NoError(t, os.Symlink(target, filepath.Join(root, ".terraform/providers/registry.opentofu.org")))
+		assert.Equal(t, Dialect(""), providerCacheDialect(root))
+	})
 }
