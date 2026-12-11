@@ -41,6 +41,90 @@ func (k *mqlKustomizeKustomization) resources() ([]any, error) {
 	return allResources, nil
 }
 
+func (k *mqlKustomizeKustomization) renderedImages() ([]any, error) {
+	rendered, err := k.fetchRendered()
+	if err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, obj := range rendered {
+		all = append(all, podImages(obj)...)
+	}
+	return convert.SliceAnyToInterface(uniqueStrings(all)), nil
+}
+
+// podTemplatePaths maps each kind that carries a pod spec to the path of that
+// pod spec inside the object.
+var podTemplatePaths = map[string][]string{
+	"Pod":                   {"spec"},
+	"PodTemplate":           {"template", "spec"},
+	"Deployment":            {"spec", "template", "spec"},
+	"StatefulSet":           {"spec", "template", "spec"},
+	"DaemonSet":             {"spec", "template", "spec"},
+	"ReplicaSet":            {"spec", "template", "spec"},
+	"ReplicationController": {"spec", "template", "spec"},
+	"Job":                   {"spec", "template", "spec"},
+	"CronJob":               {"spec", "jobTemplate", "spec", "template", "spec"},
+}
+
+// podContainerLists are the pod spec fields that hold containers, in the
+// order their images are reported.
+var podContainerLists = []string{"containers", "initContainers", "ephemeralContainers"}
+
+// podImages returns the container images of a rendered object whose kind
+// carries a pod spec, each once, in manifest order. Containers without a
+// string image are skipped; other kinds return nil.
+func podImages(obj map[string]any) []string {
+	kind, _ := obj["kind"].(string)
+	path, ok := podTemplatePaths[kind]
+	if !ok {
+		return nil
+	}
+	var cur any = obj
+	for _, key := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur = m[key]
+	}
+	podSpec, ok := cur.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var images []string
+	for _, list := range podContainerLists {
+		containers, _ := podSpec[list].([]any)
+		for _, c := range containers {
+			container, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			if image, ok := container["image"].(string); ok && image != "" {
+				images = append(images, image)
+			}
+		}
+	}
+	return uniqueStrings(images)
+}
+
+// uniqueStrings drops repeated entries of in, keeping the first occurrence.
+func uniqueStrings(in []string) []string {
+	if len(in) == 0 {
+		return in
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
 func (k *mqlKustomizeKustomization) fetchRendered() ([]map[string]any, error) {
 	// Trigger the same lazy-resolve path as the other accessors so the
 	// rendered fetch works on resources constructed via init (no Internal
@@ -179,6 +263,7 @@ func newMqlKustomizeResource(runtime *plugin.Runtime, kustPath string, idx int, 
 		"labels":      llx.MapData(labelsStr, types.String),
 		"annotations": llx.MapData(annotationsStr, types.String),
 		"manifest":    llx.DictData(manifest),
+		"images":      llx.ArrayData(convert.SliceAnyToInterface(podImages(obj)), types.String),
 	})
 	if err != nil {
 		return nil, err
