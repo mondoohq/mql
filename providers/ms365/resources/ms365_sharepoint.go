@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/rs/zerolog/log"
@@ -22,28 +24,43 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+// sharepointReport collects the SharePoint Online tenant settings and sites.
+// Each step writes its duration to stderr as a line
+// "sharepoint-report-step <name> <milliseconds>", which
+// getSharepointOnlineReport logs at debug level; stdout carries only the JSON
+// report.
 var sharepointReport = `
 $ErrorActionPreference = "Stop"
 $token = '%s'
 $url = "%s"
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+function Step($name) {
+  [Console]::Error.WriteLine("sharepoint-report-step $name $($sw.ElapsedMilliseconds)")
+  $sw.Restart()
+}
 Install-Module PnP.PowerShell -Force -Scope CurrentUser
+Step "install-module"
 Import-Module PnP.PowerShell
+Step "import-module"
 Connect-PnPOnline -AccessToken $token -Url $url
-
+Step "connect"
 $SPOTenant = (Get-PnPTenant)
-$DefaultLinkPermission = (Get-PnPTenant | Select-Object -ExpandProperty DefaultLinkPermission)
+Step "get-tenant"
 $SPOTenantSyncClientRestriction = (Get-PnPTenantSyncClientRestriction)
+Step "get-sync-client-restriction"
 $SPOSite = (Get-PnPTenantSite)
+Step "get-tenant-sites"
+[Console]::Error.WriteLine("sharepoint-report-sites $(@($SPOSite).Count)")
 
 $sharepoint = New-Object PSObject
 Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOTenant -Value $SPOTenant
 Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOTenantSyncClientRestriction -Value $SPOTenantSyncClientRestriction
 Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name SPOSite -Value $SPOSite
-Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name DefaultLinkPermission -Value $DefaultLinkPermission
-
+Add-Member -InputObject $sharepoint -MemberType NoteProperty -Name DefaultLinkPermission -Value $SPOTenant.DefaultLinkPermission
 Disconnect-PnPOnline
-
-ConvertTo-Json -Depth 4 $sharepoint -EnumsAsStrings
+$json = ConvertTo-Json -Depth 4 $sharepoint -EnumsAsStrings
+Step "convert-to-json"
+$json
 `
 
 type SharepointOnlineReport struct {
@@ -209,12 +226,20 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 	}
 
 	fmtScript := fmt.Sprintf(sharepointReport, spToken.Token, sharepointUrl)
+	start := time.Now()
 	res, err := conn.CheckAndRunPowershellScript(fmtScript)
 	if err != nil {
 		return errHandler(err)
 	}
+	log.Debug().Dur("duration", time.Since(start)).Int("exit", res.ExitStatus).Msg("ms365> ran sharepoint online report script")
 	report := &SharepointOnlineReport{}
 	if res.ExitStatus == 0 {
+		stderr, err := io.ReadAll(res.Stderr)
+		if err != nil {
+			log.Debug().Err(err).Msg("ms365> failed to read sharepoint online report stderr")
+		} else if rest := logSharepointReportSteps(stderr); rest != "" {
+			log.Debug().Str("stderr", rest).Msg("ms365> sharepoint online report script")
+		}
 		data, err := io.ReadAll(res.Stdout)
 		if err != nil {
 			return errHandler(err)
@@ -232,13 +257,14 @@ func (r *mqlMs365Sharepointonline) getSharepointOnlineReport() error {
 			return errHandler(err)
 		}
 
-		str := string(data)
+		// keep the step timings out of the error, log them instead
+		str := logSharepointReportSteps(data)
 		if strings.Contains(strings.ToLower(str), "unauthorized") {
 			return errHandler(errors.New("access denied, please ensure the credentials have the right permissions in Azure AD"))
 		}
 
-		logger.DebugDumpJSON("sharepoint-online-report", string(data))
-		return errHandler(fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, string(data)))
+		logger.DebugDumpJSON("sharepoint-online-report", str)
+		return errHandler(fmt.Errorf("failed to generate sharepoint online report (exit code %d): %s", res.ExitStatus, str))
 	}
 
 	spoTenant, spoTenantErr := convert.JsonToDict(report.SpoTenant)
@@ -342,4 +368,34 @@ func (r *mqlMs365Sharepointonline) spoSites() ([]any, error) {
 
 func (r *mqlMs365Sharepointonline) defaultLinkPermission() (string, error) {
 	return "", r.getSharepointOnlineReport()
+}
+
+// logSharepointReportSteps logs the step timings and the site count that the
+// sharepointReport script writes to stderr, and returns the remaining stderr
+// lines, which are the script's own output: module warnings and errors.
+func logSharepointReportSteps(stderr []byte) string {
+	rest := []string{}
+	for _, raw := range strings.Split(string(stderr), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) == 3 && fields[0] == "sharepoint-report-step":
+			ms, err := strconv.ParseInt(fields[2], 10, 64)
+			if err != nil {
+				break
+			}
+			log.Debug().Str("step", fields[1]).Dur("duration", time.Duration(ms)*time.Millisecond).Msg("ms365> sharepoint online report step")
+			continue
+		case len(fields) == 2 && fields[0] == "sharepoint-report-sites":
+			if n, err := strconv.Atoi(fields[1]); err == nil {
+				log.Debug().Int("sites", n).Msg("ms365> sharepoint online report sites")
+				continue
+			}
+		}
+		rest = append(rest, strings.TrimRight(raw, "\r"))
+	}
+	return strings.Join(rest, "\n")
 }

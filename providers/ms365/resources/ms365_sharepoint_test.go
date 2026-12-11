@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -115,4 +119,24 @@ func TestExtractSharepointTenant(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestLogSharepointReportSteps(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Logger
+	log.Logger = zerolog.New(&buf).Level(zerolog.DebugLevel)
+	defer func() { log.Logger = prev }()
+
+	rest := logSharepointReportSteps([]byte("sharepoint-report-step install-module 37712\r\n" +
+		"sharepoint-report-sites 1234\n" +
+		"Get-PnPTenant: Unable to connect\r\n" +
+		"sharepoint-report-step connect notanumber\n"))
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	require.Len(t, lines, 2)
+	assert.Contains(t, lines[0], `"step":"install-module"`)
+	assert.Contains(t, lines[0], `"duration":37712`)
+	assert.Contains(t, lines[1], `"sites":1234`)
+	assert.Equal(t, "Get-PnPTenant: Unable to connect\nsharepoint-report-step connect notanumber", rest,
+		"script errors stay in the returned stderr; step lines are removed")
 }
