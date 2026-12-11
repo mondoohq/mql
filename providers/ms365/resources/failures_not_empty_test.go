@@ -293,6 +293,17 @@ func TestTenantFormsSettingsWithoutSettingsReadNull(t *testing.T) {
 // cmdletCall matches a cmdlet invocation in a report script.
 var cmdletCall = regexp.MustCompile(`\b(Get-[A-Za-z0-9]+)\b`)
 
+// reportCmdlet reports whether a script line reads report data. Get-Module
+// only checks whether the PowerShell module still has to be installed.
+func reportCmdlet(line string) bool {
+	for _, m := range cmdletCall.FindAllString(line, -1) {
+		if m != "Get-Module" {
+			return true
+		}
+	}
+	return false
+}
+
 // Every section has to turn a failed cmdlet into null. A section that ran the
 // cmdlet bare, or with @(...) around a value that can be null, reports a
 // failure as an empty list.
@@ -304,7 +315,7 @@ func TestPowershellReportSectionsFailToNull(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sections := 0
 			for line := range strings.SplitSeq(script, "\n") {
-				if !cmdletCall.MatchString(line) {
+				if !reportCmdlet(line) {
 					continue
 				}
 				sections++
