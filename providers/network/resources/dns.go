@@ -522,7 +522,34 @@ func lookupFailure(record map[string]any, recordType string) string {
 	return "the resolver answered SERVFAIL"
 }
 
-func (d *mqlDns) spf(params any) ([]any, error) {
+// spf parses the SPF records out of the domain's TXT records. It queries TXT
+// alone rather than reading params: params sweeps every record type, which
+// costs a burst of queries per domain and makes a check over a list of
+// domains wait on the slowest type for each of them.
+func (d *mqlDns) spf(fqdn string) ([]any, error) {
+	// see params: an empty fqdn would resolve the root zone
+	if fqdn == "" {
+		return []any{}, nil
+	}
+
+	dnsShaker, err := dnsshake.New(fqdn)
+	if err != nil {
+		return nil, err
+	}
+	records, err := dnsShaker.Query("TXT")
+	if err != nil {
+		return nil, err
+	}
+	params, err := convert.JsonToDict(records)
+	if err != nil {
+		return nil, err
+	}
+	return d.spfFromParams(params)
+}
+
+// spfFromParams parses the SPF records out of the TXT entry of a params-shaped
+// dict.
+func (d *mqlDns) spfFromParams(params any) ([]any, error) {
 	entries := []any{}
 
 	paramsM, ok := params.(map[string]any)
