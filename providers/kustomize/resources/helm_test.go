@@ -163,7 +163,13 @@ func TestRenderKustomization_ChartPathsMustStayInside(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "charts"), 0o750))
 		require.NoError(t, os.Symlink(filepath.Join(outside, "demo"), filepath.Join(dir, "charts", "demo")))
 		err := renderWithoutHelm(t, dir)
-		assert.Contains(t, err.Error(), `helm chart demo resolves outside`)
+		assert.Contains(t, err.Error(), `helm chart "demo" contains a symlink (charts/demo); symlinks are not followed during a scan`)
+	})
+	t.Run("chart home is a symlink to a directory inside", func(t *testing.T) {
+		dir := helmFixture(t, "helmCharts:\n  - name: demo\n", "vendor/demo")
+		require.NoError(t, os.Symlink(filepath.Join(dir, "vendor"), filepath.Join(dir, "charts")))
+		err := renderWithoutHelm(t, dir)
+		assert.Contains(t, err.Error(), "contains a symlink (charts)")
 	})
 	t.Run("symlink inside the chart points out", func(t *testing.T) {
 		outside := t.TempDir()
@@ -172,7 +178,27 @@ func TestRenderKustomization_ChartPathsMustStayInside(t *testing.T) {
 		dir := helmFixture(t, "helmCharts:\n  - name: demo\n", "charts/demo")
 		require.NoError(t, os.Symlink(secret, filepath.Join(dir, "charts", "demo", "secret.txt")))
 		err := renderWithoutHelm(t, dir)
-		assert.Contains(t, err.Error(), "secret.txt resolves outside")
+		assert.Contains(t, err.Error(), "contains a symlink (charts/demo/secret.txt)")
+	})
+	t.Run("symlink to a contained directory whose contents link out", func(t *testing.T) {
+		// WalkDir does not descend into a symlinked directory, so checking only
+		// where each link points would accept docs -> ../../shared and never
+		// see shared/leak.txt -> outside.
+		outside := t.TempDir()
+		secret := filepath.Join(outside, "secret.txt")
+		require.NoError(t, os.WriteFile(secret, []byte("s3cret"), 0o600))
+		dir := helmFixture(t, "helmCharts:\n  - name: demo\n", "charts/demo")
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "shared"), 0o750))
+		require.NoError(t, os.Symlink(secret, filepath.Join(dir, "shared", "leak.txt")))
+		require.NoError(t, os.Symlink(filepath.Join(dir, "shared"), filepath.Join(dir, "charts", "demo", "templates", "docs")))
+		err := renderWithoutHelm(t, dir)
+		assert.Contains(t, err.Error(), "contains a symlink (charts/demo/templates/docs)")
+	})
+	t.Run("symlink that stays inside the chart", func(t *testing.T) {
+		dir := helmFixture(t, "helmCharts:\n  - name: demo\n", "charts/demo")
+		require.NoError(t, os.Symlink("values.yaml", filepath.Join(dir, "charts", "demo", "values-copy.yaml")))
+		err := renderWithoutHelm(t, dir)
+		assert.Contains(t, err.Error(), "contains a symlink (charts/demo/values-copy.yaml)")
 	})
 	t.Run("remote values file", func(t *testing.T) {
 		dir := helmFixture(t, "helmCharts:\n  - name: demo\n    valuesFile: https://example.invalid/values.yaml\n", "charts/demo")

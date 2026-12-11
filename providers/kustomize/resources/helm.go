@@ -65,7 +65,8 @@ func (g *chartGuardFS) firstErr() error {
 // helmGlobals.chartHome (default "charts") relative to root, a chart with
 // both a repo and a version lives under <chartHome>/<name>-<version>/<name>,
 // any other under <chartHome>/<name>, and krusty runs `helm pull` only when
-// that directory is missing. Everything helm reads must stay inside root.
+// that directory is missing. Everything helm reads must stay inside root, and
+// the chart path holds no symlinks.
 func checkHelmCharts(root string, k *kustomizeTypes.Kustomization) error {
 	if len(k.HelmCharts) == 0 {
 		return nil
@@ -104,10 +105,10 @@ func checkHelmCharts(root string, k *kustomizeTypes.Kustomization) error {
 			return fmt.Errorf("kustomize: helm chart %q (%s) is not vendored under %s; "+
 				"charts are not downloaded during a scan", chart.Name, chart.Version, home)
 		}
-		if err := requireContained(root, chartDir, "helm chart "+chart.Name); err != nil {
+		if err := requireNoSymlinks(root, chartDir, chart.Name); err != nil {
 			return err
 		}
-		if err := requireNoEscapingLinks(root, chartDir); err != nil {
+		if err := requireContained(root, chartDir, "helm chart "+chart.Name); err != nil {
 			return err
 		}
 		valuesFiles := chart.AdditionalValuesFiles
@@ -156,18 +157,44 @@ func requireContained(root, target, what string) error {
 	return nil
 }
 
-// requireNoEscapingLinks fails when any symlink inside chartDir resolves
-// outside root: helm follows symlinks while loading a chart, so such a link
-// would put files from elsewhere on the machine into the rendered output.
-func requireNoEscapingLinks(root, chartDir string) error {
+// requireNoSymlinks fails when the chart directory, any directory between
+// root and it (the chart home included), or anything inside the chart is a
+// symlink. helm follows symlinks while loading a chart, and a link that stays
+// inside root can lead to a directory whose own links point elsewhere, so no
+// symlink is followed at all. Charts unpacked by `helm pull` contain none.
+func requireNoSymlinks(root, chartDir, name string) error {
+	symlinkErr := func(p string) error {
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			rel = p
+		}
+		return fmt.Errorf("kustomize: helm chart %q contains a symlink (%s); symlinks are not followed during a scan", name, filepath.ToSlash(rel))
+	}
+
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(chartDir))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("kustomize: helm chart %s resolves outside the kustomization directory %s", name, root)
+	}
+	cur := filepath.Clean(root)
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return symlinkErr(cur)
+		}
+	}
+
 	return filepath.WalkDir(chartDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.Type()&fs.ModeSymlink == 0 {
-			return nil
+		if d.Type()&fs.ModeSymlink != 0 {
+			return symlinkErr(p)
 		}
-		return requireContained(root, p, "symlink "+p)
+		return nil
 	})
 }
 

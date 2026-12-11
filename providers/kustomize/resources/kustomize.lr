@@ -80,7 +80,7 @@ kustomize.kustomization @defaults("path") {
   // chart home inside the kustomization directory, and are never downloaded.
   // The field is an error, not an empty list, when the build fails: a chart
   // that is not in the chart home, a chart path that leaves the
-  // kustomization directory, or no helm binary on PATH.
+  // kustomization directory or holds a symlink, or no helm binary on PATH.
   resources() []kustomize.resource
   // Replacements (var-free field substitution)
   replacements() []kustomize.replacement
