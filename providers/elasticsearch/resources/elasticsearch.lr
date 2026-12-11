@@ -10,18 +10,21 @@ option root = "elasticsearch"
 // Elasticsearch cluster
 //
 // Root of the Elasticsearch provider. The connected cluster and everything
-// queryable through it (security posture, users, roles, role mappings, and API
-// keys) is reached from elasticsearch.cluster.
+// queryable through it (security posture, users, roles, role mappings, API
+// keys, service accounts, and snapshot repositories) is reached from
+// elasticsearch.cluster.
 elasticsearch @root {
 }
 
 // Elasticsearch cluster
 //
 // The connected cluster: its name, version, health, and node counts, plus the
-// security posture, users, roles, role mappings, and API keys reached from
-// here. Populated from the cluster info, health, and security APIs. Health and
-// the security posture need the monitor cluster privilege; users, roles, role
-// mappings, and API keys need read_security.
+// security posture, users, roles, role mappings, API keys, service accounts,
+// and snapshot repositories reached from here. Populated from the cluster
+// info, health, security, and snapshot APIs. Health and the security posture
+// need the monitor cluster privilege; users, roles, role mappings, API keys,
+// and service accounts need read_security; snapshot repositories need
+// monitor_snapshot.
 elasticsearch.cluster @defaults("name version healthStatus") {
   // Cluster name
   name string
@@ -51,6 +54,10 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   roleMappings() []elasticsearch.roleMapping
   // API keys defined on the cluster
   apiKeys() []elasticsearch.apiKey
+  // Service accounts available on the cluster, built-in and user-managed
+  serviceAccounts() []elasticsearch.serviceAccount
+  // Snapshot repositories registered on the cluster
+  snapshotRepositories() []elasticsearch.snapshotRepository
   // Certificates loaded by the TLS contexts of the node that answered
   //
   // Every certificate in the files and keystores that the HTTP, transport,
@@ -124,6 +131,30 @@ elasticsearch.role @defaults("name isReserved") {
   runAs []string
   // Per-index privilege grants
   indexPrivileges() []elasticsearch.role.indexPrivilege
+  // Applications whose application privileges the role may manage
+  //
+  // From the global application.manage privilege. A wildcard such as `*`
+  // covers every application. Empty when the role has no such privilege.
+  manageApplications []string
+  // Index patterns on which the role may manage roles, with the privileges it may grant
+  //
+  // From the global role.manage privilege. A holder can create and update
+  // roles granting these privileges on these indices. Empty when the role has
+  // no such privilege.
+  manageRolesIndexPrivileges() []elasticsearch.role.manageRolesIndexPrivilege
+  // Applications whose user profile data the role may write
+  //
+  // From the global profile.write privilege. Empty when the role has no such
+  // privilege.
+  writeProfileApplications []string
+}
+
+// Index patterns on which a role may manage roles
+private elasticsearch.role.manageRolesIndexPrivilege @defaults("names privileges") {
+  // Index name patterns the managed roles may cover
+  names []string
+  // Index privileges the managed roles may grant on the matching indices
+  privileges []string
 }
 
 // Elasticsearch index privilege
@@ -206,4 +237,98 @@ elasticsearch.certificate @defaults("path subjectDn expiresAt") {
   expiresAt time
   // Whether the node has access to the certificate's private key
   hasPrivateKey bool
+}
+
+// Elasticsearch service account
+//
+// An account that a service such as Fleet Server or Kibana authenticates as
+// with a service token, selected by its `principal`, for example
+// elasticsearch.cluster.serviceAccounts.where(principal == "elastic/fleet-server").
+// A built_in account carries fixed privileges (`clusterPrivileges`,
+// `indexPrivileges`), a user_managed account carries assigned `roles`.
+// `tokenCount`, `indexTokenNames`, and `fileTokenNames` list the service
+// tokens that can authenticate as the account.
+elasticsearch.serviceAccount @defaults("principal type") {
+  // Principal, in the form namespace/service
+  principal string
+  // Namespace of the account, for example elastic
+  namespace string
+  // Service name of the account, for example fleet-server
+  service string
+  // Kind of account
+  //
+  // One of built_in or user_managed.
+  type string
+  // Whether the account is enabled
+  //
+  // Null for built-in accounts, which cannot be disabled.
+  enabled bool
+  // Roles assigned to a user-managed account
+  //
+  // Empty for built-in accounts.
+  roles []string
+  // Description of a user-managed account
+  description string
+  // Time a user-managed account was created
+  createdAt time
+  // User that created a user-managed account
+  createdBy string
+  // Time a user-managed account was last updated
+  updatedAt time
+  // User that last updated a user-managed account
+  updatedBy string
+  // Cluster privileges a built-in account holds
+  //
+  // Empty for user-managed accounts, whose privileges come from roles.
+  clusterPrivileges []string
+  // Per-index privileges a built-in account holds
+  //
+  // Empty for user-managed accounts, whose privileges come from roles.
+  indexPrivileges() []elasticsearch.role.indexPrivilege
+  // Number of service tokens that can authenticate as the account
+  tokenCount() int
+  // Names of the service tokens stored in the security index
+  indexTokenNames() []string
+  // Names of the service tokens defined in the service_tokens file of a node
+  fileTokenNames() []string
+}
+
+// Elasticsearch snapshot repository
+//
+// A location snapshots are written to and restored from, selected by its
+// `name`, for example
+// elasticsearch.cluster.snapshotRepositories.where(name == "backups"). `type`
+// is the storage kind (fs, s3, gcs, azure, url, source), and the storage
+// fields that apply to it are set: `location` for a shared file system,
+// `bucket` for S3 and Google Cloud Storage, `container` for Azure. No
+// credentials are exposed; the cluster keeps them in its keystore.
+elasticsearch.snapshotRepository @defaults("name type") {
+  // Repository name
+  name string
+  // Storage kind, for example fs, s3, gcs, azure, url, or source
+  type string
+  // Repository UUID
+  uuid string
+  // Whether the repository is registered read-only
+  readonly bool
+  // Whether snapshot metadata files are compressed
+  compress bool
+  // Shared file system path of an fs repository
+  location string
+  // Bucket of an S3 or Google Cloud Storage repository
+  bucket string
+  // Container of an Azure repository
+  container string
+  // Path within the bucket or container where snapshots are stored
+  basePath string
+  // Name of the client configuration, in elasticsearch.yml, the repository connects with
+  client string
+  // Whether an S3 repository requests server-side encryption
+  serverSideEncryption bool
+  // S3 storage class of snapshot objects, for example standard or intelligent_tiering
+  storageClass string
+  // Azure access tier of snapshot data blobs, for example hot, cool, or cold
+  dataAccessTier string
+  // Azure access tier of snapshot metadata blobs, for example hot, cool, or cold
+  metadataAccessTier string
 }
