@@ -23,6 +23,7 @@ const (
 	ResourceNextdnsProfilePrivacy                 string = "nextdns.profilePrivacy"
 	ResourceNextdnsProfileBlocklist               string = "nextdns.profileBlocklist"
 	ResourceNextdnsProfileParentalControl         string = "nextdns.profileParentalControl"
+	ResourceNextdnsProfileRecreationWindow        string = "nextdns.profileRecreationWindow"
 	ResourceNextdnsProfileParentalControlService  string = "nextdns.profileParentalControlService"
 	ResourceNextdnsProfileParentalControlCategory string = "nextdns.profileParentalControlCategory"
 	ResourceNextdnsProfileSettings                string = "nextdns.profileSettings"
@@ -30,6 +31,9 @@ const (
 	ResourceNextdnsProfileDenylistEntry           string = "nextdns.profileDenylistEntry"
 	ResourceNextdnsProfileAllowlistEntry          string = "nextdns.profileAllowlistEntry"
 	ResourceNextdnsProfileRewrite                 string = "nextdns.profileRewrite"
+	ResourceNextdnsProfileAnalytics               string = "nextdns.profileAnalytics"
+	ResourceNextdnsProfileDevice                  string = "nextdns.profileDevice"
+	ResourceNextdnsProfileBlockReason             string = "nextdns.profileBlockReason"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -64,6 +68,10 @@ func init() {
 			// to override args, implement: initNextdnsProfileParentalControl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNextdnsProfileParentalControl,
 		},
+		"nextdns.profileRecreationWindow": {
+			// to override args, implement: initNextdnsProfileRecreationWindow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileRecreationWindow,
+		},
 		"nextdns.profileParentalControlService": {
 			// to override args, implement: initNextdnsProfileParentalControlService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNextdnsProfileParentalControlService,
@@ -91,6 +99,18 @@ func init() {
 		"nextdns.profileRewrite": {
 			// to override args, implement: initNextdnsProfileRewrite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNextdnsProfileRewrite,
+		},
+		"nextdns.profileAnalytics": {
+			// to override args, implement: initNextdnsProfileAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileAnalytics,
+		},
+		"nextdns.profileDevice": {
+			// to override args, implement: initNextdnsProfileDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileDevice,
+		},
+		"nextdns.profileBlockReason": {
+			// to override args, implement: initNextdnsProfileBlockReason(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileBlockReason,
 		},
 	}
 }
@@ -184,6 +204,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profile.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfile).GetFingerprint()).ToDataRes(types.String)
 	},
+	"nextdns.profile.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfile).GetRole()).ToDataRes(types.String)
+	},
 	"nextdns.profile.account": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfile).GetAccount()).ToDataRes(types.Resource("nextdns.account"))
 	},
@@ -211,6 +234,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profile.rewrites": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfile).GetRewrites()).ToDataRes(types.Array(types.Resource("nextdns.profileRewrite")))
 	},
+	"nextdns.profile.analytics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfile).GetAnalytics()).ToDataRes(types.Resource("nextdns.profileAnalytics"))
+	},
 	"nextdns.profileSecurity.threatIntelligenceFeeds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetThreatIntelligenceFeeds()).ToDataRes(types.Bool)
 	},
@@ -235,14 +261,35 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profileSecurity.dga": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetDga()).ToDataRes(types.Bool)
 	},
+	"nextdns.profileSecurity.algorithmicallyGeneratedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetAlgorithmicallyGeneratedDomains()).ToDataRes(types.Bool)
+	},
 	"nextdns.profileSecurity.nrd": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetNrd()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.newlyActiveDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetNewlyActiveDomains()).ToDataRes(types.Bool)
 	},
 	"nextdns.profileSecurity.ddns": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetDdns()).ToDataRes(types.Bool)
 	},
 	"nextdns.profileSecurity.parking": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetParking()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.freeHostingDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetFreeHostingDomains()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.tunnelingEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetTunnelingEndpoints()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.untrustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetUntrustedCertificates()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.decentralizedWebGateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetDecentralizedWebGateways()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.highRiskTlds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetHighRiskTlds()).ToDataRes(types.Bool)
 	},
 	"nextdns.profileSecurity.csam": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetCsam()).ToDataRes(types.Bool)
@@ -255,6 +302,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nextdns.profilePrivacy.allowAffiliate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfilePrivacy).GetAllowAffiliate()).ToDataRes(types.Bool)
+	},
+	"nextdns.profilePrivacy.rotatingAdDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfilePrivacy).GetRotatingAdDomains()).ToDataRes(types.Bool)
 	},
 	"nextdns.profilePrivacy.natives": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfilePrivacy).GetNatives()).ToDataRes(types.Array(types.String))
@@ -292,11 +342,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profileParentalControl.recreationTimes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileParentalControl).GetRecreationTimes()).ToDataRes(types.Dict)
 	},
+	"nextdns.profileParentalControl.recreationWindows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileParentalControl).GetRecreationWindows()).ToDataRes(types.Array(types.Resource("nextdns.profileRecreationWindow")))
+	},
 	"nextdns.profileParentalControl.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileParentalControl).GetServices()).ToDataRes(types.Array(types.Resource("nextdns.profileParentalControlService")))
 	},
 	"nextdns.profileParentalControl.categories": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileParentalControl).GetCategories()).ToDataRes(types.Array(types.Resource("nextdns.profileParentalControlCategory")))
+	},
+	"nextdns.profileRecreationWindow.day": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileRecreationWindow).GetDay()).ToDataRes(types.String)
+	},
+	"nextdns.profileRecreationWindow.start": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileRecreationWindow).GetStart()).ToDataRes(types.String)
+	},
+	"nextdns.profileRecreationWindow.end": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileRecreationWindow).GetEnd()).ToDataRes(types.String)
 	},
 	"nextdns.profileParentalControlService.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileParentalControlService).GetId()).ToDataRes(types.String)
@@ -346,6 +408,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profileSettings.web3": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSettings).GetWeb3()).ToDataRes(types.Bool)
 	},
+	"nextdns.profileSettings.csam": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSettings).GetCsam()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSettings.bav": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSettings).GetBav()).ToDataRes(types.Bool)
+	},
 	"nextdns.profileSetup.ipv4": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSetup).GetIpv4()).ToDataRes(types.Array(types.String))
 	},
@@ -387,6 +455,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nextdns.profileRewrite.content": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileRewrite).GetContent()).ToDataRes(types.String)
+	},
+	"nextdns.profileAnalytics.queriesByStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetQueriesByStatus()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"nextdns.profileAnalytics.encryptedQueries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetEncryptedQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileAnalytics.unencryptedQueries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetUnencryptedQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileAnalytics.queriesByProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetQueriesByProtocol()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"nextdns.profileAnalytics.dnssecValidatedQueries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetDnssecValidatedQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileAnalytics.dnssecUnvalidatedQueries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetDnssecUnvalidatedQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileAnalytics.queriesByIpVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetQueriesByIpVersion()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"nextdns.profileAnalytics.devices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetDevices()).ToDataRes(types.Array(types.Resource("nextdns.profileDevice")))
+	},
+	"nextdns.profileAnalytics.blockReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetBlockReasons()).ToDataRes(types.Array(types.Resource("nextdns.profileBlockReason")))
+	},
+	"nextdns.profileDevice.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDevice).GetId()).ToDataRes(types.String)
+	},
+	"nextdns.profileDevice.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDevice).GetName()).ToDataRes(types.String)
+	},
+	"nextdns.profileDevice.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDevice).GetModel()).ToDataRes(types.String)
+	},
+	"nextdns.profileDevice.localIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDevice).GetLocalIp()).ToDataRes(types.String)
+	},
+	"nextdns.profileDevice.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDevice).GetQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileBlockReason.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileBlockReason).GetId()).ToDataRes(types.String)
+	},
+	"nextdns.profileBlockReason.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileBlockReason).GetName()).ToDataRes(types.String)
+	},
+	"nextdns.profileBlockReason.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileBlockReason).GetQueries()).ToDataRes(types.Int)
 	},
 }
 
@@ -440,6 +559,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfile).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"nextdns.profile.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfile).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"nextdns.profile.account": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfile).Account, ok = plugin.RawToTValue[*mqlNextdnsAccount](v.Value, v.Error)
 		return
@@ -474,6 +597,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profile.rewrites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfile).Rewrites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profile.analytics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfile).Analytics, ok = plugin.RawToTValue[*mqlNextdnsProfileAnalytics](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileSecurity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -512,8 +639,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfileSecurity).Dga, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"nextdns.profileSecurity.algorithmicallyGeneratedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).AlgorithmicallyGeneratedDomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"nextdns.profileSecurity.nrd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileSecurity).Nrd, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.newlyActiveDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).NewlyActiveDomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileSecurity.ddns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -522,6 +657,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profileSecurity.parking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileSecurity).Parking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.freeHostingDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).FreeHostingDomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.tunnelingEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).TunnelingEndpoints, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.untrustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).UntrustedCertificates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.decentralizedWebGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).DecentralizedWebGateways, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.highRiskTlds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).HighRiskTlds, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileSecurity.csam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -542,6 +697,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profilePrivacy.allowAffiliate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfilePrivacy).AllowAffiliate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profilePrivacy.rotatingAdDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfilePrivacy).RotatingAdDomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nextdns.profilePrivacy.natives": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -600,12 +759,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfileParentalControl).RecreationTimes, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"nextdns.profileParentalControl.recreationWindows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileParentalControl).RecreationWindows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"nextdns.profileParentalControl.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileParentalControl).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileParentalControl.categories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileParentalControl).Categories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileRecreationWindow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileRecreationWindow).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileRecreationWindow.day": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileRecreationWindow).Day, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileRecreationWindow.start": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileRecreationWindow).Start, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileRecreationWindow.end": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileRecreationWindow).End, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileParentalControlService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -684,6 +863,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfileSettings).Web3, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"nextdns.profileSettings.csam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSettings).Csam, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSettings.bav": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSettings).Bav, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"nextdns.profileSetup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileSetup).__id, ok = v.Value.(string)
 		return
@@ -754,6 +941,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profileRewrite.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileRewrite).Content, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileAnalytics.queriesByStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).QueriesByStatus, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.encryptedQueries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).EncryptedQueries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.unencryptedQueries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).UnencryptedQueries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.queriesByProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).QueriesByProtocol, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.dnssecValidatedQueries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).DnssecValidatedQueries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.dnssecUnvalidatedQueries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).DnssecUnvalidatedQueries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.queriesByIpVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).QueriesByIpVersion, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.devices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).Devices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.blockReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).BlockReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileDevice.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDevice.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDevice.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDevice.localIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).LocalIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDevice.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDevice).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileBlockReason.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileBlockReason).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileBlockReason.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileBlockReason).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileBlockReason.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileBlockReason).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileBlockReason.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileBlockReason).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 }
@@ -932,6 +1199,7 @@ type mqlNextdnsProfile struct {
 	Id              plugin.TValue[string]
 	Name            plugin.TValue[string]
 	Fingerprint     plugin.TValue[string]
+	Role            plugin.TValue[string]
 	Account         plugin.TValue[*mqlNextdnsAccount]
 	Security        plugin.TValue[*mqlNextdnsProfileSecurity]
 	Privacy         plugin.TValue[*mqlNextdnsProfilePrivacy]
@@ -941,6 +1209,7 @@ type mqlNextdnsProfile struct {
 	Denylist        plugin.TValue[[]any]
 	Allowlist       plugin.TValue[[]any]
 	Rewrites        plugin.TValue[[]any]
+	Analytics       plugin.TValue[*mqlNextdnsProfileAnalytics]
 }
 
 // createNextdnsProfile creates a new instance of this resource
@@ -990,6 +1259,12 @@ func (c *mqlNextdnsProfile) GetName() *plugin.TValue[string] {
 
 func (c *mqlNextdnsProfile) GetFingerprint() *plugin.TValue[string] {
 	return &c.Fingerprint
+}
+
+func (c *mqlNextdnsProfile) GetRole() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Role, func() (string, error) {
+		return c.role()
+	})
 }
 
 func (c *mqlNextdnsProfile) GetAccount() *plugin.TValue[*mqlNextdnsAccount] {
@@ -1136,24 +1411,47 @@ func (c *mqlNextdnsProfile) GetRewrites() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlNextdnsProfile) GetAnalytics() *plugin.TValue[*mqlNextdnsProfileAnalytics] {
+	return plugin.GetOrCompute[*mqlNextdnsProfileAnalytics](&c.Analytics, func() (*mqlNextdnsProfileAnalytics, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profile", c.__id, "analytics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNextdnsProfileAnalytics), nil
+			}
+		}
+
+		return c.analytics()
+	})
+}
+
 // mqlNextdnsProfileSecurity for the nextdns.profileSecurity resource
 type mqlNextdnsProfileSecurity struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlNextdnsProfileSecurityInternal it will be used here
-	ThreatIntelligenceFeeds plugin.TValue[bool]
-	AiThreatDetection       plugin.TValue[bool]
-	GoogleSafeBrowsing      plugin.TValue[bool]
-	Cryptojacking           plugin.TValue[bool]
-	DnsRebinding            plugin.TValue[bool]
-	IdnHomographs           plugin.TValue[bool]
-	Typosquatting           plugin.TValue[bool]
-	Dga                     plugin.TValue[bool]
-	Nrd                     plugin.TValue[bool]
-	Ddns                    plugin.TValue[bool]
-	Parking                 plugin.TValue[bool]
-	Csam                    plugin.TValue[bool]
-	Tlds                    plugin.TValue[[]any]
+	ThreatIntelligenceFeeds         plugin.TValue[bool]
+	AiThreatDetection               plugin.TValue[bool]
+	GoogleSafeBrowsing              plugin.TValue[bool]
+	Cryptojacking                   plugin.TValue[bool]
+	DnsRebinding                    plugin.TValue[bool]
+	IdnHomographs                   plugin.TValue[bool]
+	Typosquatting                   plugin.TValue[bool]
+	Dga                             plugin.TValue[bool]
+	AlgorithmicallyGeneratedDomains plugin.TValue[bool]
+	Nrd                             plugin.TValue[bool]
+	NewlyActiveDomains              plugin.TValue[bool]
+	Ddns                            plugin.TValue[bool]
+	Parking                         plugin.TValue[bool]
+	FreeHostingDomains              plugin.TValue[bool]
+	TunnelingEndpoints              plugin.TValue[bool]
+	UntrustedCertificates           plugin.TValue[bool]
+	DecentralizedWebGateways        plugin.TValue[bool]
+	HighRiskTlds                    plugin.TValue[bool]
+	Csam                            plugin.TValue[bool]
+	Tlds                            plugin.TValue[[]any]
 }
 
 // createNextdnsProfileSecurity creates a new instance of this resource
@@ -1220,8 +1518,16 @@ func (c *mqlNextdnsProfileSecurity) GetDga() *plugin.TValue[bool] {
 	return &c.Dga
 }
 
+func (c *mqlNextdnsProfileSecurity) GetAlgorithmicallyGeneratedDomains() *plugin.TValue[bool] {
+	return &c.AlgorithmicallyGeneratedDomains
+}
+
 func (c *mqlNextdnsProfileSecurity) GetNrd() *plugin.TValue[bool] {
 	return &c.Nrd
+}
+
+func (c *mqlNextdnsProfileSecurity) GetNewlyActiveDomains() *plugin.TValue[bool] {
+	return &c.NewlyActiveDomains
 }
 
 func (c *mqlNextdnsProfileSecurity) GetDdns() *plugin.TValue[bool] {
@@ -1230,6 +1536,26 @@ func (c *mqlNextdnsProfileSecurity) GetDdns() *plugin.TValue[bool] {
 
 func (c *mqlNextdnsProfileSecurity) GetParking() *plugin.TValue[bool] {
 	return &c.Parking
+}
+
+func (c *mqlNextdnsProfileSecurity) GetFreeHostingDomains() *plugin.TValue[bool] {
+	return &c.FreeHostingDomains
+}
+
+func (c *mqlNextdnsProfileSecurity) GetTunnelingEndpoints() *plugin.TValue[bool] {
+	return &c.TunnelingEndpoints
+}
+
+func (c *mqlNextdnsProfileSecurity) GetUntrustedCertificates() *plugin.TValue[bool] {
+	return &c.UntrustedCertificates
+}
+
+func (c *mqlNextdnsProfileSecurity) GetDecentralizedWebGateways() *plugin.TValue[bool] {
+	return &c.DecentralizedWebGateways
+}
+
+func (c *mqlNextdnsProfileSecurity) GetHighRiskTlds() *plugin.TValue[bool] {
+	return &c.HighRiskTlds
 }
 
 func (c *mqlNextdnsProfileSecurity) GetCsam() *plugin.TValue[bool] {
@@ -1247,6 +1573,7 @@ type mqlNextdnsProfilePrivacy struct {
 	// optional: if you define mqlNextdnsProfilePrivacyInternal it will be used here
 	DisguisedTrackers plugin.TValue[bool]
 	AllowAffiliate    plugin.TValue[bool]
+	RotatingAdDomains plugin.TValue[bool]
 	Natives           plugin.TValue[[]any]
 	Blocklists        plugin.TValue[[]any]
 }
@@ -1289,6 +1616,10 @@ func (c *mqlNextdnsProfilePrivacy) GetDisguisedTrackers() *plugin.TValue[bool] {
 
 func (c *mqlNextdnsProfilePrivacy) GetAllowAffiliate() *plugin.TValue[bool] {
 	return &c.AllowAffiliate
+}
+
+func (c *mqlNextdnsProfilePrivacy) GetRotatingAdDomains() *plugin.TValue[bool] {
+	return &c.RotatingAdDomains
 }
 
 func (c *mqlNextdnsProfilePrivacy) GetNatives() *plugin.TValue[[]any] {
@@ -1367,12 +1698,13 @@ func (c *mqlNextdnsProfileBlocklist) GetUpdatedOn() *plugin.TValue[*time.Time] {
 type mqlNextdnsProfileParentalControl struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNextdnsProfileParentalControlInternal it will be used here
+	mqlNextdnsProfileParentalControlInternal
 	SafeSearch            plugin.TValue[bool]
 	YoutubeRestrictedMode plugin.TValue[bool]
 	BlockBypass           plugin.TValue[bool]
 	RecreationTimezone    plugin.TValue[string]
 	RecreationTimes       plugin.TValue[any]
+	RecreationWindows     plugin.TValue[[]any]
 	Services              plugin.TValue[[]any]
 	Categories            plugin.TValue[[]any]
 }
@@ -1429,12 +1761,82 @@ func (c *mqlNextdnsProfileParentalControl) GetRecreationTimes() *plugin.TValue[a
 	return &c.RecreationTimes
 }
 
+func (c *mqlNextdnsProfileParentalControl) GetRecreationWindows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RecreationWindows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileParentalControl", c.__id, "recreationWindows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recreationWindows()
+	})
+}
+
 func (c *mqlNextdnsProfileParentalControl) GetServices() *plugin.TValue[[]any] {
 	return &c.Services
 }
 
 func (c *mqlNextdnsProfileParentalControl) GetCategories() *plugin.TValue[[]any] {
 	return &c.Categories
+}
+
+// mqlNextdnsProfileRecreationWindow for the nextdns.profileRecreationWindow resource
+type mqlNextdnsProfileRecreationWindow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileRecreationWindowInternal it will be used here
+	Day   plugin.TValue[string]
+	Start plugin.TValue[string]
+	End   plugin.TValue[string]
+}
+
+// createNextdnsProfileRecreationWindow creates a new instance of this resource
+func createNextdnsProfileRecreationWindow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileRecreationWindow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileRecreationWindow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileRecreationWindow) MqlName() string {
+	return "nextdns.profileRecreationWindow"
+}
+
+func (c *mqlNextdnsProfileRecreationWindow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileRecreationWindow) GetDay() *plugin.TValue[string] {
+	return &c.Day
+}
+
+func (c *mqlNextdnsProfileRecreationWindow) GetStart() *plugin.TValue[string] {
+	return &c.Start
+}
+
+func (c *mqlNextdnsProfileRecreationWindow) GetEnd() *plugin.TValue[string] {
+	return &c.End
 }
 
 // mqlNextdnsProfileParentalControlService for the nextdns.profileParentalControlService resource
@@ -1560,6 +1962,8 @@ type mqlNextdnsProfileSettings struct {
 	CacheBoost       plugin.TValue[bool]
 	CnameFlattening  plugin.TValue[bool]
 	Web3             plugin.TValue[bool]
+	Csam             plugin.TValue[bool]
+	Bav              plugin.TValue[bool]
 }
 
 // createNextdnsProfileSettings creates a new instance of this resource
@@ -1632,6 +2036,14 @@ func (c *mqlNextdnsProfileSettings) GetCnameFlattening() *plugin.TValue[bool] {
 
 func (c *mqlNextdnsProfileSettings) GetWeb3() *plugin.TValue[bool] {
 	return &c.Web3
+}
+
+func (c *mqlNextdnsProfileSettings) GetCsam() *plugin.TValue[bool] {
+	return &c.Csam
+}
+
+func (c *mqlNextdnsProfileSettings) GetBav() *plugin.TValue[bool] {
+	return &c.Bav
 }
 
 // mqlNextdnsProfileSetup for the nextdns.profileSetup resource
@@ -1858,4 +2270,244 @@ func (c *mqlNextdnsProfileRewrite) GetType() *plugin.TValue[string] {
 
 func (c *mqlNextdnsProfileRewrite) GetContent() *plugin.TValue[string] {
 	return &c.Content
+}
+
+// mqlNextdnsProfileAnalytics for the nextdns.profileAnalytics resource
+type mqlNextdnsProfileAnalytics struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlNextdnsProfileAnalyticsInternal
+	QueriesByStatus          plugin.TValue[map[string]any]
+	EncryptedQueries         plugin.TValue[int64]
+	UnencryptedQueries       plugin.TValue[int64]
+	QueriesByProtocol        plugin.TValue[map[string]any]
+	DnssecValidatedQueries   plugin.TValue[int64]
+	DnssecUnvalidatedQueries plugin.TValue[int64]
+	QueriesByIpVersion       plugin.TValue[map[string]any]
+	Devices                  plugin.TValue[[]any]
+	BlockReasons             plugin.TValue[[]any]
+}
+
+// createNextdnsProfileAnalytics creates a new instance of this resource
+func createNextdnsProfileAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileAnalytics{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileAnalytics", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileAnalytics) MqlName() string {
+	return "nextdns.profileAnalytics"
+}
+
+func (c *mqlNextdnsProfileAnalytics) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetQueriesByStatus() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.QueriesByStatus, func() (map[string]any, error) {
+		return c.queriesByStatus()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetEncryptedQueries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptedQueries, func() (int64, error) {
+		return c.encryptedQueries()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetUnencryptedQueries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UnencryptedQueries, func() (int64, error) {
+		return c.unencryptedQueries()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetQueriesByProtocol() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.QueriesByProtocol, func() (map[string]any, error) {
+		return c.queriesByProtocol()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetDnssecValidatedQueries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecValidatedQueries, func() (int64, error) {
+		return c.dnssecValidatedQueries()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetDnssecUnvalidatedQueries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecUnvalidatedQueries, func() (int64, error) {
+		return c.dnssecUnvalidatedQueries()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetQueriesByIpVersion() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.QueriesByIpVersion, func() (map[string]any, error) {
+		return c.queriesByIpVersion()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Devices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "devices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.devices()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetBlockReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BlockReasons, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "blockReasons")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blockReasons()
+	})
+}
+
+// mqlNextdnsProfileDevice for the nextdns.profileDevice resource
+type mqlNextdnsProfileDevice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileDeviceInternal it will be used here
+	Id      plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Model   plugin.TValue[string]
+	LocalIp plugin.TValue[string]
+	Queries plugin.TValue[int64]
+}
+
+// createNextdnsProfileDevice creates a new instance of this resource
+func createNextdnsProfileDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileDevice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileDevice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileDevice) MqlName() string {
+	return "nextdns.profileDevice"
+}
+
+func (c *mqlNextdnsProfileDevice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileDevice) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlNextdnsProfileDevice) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNextdnsProfileDevice) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlNextdnsProfileDevice) GetLocalIp() *plugin.TValue[string] {
+	return &c.LocalIp
+}
+
+func (c *mqlNextdnsProfileDevice) GetQueries() *plugin.TValue[int64] {
+	return &c.Queries
+}
+
+// mqlNextdnsProfileBlockReason for the nextdns.profileBlockReason resource
+type mqlNextdnsProfileBlockReason struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileBlockReasonInternal it will be used here
+	Id      plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Queries plugin.TValue[int64]
+}
+
+// createNextdnsProfileBlockReason creates a new instance of this resource
+func createNextdnsProfileBlockReason(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileBlockReason{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileBlockReason", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileBlockReason) MqlName() string {
+	return "nextdns.profileBlockReason"
+}
+
+func (c *mqlNextdnsProfileBlockReason) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileBlockReason) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlNextdnsProfileBlockReason) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNextdnsProfileBlockReason) GetQueries() *plugin.TValue[int64] {
+	return &c.Queries
 }

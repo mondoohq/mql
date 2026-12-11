@@ -47,6 +47,12 @@ nextdns.profile @defaults("id name") {
   name string
   // Profile fingerprint used to link devices
   fingerprint string
+  // Access the API key's account has to the profile (owner, editor, or viewer)
+  //
+  // A profile with role editor or viewer is shared with the account by another
+  // account, which keeps control of it. Null when the profile is not in the
+  // account's profile list.
+  role() string
   // Account that owns this profile
   account() nextdns.account
   // Threat-intelligence, safe-browsing, and TLD blocking settings
@@ -65,6 +71,13 @@ nextdns.profile @defaults("id name") {
   allowlist() []nextdns.profileAllowlistEntry
   // Custom DNS rewrites
   rewrites() []nextdns.profileRewrite
+  // Query analytics for the last 30 days
+  //
+  // Breakdowns of the profile's DNS queries over the last 30 days: by
+  // resolution status, encryption, DNS transport, DNSSEC validation, IP
+  // version, device, and blocking rule. Analytics come from query logs, so
+  // they are empty when logging is disabled on the profile.
+  analytics() nextdns.profileAnalytics
 }
 
 // NextDNS profile security settings
@@ -86,21 +99,50 @@ private nextdns.profileSecurity @defaults("aiThreatDetection googleSafeBrowsing 
   // Whether DNS rebinding protection is enabled
   dnsRebinding bool
   // Whether internationalized-domain-name homograph protection is enabled
-  idnHomographs bool
+  //
+  // Deprecated, please use the profile's other threat protections. NextDNS
+  // retired this setting, and the API reports false for every profile.
+  idnHomographs @maturity("deprecated") bool
   // Whether typosquatting protection is enabled
-  typosquatting bool
+  //
+  // Deprecated, please use the profile's other threat protections. NextDNS
+  // retired this setting, and the API reports false for every profile.
+  typosquatting @maturity("deprecated") bool
   // Whether domain-generation-algorithm (DGA) protection is enabled
-  dga bool
+  //
+  // Deprecated in favor of algorithmicallyGeneratedDomains. NextDNS retired
+  // this setting, and the API reports false for every profile.
+  dga @maturity("deprecated") @replaced_by("nextdns.profileSecurity.algorithmicallyGeneratedDomains") bool
+  // Whether algorithmically generated domains are blocked
+  algorithmicallyGeneratedDomains bool
   // Whether newly registered domains (NRD) are blocked
   nrd bool
+  // Whether domains that are newly or rarely accessed are blocked
+  newlyActiveDomains bool
   // Whether dynamic DNS hostnames are blocked
   ddns bool
   // Whether domain parking pages are blocked
   parking bool
+  // Whether subdomains provided by free hosting services are blocked
+  freeHostingDomains bool
+  // Whether public tunneling endpoints are blocked
+  tunnelingEndpoints bool
+  // Whether domains serving certificates from untrusted authorities are blocked
+  untrustedCertificates bool
+  // Whether public gateways to decentralized networks are blocked
+  decentralizedWebGateways bool
+  // Whether domains under automatically selected high-risk top-level domains are blocked
+  highRiskTlds bool
   // Whether child sexual abuse material (CSAM) blocking is enabled
-  csam bool
+  //
+  // Deprecated in favor of the csam setting on the profile settings, where
+  // NextDNS now keeps it.
+  csam @maturity("deprecated") @replaced_by("nextdns.profileSettings.csam") bool
   // Blocked top-level domains (for example "pw" or "xyz")
-  tlds []string
+  //
+  // Deprecated, please use the denylist. NextDNS moved top-level domain
+  // blocking there.
+  tlds @maturity("deprecated") []string
 }
 
 // NextDNS profile privacy settings
@@ -114,6 +156,8 @@ private nextdns.profilePrivacy @defaults("disguisedTrackers allowAffiliate") {
   disguisedTrackers bool
   // Whether affiliate and tracking links are allowed
   allowAffiliate bool
+  // Whether rotating advertising domains are blocked
+  rotatingAdDomains bool
   // Native tracking endpoints blocked by ecosystem (for example "apple")
   natives []string
   // Enabled blocklists
@@ -154,11 +198,29 @@ private nextdns.profileParentalControl @defaults("safeSearch youtubeRestrictedMo
   // Timezone the recreation schedule is evaluated in (for example "America/New_York")
   recreationTimezone string
   // Recreation schedule keyed by weekday, each with "start" and "end" times
-  recreationTimes dict
+  //
+  // Deprecated in favor of recreationWindows, which carries the same
+  // schedule as fields.
+  recreationTimes @maturity("deprecated") @replaced_by("nextdns.profileParentalControl.recreationWindows") dict
+  // Recreation schedule, one window per weekday that has one
+  //
+  // During a window, services and categories flagged `recreation` are
+  // allowed. Times are in recreationTimezone.
+  recreationWindows() []nextdns.profileRecreationWindow
   // Blocked or recreation-restricted services
   services []nextdns.profileParentalControlService
   // Blocked or recreation-restricted content categories
   categories []nextdns.profileParentalControlCategory
+}
+
+// Recreation window of a NextDNS parental-control schedule
+private nextdns.profileRecreationWindow @defaults("day start end") {
+  // Weekday the window applies to (for example "monday")
+  day string
+  // Time the window starts (for example "18:00:00")
+  start string
+  // Time the window ends (for example "20:30:00")
+  end string
 }
 
 // NextDNS parental-control service rule
@@ -217,6 +279,10 @@ private nextdns.profileSettings @defaults("logsEnabled logsLocation web3") {
   cnameFlattening bool
   // Whether Web3 name resolution is enabled
   web3 bool
+  // Whether child sexual abuse material (CSAM) blocking is enabled
+  csam bool
+  // Whether the Bypass Age Verification setting is enabled
+  bav bool
 }
 
 // NextDNS profile setup
@@ -278,4 +344,63 @@ private nextdns.profileRewrite @defaults("name type content") {
   type string
   // Answer returned for the domain (for example an IP address or hostname)
   content string
+}
+
+// NextDNS profile query analytics
+//
+// Breakdowns of a profile's DNS queries over the last 30 days. Analytics come
+// from the profile's query logs: they are empty when logging is disabled, and
+// dropping client IPs from logs removes those queries from
+// `queriesByIpVersion`. A profile whose devices still send plain DNS shows
+// `unencryptedQueries` above 0.
+private nextdns.profileAnalytics @defaults("encryptedQueries unencryptedQueries") {
+  // Queries by resolution status (default, blocked, allowed, error, rewritten, relayed)
+  queriesByStatus() map[string]int
+  // Queries sent over an encrypted transport (DNS-over-HTTPS, DNS-over-TLS, DNS-over-HTTP/3, or DNS-over-QUIC)
+  encryptedQueries() int
+  // Queries sent as plain, unencrypted DNS over UDP or TCP
+  unencryptedQueries() int
+  // Queries by DNS transport (UDP, TCP, DNS-over-HTTPS, DNS-over-TLS, DNS-over-HTTP/3, or DNS-over-QUIC)
+  queriesByProtocol() map[string]int
+  // Answered queries whose response was validated with DNSSEC
+  dnssecValidatedQueries() int
+  // Answered queries whose response was not validated with DNSSEC, unsigned responses included
+  dnssecUnvalidatedQueries() int
+  // Queries by IP version of the client ("4" or "6")
+  queriesByIpVersion() map[string]int
+  // Devices that sent queries, with their query counts
+  devices() []nextdns.profileDevice
+  // Rules and lists that blocked queries, with the number each blocked
+  //
+  // A query can match several rules, so the counts can add up to more than
+  // the blocked total in queriesByStatus.
+  blockReasons() []nextdns.profileBlockReason
+}
+
+// Device that sent queries to a NextDNS profile
+//
+// A device identified by the NextDNS app, a device name in the DNS endpoint,
+// or a linked configuration. Queries from clients that identify no device
+// are counted under the id `__UNIDENTIFIED__`.
+private nextdns.profileDevice @defaults("name queries") {
+  // Device identifier (for example "7ICOG"), or __UNIDENTIFIED__
+  id string
+  // Device name; empty when the device reports none
+  name string
+  // Device model; empty when the device reports none
+  model string
+  // Local IP address the device last queried from; empty when not reported
+  localIp string
+  // Queries the device sent in the last 30 days
+  queries int
+}
+
+// Rule or list that blocked queries on a NextDNS profile
+private nextdns.profileBlockReason @defaults("name queries") {
+  // Reason identifier (for example "blocklist:oisd" or "denylist")
+  id string
+  // Human-readable name of the rule or list
+  name string
+  // Queries it blocked in the last 30 days
+  queries int
 }
