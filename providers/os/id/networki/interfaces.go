@@ -74,6 +74,7 @@ func (n *neti) RunCommand(commandString string) (string, error) {
 
 type Interface struct {
 	Name        string      `json:"name"`
+	DisplayName string      `json:"display_name"`
 	MACAddress  string      `json:"mac_address"`
 	Vendor      string      `json:"vendor"`
 	IPAddresses []IPAddress `json:"ip_addresses"`
@@ -141,6 +142,9 @@ func mergeInterfaces(i1, i2 Interface) Interface {
 
 	if i1.Name == "" {
 		i1.Name = i2.Name
+	}
+	if i1.DisplayName == "" {
+		i1.DisplayName = i2.DisplayName
 	}
 	if i1.MACAddress == "" {
 		i1.SetMAC(i2.MACAddress)

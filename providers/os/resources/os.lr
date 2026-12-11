@@ -24414,13 +24414,18 @@ private networkNeighbor @defaults("ip mac interface state") {
 
 // Detailed information of a network interface
 //
-// Single network interface and its properties: the `name`, the hardware
-// `mac` address and its `vendor`, the assigned IPv4 and IPv6 addresses, the
-// `mtu`, the interface `flags`, whether it is `active`, and whether it is a
-// `virtual` interface.
+// Single network interface and its properties: the `name`, the `displayName`
+// the operating system shows for it, the hardware `mac` address and its
+// `vendor`, the assigned IPv4 and IPv6 addresses, the `mtu`, the interface
+// `flags`, whether it is `active`, and whether it is a `virtual` interface.
 private networkInterface @defaults("name mac active") {
   // Name of the network interface
   name string
+  // Name the operating system shows for the network interface
+  //
+  // On macOS, the hardware port name from System Settings, such as "Wi-Fi"
+  // or "USB 10/100/1G/2.5G LAN". Empty when the system does not define one.
+  displayName string
   // Unique 12-digit hexadecimal identifier assigned by the manufacturer
   mac string
   // Company that manufactures the network interface
