@@ -221,8 +221,10 @@ func TestParseShellCommandsEither(t *testing.T) {
 	got := parseShellCommandsFor(`echo \"; curl evil`, shellEither)
 	assert.Equal(t, "echo", got[0][0])
 	assert.Equal(t, []string{"curl", "evil"}, got[len(got)-1])
-	// Synthetic: the same program twice is reported once, the Windows way.
-	assert.Equal(t, [][]string{{"del", `C:\temp\x.exe`}}, parseShellCommandsFor(`del C:\temp\x.exe`, shellEither))
+	// Synthetic: the same program with other arguments is reported both ways.
+	assert.Equal(t, [][]string{{"del", `C:\temp\x.exe`}, {"del", "C:tempx.exe"}}, parseShellCommandsFor(`del C:\temp\x.exe`, shellEither))
+	// Synthetic: a command both readings agree on is reported once.
+	assert.Equal(t, [][]string{{"go", "version"}}, parseShellCommandsFor(`go version`, shellEither))
 }
 
 func TestIsWindowsShell(t *testing.T) {

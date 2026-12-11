@@ -376,8 +376,8 @@ func parseShellCommands(script string) [][]string {
 
 // parseShellCommandsFor is parseShellCommands with the given tokenization.
 // For shellEither the script is read both ways: the Windows reading, plus
-// every program that only the POSIX reading finds, so neither shell's
-// quoting can hide a command.
+// every command that only the POSIX reading finds, so neither shell's
+// quoting can hide a command or its arguments.
 func parseShellCommandsFor(script string, syntax shellSyntax) [][]string {
 	switch syntax {
 	case shellWindows:
@@ -386,11 +386,11 @@ func parseShellCommandsFor(script string, syntax shellSyntax) [][]string {
 		cmds := parseShellTokens(script, true)
 		seen := map[string]bool{}
 		for _, c := range cmds {
-			seen[c[0]] = true
+			seen[strings.Join(c, "\x00")] = true
 		}
 		for _, c := range parseShellTokens(script, false) {
-			if !seen[c[0]] {
-				seen[c[0]] = true
+			if key := strings.Join(c, "\x00"); !seen[key] {
+				seen[key] = true
 				cmds = append(cmds, c)
 			}
 		}
