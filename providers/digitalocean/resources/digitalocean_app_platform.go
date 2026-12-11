@@ -129,6 +129,7 @@ type mqlDigitaloceanAppInternal struct {
 	cacheBuildpacks           []*godo.Buildpack
 	cachePinnedDeployment     *godo.Deployment
 	cacheInProgressDeployment *godo.Deployment
+	cacheDomains              []*godo.AppDomain
 }
 
 func (r *mqlDigitaloceanApp) vpc() (*mqlDigitaloceanVpc, error) {

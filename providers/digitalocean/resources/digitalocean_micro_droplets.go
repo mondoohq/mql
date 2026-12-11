@@ -37,7 +37,8 @@ func (r *mqlDigitalocean) microDroplets() ([]any, error) {
 }
 
 type mqlDigitaloceanMicroDropletInternal struct {
-	cacheForkedFrom string
+	cacheForkedFrom   string
+	cacheEgressPolicy *godo.MicroVMEgressPolicy
 }
 
 // newMicroDroplet creates the resource and keeps the id of the instance it
@@ -53,6 +54,7 @@ func newMicroDroplet(runtime *plugin.Runtime, md *godo.MicroVM) (*mqlDigitalocea
 	}
 	mqlMd := res.(*mqlDigitaloceanMicroDroplet)
 	mqlMd.cacheForkedFrom = md.ForkedFrom
+	mqlMd.cacheEgressPolicy = md.EgressPolicy
 	return mqlMd, nil
 }
 
@@ -295,4 +297,41 @@ func microDropletAccessTokenArgs(microVMID string, t *godo.MicroVMAccessToken) (
 		"createdAt": llx.TimeDataPtr(parseDoTime(t.Created)),
 		"expiresAt": llx.TimeDataPtr(parseDoTime(t.ExpiresAt)),
 	}, nil
+}
+
+// microVMEgressRuleArgs maps one allowed outbound destination. A rule sets
+// either a domain or an address, which together identify it within the
+// instance's policy.
+func microVMEgressRuleArgs(instanceID string, r godo.MicroVMEgressRule) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.microDroplet.egressRule", instanceID, "domain="+r.Domain, "ip="+r.IP)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":   llx.StringData(id),
+		"domain": stringOrNull(r.Domain),
+		"ip":     stringOrNull(r.IP),
+	}, nil
+}
+
+func (r *mqlDigitaloceanMicroDroplet) egressAllowRules() ([]any, error) {
+	out := []any{}
+	if r.cacheEgressPolicy == nil {
+		return out, nil
+	}
+	for _, rule := range r.cacheEgressPolicy.Rules {
+		if rule.Domain == "" && rule.IP == "" {
+			continue
+		}
+		args, err := microVMEgressRuleArgs(r.Id.Data, rule)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.microDroplet.egressRule", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

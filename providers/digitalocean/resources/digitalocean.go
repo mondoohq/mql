@@ -101,6 +101,33 @@ func formatDoTime(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
+// stringOrNull reports an empty string as null. The API omits optional
+// members rather than sending an empty value, so an empty string means the
+// value was not reported.
+func stringOrNull(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+// intOrNull reports zero as null, for members where zero is not a value the
+// API can report (a port, an interval, a threshold) and so means unset.
+func intOrNull(i int64) *llx.RawData {
+	if i == 0 {
+		return llx.NilData
+	}
+	return llx.IntData(i)
+}
+
+// timeOrNull reports the zero time as null instead of year 1.
+func timeOrNull(t time.Time) *llx.RawData {
+	if t.IsZero() {
+		return llx.NilData
+	}
+	return llx.TimeData(t)
+}
+
 // helper to parse DigitalOcean time strings
 func parseDoTime(s string) *time.Time {
 	if s == "" {
@@ -303,7 +330,7 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 		if skipDatabase(conn.Filters.General, &db) {
 			continue
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.database", databaseArgs(&db))
+		res, err := newMqlDatabase(r.MqlRuntime, &db)
 		if err != nil {
 			return nil, err
 		}
@@ -314,27 +341,6 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 func (r *mqlDigitaloceanDatabase) id() (string, error) {
 	return "digitalocean.database/" + r.Id.Data, nil
-}
-
-func (r *mqlDigitaloceanDatabase) firewallRules() ([]any, error) {
-	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
-	client := conn.Client()
-
-	rules, _, err := client.Databases.GetFirewallRules(context.Background(), r.Id.Data)
-	if err != nil {
-		return nil, err
-	}
-
-	var all []any
-	for _, rule := range rules {
-		all = append(all, map[string]any{
-			"uuid":      rule.UUID,
-			"type":      rule.Type,
-			"value":     rule.Value,
-			"createdAt": rule.CreatedAt.Format(time.RFC3339),
-		})
-	}
-	return all, nil
 }
 
 func (r *mqlDigitalocean) domains() ([]any, error) {
@@ -518,6 +524,12 @@ type mqlDigitaloceanLoadBalancerInternal struct {
 	// balancer's domains are bound to, so domainCertificates() can resolve
 	// them without a refetch.
 	cacheDomainCertificateIDs []string
+	// The settings blocks behind the healthProbe, sessionAffinity,
+	// globalSettings, and globalDomains accessors.
+	cacheHealthCheck    *godo.HealthCheck
+	cacheStickySessions *godo.StickySessions
+	cacheGLBSettings    *godo.GLBSettings
+	cacheDomains        []*godo.LBDomain
 }
 
 func (r *mqlDigitaloceanLoadBalancer) id() (string, error) {

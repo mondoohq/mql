@@ -66,3 +66,16 @@ func TestKubernetesClusterCA(t *testing.T) {
 	assert.Equal(t, pem, ca)
 	assert.NotContains(t, ca, "secret-token")
 }
+
+func TestLoadBalancerCertificateIDs(t *testing.T) {
+	// Synthetic: one certificate on a listener and on a domain, plus an
+	// HTTP listener without one; the live account has no certificates.
+	rules := []godo.ForwardingRule{
+		{EntryProtocol: "https", EntryPort: 443, CertificateID: "cert-1"},
+		{EntryProtocol: "http", EntryPort: 80},
+	}
+	got := loadBalancerCertificateIDs(rules, []string{"cert-2", "cert-1", ""})
+	assert.Equal(t, map[string]struct{}{"cert-1": {}, "cert-2": {}}, got)
+
+	assert.Empty(t, loadBalancerCertificateIDs(nil, nil))
+}

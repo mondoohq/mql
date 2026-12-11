@@ -181,7 +181,11 @@ func initDigitaloceanDatabase(runtime *plugin.Runtime, args map[string]*llx.RawD
 	if db == nil {
 		return nil, nil, fmt.Errorf("digitalocean.database with id %q not found", id)
 	}
-	return databaseArgs(db), nil, nil
+	res, err := newMqlDatabase(runtime, db)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 // firewallArgs maps a cloud firewall to its MQL fields.
@@ -424,6 +428,10 @@ func newMqlLoadBalancer(runtime *plugin.Runtime, lb *godo.LoadBalancer) (*mqlDig
 	mqlLB.cacheTargetLoadBalancerIDs = lb.TargetLoadBalancerIDs
 	mqlLB.cacheForwardingRules = lb.ForwardingRules
 	mqlLB.cacheDomainCertificateIDs = domainCertificateIDs(lb.Domains)
+	mqlLB.cacheHealthCheck = lb.HealthCheck
+	mqlLB.cacheStickySessions = lb.StickySessions
+	mqlLB.cacheGLBSettings = lb.GLBSettings
+	mqlLB.cacheDomains = lb.Domains
 	return mqlLB, nil
 }
 
@@ -487,6 +495,16 @@ func kubernetesClusterArgs(c *godo.KubernetesCluster) map[string]*llx.RawData {
 	if c.CorednsAutoscaler != nil {
 		corednsAutoscalerEnabled = c.CorednsAutoscaler.Enabled
 	}
+	var nfsCsiEnabled, nvidiaDraEnabled, amdDraEnabled *bool
+	if c.NfsCsiPlugin != nil {
+		nfsCsiEnabled = c.NfsCsiPlugin.Enabled
+	}
+	if c.NvidiaGpuDraDriver != nil {
+		nvidiaDraEnabled = c.NvidiaGpuDraDriver.Enabled
+	}
+	if c.AmdGpuDraDriver != nil {
+		amdDraEnabled = c.AmdGpuDraDriver.Enabled
+	}
 
 	autoscaler := map[string]any{}
 	if c.ClusterAutoscalerConfiguration != nil {
@@ -534,9 +552,16 @@ func kubernetesClusterArgs(c *godo.KubernetesCluster) map[string]*llx.RawData {
 		"rdmaSharedDevicePluginEnabled":            llx.BoolDataPtr(rdmaEnabled),
 		"corednsAutoscalerEnabled":                 llx.BoolDataPtr(corednsAutoscalerEnabled),
 		"p2pOciRegistryEnabled":                    llx.BoolDataPtr(p2pOciRegistryEnabled),
-		"workerSubnetUuid":                         llx.StringData(c.WorkerSubnetUUID),
-		"isolatedWorkers":                          llx.BoolData(c.IsolatedWorkers),
-		"clusterAutoscaler":                        llx.DictData(autoscaler),
+		"nfsCsiPluginEnabled":                      llx.BoolDataPtr(nfsCsiEnabled),
+		"nvidiaGpuDraDriverEnabled":                llx.BoolDataPtr(nvidiaDraEnabled),
+		"amdGpuDraDriverEnabled":                   llx.BoolDataPtr(amdDraEnabled),
+		"gpuOperatorReady":                         llx.BoolData(c.GPUOperatorReady),
+		// Zero means the cluster was created without a limit and the platform
+		// default applies, which the API does not name.
+		"maxPodsPerNode":    intOrNull(int64(c.MaxPodsPerNode)),
+		"workerSubnetUuid":  llx.StringData(c.WorkerSubnetUUID),
+		"isolatedWorkers":   llx.BoolData(c.IsolatedWorkers),
+		"clusterAutoscaler": llx.DictData(autoscaler),
 	}
 }
 
@@ -606,6 +631,16 @@ type mqlDigitaloceanKubernetesClusterInternal struct {
 	clusterlintOnce  sync.Once
 	clusterlintValue *clusterlintResults
 	clusterlintErr   error
+
+	// cacheMaintenancePolicy is the maintenance window from the cluster
+	// listing, kept for the maintenanceSchedule accessor.
+	cacheMaintenancePolicy *godo.KubernetesMaintenancePolicy
+
+	// The resources the cluster created feed volumes, volumeSnapshots, and
+	// loadBalancers, so they are read at most once per cluster.
+	associatedOnce  sync.Once
+	associatedValue *godo.KubernetesAssociatedResources
+	associatedErr   error
 }
 
 // newMqlKubernetesCluster builds a DOKS cluster resource, caching the VPC
@@ -617,6 +652,7 @@ func newMqlKubernetesCluster(runtime *plugin.Runtime, c *godo.KubernetesCluster)
 	}
 	mqlCluster := res.(*mqlDigitaloceanKubernetesCluster)
 	mqlCluster.cacheVPCUUID = c.VPCUUID
+	mqlCluster.cacheMaintenancePolicy = c.MaintenancePolicy
 	return mqlCluster, nil
 }
 

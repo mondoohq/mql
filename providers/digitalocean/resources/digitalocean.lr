@@ -46,6 +46,8 @@ digitalocean @root {
   actionGatewayProviderCredentials() []digitalocean.actionGatewayProviderCredential
   // MCP servers registered with the Action Gateway
   actionGatewayMcpServers() []digitalocean.actionGatewayMcpServer
+  // Action Gateway endpoints (named MCP entry points with a tool policy) held by the team
+  actionGatewayEndpoints() []digitalocean.actionGatewayEndpoint
   // Insights alert rules that notify on metric thresholds
   insightsAlertRules() []digitalocean.insights.alertRule
   // Insights notification channels (email, Slack, and webhook destinations) that alert rules deliver to
@@ -147,6 +149,11 @@ digitalocean @root {
   secrets() []digitalocean.secret
   // Account billing balance and month-to-date usage
   billing() digitalocean.billing
+  // Actions (asynchronous operations such as power cycles, resizes, and snapshots) recorded for the account
+  //
+  // The full account history, most recent first. It can be long on an
+  // older account, so it is read only when queried.
+  actions() []digitalocean.action
   // Teams belonging to the organization the token is scoped to
   //
   // Null when the token carries no organization context, since that
@@ -385,11 +392,11 @@ digitalocean.microDroplet @defaults("id name region state networking") {
   egressDefaultAction string
   // Outbound destinations the egress policy allows
   //
-  // Each entry is a dict with keys: domain (an exact host or a
-  // `*.example.com` wildcard) and ip (an exact address). A rule sets one
-  // of the two and leaves the other empty. Empty when the instance has no
-  // egress policy.
-  egressRules []dict
+  // Deprecated in favor of egressAllowRules. Each entry is a dict with
+  // keys: domain and ip.
+  egressRules @maturity("deprecated") @replaced_by("digitalocean.microDroplet.egressAllowRules") []dict
+  // Outbound destinations the egress policy allows; empty when the instance has no egress policy
+  egressAllowRules() []digitalocean.microDroplet.egressRule
   // Time the resource was created
   createdAt time
   // Identifier of the fork that created the instance
@@ -410,6 +417,18 @@ digitalocean.microDroplet @defaults("id name region state networking") {
   // Metadata only: a token's value is returned once, when it is created,
   // and is never listed.
   accessTokens() []digitalocean.microDroplet.accessToken
+}
+
+// Egress rule of a MicroDroplet
+//
+// One outbound destination a MicroDroplet's egress policy allows: a
+// `domain` (an exact host or a `*.example.com` wildcard) or an `ip` (an
+// exact address). A rule sets one of the two.
+private digitalocean.microDroplet.egressRule @defaults("domain ip") {
+  // Host or `*.example.com` wildcard the rule allows; null when the rule names an address
+  domain string
+  // Address the rule allows; null when the rule names a domain
+  ip string
 }
 
 // MicroDroplet access token
@@ -696,6 +715,56 @@ private digitalocean.actionGatewayProviderCredential @defaults("provider kind st
   createdAt time
   // Time the credential was last updated
   updatedAt time
+}
+
+// Action Gateway endpoint
+//
+// A named Model Context Protocol entry point that agents connect to at
+// `mcpUrl`. Each endpoint has a live head version that carries the tool
+// policy: `policyDefaultAction` decides what happens to a tool call no
+// rule matches, and `policyRules` allow or deny individual tools. `vpc`
+// is the VPC the head version is bound to, `isDefault` marks the team's
+// default endpoint, and `owningUserUuid` the user who owns it.
+private digitalocean.actionGatewayEndpoint @defaults("name isDefault policyDefaultAction") {
+  // Endpoint ID
+  id string
+  // Endpoint name
+  name string
+  // URL agents connect to over MCP
+  mcpUrl string
+  // Whether the endpoint is the team's default
+  isDefault bool
+  // Whether the endpoint is its owning user's default
+  isUserDefault bool
+  // Identifier of the actor the endpoint acts as
+  actorId string
+  // UUID of the DigitalOcean user that owns the endpoint
+  owningUserUuid string
+  // Version number of the live head version; null when the API reports no head version
+  headVersionNumber int
+  // What happens to a tool call no policy rule matches, for example allow or deny; null when the head version has no policy
+  policyDefaultAction string
+  // Tool rules of the head version's policy; empty when it has no policy
+  policyRules []digitalocean.actionGatewayEndpoint.policyRule
+  // VPC the head version is bound to; null when it is not bound to a VPC
+  vpc() digitalocean.vpc
+  // Time the endpoint was created
+  createdAt time
+  // Time the endpoint was last updated
+  updatedAt time
+}
+
+// Tool rule of an Action Gateway endpoint policy
+//
+// One rule of an endpoint's tool policy: the `tool` it applies to, the
+// argument values it requires (`match`), and the `action` it takes.
+private digitalocean.actionGatewayEndpoint.policyRule @defaults("tool action") {
+  // Tool the rule applies to
+  tool string
+  // Argument values a call must carry for the rule to apply, keyed by argument name; empty when the rule matches every call
+  match map[string]string
+  // Action the rule takes, for example allow or deny
+  action string
 }
 
 // Action Gateway MCP server
@@ -1199,13 +1268,15 @@ digitalocean.database @defaults("id name engine") {
   tags []string
   // Trusted-source firewall rules controlling which clients may reach the cluster
   //
-  // Each entry is a dict with keys: uuid (the rule's identifier), type
-  // (the trusted-source kind, one of ip_addr, droplet, k8s, tag, or app),
-  // value (the source identifier, a CIDR when type is ip_addr or the
-  // resource UUID/tag name otherwise), and createdAt (RFC 3339
-  // timestamp). See `internetReachable` for whether these rules leave the
-  // public endpoint open to every address.
-  firewallRules() []dict
+  // Deprecated in favor of trustedSources, which reports each rule with
+  // the droplet, Kubernetes cluster, app, or tag it trusts. Each entry is a
+  // dict with keys: uuid, type, value, and createdAt.
+  firewallRules() @maturity("deprecated") @replaced_by("digitalocean.database.trustedSources") []dict
+  // Trusted-source firewall rules controlling which clients may reach the cluster
+  //
+  // See `internetReachable` for whether these rules leave the public
+  // endpoint open to every address.
+  trustedSources() []digitalocean.database.firewallRule
   // Whether the cluster is reachable from the internet
   //
   // True when the cluster has a public connection endpoint and its trusted-source firewall rules admit any address (ip_addr rules that together cover most of the internet, such as 0.0.0.0/1 plus 128.0.0.0/1), or when no trusted-source rules are configured at all, which leaves the public endpoint open to every address.
@@ -1237,11 +1308,13 @@ digitalocean.database @defaults("id name engine") {
   sqlMode() string
   // Maintenance window during which the cluster applies updates
   //
-  // Dict with keys: day (weekday name the window opens, for example
-  // "monday"), hour (window start time formatted as "HH:MM:SS"), and
-  // pending (bool, true when maintenance updates are waiting to be applied
-  // in the next window).
-  maintenanceWindow dict
+  // Deprecated in favor of maintenanceSchedule. Dict with keys: day, hour,
+  // and pending.
+  maintenanceWindow @maturity("deprecated") @replaced_by("digitalocean.database.maintenanceSchedule") dict
+  // Maintenance window during which the cluster applies updates; null when the API reports none
+  maintenanceSchedule() digitalocean.database.maintenanceSchedule
+  // Events recorded for the cluster, such as maintenance runs, resizes, and configuration changes
+  events() []digitalocean.database.event
   // Database users
   users() []digitalocean.database.user
   // Database replicas
@@ -1354,6 +1427,67 @@ digitalocean.database @defaults("id name engine") {
   //
   // Empty for other engines.
   topics() []digitalocean.database.topic
+}
+
+// Trusted source of a DigitalOcean managed database cluster
+//
+// One firewall rule admitting clients to a managed database. `type`
+// selects what the rule trusts (ip_addr, droplet, k8s, tag, or app) and
+// `value` holds the address range, resource ID, or tag name. The accessor
+// matching the type resolves what is trusted: `droplet`, `kubernetesCluster`,
+// `app`, or `tag`. The other three are null.
+private digitalocean.database.firewallRule @defaults("type value") {
+  // Rule UUID
+  uuid string
+  // Trusted-source kind (ip_addr, droplet, k8s, tag, or app)
+  type string
+  // Source identifier
+  //
+  // An address or CIDR when type is ip_addr, the resource ID when type is
+  // droplet, k8s, or app, and the tag name when type is tag.
+  value string
+  // Time the rule was created
+  createdAt time
+  // Droplet the rule trusts; null unless type is droplet or the droplet no longer exists
+  droplet() digitalocean.droplet
+  // Kubernetes cluster the rule trusts; null unless type is k8s or the cluster no longer exists
+  kubernetesCluster() digitalocean.kubernetes.cluster
+  // App Platform app the rule trusts; null unless type is app or the app no longer exists
+  app() digitalocean.app
+  // Tag the rule trusts; null unless type is tag or the tag no longer exists
+  tag() digitalocean.tag
+}
+
+// Maintenance window of a DigitalOcean managed database cluster
+//
+// The weekly window in which the cluster applies updates. `day` and
+// `hour` give when it opens, `pending` reports whether updates are
+// waiting for the next window, and `description` lists those updates.
+private digitalocean.database.maintenanceSchedule @defaults("day hour pending") {
+  // Weekday the window opens, for example monday; null when the API reports none
+  day string
+  // Time the window opens, formatted as HH:MM:SS; null when the API reports none
+  hour string
+  // Whether maintenance updates are waiting to be applied in the next window
+  pending bool
+  // Descriptions of the maintenance updates waiting for the next window
+  description []string
+}
+
+// Event recorded for a DigitalOcean managed database cluster
+//
+// One entry of a cluster's event log. `eventType` names what happened,
+// for example a maintenance run, a resize, or a configuration change, and
+// `createdAt` when it was recorded.
+private digitalocean.database.event @defaults("eventType createdAt") {
+  // Event ID
+  id string
+  // Name of the cluster the event was recorded for
+  serviceName string
+  // Kind of event, for example cluster_create
+  eventType string
+  // Time the event was recorded; null when the API reports no parseable time
+  createdAt time
 }
 
 // Topic on a DigitalOcean managed Kafka cluster
@@ -1487,20 +1621,49 @@ private digitalocean.database.user @defaults("name role") {
   authPlugin string
   // Kafka topic permissions granted to the user
   //
-  // Each entry: id, topic (the topic or topic pattern the grant covers),
-  // permission (the access it grants on that topic). A user may hold more
-  // than one grant on the same topic. Empty on every other engine.
-  kafkaAcls []dict
+  // Deprecated in favor of kafkaTopicGrants. Each entry: id, topic, and
+  // permission.
+  kafkaAcls @maturity("deprecated") @replaced_by("digitalocean.database.user.kafkaTopicGrants") []dict
+  // Kafka topic permissions granted to the user
+  //
+  // A user may hold more than one grant on the same topic. Empty on every
+  // other engine.
+  kafkaTopicGrants []digitalocean.database.user.kafkaAcl
   // OpenSearch index permissions granted to the user
   //
-  // Each entry: index (the index or index pattern the grant covers),
-  // permission (the access it grants on that index). Empty on every other
-  // engine.
-  opensearchAcls []dict
+  // Deprecated in favor of opensearchIndexGrants. Each entry: index and
+  // permission.
+  opensearchAcls @maturity("deprecated") @replaced_by("digitalocean.database.user.opensearchIndexGrants") []dict
+  // OpenSearch index permissions granted to the user; empty on every other engine
+  opensearchIndexGrants []digitalocean.database.user.opensearchAcl
   // MongoDB databases the user's role applies to; empty on every other engine
   mongoDatabases []string
   // Role the user holds on its MongoDB databases; empty on every other engine
   mongoRole string
+}
+
+// Kafka topic permission held by a DigitalOcean database user
+//
+// One grant on a managed Kafka cluster: the `topic` (a topic name or
+// pattern) and the `permission` it gives the user on it.
+private digitalocean.database.user.kafkaAcl @defaults("topic permission") {
+  // Grant ID
+  id string
+  // Topic or topic pattern the grant covers
+  topic string
+  // Access the grant gives on the topic, for example admin, consume, produce, or produce_consume
+  permission string
+}
+
+// OpenSearch index permission held by a DigitalOcean database user
+//
+// One grant on a managed OpenSearch cluster: the `index` (an index name
+// or pattern) and the `permission` it gives the user on it.
+private digitalocean.database.user.opensearchAcl @defaults("index permission") {
+  // Index or index pattern the grant covers
+  index string
+  // Access the grant gives on the index, for example read, write, or readwrite
+  permission string
 }
 
 // DigitalOcean database replica
@@ -1810,15 +1973,19 @@ digitalocean.loadBalancer @defaults("id name status") {
   listeners() []digitalocean.loadBalancer.listener
   // Health check configuration
   //
-  // Probe used to decide whether a backend is healthy. Dict with keys
-  // protocol, port, path, checkIntervalSeconds, responseTimeoutSeconds,
-  // unhealthyThreshold, and healthyThreshold.
-  healthCheck dict
+  // Deprecated in favor of healthProbe. Dict with keys protocol, port,
+  // path, checkIntervalSeconds, responseTimeoutSeconds, unhealthyThreshold,
+  // and healthyThreshold.
+  healthCheck @maturity("deprecated") @replaced_by("digitalocean.loadBalancer.healthProbe") dict
+  // Probe used to decide whether a backend is healthy; null when the API reports none
+  healthProbe() digitalocean.loadBalancer.healthProbe
   // Sticky sessions configuration
   //
-  // Session-affinity settings. Dict with keys type (none or cookies),
+  // Deprecated in favor of sessionAffinity. Dict with keys type,
   // cookieName, and cookieTtlSeconds.
-  stickySessions dict
+  stickySessions @maturity("deprecated") @replaced_by("digitalocean.loadBalancer.sessionAffinity") dict
+  // Session-affinity settings; null when the API reports none
+  sessionAffinity() digitalocean.loadBalancer.sessionAffinity
   // Disable automatic Let's Encrypt DNS records
   disableLetsEncryptDnsRecords bool
   // Public IPv6 address
@@ -1845,16 +2012,26 @@ digitalocean.loadBalancer @defaults("id name status") {
   firewallAllow []string
   // Source addresses (CIDRs or IPs) explicitly denied by the load balancer firewall
   firewallDeny []string
-  // Managed domains served by a global load balancer (each dict: name, isManaged, certificateId, status)
-  domains []dict
+  // Domains served by a global load balancer
+  //
+  // Deprecated in favor of globalDomains. Each dict: name, isManaged,
+  // certificateId, and status.
+  domains @maturity("deprecated") @replaced_by("digitalocean.loadBalancer.globalDomains") []dict
+  // Domains served by a global load balancer; empty for a regional load balancer
+  globalDomains() []digitalocean.loadBalancer.domain
   // TLS certificates bound to the domains a global load balancer serves
   //
   // Each certificate referenced by an entry in `domains`, listed once even
   // when several domains share it. Empty for a regional load balancer or a
   // global one whose domains carry no certificate.
   domainCertificates() []digitalocean.certificate
-  // Global load balancer routing settings (each dict: targetProtocol, targetPort, cdnEnabled)
-  glbSettings dict
+  // Global load balancer routing settings
+  //
+  // Deprecated in favor of globalSettings. Dict with keys targetProtocol,
+  // targetPort, and cdnEnabled.
+  glbSettings @maturity("deprecated") @replaced_by("digitalocean.loadBalancer.globalSettings") dict
+  // Global load balancer routing settings; null for a regional load balancer
+  globalSettings() digitalocean.loadBalancer.globalSettings
   // Regional load balancers this global load balancer distributes traffic to
   targetLoadBalancers() []digitalocean.loadBalancer
   // Internet-exposure breakdown (public IP combined with the load balancer firewall)
@@ -1884,6 +2061,88 @@ private digitalocean.loadBalancer.listener @defaults("entryProtocol entryPort ta
   tlsPassthrough bool
   // Certificate the listener presents; null when it terminates no TLS
   certificate() digitalocean.certificate
+}
+
+// Health check of a DigitalOcean load balancer
+//
+// The probe a load balancer sends to each backend to decide whether it
+// receives traffic: the `protocol`, `port`, and `path` probed, how often
+// (`checkIntervalSeconds`) and how long a response may take
+// (`responseTimeoutSeconds`), and how many consecutive results mark a
+// backend healthy or unhealthy.
+private digitalocean.loadBalancer.healthProbe @defaults("protocol port path") {
+  // Protocol the probe uses (http, https, or tcp); null when the API reports none
+  protocol string
+  // Backend port probed; null when the API reports none
+  port int
+  // Path requested by an HTTP or HTTPS probe; null for a TCP probe
+  path string
+  // Seconds between two probes; null when the API reports none
+  checkIntervalSeconds int
+  // Seconds a backend has to answer a probe; null when the API reports none
+  responseTimeoutSeconds int
+  // Consecutive successful probes that mark a backend healthy; null when the API reports none
+  healthyThreshold int
+  // Consecutive failed probes that mark a backend unhealthy; null when the API reports none
+  unhealthyThreshold int
+  // Whether the probe is sent with the PROXY protocol header; null when the API reports none
+  proxyProtocol bool
+}
+
+// Session affinity of a DigitalOcean load balancer
+//
+// Whether the load balancer pins a client to one backend. `type` is
+// none or cookies, and for cookies `cookieName` and `cookieTtlSeconds`
+// describe the cookie it sets.
+private digitalocean.loadBalancer.sessionAffinity @defaults("type") {
+  // Affinity type (none or cookies); null when the API reports none
+  type string
+  // Name of the cookie that pins a client; null unless type is cookies
+  cookieName string
+  // Lifetime of the cookie that pins a client, in seconds; null unless type is cookies
+  cookieTtlSeconds int
+}
+
+// Global load balancer routing settings
+//
+// How a global load balancer forwards traffic to its regional targets:
+// the `targetProtocol` and `targetPort` it connects with, whether edge
+// caching is on (`cdnEnabled`), and for an active-passive setup the
+// `regionPriorities` and the `failoverThreshold` that moves traffic to
+// the next region.
+private digitalocean.loadBalancer.globalSettings @defaults("targetProtocol targetPort cdnEnabled") {
+  // Protocol traffic is forwarded to the targets with; null when the API reports none
+  targetProtocol string
+  // Port traffic is forwarded to on the targets; null when the API reports none
+  targetPort int
+  // Whether responses are cached at the edge; null when the API reports no CDN settings
+  cdnEnabled bool
+  // Priority of each region for active-passive failover, keyed by region slug; empty when no priorities are set
+  regionPriorities map[string]int
+  // Percentage of unhealthy targets in a region that moves traffic to the next region; null when unset
+  failoverThreshold int
+}
+
+// Domain served by a DigitalOcean global load balancer
+//
+// One domain a global load balancer accepts traffic for. `isManaged`
+// reports whether DigitalOcean manages its DNS, `certificate` resolves the
+// TLS certificate bound to it, `status` reports validation, and
+// `verificationErrorReasons` and `sslValidationErrorReasons` say why
+// validation failed.
+private digitalocean.loadBalancer.domain @defaults("name status") {
+  // Fully qualified domain name
+  name string
+  // Whether the domain's DNS is managed by DigitalOcean
+  isManaged bool
+  // TLS certificate bound to the domain; null when none is bound or it no longer exists
+  certificate() digitalocean.certificate
+  // Validation status of the domain; null when the API reports none
+  status string
+  // Reasons domain verification failed; empty when it did not
+  verificationErrorReasons []string
+  // Reasons certificate validation failed; empty when it did not
+  sslValidationErrorReasons []string
 }
 
 // DigitalOcean VPC
@@ -2080,10 +2339,11 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   tags []string
   // Weekly maintenance window
   //
-  // Keys: startTime (24-hour HH:MM start of the window), day (day of
-  // week the window runs), duration (length of the window). Empty when
-  // no maintenance policy is configured.
-  maintenancePolicy dict
+  // Deprecated in favor of maintenanceSchedule. Keys: startTime, day, and
+  // duration.
+  maintenancePolicy @maturity("deprecated") @replaced_by("digitalocean.kubernetes.cluster.maintenanceSchedule") dict
+  // Weekly maintenance window; null when no maintenance policy is configured
+  maintenanceSchedule() digitalocean.kubernetes.cluster.maintenanceSchedule
   // Public IPv4 address of the cluster's API server
   ipv4 string
   // Public endpoint URL of the cluster's API server
@@ -2117,6 +2377,16 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   corednsAutoscalerEnabled bool
   // Whether the peer-to-peer OCI registry add-on is enabled; null when unset
   p2pOciRegistryEnabled bool
+  // Whether the NFS CSI driver add-on is enabled; null when unset
+  nfsCsiPluginEnabled bool
+  // Whether the NVIDIA GPU DRA driver add-on is enabled; null when unset
+  nvidiaGpuDraDriverEnabled bool
+  // Whether the AMD GPU DRA driver add-on is enabled; null when unset
+  amdGpuDraDriverEnabled bool
+  // Whether GPU nodes launch from images without GPU drivers, for a GPU operator to install them
+  gpuOperatorReady bool
+  // Maximum number of pods per worker node; null when the cluster uses the platform default
+  maxPodsPerNode int
   // UUID of the VPC subnet the cluster's worker nodes are placed in
   //
   // Deprecated in favor of workerSubnet.
@@ -2151,6 +2421,17 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   availableUpgradeVersions() []string
   // Node pools
   nodePools() []digitalocean.kubernetes.nodePool
+  // Block storage volumes created by the cluster, such as persistent volume claims
+  volumes() []digitalocean.volume
+  // Volume snapshots created by the cluster
+  volumeSnapshots() []digitalocean.snapshot
+  // Load balancers created by the cluster for its LoadBalancer services
+  loadBalancers() []digitalocean.loadBalancer
+  // Status messages the platform recorded for the cluster, most recent first
+  //
+  // Explains a degraded or errored state, for example a node pool that
+  // could not scale.
+  statusMessages() []digitalocean.kubernetes.statusMessage
   // Internet reachability of the cluster's API server
   //
   // Managed Kubernetes control planes are published on a public endpoint,
@@ -2174,6 +2455,30 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   // which may predate the workloads now on the cluster; compare with
   // `lintCompletedAt`. Null when the cluster has never been linted.
   lintDiagnostics() []digitalocean.kubernetes.lintDiagnostic
+}
+
+// Maintenance window of a DigitalOcean Kubernetes cluster
+//
+// The weekly window in which the platform upgrades the control plane and
+// nodes: the `day` it runs, its `startTime`, and its `duration`.
+private digitalocean.kubernetes.cluster.maintenanceSchedule @defaults("day startTime duration") {
+  // Day of the week the window runs (monday through sunday, or any)
+  day string
+  // Start of the window, 24-hour HH:MM in UTC; null when the API reports none
+  startTime string
+  // Length of the window, for example 4h0m0s; null when the API reports none
+  duration string
+}
+
+// Status message of a DigitalOcean Kubernetes cluster
+//
+// One message the platform recorded about a cluster's state, with the
+// time it was recorded.
+private digitalocean.kubernetes.statusMessage @defaults("timestamp message") {
+  // Message text
+  message string
+  // Time the message was recorded
+  timestamp time
 }
 
 // Clusterlint diagnostic on a DigitalOcean Kubernetes cluster
@@ -2233,10 +2538,30 @@ private digitalocean.kubernetes.nodePool @defaults("id name size") {
   tags []string
   // Kubernetes labels applied to nodes in this pool
   labels dict
-  // Kubernetes taints applied to nodes in this pool (each dict: key, value, effect)
-  taints []dict
+  // Kubernetes taints applied to nodes in this pool
+  //
+  // Deprecated in favor of nodeTaints. Each dict: key, value, and effect.
+  taints @maturity("deprecated") @replaced_by("digitalocean.kubernetes.nodePool.nodeTaints") []dict
+  // Kubernetes taints applied to nodes in this pool
+  nodeTaints []digitalocean.kubernetes.nodePool.taint
+  // How the pool's GPUs are partitioned between workloads; null when the pool sets no partition mode
+  gpuPartitionMode string
   // Worker nodes currently in this pool
   nodes() []digitalocean.kubernetes.node
+}
+
+// Taint on a DigitalOcean Kubernetes node pool
+//
+// One Kubernetes taint applied to every node in a pool: the `key`, an
+// optional `value`, and the `effect` (NoSchedule, PreferNoSchedule, or
+// NoExecute) on pods that do not tolerate it.
+private digitalocean.kubernetes.nodePool.taint @defaults("key value effect") {
+  // Taint key
+  key string
+  // Taint value; null when the taint has none
+  value string
+  // Effect on pods that do not tolerate the taint (NoSchedule, PreferNoSchedule, or NoExecute)
+  effect string
 }
 
 // DigitalOcean Kubernetes node
@@ -2373,6 +2698,10 @@ digitalocean.certificate @defaults("id name state") {
   notAfter time
   // Time the resource was created
   createdAt time
+  // Load balancers that present the certificate on a listener or a global domain
+  loadBalancers() []digitalocean.loadBalancer
+  // CDN endpoints that serve the certificate on their custom domain
+  cdnEndpoints() []digitalocean.cdn
 }
 
 // DigitalOcean container registry
@@ -2574,10 +2903,11 @@ digitalocean.app @defaults("id name") {
   activeDeploymentId string
   // Custom domains attached to the app
   //
-  // Each entry: id, name, phase, certificateExpiresAt, and
-  // minimumTlsVersion, the lowest TLS version the domain will negotiate
-  // (empty when the app leaves it at the App Platform default).
-  domains []dict
+  // Deprecated in favor of customDomains. Each entry: id, name, phase,
+  // certificateExpiresAt, and minimumTlsVersion.
+  domains @maturity("deprecated") @replaced_by("digitalocean.app.customDomains") []dict
+  // Custom domains attached to the app
+  customDomains() []digitalocean.app.domain
   // Deployment history for the app, most recent first
   deployments() []digitalocean.app.deployment
   // Currently active deployment, resolved from activeDeploymentId; null when the app has never deployed
@@ -2608,21 +2938,46 @@ digitalocean.app @defaults("id name") {
   secureHeaderRemoved bool
   // CORS policies configured on the app's ingress routes
   //
-  // Each entry: path (the route the policy applies to), allowOrigins,
+  // Deprecated in favor of corsRules. Each entry: path, allowOrigins,
   // allowMethods, allowHeaders, exposeHeaders, maxAge, allowCredentials.
-  // Each allowOrigins entry is written as "<kind>:<value>" where kind is
-  // exact, prefix, or regex, because the kind decides how broadly the
-  // origin matches. A policy that allows credentials alongside a
-  // permissive origin lets any site read authenticated responses.
-  corsPolicies []dict
+  corsPolicies @maturity("deprecated") @replaced_by("digitalocean.app.corsRules") []dict
+  // CORS policies configured on the app's ingress routes
+  //
+  // A policy that allows credentials alongside a permissive origin lets
+  // any site read authenticated responses.
+  corsRules() []digitalocean.app.corsPolicy
   // Environment variables defined for the app and its components
   //
-  // Each entry: component (empty for variables shared by the whole app),
-  // key, scope, and type. A type of SECRET means the value is encrypted at
-  // rest, GENERAL means it is stored in plain text. Values are never
-  // exposed, so this reports where a credential is held rather than what
-  // it is.
-  envVars []dict
+  // Deprecated in favor of environmentVariables. Each entry: component,
+  // key, scope, and type.
+  envVars @maturity("deprecated") @replaced_by("digitalocean.app.environmentVariables") []dict
+  // Environment variables defined for the app and its components
+  //
+  // Values are never exposed, so this reports where a credential is held
+  // rather than what it is.
+  environmentVariables() []digitalocean.app.envVar
+  // How the app's outbound traffic is addressed (AUTOASSIGN or DEDICATED_IP); null when the spec sets no egress
+  egressType string
+  // Whether maintenance mode is on, serving an offline page instead of the app
+  maintenanceEnabled bool
+  // Whether the app is archived, which stops its components and keeps it in maintenance mode
+  maintenanceArchived bool
+  // Whether edge caching is turned off for the app
+  disableEdgeCache bool
+  // Whether email address obfuscation is turned off for the app's pages
+  disableEmailObfuscation bool
+  // Feature flags enabled in the app spec
+  features []string
+  // Managed database clusters the app's database components attach to
+  //
+  // Resolved by cluster name. A development database that App Platform
+  // provisions without a named cluster is not included; see
+  // databaseComponents.
+  databases() []digitalocean.database
+  // Database components declared in the app spec
+  databaseComponents() []digitalocean.app.databaseComponent
+  // Health of each running component of the active deployment
+  health() []digitalocean.app.componentHealth
   // VPC the app's components run inside; null on an app with no VPC attachment
   vpc() digitalocean.vpc
   // Private addresses the app holds inside its VPC
@@ -2719,6 +3074,137 @@ private digitalocean.app.component @defaults("name type sourceType") {
   internalPorts []int
   // Public path prefixes the ingress routes to the component
   routes []string
+  // Protocol the service serves on its HTTP port (HTTP or HTTP2); null for other components and when unset
+  protocol string
+  // Path the readiness health check requests; null when the check uses TCP or the component has none
+  healthCheckHttpPath string
+  // Port the readiness health check probes; null when it probes the HTTP port or the component has none
+  healthCheckPort int
+  // Path the liveness health check requests; null when the check uses TCP or the component has none
+  livenessHealthCheckHttpPath string
+  // Seconds an instance has to shut down before it is killed; null when the platform default applies
+  terminationGracePeriodSeconds int
+  // Command that overrides the component's default run command; null when unset
+  runCommand string
+  // Command run while building the component from source; null when unset
+  buildCommand string
+  // Path of the Dockerfile the component builds from; null when it builds with buildpacks or from an image
+  dockerfilePath string
+}
+
+// Environment variable of an App Platform application
+//
+// One variable defined for a whole app or for one of its components. The
+// `scope` decides whether it is available at build time, run time, or
+// both, and `type` whether its value is stored encrypted (SECRET) or in
+// plain text (GENERAL). The value is never exposed.
+private digitalocean.app.envVar @defaults("key scope type") {
+  // Component the variable is defined on; null for a variable shared by the whole app
+  component() digitalocean.app.component
+  // Variable name
+  key string
+  // When the variable is available (RUN_TIME, BUILD_TIME, or RUN_AND_BUILD_TIME); null when unset
+  scope string
+  // Storage type of the value (SECRET or GENERAL)
+  //
+  // SECRET values are stored encrypted, GENERAL values in plain text. The
+  // API omits the type of a plain-text variable, which then reads as null.
+  type string
+}
+
+// CORS policy of an App Platform application
+//
+// The CORS policy on one ingress route of an app: the `path` it matches,
+// the `component` the route sends traffic to, and the origins, methods,
+// and headers it allows. Each `allowOrigins` entry is written
+// "<kind>:<value>" where kind is exact, prefix, or regex, because the
+// kind decides how broadly the origin matches.
+private digitalocean.app.corsPolicy @defaults("path allowCredentials") {
+  // Path prefix of the route the policy applies to; null when the route matches no prefix
+  path string
+  // Component the route sends traffic to; null when the route redirects or names no component
+  component() digitalocean.app.component
+  // Allowed origins, each written "<kind>:<value>" with kind exact, prefix, or regex
+  allowOrigins []string
+  // Allowed HTTP methods
+  allowMethods []string
+  // Allowed request headers
+  allowHeaders []string
+  // Response headers browsers may read
+  exposeHeaders []string
+  // How long browsers may cache a preflight response, for example 5h30m; null when unset
+  maxAge string
+  // Whether responses to credentialed requests are exposed to the calling page
+  allowCredentials bool
+}
+
+// Custom domain of an App Platform application
+//
+// One domain an app serves. `type` marks the primary domain, aliases, and
+// the default ingress, `phase` reports whether the domain is configured,
+// `certificateExpiresAt` when its managed certificate expires, and
+// `minimumTlsVersion` the lowest TLS version it negotiates.
+private digitalocean.app.domain @defaults("name phase") {
+  // Domain ID
+  id string
+  // Fully qualified domain name
+  name string
+  // Domain type (DEFAULT, PRIMARY, or ALIAS); null when unset
+  type string
+  // Whether the domain is a wildcard
+  wildcard bool
+  // DNS zone App Platform manages records in; null when DigitalOcean DNS is not used
+  zone string
+  // Lowest TLS version the domain negotiates (1.2 or 1.3); null when the App Platform default applies
+  minimumTlsVersion string
+  // Configuration phase (UNKNOWN, PENDING, CONFIGURING, ACTIVE, or ERROR); null when unset
+  phase string
+  // Time the domain's managed certificate expires; null when no certificate is issued
+  certificateExpiresAt time
+}
+
+// Database component of an App Platform application
+//
+// One database declared in an app spec. `production` separates a
+// production database, which attaches to an existing managed cluster
+// (`cluster`), from a development database App Platform provisions
+// itself. `dbName` and `dbUser` name the database and user the app is
+// configured with; no credentials are exposed.
+private digitalocean.app.databaseComponent @defaults("name engine production") {
+  // Component name
+  name string
+  // Database engine (for example PG, MYSQL, REDIS, or VALKEY); null when unset
+  engine string
+  // Engine version; null when unset
+  version string
+  // Whether the component is a production database backed by a managed cluster
+  production bool
+  // Managed database cluster the component attaches to; null for a development database or a cluster that no longer exists
+  cluster() digitalocean.database
+  // Name of the database the app connects to; null when unset
+  dbName string
+  // Name of the database user the app connects as; null when unset
+  dbUser string
+}
+
+// Health of an App Platform application component
+//
+// Runtime health of one component of an app's active deployment: its
+// `state`, CPU and memory use, and how many of its desired replicas are
+// ready.
+private digitalocean.app.componentHealth @defaults("state replicasReady replicasDesired") {
+  // Component the health applies to; null when it is not in the app spec
+  component() digitalocean.app.component
+  // Health state (HEALTHY, UNHEALTHY, or UNKNOWN)
+  state string
+  // CPU use across the component's instances, as a percentage
+  cpuUsagePercent float
+  // Memory use across the component's instances, as a percentage
+  memoryUsagePercent float
+  // Number of replicas the component should run
+  replicasDesired int
+  // Number of replicas running and ready
+  replicasReady int
 }
 
 // Log-forwarding destination of an App Platform application
@@ -2962,6 +3448,70 @@ digitalocean.uptimeCheck @defaults("id name type") {
   regions []string
   // Whether the check is enabled
   enabled bool
+  // Alerts that notify when the check fails, slows down, or its certificate nears expiry
+  alerts() []digitalocean.uptimeCheck.alert
+  // Current status of the check in each region it probes from
+  regionStates() []digitalocean.uptimeCheck.regionState
+  // Most recent outage the check recorded; null when it has recorded none
+  previousOutage() digitalocean.uptimeCheck.outage
+}
+
+// Alert of a DigitalOcean uptime check
+//
+// One notification rule on an uptime check. `type` picks the condition
+// (latency, down, down_global, or ssl_expiry), `comparison` and
+// `threshold` the limit, and `period` how long it must hold. `emails` and
+// `slackChannels` are where the alert is sent; Slack webhook URLs are
+// never exposed.
+private digitalocean.uptimeCheck.alert @defaults("name type") {
+  // Alert ID
+  id string
+  // Alert name
+  name string
+  // Condition the alert fires on (latency, down, down_global, or ssl_expiry)
+  type string
+  // Threshold the condition is compared against: milliseconds for latency, days for ssl_expiry; null when unset
+  threshold int
+  // Comparison applied to the threshold (greater_than or less_than); null when unset
+  comparison string
+  // How long the condition must hold before the alert fires, for example 2m; null when unset
+  period string
+  // Email addresses the alert is sent to
+  emails []string
+  // Slack channels the alert is sent to
+  slackChannels []string
+}
+
+// Region status of a DigitalOcean uptime check
+//
+// The state of an uptime check in one region it probes from: whether the
+// target is up or down there, when that last changed, and the share of
+// the last 30 days it was up.
+private digitalocean.uptimeCheck.regionState @defaults("region status") {
+  // Region the check probes from, for example us_east
+  region string
+  // Status of the target from this region, for example UP or DOWN
+  status string
+  // Time the status last changed; null when not reported
+  statusChangedAt time
+  // Percentage of the last 30 days the target was up from this region
+  thirtyDayUptimePercentage float
+}
+
+// Outage recorded by a DigitalOcean uptime check
+//
+// The most recent period an uptime check found its target down: the
+// `region` it was seen from, when it started and ended, and how long it
+// lasted.
+private digitalocean.uptimeCheck.outage @defaults("region startedAt durationSeconds") {
+  // Region the outage was seen from
+  region string
+  // Time the outage started; null when not reported
+  startedAt time
+  // Time the outage ended; null while it is ongoing
+  endedAt time
+  // Length of the outage, in seconds
+  durationSeconds int
 }
 
 // DigitalOcean CDN endpoint
@@ -3506,8 +4056,11 @@ digitalocean.vpcNatGateway @defaults("id name region state") {
   vpcs() []digitalocean.vpc
   // Per-VPC attachment detail
   //
-  // Each entry has `vpcUuid`, `gatewayIp`, and `defaultGateway`.
-  ingressVpcs []dict
+  // Deprecated in favor of attachments. Each entry has `vpcUuid`,
+  // `gatewayIp`, and `defaultGateway`.
+  ingressVpcs @maturity("deprecated") @replaced_by("digitalocean.vpcNatGateway.attachments") []dict
+  // VPCs the gateway serves, with the private address it holds in each
+  attachments []digitalocean.vpcNatGateway.attachment
   // Public IPv4 addresses that outbound traffic egresses from
   egressPublicGatewayIps []string
   // UDP connection-tracking timeout, in seconds
@@ -3524,6 +4077,22 @@ digitalocean.vpcNatGateway @defaults("id name region state") {
   createdAt time
   // Time the gateway was last updated
   updatedAt time
+}
+
+// VPC attachment of a DigitalOcean VPC NAT gateway
+//
+// One VPC a NAT gateway serves: the `vpc` and `subnet` it sits in, the
+// private `gatewayIp` resources route through, and whether it is the
+// VPC's `defaultGateway`.
+private digitalocean.vpcNatGateway.attachment @defaults("gatewayIp defaultGateway") {
+  // VPC the gateway serves; null when it no longer exists
+  vpc() digitalocean.vpc
+  // VPC subnet the gateway sits in; null when the attachment names no subnet
+  subnet() digitalocean.vpc.subnet
+  // Private address the gateway holds in the VPC; null when not yet assigned
+  gatewayIp string
+  // Whether the gateway is the VPC's default route to the internet
+  defaultGateway bool
 }
 
 // DigitalOcean managed NFS share
@@ -3724,10 +4293,14 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
   currentMemoryUtilization float
   // Droplet template new members are created from
   //
-  // Keys: `size`, `region`, `image`, `tags`, `sshKeys`, `vpcUuid`,
-  // `projectId`, `ipv6`, `withDropletAgent`, `publicNetworking`, and
-  // `userData`.
-  dropletTemplate dict
+  // Deprecated in favor of template. Keys: `size`, `region`, `image`,
+  // `tags`, `sshKeys`, `vpcUuid`, `projectId`, `ipv6`, `withDropletAgent`,
+  // `publicNetworking`, and `userData`.
+  dropletTemplate @maturity("deprecated") @replaced_by("digitalocean.dropletAutoscalePool.template") dict
+  // Droplet template new members are created from; null when the API reports none
+  template() digitalocean.dropletAutoscalePool.template
+  // Scaling events of the pool, most recent first
+  history() []digitalocean.dropletAutoscalePool.historyEvent
   // Droplets that are currently members of the pool
   members() []digitalocean.droplet
   // Project new members are created in
@@ -3737,6 +4310,64 @@ digitalocean.dropletAutoscalePool @defaults("id name status") {
   // Time the pool was created
   createdAt time
   // Time the pool was last updated
+  updatedAt time
+}
+
+// Droplet template of a DigitalOcean droplet autoscale pool
+//
+// The settings each new member of an autoscale pool is created with:
+// its size, region, and image, the SSH keys that grant root access, the
+// VPC and project it joins, its tags, and whether it gets a public
+// address, IPv6, and the droplet agent. The user data script is not
+// exposed because bootstrap scripts routinely carry credentials.
+private digitalocean.dropletAutoscalePool.template @defaults("size region image") {
+  // Size slug of new members
+  size string
+  // Hardware tier of new members, resolved from the size slug; null when the slug is not in the size catalog
+  dropletSize() digitalocean.size
+  // Region slug new members are created in
+  region string
+  // Image new members boot from, as a slug or an image ID
+  image string
+  // Custom image or snapshot new members boot from; null when the image is a public slug or not owned by the account
+  customImage() digitalocean.image
+  // SSH keys installed for root access on new members
+  sshKeys() []digitalocean.sshKey
+  // VPC new members are attached to; null when the template names none
+  vpc() digitalocean.vpc
+  // Project new members are created in; null when the template names none
+  project() digitalocean.project
+  // Tags applied to new members
+  tags []string
+  // Whether new members get an IPv6 address
+  ipv6 bool
+  // Whether new members get a public address; null when the template does not say
+  publicNetworking bool
+  // Whether the droplet agent is installed on new members
+  withDropletAgent bool
+}
+
+// Scaling event of a DigitalOcean droplet autoscale pool
+//
+// One change the pool made, or tried to make, to its member count: the
+// `currentInstanceCount` and `desiredInstanceCount`, the `reason` it
+// scaled, its `status`, and an `errorReason` when it failed.
+private digitalocean.dropletAutoscalePool.historyEvent @defaults("createdAt reason status") {
+  // Event ID
+  id string
+  // Number of members when the event started
+  currentInstanceCount int
+  // Number of members the pool scaled toward
+  desiredInstanceCount int
+  // Why the pool scaled, for example CONFIGURATION_CHANGE or SCALE_UP
+  reason string
+  // Event status, for example in_progress, success, or error
+  status string
+  // Why the event failed; null when it did not
+  errorReason string
+  // Time the event started
+  createdAt time
+  // Time the event was last updated
   updatedAt time
 }
 
@@ -4462,8 +5093,35 @@ private digitalocean.securityScan.finding @defaults("name severity") {
   affectedResourcesCount int
   // Ordered remediation steps (each dict: step, title, description)
   mitigationSteps []dict
-  // Resources affected by the finding (each dict: urn, name, type)
-  affectedResources() []dict
+  // Resources affected by the finding
+  //
+  // Deprecated in favor of impactedResources. Each dict: urn, name, and
+  // type.
+  affectedResources() @maturity("deprecated") @replaced_by("digitalocean.securityScan.finding.impactedResources") []dict
+  // Resources affected by the finding
+  impactedResources() []digitalocean.securityScan.affectedResource
+}
+
+// Resource affected by a DigitalOcean security scan finding
+//
+// One resource a finding applies to, identified by its `urn`
+// (do:<type>:<id>). The accessor matching the URN type resolves the
+// resource: `droplet`, `database`, `kubernetesCluster`, or `loadBalancer`.
+private digitalocean.securityScan.affectedResource @defaults("type name") {
+  // Uniform resource name of the resource, for example do:droplet:123
+  urn string
+  // Resource name
+  name string
+  // Resource type as reported by the scan
+  type string
+  // Droplet the finding applies to; null unless the URN names a droplet that still exists
+  droplet() digitalocean.droplet
+  // Managed database the finding applies to; null unless the URN names a database cluster that still exists
+  database() digitalocean.database
+  // Kubernetes cluster the finding applies to; null unless the URN names a cluster that still exists
+  kubernetesCluster() digitalocean.kubernetes.cluster
+  // Load balancer the finding applies to; null unless the URN names a load balancer that still exists
+  loadBalancer() digitalocean.loadBalancer
 }
 
 // DigitalOcean bring-your-own-IP prefix
@@ -4560,10 +5218,11 @@ digitalocean.partnerAttachment @defaults("id name state") {
   vpcs() []digitalocean.vpc
   // BGP peering configuration
   //
-  // A dict with localAsn, localRouterIp, peerAsn, and peerRouterIp. The
-  // BGP authentication key is intentionally omitted as it is a shared
-  // secret.
-  bgp dict
+  // Deprecated in favor of bgpPeering. A dict with localAsn,
+  // localRouterIp, peerAsn, and peerRouterIp.
+  bgp @maturity("deprecated") @replaced_by("digitalocean.partnerAttachment.bgpPeering") dict
+  // BGP peering configuration; null when the API reports none
+  bgpPeering() digitalocean.partnerAttachment.bgpPeering
   // UUID of the parent attachment, if this is a child
   parentUuid string
   // Parent attachment, when this attachment is a child; null otherwise
@@ -4580,6 +5239,23 @@ digitalocean.partnerAttachment @defaults("id name state") {
   routes() []string
   // Time the resource was created
   createdAt time
+}
+
+// BGP peering of a DigitalOcean Partner Attachment
+//
+// The BGP session that exchanges routes over a partner attachment: the
+// autonomous system numbers and router addresses on the DigitalOcean
+// (local) and partner (peer) sides. The authentication key is a shared
+// secret and is never exposed.
+private digitalocean.partnerAttachment.bgpPeering @defaults("localAsn peerAsn") {
+  // Autonomous system number on the DigitalOcean side; null when not reported
+  localAsn int
+  // Router address on the DigitalOcean side; null when not reported
+  localRouterIp string
+  // Autonomous system number on the partner side; null when not reported
+  peerAsn int
+  // Router address on the partner side; null when not reported
+  peerRouterIp string
 }
 
 // DigitalOcean account billing balance
@@ -4601,4 +5277,70 @@ private digitalocean.billing @defaults("monthToDateBalance monthToDateUsage") {
   monthToDateBalance string
   // Time these figures were generated
   generatedAt time
+  // Invoices issued to the account, most recent first
+  invoices() []digitalocean.billing.invoice
+  // Billing history entries (invoices, payments, and credits), most recent first
+  history() []digitalocean.billing.historyEntry
+}
+
+// DigitalOcean invoice
+//
+// One invoice issued to the account: the `amount` billed in USD and the
+// `period` (YYYY-MM) it covers.
+private digitalocean.billing.invoice @defaults("period amount") {
+  // Invoice UUID
+  uuid string
+  // Amount billed, in USD
+  amount string
+  // Billing period the invoice covers, formatted YYYY-MM
+  period string
+  // Time the invoice was last updated; null when the API does not report it
+  updatedAt time
+}
+
+// DigitalOcean billing history entry
+//
+// One entry of the account's billing history: an invoice, a payment, or
+// a credit, with its `amount` in USD and `date`. Payments are negative.
+private digitalocean.billing.historyEntry @defaults("date type amount") {
+  // Entry type, for example Invoice or Payment
+  type string
+  // Description of the entry
+  description string
+  // Amount of the entry, in USD
+  amount string
+  // Time the entry was recorded
+  date time
+  // Invoice the entry belongs to; null for an entry not tied to an invoice
+  invoice() digitalocean.billing.invoice
+}
+
+// DigitalOcean action
+//
+// One asynchronous operation recorded for the account, such as a droplet
+// power cycle, resize, or snapshot. `type` names the operation, `status`
+// whether it is in-progress, completed, or errored, and `resourceType`
+// with `resourceId` what it ran against. `droplet` and `image` resolve
+// the target when it is one of those.
+private digitalocean.action @defaults("id type status resourceType") {
+  // Action ID
+  id int
+  // Operation, for example power_cycle, resize, or snapshot
+  type string
+  // Status (in-progress, completed, or errored)
+  status string
+  // Time the action started; null when not reported
+  startedAt time
+  // Time the action completed; null while it is still running
+  completedAt time
+  // Kind of resource the action ran against, for example droplet, volume, or image
+  resourceType string
+  // Numeric ID of the resource the action ran against; null when the API reports none
+  resourceId int
+  // Region slug the action ran in; null when not reported
+  region string
+  // Droplet the action ran against; null unless resourceType is droplet or the droplet no longer exists
+  droplet() digitalocean.droplet
+  // Image the action ran against; null unless resourceType is image or the image is not owned by the account
+  image() digitalocean.image
 }

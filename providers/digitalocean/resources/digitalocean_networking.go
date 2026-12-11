@@ -37,10 +37,16 @@ func (r *mqlDigitalocean) vpcNatGateways() ([]any, error) {
 
 			ingressVpcs := make([]any, 0, len(g.VPCs))
 			vpcUUIDs := make([]string, 0, len(g.VPCs))
+			attachments := make([]any, 0, len(g.VPCs))
 			for _, v := range g.VPCs {
 				if v == nil {
 					continue
 				}
+				att, err := newNatGatewayAttachment(r.MqlRuntime, g.ID, v)
+				if err != nil {
+					return nil, err
+				}
+				attachments = append(attachments, att)
 				vpcUUIDs = append(vpcUUIDs, v.VpcUUID)
 				ingressVpcs = append(ingressVpcs, map[string]any{
 					"vpcUuid":        v.VpcUUID,
@@ -66,6 +72,7 @@ func (r *mqlDigitalocean) vpcNatGateways() ([]any, error) {
 				"region":                 llx.StringData(g.Region),
 				"size":                   llx.IntData(int64(g.Size)),
 				"ingressVpcs":            llx.ArrayData(ingressVpcs, types.Dict),
+				"attachments":            llx.ArrayData(attachments, types.Resource("digitalocean.vpcNatGateway.attachment")),
 				"egressPublicGatewayIps": llx.ArrayData(egressIPs, types.String),
 				"udpTimeoutSeconds":      llx.IntData(int64(g.UDPTimeoutSeconds)),
 				"icmpTimeoutSeconds":     llx.IntData(int64(g.ICMPTimeoutSeconds)),
@@ -102,6 +109,48 @@ func (r *mqlDigitaloceanVpcNatGateway) vpcs() ([]any, error) {
 
 func (r *mqlDigitaloceanVpcNatGateway) project() (*mqlDigitaloceanProject, error) {
 	return projectRef(r.MqlRuntime, r.ProjectId.Data, &r.Project)
+}
+
+// natGatewayAttachmentArgs maps one VPC a NAT gateway serves. A gateway is
+// attached to a VPC once, so the VPC identifies the attachment.
+func natGatewayAttachmentArgs(gatewayID string, v *godo.IngressVPC) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.vpcNatGateway.attachment", gatewayID, v.VpcUUID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":           llx.StringData(id),
+		"gatewayIp":      stringOrNull(v.GatewayIP),
+		"defaultGateway": llx.BoolData(v.DefaultGateway),
+	}, nil
+}
+
+type mqlDigitaloceanVpcNatGatewayAttachmentInternal struct {
+	cacheVpcID    string
+	cacheSubnetID string
+}
+
+func newNatGatewayAttachment(runtime *plugin.Runtime, gatewayID string, v *godo.IngressVPC) (*mqlDigitaloceanVpcNatGatewayAttachment, error) {
+	args, err := natGatewayAttachmentArgs(gatewayID, v)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(runtime, "digitalocean.vpcNatGateway.attachment", args)
+	if err != nil {
+		return nil, err
+	}
+	att := res.(*mqlDigitaloceanVpcNatGatewayAttachment)
+	att.cacheVpcID = v.VpcUUID
+	att.cacheSubnetID = v.SubnetUUID
+	return att, nil
+}
+
+func (r *mqlDigitaloceanVpcNatGatewayAttachment) vpc() (*mqlDigitaloceanVpc, error) {
+	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVpcID)
+}
+
+func (r *mqlDigitaloceanVpcNatGatewayAttachment) subnet() (*mqlDigitaloceanVpcSubnet, error) {
+	return resolveSubnetRef(r.MqlRuntime, &r.Subnet, r.cacheSubnetID)
 }
 
 // ----- Reserved IPv6 addresses -----

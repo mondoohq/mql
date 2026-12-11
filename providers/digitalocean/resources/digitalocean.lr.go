@@ -20,6 +20,7 @@ const (
 	ResourceDigitaloceanAccount                                         string = "digitalocean.account"
 	ResourceDigitaloceanDroplet                                         string = "digitalocean.droplet"
 	ResourceDigitaloceanMicroDroplet                                    string = "digitalocean.microDroplet"
+	ResourceDigitaloceanMicroDropletEgressRule                          string = "digitalocean.microDroplet.egressRule"
 	ResourceDigitaloceanMicroDropletAccessToken                         string = "digitalocean.microDroplet.accessToken"
 	ResourceDigitaloceanMicroDropletCheckpoint                          string = "digitalocean.microDroplet.checkpoint"
 	ResourceDigitaloceanHostedAgentConfig                               string = "digitalocean.hostedAgentConfig"
@@ -27,6 +28,8 @@ const (
 	ResourceDigitaloceanHostedAgentConnection                           string = "digitalocean.hostedAgentConnection"
 	ResourceDigitaloceanActionGatewayConnection                         string = "digitalocean.actionGatewayConnection"
 	ResourceDigitaloceanActionGatewayProviderCredential                 string = "digitalocean.actionGatewayProviderCredential"
+	ResourceDigitaloceanActionGatewayEndpoint                           string = "digitalocean.actionGatewayEndpoint"
+	ResourceDigitaloceanActionGatewayEndpointPolicyRule                 string = "digitalocean.actionGatewayEndpoint.policyRule"
 	ResourceDigitaloceanActionGatewayMcpServer                          string = "digitalocean.actionGatewayMcpServer"
 	ResourceDigitaloceanInsightsAlertRule                               string = "digitalocean.insights.alertRule"
 	ResourceDigitaloceanInsightsLogExportPolicy                         string = "digitalocean.insights.logExportPolicy"
@@ -41,10 +44,15 @@ const (
 	ResourceDigitaloceanNetworkExposure                                 string = "digitalocean.network.exposure"
 	ResourceDigitaloceanFirewallEgressRule                              string = "digitalocean.firewall.egressRule"
 	ResourceDigitaloceanDatabase                                        string = "digitalocean.database"
+	ResourceDigitaloceanDatabaseFirewallRule                            string = "digitalocean.database.firewallRule"
+	ResourceDigitaloceanDatabaseMaintenanceSchedule                     string = "digitalocean.database.maintenanceSchedule"
+	ResourceDigitaloceanDatabaseEvent                                   string = "digitalocean.database.event"
 	ResourceDigitaloceanDatabaseTopic                                   string = "digitalocean.database.topic"
 	ResourceDigitaloceanDatabaseLogsink                                 string = "digitalocean.database.logsink"
 	ResourceDigitaloceanDatabaseBackup                                  string = "digitalocean.database.backup"
 	ResourceDigitaloceanDatabaseUser                                    string = "digitalocean.database.user"
+	ResourceDigitaloceanDatabaseUserKafkaAcl                            string = "digitalocean.database.user.kafkaAcl"
+	ResourceDigitaloceanDatabaseUserOpensearchAcl                       string = "digitalocean.database.user.opensearchAcl"
 	ResourceDigitaloceanDatabaseReplica                                 string = "digitalocean.database.replica"
 	ResourceDigitaloceanDatabasePool                                    string = "digitalocean.database.pool"
 	ResourceDigitaloceanVectorDatabase                                  string = "digitalocean.vectorDatabase"
@@ -54,14 +62,21 @@ const (
 	ResourceDigitaloceanVolume                                          string = "digitalocean.volume"
 	ResourceDigitaloceanLoadBalancer                                    string = "digitalocean.loadBalancer"
 	ResourceDigitaloceanLoadBalancerListener                            string = "digitalocean.loadBalancer.listener"
+	ResourceDigitaloceanLoadBalancerHealthProbe                         string = "digitalocean.loadBalancer.healthProbe"
+	ResourceDigitaloceanLoadBalancerSessionAffinity                     string = "digitalocean.loadBalancer.sessionAffinity"
+	ResourceDigitaloceanLoadBalancerGlobalSettings                      string = "digitalocean.loadBalancer.globalSettings"
+	ResourceDigitaloceanLoadBalancerDomain                              string = "digitalocean.loadBalancer.domain"
 	ResourceDigitaloceanVpc                                             string = "digitalocean.vpc"
 	ResourceDigitaloceanVpcSubnet                                       string = "digitalocean.vpc.subnet"
 	ResourceDigitaloceanVpcMember                                       string = "digitalocean.vpc.member"
 	ResourceDigitaloceanVpcRoute                                        string = "digitalocean.vpc.route"
 	ResourceDigitaloceanVpcPeering                                      string = "digitalocean.vpcPeering"
 	ResourceDigitaloceanKubernetesCluster                               string = "digitalocean.kubernetes.cluster"
+	ResourceDigitaloceanKubernetesClusterMaintenanceSchedule            string = "digitalocean.kubernetes.cluster.maintenanceSchedule"
+	ResourceDigitaloceanKubernetesStatusMessage                         string = "digitalocean.kubernetes.statusMessage"
 	ResourceDigitaloceanKubernetesLintDiagnostic                        string = "digitalocean.kubernetes.lintDiagnostic"
 	ResourceDigitaloceanKubernetesNodePool                              string = "digitalocean.kubernetes.nodePool"
+	ResourceDigitaloceanKubernetesNodePoolTaint                         string = "digitalocean.kubernetes.nodePool.taint"
 	ResourceDigitaloceanKubernetesNode                                  string = "digitalocean.kubernetes.node"
 	ResourceDigitaloceanProject                                         string = "digitalocean.project"
 	ResourceDigitaloceanProjectResource                                 string = "digitalocean.project.resource"
@@ -75,6 +90,11 @@ const (
 	ResourceDigitaloceanReservedIp                                      string = "digitalocean.reservedIp"
 	ResourceDigitaloceanApp                                             string = "digitalocean.app"
 	ResourceDigitaloceanAppComponent                                    string = "digitalocean.app.component"
+	ResourceDigitaloceanAppEnvVar                                       string = "digitalocean.app.envVar"
+	ResourceDigitaloceanAppCorsPolicy                                   string = "digitalocean.app.corsPolicy"
+	ResourceDigitaloceanAppDomain                                       string = "digitalocean.app.domain"
+	ResourceDigitaloceanAppDatabaseComponent                            string = "digitalocean.app.databaseComponent"
+	ResourceDigitaloceanAppComponentHealth                              string = "digitalocean.app.componentHealth"
 	ResourceDigitaloceanAppLogDestination                               string = "digitalocean.app.logDestination"
 	ResourceDigitaloceanAppDedicatedIp                                  string = "digitalocean.app.dedicatedIp"
 	ResourceDigitaloceanAppBuildpack                                    string = "digitalocean.app.buildpack"
@@ -82,6 +102,9 @@ const (
 	ResourceDigitaloceanAppAlert                                        string = "digitalocean.app.alert"
 	ResourceDigitaloceanAlertPolicy                                     string = "digitalocean.alertPolicy"
 	ResourceDigitaloceanUptimeCheck                                     string = "digitalocean.uptimeCheck"
+	ResourceDigitaloceanUptimeCheckAlert                                string = "digitalocean.uptimeCheck.alert"
+	ResourceDigitaloceanUptimeCheckRegionState                          string = "digitalocean.uptimeCheck.regionState"
+	ResourceDigitaloceanUptimeCheckOutage                               string = "digitalocean.uptimeCheck.outage"
 	ResourceDigitaloceanCdn                                             string = "digitalocean.cdn"
 	ResourceDigitaloceanTeam                                            string = "digitalocean.team"
 	ResourceDigitaloceanTag                                             string = "digitalocean.tag"
@@ -96,12 +119,15 @@ const (
 	ResourceDigitaloceanFunctionAction                                  string = "digitalocean.function.action"
 	ResourceDigitaloceanFunctionTrigger                                 string = "digitalocean.function.trigger"
 	ResourceDigitaloceanVpcNatGateway                                   string = "digitalocean.vpcNatGateway"
+	ResourceDigitaloceanVpcNatGatewayAttachment                         string = "digitalocean.vpcNatGateway.attachment"
 	ResourceDigitaloceanNfs                                             string = "digitalocean.nfs"
 	ResourceDigitaloceanNfsSnapshot                                     string = "digitalocean.nfs.snapshot"
 	ResourceDigitaloceanNfsAccessPoint                                  string = "digitalocean.nfs.accessPoint"
 	ResourceDigitaloceanSecret                                          string = "digitalocean.secret"
 	ResourceDigitaloceanReservedIpV6                                    string = "digitalocean.reservedIpV6"
 	ResourceDigitaloceanDropletAutoscalePool                            string = "digitalocean.dropletAutoscalePool"
+	ResourceDigitaloceanDropletAutoscalePoolTemplate                    string = "digitalocean.dropletAutoscalePool.template"
+	ResourceDigitaloceanDropletAutoscalePoolHistoryEvent                string = "digitalocean.dropletAutoscalePool.historyEvent"
 	ResourceDigitaloceanGradientai                                      string = "digitalocean.gradientai"
 	ResourceDigitaloceanGradientaiInferenceRouter                       string = "digitalocean.gradientai.inferenceRouter"
 	ResourceDigitaloceanGradientaiAgent                                 string = "digitalocean.gradientai.agent"
@@ -122,10 +148,15 @@ const (
 	ResourceDigitaloceanGradientaiBatchJob                              string = "digitalocean.gradientai.batchJob"
 	ResourceDigitaloceanSecurityScan                                    string = "digitalocean.securityScan"
 	ResourceDigitaloceanSecurityScanFinding                             string = "digitalocean.securityScan.finding"
+	ResourceDigitaloceanSecurityScanAffectedResource                    string = "digitalocean.securityScan.affectedResource"
 	ResourceDigitaloceanByoipPrefix                                     string = "digitalocean.byoipPrefix"
 	ResourceDigitaloceanByoipPrefixResource                             string = "digitalocean.byoipPrefix.resource"
 	ResourceDigitaloceanPartnerAttachment                               string = "digitalocean.partnerAttachment"
+	ResourceDigitaloceanPartnerAttachmentBgpPeering                     string = "digitalocean.partnerAttachment.bgpPeering"
 	ResourceDigitaloceanBilling                                         string = "digitalocean.billing"
+	ResourceDigitaloceanBillingInvoice                                  string = "digitalocean.billing.invoice"
+	ResourceDigitaloceanBillingHistoryEntry                             string = "digitalocean.billing.historyEntry"
+	ResourceDigitaloceanAction                                          string = "digitalocean.action"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -147,6 +178,10 @@ func init() {
 		"digitalocean.microDroplet": {
 			Init:   initDigitaloceanMicroDroplet,
 			Create: createDigitaloceanMicroDroplet,
+		},
+		"digitalocean.microDroplet.egressRule": {
+			// to override args, implement: initDigitaloceanMicroDropletEgressRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanMicroDropletEgressRule,
 		},
 		"digitalocean.microDroplet.accessToken": {
 			// to override args, implement: initDigitaloceanMicroDropletAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -175,6 +210,14 @@ func init() {
 		"digitalocean.actionGatewayProviderCredential": {
 			// to override args, implement: initDigitaloceanActionGatewayProviderCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanActionGatewayProviderCredential,
+		},
+		"digitalocean.actionGatewayEndpoint": {
+			// to override args, implement: initDigitaloceanActionGatewayEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanActionGatewayEndpoint,
+		},
+		"digitalocean.actionGatewayEndpoint.policyRule": {
+			// to override args, implement: initDigitaloceanActionGatewayEndpointPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanActionGatewayEndpointPolicyRule,
 		},
 		"digitalocean.actionGatewayMcpServer": {
 			// to override args, implement: initDigitaloceanActionGatewayMcpServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -232,6 +275,18 @@ func init() {
 			Init:   initDigitaloceanDatabase,
 			Create: createDigitaloceanDatabase,
 		},
+		"digitalocean.database.firewallRule": {
+			// to override args, implement: initDigitaloceanDatabaseFirewallRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDatabaseFirewallRule,
+		},
+		"digitalocean.database.maintenanceSchedule": {
+			// to override args, implement: initDigitaloceanDatabaseMaintenanceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDatabaseMaintenanceSchedule,
+		},
+		"digitalocean.database.event": {
+			// to override args, implement: initDigitaloceanDatabaseEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDatabaseEvent,
+		},
 		"digitalocean.database.topic": {
 			// to override args, implement: initDigitaloceanDatabaseTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanDatabaseTopic,
@@ -247,6 +302,14 @@ func init() {
 		"digitalocean.database.user": {
 			// to override args, implement: initDigitaloceanDatabaseUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanDatabaseUser,
+		},
+		"digitalocean.database.user.kafkaAcl": {
+			// to override args, implement: initDigitaloceanDatabaseUserKafkaAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDatabaseUserKafkaAcl,
+		},
+		"digitalocean.database.user.opensearchAcl": {
+			// to override args, implement: initDigitaloceanDatabaseUserOpensearchAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDatabaseUserOpensearchAcl,
 		},
 		"digitalocean.database.replica": {
 			// to override args, implement: initDigitaloceanDatabaseReplica(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -284,6 +347,22 @@ func init() {
 			// to override args, implement: initDigitaloceanLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanLoadBalancerListener,
 		},
+		"digitalocean.loadBalancer.healthProbe": {
+			// to override args, implement: initDigitaloceanLoadBalancerHealthProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanLoadBalancerHealthProbe,
+		},
+		"digitalocean.loadBalancer.sessionAffinity": {
+			// to override args, implement: initDigitaloceanLoadBalancerSessionAffinity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanLoadBalancerSessionAffinity,
+		},
+		"digitalocean.loadBalancer.globalSettings": {
+			// to override args, implement: initDigitaloceanLoadBalancerGlobalSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanLoadBalancerGlobalSettings,
+		},
+		"digitalocean.loadBalancer.domain": {
+			// to override args, implement: initDigitaloceanLoadBalancerDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanLoadBalancerDomain,
+		},
 		"digitalocean.vpc": {
 			// to override args, implement: initDigitaloceanVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanVpc,
@@ -308,6 +387,14 @@ func init() {
 			Init:   initDigitaloceanKubernetesCluster,
 			Create: createDigitaloceanKubernetesCluster,
 		},
+		"digitalocean.kubernetes.cluster.maintenanceSchedule": {
+			// to override args, implement: initDigitaloceanKubernetesClusterMaintenanceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanKubernetesClusterMaintenanceSchedule,
+		},
+		"digitalocean.kubernetes.statusMessage": {
+			// to override args, implement: initDigitaloceanKubernetesStatusMessage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanKubernetesStatusMessage,
+		},
 		"digitalocean.kubernetes.lintDiagnostic": {
 			// to override args, implement: initDigitaloceanKubernetesLintDiagnostic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanKubernetesLintDiagnostic,
@@ -315,6 +402,10 @@ func init() {
 		"digitalocean.kubernetes.nodePool": {
 			// to override args, implement: initDigitaloceanKubernetesNodePool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanKubernetesNodePool,
+		},
+		"digitalocean.kubernetes.nodePool.taint": {
+			// to override args, implement: initDigitaloceanKubernetesNodePoolTaint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanKubernetesNodePoolTaint,
 		},
 		"digitalocean.kubernetes.node": {
 			// to override args, implement: initDigitaloceanKubernetesNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -368,6 +459,26 @@ func init() {
 			// to override args, implement: initDigitaloceanAppComponent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanAppComponent,
 		},
+		"digitalocean.app.envVar": {
+			// to override args, implement: initDigitaloceanAppEnvVar(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAppEnvVar,
+		},
+		"digitalocean.app.corsPolicy": {
+			// to override args, implement: initDigitaloceanAppCorsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAppCorsPolicy,
+		},
+		"digitalocean.app.domain": {
+			// to override args, implement: initDigitaloceanAppDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAppDomain,
+		},
+		"digitalocean.app.databaseComponent": {
+			// to override args, implement: initDigitaloceanAppDatabaseComponent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAppDatabaseComponent,
+		},
+		"digitalocean.app.componentHealth": {
+			// to override args, implement: initDigitaloceanAppComponentHealth(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAppComponentHealth,
+		},
 		"digitalocean.app.logDestination": {
 			// to override args, implement: initDigitaloceanAppLogDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanAppLogDestination,
@@ -395,6 +506,18 @@ func init() {
 		"digitalocean.uptimeCheck": {
 			// to override args, implement: initDigitaloceanUptimeCheck(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanUptimeCheck,
+		},
+		"digitalocean.uptimeCheck.alert": {
+			// to override args, implement: initDigitaloceanUptimeCheckAlert(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanUptimeCheckAlert,
+		},
+		"digitalocean.uptimeCheck.regionState": {
+			// to override args, implement: initDigitaloceanUptimeCheckRegionState(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanUptimeCheckRegionState,
+		},
+		"digitalocean.uptimeCheck.outage": {
+			// to override args, implement: initDigitaloceanUptimeCheckOutage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanUptimeCheckOutage,
 		},
 		"digitalocean.cdn": {
 			// to override args, implement: initDigitaloceanCdn(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -452,6 +575,10 @@ func init() {
 			// to override args, implement: initDigitaloceanVpcNatGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanVpcNatGateway,
 		},
+		"digitalocean.vpcNatGateway.attachment": {
+			// to override args, implement: initDigitaloceanVpcNatGatewayAttachment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanVpcNatGatewayAttachment,
+		},
 		"digitalocean.nfs": {
 			// to override args, implement: initDigitaloceanNfs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanNfs,
@@ -475,6 +602,14 @@ func init() {
 		"digitalocean.dropletAutoscalePool": {
 			// to override args, implement: initDigitaloceanDropletAutoscalePool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanDropletAutoscalePool,
+		},
+		"digitalocean.dropletAutoscalePool.template": {
+			// to override args, implement: initDigitaloceanDropletAutoscalePoolTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDropletAutoscalePoolTemplate,
+		},
+		"digitalocean.dropletAutoscalePool.historyEvent": {
+			// to override args, implement: initDigitaloceanDropletAutoscalePoolHistoryEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanDropletAutoscalePoolHistoryEvent,
 		},
 		"digitalocean.gradientai": {
 			// to override args, implement: initDigitaloceanGradientai(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -556,6 +691,10 @@ func init() {
 			// to override args, implement: initDigitaloceanSecurityScanFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanSecurityScanFinding,
 		},
+		"digitalocean.securityScan.affectedResource": {
+			// to override args, implement: initDigitaloceanSecurityScanAffectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanSecurityScanAffectedResource,
+		},
 		"digitalocean.byoipPrefix": {
 			Init:   initDigitaloceanByoipPrefix,
 			Create: createDigitaloceanByoipPrefix,
@@ -568,9 +707,25 @@ func init() {
 			Init:   initDigitaloceanPartnerAttachment,
 			Create: createDigitaloceanPartnerAttachment,
 		},
+		"digitalocean.partnerAttachment.bgpPeering": {
+			// to override args, implement: initDigitaloceanPartnerAttachmentBgpPeering(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanPartnerAttachmentBgpPeering,
+		},
 		"digitalocean.billing": {
 			// to override args, implement: initDigitaloceanBilling(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanBilling,
+		},
+		"digitalocean.billing.invoice": {
+			// to override args, implement: initDigitaloceanBillingInvoice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanBillingInvoice,
+		},
+		"digitalocean.billing.historyEntry": {
+			// to override args, implement: initDigitaloceanBillingHistoryEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanBillingHistoryEntry,
+		},
+		"digitalocean.action": {
+			// to override args, implement: initDigitaloceanAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanAction,
 		},
 	}
 }
@@ -669,6 +824,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.actionGatewayMcpServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetActionGatewayMcpServers()).ToDataRes(types.Array(types.Resource("digitalocean.actionGatewayMcpServer")))
+	},
+	"digitalocean.actionGatewayEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetActionGatewayEndpoints()).ToDataRes(types.Array(types.Resource("digitalocean.actionGatewayEndpoint")))
 	},
 	"digitalocean.insightsAlertRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetInsightsAlertRules()).ToDataRes(types.Array(types.Resource("digitalocean.insights.alertRule")))
@@ -804,6 +962,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.billing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetBilling()).ToDataRes(types.Resource("digitalocean.billing"))
+	},
+	"digitalocean.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetActions()).ToDataRes(types.Array(types.Resource("digitalocean.action")))
 	},
 	"digitalocean.teams": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetTeams()).ToDataRes(types.Array(types.Resource("digitalocean.team")))
@@ -1021,6 +1182,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.microDroplet.egressRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanMicroDroplet).GetEgressRules()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.microDroplet.egressAllowRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanMicroDroplet).GetEgressAllowRules()).ToDataRes(types.Array(types.Resource("digitalocean.microDroplet.egressRule")))
+	},
 	"digitalocean.microDroplet.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanMicroDroplet).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -1035,6 +1199,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.microDroplet.accessTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanMicroDroplet).GetAccessTokens()).ToDataRes(types.Array(types.Resource("digitalocean.microDroplet.accessToken")))
+	},
+	"digitalocean.microDroplet.egressRule.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanMicroDropletEgressRule).GetDomain()).ToDataRes(types.String)
+	},
+	"digitalocean.microDroplet.egressRule.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanMicroDropletEgressRule).GetIp()).ToDataRes(types.String)
 	},
 	"digitalocean.microDroplet.accessToken.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanMicroDropletAccessToken).GetId()).ToDataRes(types.String)
@@ -1275,6 +1445,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.actionGatewayProviderCredential.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanActionGatewayProviderCredential).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.actionGatewayEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.mcpUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetMcpUrl()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"digitalocean.actionGatewayEndpoint.isUserDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetIsUserDefault()).ToDataRes(types.Bool)
+	},
+	"digitalocean.actionGatewayEndpoint.actorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetActorId()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.owningUserUuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetOwningUserUuid()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.headVersionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetHeadVersionNumber()).ToDataRes(types.Int)
+	},
+	"digitalocean.actionGatewayEndpoint.policyDefaultAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetPolicyDefaultAction()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.policyRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetPolicyRules()).ToDataRes(types.Array(types.Resource("digitalocean.actionGatewayEndpoint.policyRule")))
+	},
+	"digitalocean.actionGatewayEndpoint.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetVpc()).ToDataRes(types.Resource("digitalocean.vpc"))
+	},
+	"digitalocean.actionGatewayEndpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.actionGatewayEndpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.tool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).GetTool()).ToDataRes(types.String)
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.match": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).GetMatch()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).GetAction()).ToDataRes(types.String)
 	},
 	"digitalocean.actionGatewayMcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanActionGatewayMcpServer).GetName()).ToDataRes(types.String)
@@ -1669,6 +1887,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.database.firewallRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetFirewallRules()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.database.trustedSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabase).GetTrustedSources()).ToDataRes(types.Array(types.Resource("digitalocean.database.firewallRule")))
+	},
 	"digitalocean.database.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetInternetReachable()).ToDataRes(types.Bool)
 	},
@@ -1698,6 +1919,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.database.maintenanceWindow": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetMaintenanceWindow()).ToDataRes(types.Dict)
+	},
+	"digitalocean.database.maintenanceSchedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabase).GetMaintenanceSchedule()).ToDataRes(types.Resource("digitalocean.database.maintenanceSchedule"))
+	},
+	"digitalocean.database.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabase).GetEvents()).ToDataRes(types.Array(types.Resource("digitalocean.database.event")))
 	},
 	"digitalocean.database.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetUsers()).ToDataRes(types.Array(types.Resource("digitalocean.database.user")))
@@ -1791,6 +2018,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.database.topics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetTopics()).ToDataRes(types.Array(types.Resource("digitalocean.database.topic")))
+	},
+	"digitalocean.database.firewallRule.uuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetUuid()).ToDataRes(types.String)
+	},
+	"digitalocean.database.firewallRule.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.database.firewallRule.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetValue()).ToDataRes(types.String)
+	},
+	"digitalocean.database.firewallRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.database.firewallRule.droplet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetDroplet()).ToDataRes(types.Resource("digitalocean.droplet"))
+	},
+	"digitalocean.database.firewallRule.kubernetesCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetKubernetesCluster()).ToDataRes(types.Resource("digitalocean.kubernetes.cluster"))
+	},
+	"digitalocean.database.firewallRule.app": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetApp()).ToDataRes(types.Resource("digitalocean.app"))
+	},
+	"digitalocean.database.firewallRule.tag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseFirewallRule).GetTag()).ToDataRes(types.Resource("digitalocean.tag"))
+	},
+	"digitalocean.database.maintenanceSchedule.day": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).GetDay()).ToDataRes(types.String)
+	},
+	"digitalocean.database.maintenanceSchedule.hour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).GetHour()).ToDataRes(types.String)
+	},
+	"digitalocean.database.maintenanceSchedule.pending": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).GetPending()).ToDataRes(types.Bool)
+	},
+	"digitalocean.database.maintenanceSchedule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).GetDescription()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.database.event.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseEvent).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.database.event.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseEvent).GetServiceName()).ToDataRes(types.String)
+	},
+	"digitalocean.database.event.eventType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseEvent).GetEventType()).ToDataRes(types.String)
+	},
+	"digitalocean.database.event.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseEvent).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.database.topic.databaseId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseTopic).GetDatabaseId()).ToDataRes(types.String)
@@ -1897,14 +2172,35 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.database.user.kafkaAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseUser).GetKafkaAcls()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.database.user.kafkaTopicGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUser).GetKafkaTopicGrants()).ToDataRes(types.Array(types.Resource("digitalocean.database.user.kafkaAcl")))
+	},
 	"digitalocean.database.user.opensearchAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseUser).GetOpensearchAcls()).ToDataRes(types.Array(types.Dict))
+	},
+	"digitalocean.database.user.opensearchIndexGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUser).GetOpensearchIndexGrants()).ToDataRes(types.Array(types.Resource("digitalocean.database.user.opensearchAcl")))
 	},
 	"digitalocean.database.user.mongoDatabases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseUser).GetMongoDatabases()).ToDataRes(types.Array(types.String))
 	},
 	"digitalocean.database.user.mongoRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseUser).GetMongoRole()).ToDataRes(types.String)
+	},
+	"digitalocean.database.user.kafkaAcl.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUserKafkaAcl).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.database.user.kafkaAcl.topic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUserKafkaAcl).GetTopic()).ToDataRes(types.String)
+	},
+	"digitalocean.database.user.kafkaAcl.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUserKafkaAcl).GetPermission()).ToDataRes(types.String)
+	},
+	"digitalocean.database.user.opensearchAcl.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUserOpensearchAcl).GetIndex()).ToDataRes(types.String)
+	},
+	"digitalocean.database.user.opensearchAcl.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseUserOpensearchAcl).GetPermission()).ToDataRes(types.String)
 	},
 	"digitalocean.database.replica.databaseId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseReplica).GetDatabaseId()).ToDataRes(types.String)
@@ -2185,8 +2481,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.loadBalancer.healthCheck": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetHealthCheck()).ToDataRes(types.Dict)
 	},
+	"digitalocean.loadBalancer.healthProbe": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancer).GetHealthProbe()).ToDataRes(types.Resource("digitalocean.loadBalancer.healthProbe"))
+	},
 	"digitalocean.loadBalancer.stickySessions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetStickySessions()).ToDataRes(types.Dict)
+	},
+	"digitalocean.loadBalancer.sessionAffinity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancer).GetSessionAffinity()).ToDataRes(types.Resource("digitalocean.loadBalancer.sessionAffinity"))
 	},
 	"digitalocean.loadBalancer.disableLetsEncryptDnsRecords": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetDisableLetsEncryptDnsRecords()).ToDataRes(types.Bool)
@@ -2230,11 +2532,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.loadBalancer.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetDomains()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.loadBalancer.globalDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancer).GetGlobalDomains()).ToDataRes(types.Array(types.Resource("digitalocean.loadBalancer.domain")))
+	},
 	"digitalocean.loadBalancer.domainCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetDomainCertificates()).ToDataRes(types.Array(types.Resource("digitalocean.certificate")))
 	},
 	"digitalocean.loadBalancer.glbSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetGlbSettings()).ToDataRes(types.Dict)
+	},
+	"digitalocean.loadBalancer.globalSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancer).GetGlobalSettings()).ToDataRes(types.Resource("digitalocean.loadBalancer.globalSettings"))
 	},
 	"digitalocean.loadBalancer.targetLoadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetTargetLoadBalancers()).ToDataRes(types.Array(types.Resource("digitalocean.loadBalancer")))
@@ -2262,6 +2570,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.loadBalancer.listener.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancerListener).GetCertificate()).ToDataRes(types.Resource("digitalocean.certificate"))
+	},
+	"digitalocean.loadBalancer.healthProbe.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetProtocol()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.healthProbe.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetPort()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.healthProbe.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetPath()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.healthProbe.checkIntervalSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetCheckIntervalSeconds()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.healthProbe.responseTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetResponseTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.healthProbe.healthyThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetHealthyThreshold()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.healthProbe.unhealthyThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetUnhealthyThreshold()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.healthProbe.proxyProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerHealthProbe).GetProxyProtocol()).ToDataRes(types.Bool)
+	},
+	"digitalocean.loadBalancer.sessionAffinity.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerSessionAffinity).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.sessionAffinity.cookieName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerSessionAffinity).GetCookieName()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.sessionAffinity.cookieTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerSessionAffinity).GetCookieTtlSeconds()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.globalSettings.targetProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerGlobalSettings).GetTargetProtocol()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.globalSettings.targetPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerGlobalSettings).GetTargetPort()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.globalSettings.cdnEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerGlobalSettings).GetCdnEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.loadBalancer.globalSettings.regionPriorities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerGlobalSettings).GetRegionPriorities()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"digitalocean.loadBalancer.globalSettings.failoverThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerGlobalSettings).GetFailoverThreshold()).ToDataRes(types.Int)
+	},
+	"digitalocean.loadBalancer.domain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.domain.isManaged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetIsManaged()).ToDataRes(types.Bool)
+	},
+	"digitalocean.loadBalancer.domain.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetCertificate()).ToDataRes(types.Resource("digitalocean.certificate"))
+	},
+	"digitalocean.loadBalancer.domain.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.loadBalancer.domain.verificationErrorReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetVerificationErrorReasons()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.loadBalancer.domain.sslValidationErrorReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancerDomain).GetSslValidationErrorReasons()).ToDataRes(types.Array(types.String))
 	},
 	"digitalocean.vpc.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanVpc).GetId()).ToDataRes(types.String)
@@ -2434,6 +2808,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.kubernetes.cluster.maintenancePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetMaintenancePolicy()).ToDataRes(types.Dict)
 	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetMaintenanceSchedule()).ToDataRes(types.Resource("digitalocean.kubernetes.cluster.maintenanceSchedule"))
+	},
 	"digitalocean.kubernetes.cluster.ipv4": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetIpv4()).ToDataRes(types.String)
 	},
@@ -2476,6 +2853,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.kubernetes.cluster.p2pOciRegistryEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetP2pOciRegistryEnabled()).ToDataRes(types.Bool)
 	},
+	"digitalocean.kubernetes.cluster.nfsCsiPluginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetNfsCsiPluginEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.kubernetes.cluster.nvidiaGpuDraDriverEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetNvidiaGpuDraDriverEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.kubernetes.cluster.amdGpuDraDriverEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetAmdGpuDraDriverEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.kubernetes.cluster.gpuOperatorReady": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetGpuOperatorReady()).ToDataRes(types.Bool)
+	},
+	"digitalocean.kubernetes.cluster.maxPodsPerNode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetMaxPodsPerNode()).ToDataRes(types.Int)
+	},
 	"digitalocean.kubernetes.cluster.workerSubnetUuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetWorkerSubnetUuid()).ToDataRes(types.String)
 	},
@@ -2500,6 +2892,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.kubernetes.cluster.nodePools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetNodePools()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.nodePool")))
 	},
+	"digitalocean.kubernetes.cluster.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetVolumes()).ToDataRes(types.Array(types.Resource("digitalocean.volume")))
+	},
+	"digitalocean.kubernetes.cluster.volumeSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetVolumeSnapshots()).ToDataRes(types.Array(types.Resource("digitalocean.snapshot")))
+	},
+	"digitalocean.kubernetes.cluster.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("digitalocean.loadBalancer")))
+	},
+	"digitalocean.kubernetes.cluster.statusMessages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetStatusMessages()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.statusMessage")))
+	},
 	"digitalocean.kubernetes.cluster.exposure": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetExposure()).ToDataRes(types.Resource("digitalocean.network.exposure"))
 	},
@@ -2508,6 +2912,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.kubernetes.cluster.lintDiagnostics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetLintDiagnostics()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.lintDiagnostic")))
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.day": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).GetDay()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).GetStartTime()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.duration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).GetDuration()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.statusMessage.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesStatusMessage).GetMessage()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.statusMessage.timestamp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesStatusMessage).GetTimestamp()).ToDataRes(types.Time)
 	},
 	"digitalocean.kubernetes.lintDiagnostic.clusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesLintDiagnostic).GetClusterId()).ToDataRes(types.String)
@@ -2572,8 +2991,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.kubernetes.nodePool.taints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesNodePool).GetTaints()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.kubernetes.nodePool.nodeTaints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesNodePool).GetNodeTaints()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.nodePool.taint")))
+	},
+	"digitalocean.kubernetes.nodePool.gpuPartitionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesNodePool).GetGpuPartitionMode()).ToDataRes(types.String)
+	},
 	"digitalocean.kubernetes.nodePool.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesNodePool).GetNodes()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.node")))
+	},
+	"digitalocean.kubernetes.nodePool.taint.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesNodePoolTaint).GetKey()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.nodePool.taint.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesNodePoolTaint).GetValue()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.nodePool.taint.effect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesNodePoolTaint).GetEffect()).ToDataRes(types.String)
 	},
 	"digitalocean.kubernetes.node.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesNode).GetId()).ToDataRes(types.String)
@@ -2682,6 +3116,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.certificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.certificate.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanCertificate).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("digitalocean.loadBalancer")))
+	},
+	"digitalocean.certificate.cdnEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanCertificate).GetCdnEndpoints()).ToDataRes(types.Array(types.Resource("digitalocean.cdn")))
 	},
 	"digitalocean.registry.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanRegistry).GetName()).ToDataRes(types.String)
@@ -2866,6 +3306,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.app.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanApp).GetDomains()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.app.customDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetCustomDomains()).ToDataRes(types.Array(types.Resource("digitalocean.app.domain")))
+	},
 	"digitalocean.app.deployments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanApp).GetDeployments()).ToDataRes(types.Array(types.Resource("digitalocean.app.deployment")))
 	},
@@ -2896,8 +3339,41 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.app.corsPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanApp).GetCorsPolicies()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.app.corsRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetCorsRules()).ToDataRes(types.Array(types.Resource("digitalocean.app.corsPolicy")))
+	},
 	"digitalocean.app.envVars": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanApp).GetEnvVars()).ToDataRes(types.Array(types.Dict))
+	},
+	"digitalocean.app.environmentVariables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetEnvironmentVariables()).ToDataRes(types.Array(types.Resource("digitalocean.app.envVar")))
+	},
+	"digitalocean.app.egressType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetEgressType()).ToDataRes(types.String)
+	},
+	"digitalocean.app.maintenanceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetMaintenanceEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.maintenanceArchived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetMaintenanceArchived()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.disableEdgeCache": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetDisableEdgeCache()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.disableEmailObfuscation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetDisableEmailObfuscation()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.features": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetFeatures()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetDatabases()).ToDataRes(types.Array(types.Resource("digitalocean.database")))
+	},
+	"digitalocean.app.databaseComponents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetDatabaseComponents()).ToDataRes(types.Array(types.Resource("digitalocean.app.databaseComponent")))
+	},
+	"digitalocean.app.health": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanApp).GetHealth()).ToDataRes(types.Array(types.Resource("digitalocean.app.componentHealth")))
 	},
 	"digitalocean.app.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanApp).GetVpc()).ToDataRes(types.Resource("digitalocean.vpc"))
@@ -2985,6 +3461,129 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.app.component.routes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanAppComponent).GetRoutes()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.component.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetProtocol()).ToDataRes(types.String)
+	},
+	"digitalocean.app.component.healthCheckHttpPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetHealthCheckHttpPath()).ToDataRes(types.String)
+	},
+	"digitalocean.app.component.healthCheckPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetHealthCheckPort()).ToDataRes(types.Int)
+	},
+	"digitalocean.app.component.livenessHealthCheckHttpPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetLivenessHealthCheckHttpPath()).ToDataRes(types.String)
+	},
+	"digitalocean.app.component.terminationGracePeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetTerminationGracePeriodSeconds()).ToDataRes(types.Int)
+	},
+	"digitalocean.app.component.runCommand": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetRunCommand()).ToDataRes(types.String)
+	},
+	"digitalocean.app.component.buildCommand": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetBuildCommand()).ToDataRes(types.String)
+	},
+	"digitalocean.app.component.dockerfilePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponent).GetDockerfilePath()).ToDataRes(types.String)
+	},
+	"digitalocean.app.envVar.component": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppEnvVar).GetComponent()).ToDataRes(types.Resource("digitalocean.app.component"))
+	},
+	"digitalocean.app.envVar.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppEnvVar).GetKey()).ToDataRes(types.String)
+	},
+	"digitalocean.app.envVar.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppEnvVar).GetScope()).ToDataRes(types.String)
+	},
+	"digitalocean.app.envVar.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppEnvVar).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.app.corsPolicy.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetPath()).ToDataRes(types.String)
+	},
+	"digitalocean.app.corsPolicy.component": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetComponent()).ToDataRes(types.Resource("digitalocean.app.component"))
+	},
+	"digitalocean.app.corsPolicy.allowOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetAllowOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.corsPolicy.allowMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetAllowMethods()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.corsPolicy.allowHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetAllowHeaders()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.corsPolicy.exposeHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetExposeHeaders()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.app.corsPolicy.maxAge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetMaxAge()).ToDataRes(types.String)
+	},
+	"digitalocean.app.corsPolicy.allowCredentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppCorsPolicy).GetAllowCredentials()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.domain.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.wildcard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetWildcard()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.domain.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetZone()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.minimumTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetMinimumTlsVersion()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.phase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetPhase()).ToDataRes(types.String)
+	},
+	"digitalocean.app.domain.certificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDomain).GetCertificateExpiresAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.app.databaseComponent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.app.databaseComponent.engine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetEngine()).ToDataRes(types.String)
+	},
+	"digitalocean.app.databaseComponent.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetVersion()).ToDataRes(types.String)
+	},
+	"digitalocean.app.databaseComponent.production": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetProduction()).ToDataRes(types.Bool)
+	},
+	"digitalocean.app.databaseComponent.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetCluster()).ToDataRes(types.Resource("digitalocean.database"))
+	},
+	"digitalocean.app.databaseComponent.dbName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetDbName()).ToDataRes(types.String)
+	},
+	"digitalocean.app.databaseComponent.dbUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppDatabaseComponent).GetDbUser()).ToDataRes(types.String)
+	},
+	"digitalocean.app.componentHealth.component": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetComponent()).ToDataRes(types.Resource("digitalocean.app.component"))
+	},
+	"digitalocean.app.componentHealth.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetState()).ToDataRes(types.String)
+	},
+	"digitalocean.app.componentHealth.cpuUsagePercent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetCpuUsagePercent()).ToDataRes(types.Float)
+	},
+	"digitalocean.app.componentHealth.memoryUsagePercent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetMemoryUsagePercent()).ToDataRes(types.Float)
+	},
+	"digitalocean.app.componentHealth.replicasDesired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetReplicasDesired()).ToDataRes(types.Int)
+	},
+	"digitalocean.app.componentHealth.replicasReady": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAppComponentHealth).GetReplicasReady()).ToDataRes(types.Int)
 	},
 	"digitalocean.app.logDestination.appId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanAppLogDestination).GetAppId()).ToDataRes(types.String)
@@ -3201,6 +3800,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.uptimeCheck.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanUptimeCheck).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.uptimeCheck.alerts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheck).GetAlerts()).ToDataRes(types.Array(types.Resource("digitalocean.uptimeCheck.alert")))
+	},
+	"digitalocean.uptimeCheck.regionStates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheck).GetRegionStates()).ToDataRes(types.Array(types.Resource("digitalocean.uptimeCheck.regionState")))
+	},
+	"digitalocean.uptimeCheck.previousOutage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheck).GetPreviousOutage()).ToDataRes(types.Resource("digitalocean.uptimeCheck.outage"))
+	},
+	"digitalocean.uptimeCheck.alert.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.alert.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.alert.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.alert.threshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetThreshold()).ToDataRes(types.Int)
+	},
+	"digitalocean.uptimeCheck.alert.comparison": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetComparison()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.alert.period": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetPeriod()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.alert.emails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetEmails()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.uptimeCheck.alert.slackChannels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckAlert).GetSlackChannels()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.uptimeCheck.regionState.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckRegionState).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.regionState.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckRegionState).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.regionState.statusChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckRegionState).GetStatusChangedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.uptimeCheck.regionState.thirtyDayUptimePercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckRegionState).GetThirtyDayUptimePercentage()).ToDataRes(types.Float)
+	},
+	"digitalocean.uptimeCheck.outage.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckOutage).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.uptimeCheck.outage.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckOutage).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.uptimeCheck.outage.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckOutage).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.uptimeCheck.outage.durationSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanUptimeCheckOutage).GetDurationSeconds()).ToDataRes(types.Int)
 	},
 	"digitalocean.cdn.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanCdn).GetId()).ToDataRes(types.String)
@@ -3592,6 +4248,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.vpcNatGateway.ingressVpcs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanVpcNatGateway).GetIngressVpcs()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.vpcNatGateway.attachments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanVpcNatGateway).GetAttachments()).ToDataRes(types.Array(types.Resource("digitalocean.vpcNatGateway.attachment")))
+	},
 	"digitalocean.vpcNatGateway.egressPublicGatewayIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanVpcNatGateway).GetEgressPublicGatewayIps()).ToDataRes(types.Array(types.String))
 	},
@@ -3615,6 +4274,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.vpcNatGateway.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanVpcNatGateway).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.vpcNatGateway.attachment.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanVpcNatGatewayAttachment).GetVpc()).ToDataRes(types.Resource("digitalocean.vpc"))
+	},
+	"digitalocean.vpcNatGateway.attachment.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanVpcNatGatewayAttachment).GetSubnet()).ToDataRes(types.Resource("digitalocean.vpc.subnet"))
+	},
+	"digitalocean.vpcNatGateway.attachment.gatewayIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanVpcNatGatewayAttachment).GetGatewayIp()).ToDataRes(types.String)
+	},
+	"digitalocean.vpcNatGateway.attachment.defaultGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanVpcNatGatewayAttachment).GetDefaultGateway()).ToDataRes(types.Bool)
 	},
 	"digitalocean.nfs.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanNfs).GetId()).ToDataRes(types.String)
@@ -3793,6 +4464,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.dropletAutoscalePool.dropletTemplate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDropletAutoscalePool).GetDropletTemplate()).ToDataRes(types.Dict)
 	},
+	"digitalocean.dropletAutoscalePool.template": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePool).GetTemplate()).ToDataRes(types.Resource("digitalocean.dropletAutoscalePool.template"))
+	},
+	"digitalocean.dropletAutoscalePool.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePool).GetHistory()).ToDataRes(types.Array(types.Resource("digitalocean.dropletAutoscalePool.historyEvent")))
+	},
 	"digitalocean.dropletAutoscalePool.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDropletAutoscalePool).GetMembers()).ToDataRes(types.Array(types.Resource("digitalocean.droplet")))
 	},
@@ -3807,6 +4484,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.dropletAutoscalePool.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDropletAutoscalePool).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.dropletAutoscalePool.template.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetSize()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.template.dropletSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetDropletSize()).ToDataRes(types.Resource("digitalocean.size"))
+	},
+	"digitalocean.dropletAutoscalePool.template.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.template.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetImage()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.template.customImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetCustomImage()).ToDataRes(types.Resource("digitalocean.image"))
+	},
+	"digitalocean.dropletAutoscalePool.template.sshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetSshKeys()).ToDataRes(types.Array(types.Resource("digitalocean.sshKey")))
+	},
+	"digitalocean.dropletAutoscalePool.template.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetVpc()).ToDataRes(types.Resource("digitalocean.vpc"))
+	},
+	"digitalocean.dropletAutoscalePool.template.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetProject()).ToDataRes(types.Resource("digitalocean.project"))
+	},
+	"digitalocean.dropletAutoscalePool.template.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.dropletAutoscalePool.template.ipv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetIpv6()).ToDataRes(types.Bool)
+	},
+	"digitalocean.dropletAutoscalePool.template.publicNetworking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetPublicNetworking()).ToDataRes(types.Bool)
+	},
+	"digitalocean.dropletAutoscalePool.template.withDropletAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).GetWithDropletAgent()).ToDataRes(types.Bool)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.currentInstanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetCurrentInstanceCount()).ToDataRes(types.Int)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.desiredInstanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetDesiredInstanceCount()).ToDataRes(types.Int)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.reason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetReason()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.errorReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetErrorReason()).ToDataRes(types.String)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.gradientai.agents": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanGradientai).GetAgents()).ToDataRes(types.Array(types.Resource("digitalocean.gradientai.agent")))
@@ -4558,6 +5295,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.securityScan.finding.affectedResources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanSecurityScanFinding).GetAffectedResources()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.securityScan.finding.impactedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanFinding).GetImpactedResources()).ToDataRes(types.Array(types.Resource("digitalocean.securityScan.affectedResource")))
+	},
+	"digitalocean.securityScan.affectedResource.urn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetUrn()).ToDataRes(types.String)
+	},
+	"digitalocean.securityScan.affectedResource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.securityScan.affectedResource.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.securityScan.affectedResource.droplet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetDroplet()).ToDataRes(types.Resource("digitalocean.droplet"))
+	},
+	"digitalocean.securityScan.affectedResource.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetDatabase()).ToDataRes(types.Resource("digitalocean.database"))
+	},
+	"digitalocean.securityScan.affectedResource.kubernetesCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetKubernetesCluster()).ToDataRes(types.Resource("digitalocean.kubernetes.cluster"))
+	},
+	"digitalocean.securityScan.affectedResource.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSecurityScanAffectedResource).GetLoadBalancer()).ToDataRes(types.Resource("digitalocean.loadBalancer"))
+	},
 	"digitalocean.byoipPrefix.uuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanByoipPrefix).GetUuid()).ToDataRes(types.String)
 	},
@@ -4639,6 +5400,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.partnerAttachment.bgp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanPartnerAttachment).GetBgp()).ToDataRes(types.Dict)
 	},
+	"digitalocean.partnerAttachment.bgpPeering": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanPartnerAttachment).GetBgpPeering()).ToDataRes(types.Resource("digitalocean.partnerAttachment.bgpPeering"))
+	},
 	"digitalocean.partnerAttachment.parentUuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanPartnerAttachment).GetParentUuid()).ToDataRes(types.String)
 	},
@@ -4657,6 +5421,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.partnerAttachment.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanPartnerAttachment).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"digitalocean.partnerAttachment.bgpPeering.localAsn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).GetLocalAsn()).ToDataRes(types.Int)
+	},
+	"digitalocean.partnerAttachment.bgpPeering.localRouterIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).GetLocalRouterIp()).ToDataRes(types.String)
+	},
+	"digitalocean.partnerAttachment.bgpPeering.peerAsn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).GetPeerAsn()).ToDataRes(types.Int)
+	},
+	"digitalocean.partnerAttachment.bgpPeering.peerRouterIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).GetPeerRouterIp()).ToDataRes(types.String)
+	},
 	"digitalocean.billing.accountBalance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanBilling).GetAccountBalance()).ToDataRes(types.String)
 	},
@@ -4668,6 +5444,69 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.billing.generatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanBilling).GetGeneratedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.billing.invoices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBilling).GetInvoices()).ToDataRes(types.Array(types.Resource("digitalocean.billing.invoice")))
+	},
+	"digitalocean.billing.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBilling).GetHistory()).ToDataRes(types.Array(types.Resource("digitalocean.billing.historyEntry")))
+	},
+	"digitalocean.billing.invoice.uuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingInvoice).GetUuid()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.invoice.amount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingInvoice).GetAmount()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.invoice.period": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingInvoice).GetPeriod()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.invoice.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingInvoice).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.billing.historyEntry.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingHistoryEntry).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.historyEntry.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingHistoryEntry).GetDescription()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.historyEntry.amount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingHistoryEntry).GetAmount()).ToDataRes(types.String)
+	},
+	"digitalocean.billing.historyEntry.date": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingHistoryEntry).GetDate()).ToDataRes(types.Time)
+	},
+	"digitalocean.billing.historyEntry.invoice": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanBillingHistoryEntry).GetInvoice()).ToDataRes(types.Resource("digitalocean.billing.invoice"))
+	},
+	"digitalocean.action.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetId()).ToDataRes(types.Int)
+	},
+	"digitalocean.action.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.action.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.action.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.action.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.action.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetResourceType()).ToDataRes(types.String)
+	},
+	"digitalocean.action.resourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetResourceId()).ToDataRes(types.Int)
+	},
+	"digitalocean.action.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.action.droplet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetDroplet()).ToDataRes(types.Resource("digitalocean.droplet"))
+	},
+	"digitalocean.action.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanAction).GetImage()).ToDataRes(types.Resource("digitalocean.image"))
 	},
 }
 
@@ -4719,6 +5558,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.actionGatewayMcpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).ActionGatewayMcpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).ActionGatewayEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.insightsAlertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4899,6 +5742,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.billing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).Billing, ok = plugin.RawToTValue[*mqlDigitaloceanBilling](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.teams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5201,6 +6048,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanMicroDroplet).EgressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.microDroplet.egressAllowRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanMicroDroplet).EgressAllowRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.microDroplet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanMicroDroplet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -5219,6 +6070,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.microDroplet.accessTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanMicroDroplet).AccessTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.microDroplet.egressRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanMicroDropletEgressRule).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.microDroplet.egressRule.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanMicroDropletEgressRule).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.microDroplet.egressRule.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanMicroDropletEgressRule).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"digitalocean.microDroplet.accessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5567,6 +6430,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.actionGatewayProviderCredential.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanActionGatewayProviderCredential).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.mcpUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).McpUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.isUserDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).IsUserDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.actorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).ActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.owningUserUuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).OwningUserUuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.headVersionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).HeadVersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyDefaultAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).PolicyDefaultAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).PolicyRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).Vpc, ok = plugin.RawToTValue[*mqlDigitaloceanVpc](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.tool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).Tool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.match": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).Match, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.actionGatewayEndpoint.policyRule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanActionGatewayEndpointPolicyRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"digitalocean.actionGatewayMcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6149,6 +7084,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanDatabase).FirewallRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.database.trustedSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabase).TrustedSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.database.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabase).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -6187,6 +7126,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.database.maintenanceWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabase).MaintenanceWindow, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabase).MaintenanceSchedule, ok = plugin.RawToTValue[*mqlDigitaloceanDatabaseMaintenanceSchedule](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabase).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6311,6 +7258,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.database.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabase).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.database.firewallRule.uuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).Uuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.droplet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).Droplet, ok = plugin.RawToTValue[*mqlDigitaloceanDroplet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.kubernetesCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).KubernetesCluster, ok = plugin.RawToTValue[*mqlDigitaloceanKubernetesCluster](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.app": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).App, ok = plugin.RawToTValue[*mqlDigitaloceanApp](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.firewallRule.tag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseFirewallRule).Tag, ok = plugin.RawToTValue[*mqlDigitaloceanTag](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule.day": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).Day, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule.hour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).Hour, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule.pending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).Pending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.maintenanceSchedule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseMaintenanceSchedule).Description, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.event.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseEvent).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.database.event.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseEvent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.event.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseEvent).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.event.eventType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseEvent).EventType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.event.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseEvent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.topic.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6469,8 +7492,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanDatabaseUser).KafkaAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.database.user.kafkaTopicGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUser).KafkaTopicGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.database.user.opensearchAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabaseUser).OpensearchAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.opensearchIndexGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUser).OpensearchIndexGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.user.mongoDatabases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6479,6 +7510,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.database.user.mongoRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabaseUser).MongoRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.kafkaAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserKafkaAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.database.user.kafkaAcl.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserKafkaAcl).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.kafkaAcl.topic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserKafkaAcl).Topic, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.kafkaAcl.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserKafkaAcl).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.opensearchAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserOpensearchAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.database.user.opensearchAcl.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserOpensearchAcl).Index, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.user.opensearchAcl.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseUserOpensearchAcl).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.replica.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6885,8 +7944,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanLoadBalancer).HealthCheck, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.loadBalancer.healthProbe": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancer).HealthProbe, ok = plugin.RawToTValue[*mqlDigitaloceanLoadBalancerHealthProbe](v.Value, v.Error)
+		return
+	},
 	"digitalocean.loadBalancer.stickySessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanLoadBalancer).StickySessions, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.sessionAffinity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancer).SessionAffinity, ok = plugin.RawToTValue[*mqlDigitaloceanLoadBalancerSessionAffinity](v.Value, v.Error)
 		return
 	},
 	"digitalocean.loadBalancer.disableLetsEncryptDnsRecords": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6945,12 +8012,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanLoadBalancer).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.loadBalancer.globalDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancer).GlobalDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.loadBalancer.domainCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanLoadBalancer).DomainCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.loadBalancer.glbSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanLoadBalancer).GlbSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancer).GlobalSettings, ok = plugin.RawToTValue[*mqlDigitaloceanLoadBalancerGlobalSettings](v.Value, v.Error)
 		return
 	},
 	"digitalocean.loadBalancer.targetLoadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6991,6 +8066,110 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.loadBalancer.listener.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanLoadBalancerListener).Certificate, ok = plugin.RawToTValue[*mqlDigitaloceanCertificate](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.checkIntervalSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).CheckIntervalSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.responseTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).ResponseTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.healthyThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).HealthyThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.unhealthyThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).UnhealthyThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.healthProbe.proxyProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerHealthProbe).ProxyProtocol, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.sessionAffinity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerSessionAffinity).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.loadBalancer.sessionAffinity.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerSessionAffinity).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.sessionAffinity.cookieName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerSessionAffinity).CookieName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.sessionAffinity.cookieTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerSessionAffinity).CookieTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.targetProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).TargetProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.targetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).TargetPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.cdnEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).CdnEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.regionPriorities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).RegionPriorities, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.globalSettings.failoverThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerGlobalSettings).FailoverThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.loadBalancer.domain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.isManaged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).IsManaged, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).Certificate, ok = plugin.RawToTValue[*mqlDigitaloceanCertificate](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.verificationErrorReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).VerificationErrorReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.loadBalancer.domain.sslValidationErrorReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancerDomain).SslValidationErrorReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7245,6 +8424,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanKubernetesCluster).MaintenancePolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).MaintenanceSchedule, ok = plugin.RawToTValue[*mqlDigitaloceanKubernetesClusterMaintenanceSchedule](v.Value, v.Error)
+		return
+	},
 	"digitalocean.kubernetes.cluster.ipv4": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesCluster).Ipv4, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -7301,6 +8484,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanKubernetesCluster).P2pOciRegistryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"digitalocean.kubernetes.cluster.nfsCsiPluginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).NfsCsiPluginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.nvidiaGpuDraDriverEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).NvidiaGpuDraDriverEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.amdGpuDraDriverEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).AmdGpuDraDriverEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.gpuOperatorReady": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).GpuOperatorReady, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.maxPodsPerNode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).MaxPodsPerNode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"digitalocean.kubernetes.cluster.workerSubnetUuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesCluster).WorkerSubnetUuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -7333,6 +8536,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanKubernetesCluster).NodePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.kubernetes.cluster.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.volumeSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).VolumeSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.statusMessages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).StatusMessages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.kubernetes.cluster.exposure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesCluster).Exposure, ok = plugin.RawToTValue[*mqlDigitaloceanNetworkExposure](v.Value, v.Error)
 		return
@@ -7343,6 +8562,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.kubernetes.cluster.lintDiagnostics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesCluster).LintDiagnostics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.day": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).Day, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).StartTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.maintenanceSchedule.duration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule).Duration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.statusMessage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesStatusMessage).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.kubernetes.statusMessage.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesStatusMessage).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.statusMessage.timestamp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesStatusMessage).Timestamp, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.kubernetes.lintDiagnostic.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7437,8 +8684,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanKubernetesNodePool).Taints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.kubernetes.nodePool.nodeTaints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePool).NodeTaints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.nodePool.gpuPartitionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePool).GpuPartitionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"digitalocean.kubernetes.nodePool.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesNodePool).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.nodePool.taint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePoolTaint).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.kubernetes.nodePool.taint.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePoolTaint).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.nodePool.taint.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePoolTaint).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.nodePool.taint.effect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesNodePoolTaint).Effect, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"digitalocean.kubernetes.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7603,6 +8874,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.certificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.certificate.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanCertificate).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.certificate.cdnEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanCertificate).CdnEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.registry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7877,6 +9156,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanApp).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.app.customDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).CustomDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.app.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanApp).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -7917,8 +9200,52 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanApp).CorsPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.app.corsRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).CorsRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.app.envVars": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanApp).EnvVars, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.environmentVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).EnvironmentVariables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.egressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).EgressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.maintenanceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).MaintenanceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.maintenanceArchived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).MaintenanceArchived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.disableEdgeCache": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).DisableEdgeCache, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.disableEmailObfuscation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).DisableEmailObfuscation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.features": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).Features, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).DatabaseComponents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.health": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanApp).Health, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.app.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8039,6 +9366,190 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.app.component.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanAppComponent).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.healthCheckHttpPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).HealthCheckHttpPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.healthCheckPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).HealthCheckPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.livenessHealthCheckHttpPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).LivenessHealthCheckHttpPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.terminationGracePeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).TerminationGracePeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.runCommand": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).RunCommand, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.buildCommand": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).BuildCommand, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.component.dockerfilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponent).DockerfilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.envVar.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppEnvVar).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.app.envVar.component": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppEnvVar).Component, ok = plugin.RawToTValue[*mqlDigitaloceanAppComponent](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.envVar.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppEnvVar).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.envVar.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppEnvVar).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.envVar.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppEnvVar).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.app.corsPolicy.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.component": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).Component, ok = plugin.RawToTValue[*mqlDigitaloceanAppComponent](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.allowOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).AllowOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.allowMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).AllowMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.allowHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).AllowHeaders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.exposeHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).ExposeHeaders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.maxAge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).MaxAge, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.corsPolicy.allowCredentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppCorsPolicy).AllowCredentials, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.app.domain.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.wildcard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Wildcard, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.minimumTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).MinimumTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.phase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).Phase, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.domain.certificateExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDomain).CertificateExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.app.databaseComponent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).Engine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.production": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).Production, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).Cluster, ok = plugin.RawToTValue[*mqlDigitaloceanDatabase](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.dbName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).DbName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.databaseComponent.dbUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppDatabaseComponent).DbUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.app.componentHealth.component": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).Component, ok = plugin.RawToTValue[*mqlDigitaloceanAppComponent](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.cpuUsagePercent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).CpuUsagePercent, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.memoryUsagePercent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).MemoryUsagePercent, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.replicasDesired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).ReplicasDesired, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.app.componentHealth.replicasReady": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAppComponentHealth).ReplicasReady, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"digitalocean.app.logDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8355,6 +9866,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.uptimeCheck.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanUptimeCheck).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheck).Alerts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.regionStates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheck).RegionStates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.previousOutage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheck).PreviousOutage, ok = plugin.RawToTValue[*mqlDigitaloceanUptimeCheckOutage](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.threshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Threshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.comparison": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Comparison, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.period": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Period, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.emails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).Emails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.alert.slackChannels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckAlert).SlackChannels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.regionState.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckRegionState).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.uptimeCheck.regionState.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckRegionState).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.regionState.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckRegionState).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.regionState.statusChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckRegionState).StatusChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.regionState.thirtyDayUptimePercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckRegionState).ThirtyDayUptimePercentage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.outage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckOutage).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.uptimeCheck.outage.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckOutage).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.outage.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckOutage).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.outage.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckOutage).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.uptimeCheck.outage.durationSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanUptimeCheckOutage).DurationSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"digitalocean.cdn.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8933,6 +10532,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanVpcNatGateway).IngressVpcs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.vpcNatGateway.attachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGateway).Attachments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.vpcNatGateway.egressPublicGatewayIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanVpcNatGateway).EgressPublicGatewayIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -8963,6 +10566,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.vpcNatGateway.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanVpcNatGateway).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.vpcNatGateway.attachment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGatewayAttachment).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.vpcNatGateway.attachment.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGatewayAttachment).Vpc, ok = plugin.RawToTValue[*mqlDigitaloceanVpc](v.Value, v.Error)
+		return
+	},
+	"digitalocean.vpcNatGateway.attachment.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGatewayAttachment).Subnet, ok = plugin.RawToTValue[*mqlDigitaloceanVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.vpcNatGateway.attachment.gatewayIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGatewayAttachment).GatewayIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.vpcNatGateway.attachment.defaultGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanVpcNatGatewayAttachment).DefaultGateway, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"digitalocean.nfs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9225,6 +10848,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanDropletAutoscalePool).DropletTemplate, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.dropletAutoscalePool.template": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePool).Template, ok = plugin.RawToTValue[*mqlDigitaloceanDropletAutoscalePoolTemplate](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePool).History, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.dropletAutoscalePool.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDropletAutoscalePool).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9243,6 +10874,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.dropletAutoscalePool.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDropletAutoscalePool).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Size, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.dropletSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).DropletSize, ok = plugin.RawToTValue[*mqlDigitaloceanSize](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Image, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.customImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).CustomImage, ok = plugin.RawToTValue[*mqlDigitaloceanImage](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Vpc, ok = plugin.RawToTValue[*mqlDigitaloceanVpc](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Project, ok = plugin.RawToTValue[*mqlDigitaloceanProject](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.ipv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).Ipv6, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.publicNetworking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).PublicNetworking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.template.withDropletAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolTemplate).WithDropletAgent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.currentInstanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).CurrentInstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.desiredInstanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).DesiredInstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.reason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).Reason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.errorReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).ErrorReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.dropletAutoscalePool.historyEvent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDropletAutoscalePoolHistoryEvent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.gradientai.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10325,6 +12044,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanSecurityScanFinding).AffectedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.securityScan.finding.impactedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanFinding).ImpactedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.urn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).Urn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.droplet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).Droplet, ok = plugin.RawToTValue[*mqlDigitaloceanDroplet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).Database, ok = plugin.RawToTValue[*mqlDigitaloceanDatabase](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.kubernetesCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).KubernetesCluster, ok = plugin.RawToTValue[*mqlDigitaloceanKubernetesCluster](v.Value, v.Error)
+		return
+	},
+	"digitalocean.securityScan.affectedResource.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSecurityScanAffectedResource).LoadBalancer, ok = plugin.RawToTValue[*mqlDigitaloceanLoadBalancer](v.Value, v.Error)
+		return
+	},
 	"digitalocean.byoipPrefix.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanByoipPrefix).__id, ok = v.Value.(string)
 		return
@@ -10445,6 +12200,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanPartnerAttachment).Bgp, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.partnerAttachment.bgpPeering": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachment).BgpPeering, ok = plugin.RawToTValue[*mqlDigitaloceanPartnerAttachmentBgpPeering](v.Value, v.Error)
+		return
+	},
 	"digitalocean.partnerAttachment.parentUuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanPartnerAttachment).ParentUuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -10469,6 +12228,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanPartnerAttachment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"digitalocean.partnerAttachment.bgpPeering.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.partnerAttachment.bgpPeering.localAsn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).LocalAsn, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.partnerAttachment.bgpPeering.localRouterIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).LocalRouterIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.partnerAttachment.bgpPeering.peerAsn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).PeerAsn, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.partnerAttachment.bgpPeering.peerRouterIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanPartnerAttachmentBgpPeering).PeerRouterIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"digitalocean.billing.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanBilling).__id, ok = v.Value.(string)
 		return
@@ -10487,6 +12266,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.billing.generatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanBilling).GeneratedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.invoices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBilling).Invoices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBilling).History, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.invoice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingInvoice).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.billing.invoice.uuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingInvoice).Uuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.invoice.amount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingInvoice).Amount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.invoice.period": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingInvoice).Period, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.invoice.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingInvoice).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.historyEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.billing.historyEntry.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.historyEntry.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.historyEntry.amount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).Amount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.historyEntry.date": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).Date, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.billing.historyEntry.invoice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanBillingHistoryEntry).Invoice, ok = plugin.RawToTValue[*mqlDigitaloceanBillingInvoice](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.action.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.resourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).ResourceId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.droplet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Droplet, ok = plugin.RawToTValue[*mqlDigitaloceanDroplet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.action.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanAction).Image, ok = plugin.RawToTValue[*mqlDigitaloceanImage](v.Value, v.Error)
 		return
 	},
 }
@@ -10527,6 +12402,7 @@ type mqlDigitalocean struct {
 	ActionGatewayConnections         plugin.TValue[[]any]
 	ActionGatewayProviderCredentials plugin.TValue[[]any]
 	ActionGatewayMcpServers          plugin.TValue[[]any]
+	ActionGatewayEndpoints           plugin.TValue[[]any]
 	InsightsAlertRules               plugin.TValue[[]any]
 	InsightsNotificationChannels     plugin.TValue[[]any]
 	InsightsLogExportPolicies        plugin.TValue[[]any]
@@ -10572,6 +12448,7 @@ type mqlDigitalocean struct {
 	PartnerAttachments               plugin.TValue[[]any]
 	Secrets                          plugin.TValue[[]any]
 	Billing                          plugin.TValue[*mqlDigitaloceanBilling]
+	Actions                          plugin.TValue[[]any]
 	Teams                            plugin.TValue[[]any]
 }
 
@@ -10753,6 +12630,22 @@ func (c *mqlDigitalocean) GetActionGatewayMcpServers() *plugin.TValue[[]any] {
 		}
 
 		return c.actionGatewayMcpServers()
+	})
+}
+
+func (c *mqlDigitalocean) GetActionGatewayEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActionGatewayEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "actionGatewayEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.actionGatewayEndpoints()
 	})
 }
 
@@ -11466,6 +13359,22 @@ func (c *mqlDigitalocean) GetBilling() *plugin.TValue[*mqlDigitaloceanBilling] {
 	})
 }
 
+func (c *mqlDigitalocean) GetActions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Actions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "actions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.actions()
+	})
+}
+
 func (c *mqlDigitalocean) GetTeams() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Teams, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -11962,6 +13871,7 @@ type mqlDigitaloceanMicroDroplet struct {
 	AutoResumeEnabled    plugin.TValue[bool]
 	EgressDefaultAction  plugin.TValue[string]
 	EgressRules          plugin.TValue[[]any]
+	EgressAllowRules     plugin.TValue[[]any]
 	CreatedAt            plugin.TValue[*time.Time]
 	ForkId               plugin.TValue[string]
 	ForkedFrom           plugin.TValue[*mqlDigitaloceanMicroDroplet]
@@ -12091,6 +14001,22 @@ func (c *mqlDigitaloceanMicroDroplet) GetEgressRules() *plugin.TValue[[]any] {
 	return &c.EgressRules
 }
 
+func (c *mqlDigitaloceanMicroDroplet) GetEgressAllowRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EgressAllowRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.microDroplet", c.__id, "egressAllowRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.egressAllowRules()
+	})
+}
+
 func (c *mqlDigitaloceanMicroDroplet) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -12145,6 +14071,55 @@ func (c *mqlDigitaloceanMicroDroplet) GetAccessTokens() *plugin.TValue[[]any] {
 
 		return c.accessTokens()
 	})
+}
+
+// mqlDigitaloceanMicroDropletEgressRule for the digitalocean.microDroplet.egressRule resource
+type mqlDigitaloceanMicroDropletEgressRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanMicroDropletEgressRuleInternal it will be used here
+	Domain plugin.TValue[string]
+	Ip     plugin.TValue[string]
+}
+
+// createDigitaloceanMicroDropletEgressRule creates a new instance of this resource
+func createDigitaloceanMicroDropletEgressRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanMicroDropletEgressRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.microDroplet.egressRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanMicroDropletEgressRule) MqlName() string {
+	return "digitalocean.microDroplet.egressRule"
+}
+
+func (c *mqlDigitaloceanMicroDropletEgressRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanMicroDropletEgressRule) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlDigitaloceanMicroDropletEgressRule) GetIp() *plugin.TValue[string] {
+	return &c.Ip
 }
 
 // mqlDigitaloceanMicroDropletAccessToken for the digitalocean.microDroplet.accessToken resource
@@ -12888,6 +14863,176 @@ func (c *mqlDigitaloceanActionGatewayProviderCredential) GetCreatedAt() *plugin.
 
 func (c *mqlDigitaloceanActionGatewayProviderCredential) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanActionGatewayEndpoint for the digitalocean.actionGatewayEndpoint resource
+type mqlDigitaloceanActionGatewayEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanActionGatewayEndpointInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	McpUrl              plugin.TValue[string]
+	IsDefault           plugin.TValue[bool]
+	IsUserDefault       plugin.TValue[bool]
+	ActorId             plugin.TValue[string]
+	OwningUserUuid      plugin.TValue[string]
+	HeadVersionNumber   plugin.TValue[int64]
+	PolicyDefaultAction plugin.TValue[string]
+	PolicyRules         plugin.TValue[[]any]
+	Vpc                 plugin.TValue[*mqlDigitaloceanVpc]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanActionGatewayEndpoint creates a new instance of this resource
+func createDigitaloceanActionGatewayEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanActionGatewayEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.actionGatewayEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) MqlName() string {
+	return "digitalocean.actionGatewayEndpoint"
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetMcpUrl() *plugin.TValue[string] {
+	return &c.McpUrl
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetIsUserDefault() *plugin.TValue[bool] {
+	return &c.IsUserDefault
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetActorId() *plugin.TValue[string] {
+	return &c.ActorId
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetOwningUserUuid() *plugin.TValue[string] {
+	return &c.OwningUserUuid
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetHeadVersionNumber() *plugin.TValue[int64] {
+	return &c.HeadVersionNumber
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetPolicyDefaultAction() *plugin.TValue[string] {
+	return &c.PolicyDefaultAction
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetPolicyRules() *plugin.TValue[[]any] {
+	return &c.PolicyRules
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetVpc() *plugin.TValue[*mqlDigitaloceanVpc] {
+	return plugin.GetOrCompute[*mqlDigitaloceanVpc](&c.Vpc, func() (*mqlDigitaloceanVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.actionGatewayEndpoint", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanActionGatewayEndpointPolicyRule for the digitalocean.actionGatewayEndpoint.policyRule resource
+type mqlDigitaloceanActionGatewayEndpointPolicyRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanActionGatewayEndpointPolicyRuleInternal it will be used here
+	Tool   plugin.TValue[string]
+	Match  plugin.TValue[map[string]any]
+	Action plugin.TValue[string]
+}
+
+// createDigitaloceanActionGatewayEndpointPolicyRule creates a new instance of this resource
+func createDigitaloceanActionGatewayEndpointPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanActionGatewayEndpointPolicyRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.actionGatewayEndpoint.policyRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpointPolicyRule) MqlName() string {
+	return "digitalocean.actionGatewayEndpoint.policyRule"
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpointPolicyRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpointPolicyRule) GetTool() *plugin.TValue[string] {
+	return &c.Tool
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpointPolicyRule) GetMatch() *plugin.TValue[map[string]any] {
+	return &c.Match
+}
+
+func (c *mqlDigitaloceanActionGatewayEndpointPolicyRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
 }
 
 // mqlDigitaloceanActionGatewayMcpServer for the digitalocean.actionGatewayMcpServer resource
@@ -14239,6 +16384,7 @@ type mqlDigitaloceanDatabase struct {
 	Vpc                              plugin.TValue[*mqlDigitaloceanVpc]
 	Tags                             plugin.TValue[[]any]
 	FirewallRules                    plugin.TValue[[]any]
+	TrustedSources                   plugin.TValue[[]any]
 	InternetReachable                plugin.TValue[bool]
 	ConnectionHost                   plugin.TValue[string]
 	ConnectionPort                   plugin.TValue[int64]
@@ -14249,6 +16395,8 @@ type mqlDigitaloceanDatabase struct {
 	EvictionPolicy                   plugin.TValue[string]
 	SqlMode                          plugin.TValue[string]
 	MaintenanceWindow                plugin.TValue[any]
+	MaintenanceSchedule              plugin.TValue[*mqlDigitaloceanDatabaseMaintenanceSchedule]
+	Events                           plugin.TValue[[]any]
 	Users                            plugin.TValue[[]any]
 	Replicas                         plugin.TValue[[]any]
 	Pools                            plugin.TValue[[]any]
@@ -14425,6 +16573,22 @@ func (c *mqlDigitaloceanDatabase) GetFirewallRules() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDigitaloceanDatabase) GetTrustedSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database", c.__id, "trustedSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedSources()
+	})
+}
+
 func (c *mqlDigitaloceanDatabase) GetInternetReachable() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
 		return c.internetReachable()
@@ -14469,6 +16633,38 @@ func (c *mqlDigitaloceanDatabase) GetSqlMode() *plugin.TValue[string] {
 
 func (c *mqlDigitaloceanDatabase) GetMaintenanceWindow() *plugin.TValue[any] {
 	return &c.MaintenanceWindow
+}
+
+func (c *mqlDigitaloceanDatabase) GetMaintenanceSchedule() *plugin.TValue[*mqlDigitaloceanDatabaseMaintenanceSchedule] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDatabaseMaintenanceSchedule](&c.MaintenanceSchedule, func() (*mqlDigitaloceanDatabaseMaintenanceSchedule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database", c.__id, "maintenanceSchedule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDatabaseMaintenanceSchedule), nil
+			}
+		}
+
+		return c.maintenanceSchedule()
+	})
+}
+
+func (c *mqlDigitaloceanDatabase) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
 }
 
 func (c *mqlDigitaloceanDatabase) GetUsers() *plugin.TValue[[]any] {
@@ -14701,6 +16897,251 @@ func (c *mqlDigitaloceanDatabase) GetTopics() *plugin.TValue[[]any] {
 
 		return c.topics()
 	})
+}
+
+// mqlDigitaloceanDatabaseFirewallRule for the digitalocean.database.firewallRule resource
+type mqlDigitaloceanDatabaseFirewallRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDatabaseFirewallRuleInternal it will be used here
+	Uuid              plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Value             plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	Droplet           plugin.TValue[*mqlDigitaloceanDroplet]
+	KubernetesCluster plugin.TValue[*mqlDigitaloceanKubernetesCluster]
+	App               plugin.TValue[*mqlDigitaloceanApp]
+	Tag               plugin.TValue[*mqlDigitaloceanTag]
+}
+
+// createDigitaloceanDatabaseFirewallRule creates a new instance of this resource
+func createDigitaloceanDatabaseFirewallRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDatabaseFirewallRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.database.firewallRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) MqlName() string {
+	return "digitalocean.database.firewallRule"
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetUuid() *plugin.TValue[string] {
+	return &c.Uuid
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetDroplet() *plugin.TValue[*mqlDigitaloceanDroplet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDroplet](&c.Droplet, func() (*mqlDigitaloceanDroplet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.firewallRule", c.__id, "droplet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDroplet), nil
+			}
+		}
+
+		return c.droplet()
+	})
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetKubernetesCluster() *plugin.TValue[*mqlDigitaloceanKubernetesCluster] {
+	return plugin.GetOrCompute[*mqlDigitaloceanKubernetesCluster](&c.KubernetesCluster, func() (*mqlDigitaloceanKubernetesCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.firewallRule", c.__id, "kubernetesCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanKubernetesCluster), nil
+			}
+		}
+
+		return c.kubernetesCluster()
+	})
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetApp() *plugin.TValue[*mqlDigitaloceanApp] {
+	return plugin.GetOrCompute[*mqlDigitaloceanApp](&c.App, func() (*mqlDigitaloceanApp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.firewallRule", c.__id, "app")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanApp), nil
+			}
+		}
+
+		return c.app()
+	})
+}
+
+func (c *mqlDigitaloceanDatabaseFirewallRule) GetTag() *plugin.TValue[*mqlDigitaloceanTag] {
+	return plugin.GetOrCompute[*mqlDigitaloceanTag](&c.Tag, func() (*mqlDigitaloceanTag, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.firewallRule", c.__id, "tag")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanTag), nil
+			}
+		}
+
+		return c.tag()
+	})
+}
+
+// mqlDigitaloceanDatabaseMaintenanceSchedule for the digitalocean.database.maintenanceSchedule resource
+type mqlDigitaloceanDatabaseMaintenanceSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDatabaseMaintenanceScheduleInternal it will be used here
+	Day         plugin.TValue[string]
+	Hour        plugin.TValue[string]
+	Pending     plugin.TValue[bool]
+	Description plugin.TValue[[]any]
+}
+
+// createDigitaloceanDatabaseMaintenanceSchedule creates a new instance of this resource
+func createDigitaloceanDatabaseMaintenanceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDatabaseMaintenanceSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.database.maintenanceSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) MqlName() string {
+	return "digitalocean.database.maintenanceSchedule"
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) GetDay() *plugin.TValue[string] {
+	return &c.Day
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) GetHour() *plugin.TValue[string] {
+	return &c.Hour
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) GetPending() *plugin.TValue[bool] {
+	return &c.Pending
+}
+
+func (c *mqlDigitaloceanDatabaseMaintenanceSchedule) GetDescription() *plugin.TValue[[]any] {
+	return &c.Description
+}
+
+// mqlDigitaloceanDatabaseEvent for the digitalocean.database.event resource
+type mqlDigitaloceanDatabaseEvent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDatabaseEventInternal it will be used here
+	Id          plugin.TValue[string]
+	ServiceName plugin.TValue[string]
+	EventType   plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanDatabaseEvent creates a new instance of this resource
+func createDigitaloceanDatabaseEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDatabaseEvent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.database.event", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) MqlName() string {
+	return "digitalocean.database.event"
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) GetEventType() *plugin.TValue[string] {
+	return &c.EventType
+}
+
+func (c *mqlDigitaloceanDatabaseEvent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlDigitaloceanDatabaseTopic for the digitalocean.database.topic resource
@@ -15052,15 +17493,17 @@ type mqlDigitaloceanDatabaseUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDigitaloceanDatabaseUserInternal it will be used here
-	DatabaseId     plugin.TValue[string]
-	Database       plugin.TValue[*mqlDigitaloceanDatabase]
-	Name           plugin.TValue[string]
-	Role           plugin.TValue[string]
-	AuthPlugin     plugin.TValue[string]
-	KafkaAcls      plugin.TValue[[]any]
-	OpensearchAcls plugin.TValue[[]any]
-	MongoDatabases plugin.TValue[[]any]
-	MongoRole      plugin.TValue[string]
+	DatabaseId            plugin.TValue[string]
+	Database              plugin.TValue[*mqlDigitaloceanDatabase]
+	Name                  plugin.TValue[string]
+	Role                  plugin.TValue[string]
+	AuthPlugin            plugin.TValue[string]
+	KafkaAcls             plugin.TValue[[]any]
+	KafkaTopicGrants      plugin.TValue[[]any]
+	OpensearchAcls        plugin.TValue[[]any]
+	OpensearchIndexGrants plugin.TValue[[]any]
+	MongoDatabases        plugin.TValue[[]any]
+	MongoRole             plugin.TValue[string]
 }
 
 // createDigitaloceanDatabaseUser creates a new instance of this resource
@@ -15136,8 +17579,16 @@ func (c *mqlDigitaloceanDatabaseUser) GetKafkaAcls() *plugin.TValue[[]any] {
 	return &c.KafkaAcls
 }
 
+func (c *mqlDigitaloceanDatabaseUser) GetKafkaTopicGrants() *plugin.TValue[[]any] {
+	return &c.KafkaTopicGrants
+}
+
 func (c *mqlDigitaloceanDatabaseUser) GetOpensearchAcls() *plugin.TValue[[]any] {
 	return &c.OpensearchAcls
+}
+
+func (c *mqlDigitaloceanDatabaseUser) GetOpensearchIndexGrants() *plugin.TValue[[]any] {
+	return &c.OpensearchIndexGrants
 }
 
 func (c *mqlDigitaloceanDatabaseUser) GetMongoDatabases() *plugin.TValue[[]any] {
@@ -15146,6 +17597,109 @@ func (c *mqlDigitaloceanDatabaseUser) GetMongoDatabases() *plugin.TValue[[]any] 
 
 func (c *mqlDigitaloceanDatabaseUser) GetMongoRole() *plugin.TValue[string] {
 	return &c.MongoRole
+}
+
+// mqlDigitaloceanDatabaseUserKafkaAcl for the digitalocean.database.user.kafkaAcl resource
+type mqlDigitaloceanDatabaseUserKafkaAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDatabaseUserKafkaAclInternal it will be used here
+	Id         plugin.TValue[string]
+	Topic      plugin.TValue[string]
+	Permission plugin.TValue[string]
+}
+
+// createDigitaloceanDatabaseUserKafkaAcl creates a new instance of this resource
+func createDigitaloceanDatabaseUserKafkaAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDatabaseUserKafkaAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.database.user.kafkaAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDatabaseUserKafkaAcl) MqlName() string {
+	return "digitalocean.database.user.kafkaAcl"
+}
+
+func (c *mqlDigitaloceanDatabaseUserKafkaAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDatabaseUserKafkaAcl) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanDatabaseUserKafkaAcl) GetTopic() *plugin.TValue[string] {
+	return &c.Topic
+}
+
+func (c *mqlDigitaloceanDatabaseUserKafkaAcl) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+// mqlDigitaloceanDatabaseUserOpensearchAcl for the digitalocean.database.user.opensearchAcl resource
+type mqlDigitaloceanDatabaseUserOpensearchAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDatabaseUserOpensearchAclInternal it will be used here
+	Index      plugin.TValue[string]
+	Permission plugin.TValue[string]
+}
+
+// createDigitaloceanDatabaseUserOpensearchAcl creates a new instance of this resource
+func createDigitaloceanDatabaseUserOpensearchAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDatabaseUserOpensearchAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.database.user.opensearchAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDatabaseUserOpensearchAcl) MqlName() string {
+	return "digitalocean.database.user.opensearchAcl"
+}
+
+func (c *mqlDigitaloceanDatabaseUserOpensearchAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDatabaseUserOpensearchAcl) GetIndex() *plugin.TValue[string] {
+	return &c.Index
+}
+
+func (c *mqlDigitaloceanDatabaseUserOpensearchAcl) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
 }
 
 // mqlDigitaloceanDatabaseReplica for the digitalocean.database.replica resource
@@ -15954,7 +18508,9 @@ type mqlDigitaloceanLoadBalancer struct {
 	BackendTag                   plugin.TValue[string]
 	Listeners                    plugin.TValue[[]any]
 	HealthCheck                  plugin.TValue[any]
+	HealthProbe                  plugin.TValue[*mqlDigitaloceanLoadBalancerHealthProbe]
 	StickySessions               plugin.TValue[any]
+	SessionAffinity              plugin.TValue[*mqlDigitaloceanLoadBalancerSessionAffinity]
 	DisableLetsEncryptDnsRecords plugin.TValue[bool]
 	Ipv6                         plugin.TValue[string]
 	Type                         plugin.TValue[string]
@@ -15969,8 +18525,10 @@ type mqlDigitaloceanLoadBalancer struct {
 	FirewallAllow                plugin.TValue[[]any]
 	FirewallDeny                 plugin.TValue[[]any]
 	Domains                      plugin.TValue[[]any]
+	GlobalDomains                plugin.TValue[[]any]
 	DomainCertificates           plugin.TValue[[]any]
 	GlbSettings                  plugin.TValue[any]
+	GlobalSettings               plugin.TValue[*mqlDigitaloceanLoadBalancerGlobalSettings]
 	TargetLoadBalancers          plugin.TValue[[]any]
 	Exposure                     plugin.TValue[*mqlDigitaloceanNetworkExposure]
 }
@@ -16128,8 +18686,40 @@ func (c *mqlDigitaloceanLoadBalancer) GetHealthCheck() *plugin.TValue[any] {
 	return &c.HealthCheck
 }
 
+func (c *mqlDigitaloceanLoadBalancer) GetHealthProbe() *plugin.TValue[*mqlDigitaloceanLoadBalancerHealthProbe] {
+	return plugin.GetOrCompute[*mqlDigitaloceanLoadBalancerHealthProbe](&c.HealthProbe, func() (*mqlDigitaloceanLoadBalancerHealthProbe, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer", c.__id, "healthProbe")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanLoadBalancerHealthProbe), nil
+			}
+		}
+
+		return c.healthProbe()
+	})
+}
+
 func (c *mqlDigitaloceanLoadBalancer) GetStickySessions() *plugin.TValue[any] {
 	return &c.StickySessions
+}
+
+func (c *mqlDigitaloceanLoadBalancer) GetSessionAffinity() *plugin.TValue[*mqlDigitaloceanLoadBalancerSessionAffinity] {
+	return plugin.GetOrCompute[*mqlDigitaloceanLoadBalancerSessionAffinity](&c.SessionAffinity, func() (*mqlDigitaloceanLoadBalancerSessionAffinity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer", c.__id, "sessionAffinity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanLoadBalancerSessionAffinity), nil
+			}
+		}
+
+		return c.sessionAffinity()
+	})
 }
 
 func (c *mqlDigitaloceanLoadBalancer) GetDisableLetsEncryptDnsRecords() *plugin.TValue[bool] {
@@ -16200,6 +18790,22 @@ func (c *mqlDigitaloceanLoadBalancer) GetDomains() *plugin.TValue[[]any] {
 	return &c.Domains
 }
 
+func (c *mqlDigitaloceanLoadBalancer) GetGlobalDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GlobalDomains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer", c.__id, "globalDomains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.globalDomains()
+	})
+}
+
 func (c *mqlDigitaloceanLoadBalancer) GetDomainCertificates() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.DomainCertificates, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -16218,6 +18824,22 @@ func (c *mqlDigitaloceanLoadBalancer) GetDomainCertificates() *plugin.TValue[[]a
 
 func (c *mqlDigitaloceanLoadBalancer) GetGlbSettings() *plugin.TValue[any] {
 	return &c.GlbSettings
+}
+
+func (c *mqlDigitaloceanLoadBalancer) GetGlobalSettings() *plugin.TValue[*mqlDigitaloceanLoadBalancerGlobalSettings] {
+	return plugin.GetOrCompute[*mqlDigitaloceanLoadBalancerGlobalSettings](&c.GlobalSettings, func() (*mqlDigitaloceanLoadBalancerGlobalSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer", c.__id, "globalSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanLoadBalancerGlobalSettings), nil
+			}
+		}
+
+		return c.globalSettings()
+	})
 }
 
 func (c *mqlDigitaloceanLoadBalancer) GetTargetLoadBalancers() *plugin.TValue[[]any] {
@@ -16336,6 +18958,284 @@ func (c *mqlDigitaloceanLoadBalancerListener) GetCertificate() *plugin.TValue[*m
 
 		return c.certificate()
 	})
+}
+
+// mqlDigitaloceanLoadBalancerHealthProbe for the digitalocean.loadBalancer.healthProbe resource
+type mqlDigitaloceanLoadBalancerHealthProbe struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanLoadBalancerHealthProbeInternal it will be used here
+	Protocol               plugin.TValue[string]
+	Port                   plugin.TValue[int64]
+	Path                   plugin.TValue[string]
+	CheckIntervalSeconds   plugin.TValue[int64]
+	ResponseTimeoutSeconds plugin.TValue[int64]
+	HealthyThreshold       plugin.TValue[int64]
+	UnhealthyThreshold     plugin.TValue[int64]
+	ProxyProtocol          plugin.TValue[bool]
+}
+
+// createDigitaloceanLoadBalancerHealthProbe creates a new instance of this resource
+func createDigitaloceanLoadBalancerHealthProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanLoadBalancerHealthProbe{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.loadBalancer.healthProbe", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) MqlName() string {
+	return "digitalocean.loadBalancer.healthProbe"
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetCheckIntervalSeconds() *plugin.TValue[int64] {
+	return &c.CheckIntervalSeconds
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetResponseTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.ResponseTimeoutSeconds
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetHealthyThreshold() *plugin.TValue[int64] {
+	return &c.HealthyThreshold
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetUnhealthyThreshold() *plugin.TValue[int64] {
+	return &c.UnhealthyThreshold
+}
+
+func (c *mqlDigitaloceanLoadBalancerHealthProbe) GetProxyProtocol() *plugin.TValue[bool] {
+	return &c.ProxyProtocol
+}
+
+// mqlDigitaloceanLoadBalancerSessionAffinity for the digitalocean.loadBalancer.sessionAffinity resource
+type mqlDigitaloceanLoadBalancerSessionAffinity struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanLoadBalancerSessionAffinityInternal it will be used here
+	Type             plugin.TValue[string]
+	CookieName       plugin.TValue[string]
+	CookieTtlSeconds plugin.TValue[int64]
+}
+
+// createDigitaloceanLoadBalancerSessionAffinity creates a new instance of this resource
+func createDigitaloceanLoadBalancerSessionAffinity(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanLoadBalancerSessionAffinity{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.loadBalancer.sessionAffinity", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanLoadBalancerSessionAffinity) MqlName() string {
+	return "digitalocean.loadBalancer.sessionAffinity"
+}
+
+func (c *mqlDigitaloceanLoadBalancerSessionAffinity) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanLoadBalancerSessionAffinity) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanLoadBalancerSessionAffinity) GetCookieName() *plugin.TValue[string] {
+	return &c.CookieName
+}
+
+func (c *mqlDigitaloceanLoadBalancerSessionAffinity) GetCookieTtlSeconds() *plugin.TValue[int64] {
+	return &c.CookieTtlSeconds
+}
+
+// mqlDigitaloceanLoadBalancerGlobalSettings for the digitalocean.loadBalancer.globalSettings resource
+type mqlDigitaloceanLoadBalancerGlobalSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanLoadBalancerGlobalSettingsInternal it will be used here
+	TargetProtocol    plugin.TValue[string]
+	TargetPort        plugin.TValue[int64]
+	CdnEnabled        plugin.TValue[bool]
+	RegionPriorities  plugin.TValue[map[string]any]
+	FailoverThreshold plugin.TValue[int64]
+}
+
+// createDigitaloceanLoadBalancerGlobalSettings creates a new instance of this resource
+func createDigitaloceanLoadBalancerGlobalSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanLoadBalancerGlobalSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.loadBalancer.globalSettings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) MqlName() string {
+	return "digitalocean.loadBalancer.globalSettings"
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) GetTargetProtocol() *plugin.TValue[string] {
+	return &c.TargetProtocol
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) GetTargetPort() *plugin.TValue[int64] {
+	return &c.TargetPort
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) GetCdnEnabled() *plugin.TValue[bool] {
+	return &c.CdnEnabled
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) GetRegionPriorities() *plugin.TValue[map[string]any] {
+	return &c.RegionPriorities
+}
+
+func (c *mqlDigitaloceanLoadBalancerGlobalSettings) GetFailoverThreshold() *plugin.TValue[int64] {
+	return &c.FailoverThreshold
+}
+
+// mqlDigitaloceanLoadBalancerDomain for the digitalocean.loadBalancer.domain resource
+type mqlDigitaloceanLoadBalancerDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanLoadBalancerDomainInternal
+	Name                      plugin.TValue[string]
+	IsManaged                 plugin.TValue[bool]
+	Certificate               plugin.TValue[*mqlDigitaloceanCertificate]
+	Status                    plugin.TValue[string]
+	VerificationErrorReasons  plugin.TValue[[]any]
+	SslValidationErrorReasons plugin.TValue[[]any]
+}
+
+// createDigitaloceanLoadBalancerDomain creates a new instance of this resource
+func createDigitaloceanLoadBalancerDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanLoadBalancerDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.loadBalancer.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) MqlName() string {
+	return "digitalocean.loadBalancer.domain"
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetIsManaged() *plugin.TValue[bool] {
+	return &c.IsManaged
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetCertificate() *plugin.TValue[*mqlDigitaloceanCertificate] {
+	return plugin.GetOrCompute[*mqlDigitaloceanCertificate](&c.Certificate, func() (*mqlDigitaloceanCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer.domain", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetVerificationErrorReasons() *plugin.TValue[[]any] {
+	return &c.VerificationErrorReasons
+}
+
+func (c *mqlDigitaloceanLoadBalancerDomain) GetSslValidationErrorReasons() *plugin.TValue[[]any] {
+	return &c.SslValidationErrorReasons
 }
 
 // mqlDigitaloceanVpc for the digitalocean.vpc resource
@@ -16834,6 +19734,7 @@ type mqlDigitaloceanKubernetesCluster struct {
 	SsoClientId                              plugin.TValue[string]
 	Tags                                     plugin.TValue[[]any]
 	MaintenancePolicy                        plugin.TValue[any]
+	MaintenanceSchedule                      plugin.TValue[*mqlDigitaloceanKubernetesClusterMaintenanceSchedule]
 	Ipv4                                     plugin.TValue[string]
 	Endpoint                                 plugin.TValue[string]
 	CaCertificates                           plugin.TValue[[]any]
@@ -16848,6 +19749,11 @@ type mqlDigitaloceanKubernetesCluster struct {
 	RdmaSharedDevicePluginEnabled            plugin.TValue[bool]
 	CorednsAutoscalerEnabled                 plugin.TValue[bool]
 	P2pOciRegistryEnabled                    plugin.TValue[bool]
+	NfsCsiPluginEnabled                      plugin.TValue[bool]
+	NvidiaGpuDraDriverEnabled                plugin.TValue[bool]
+	AmdGpuDraDriverEnabled                   plugin.TValue[bool]
+	GpuOperatorReady                         plugin.TValue[bool]
+	MaxPodsPerNode                           plugin.TValue[int64]
 	WorkerSubnetUuid                         plugin.TValue[string]
 	WorkerSubnet                             plugin.TValue[*mqlDigitaloceanVpcSubnet]
 	IsolatedWorkers                          plugin.TValue[bool]
@@ -16856,6 +19762,10 @@ type mqlDigitaloceanKubernetesCluster struct {
 	ClusterAutoscaler                        plugin.TValue[any]
 	AvailableUpgradeVersions                 plugin.TValue[[]any]
 	NodePools                                plugin.TValue[[]any]
+	Volumes                                  plugin.TValue[[]any]
+	VolumeSnapshots                          plugin.TValue[[]any]
+	LoadBalancers                            plugin.TValue[[]any]
+	StatusMessages                           plugin.TValue[[]any]
 	Exposure                                 plugin.TValue[*mqlDigitaloceanNetworkExposure]
 	LintCompletedAt                          plugin.TValue[*time.Time]
 	LintDiagnostics                          plugin.TValue[[]any]
@@ -16986,6 +19896,22 @@ func (c *mqlDigitaloceanKubernetesCluster) GetMaintenancePolicy() *plugin.TValue
 	return &c.MaintenancePolicy
 }
 
+func (c *mqlDigitaloceanKubernetesCluster) GetMaintenanceSchedule() *plugin.TValue[*mqlDigitaloceanKubernetesClusterMaintenanceSchedule] {
+	return plugin.GetOrCompute[*mqlDigitaloceanKubernetesClusterMaintenanceSchedule](&c.MaintenanceSchedule, func() (*mqlDigitaloceanKubernetesClusterMaintenanceSchedule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "maintenanceSchedule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanKubernetesClusterMaintenanceSchedule), nil
+			}
+		}
+
+		return c.maintenanceSchedule()
+	})
+}
+
 func (c *mqlDigitaloceanKubernetesCluster) GetIpv4() *plugin.TValue[string] {
 	return &c.Ipv4
 }
@@ -17054,6 +19980,26 @@ func (c *mqlDigitaloceanKubernetesCluster) GetP2pOciRegistryEnabled() *plugin.TV
 	return &c.P2pOciRegistryEnabled
 }
 
+func (c *mqlDigitaloceanKubernetesCluster) GetNfsCsiPluginEnabled() *plugin.TValue[bool] {
+	return &c.NfsCsiPluginEnabled
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetNvidiaGpuDraDriverEnabled() *plugin.TValue[bool] {
+	return &c.NvidiaGpuDraDriverEnabled
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetAmdGpuDraDriverEnabled() *plugin.TValue[bool] {
+	return &c.AmdGpuDraDriverEnabled
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetGpuOperatorReady() *plugin.TValue[bool] {
+	return &c.GpuOperatorReady
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetMaxPodsPerNode() *plugin.TValue[int64] {
+	return &c.MaxPodsPerNode
+}
+
 func (c *mqlDigitaloceanKubernetesCluster) GetWorkerSubnetUuid() *plugin.TValue[string] {
 	return &c.WorkerSubnetUuid
 }
@@ -17116,6 +20062,70 @@ func (c *mqlDigitaloceanKubernetesCluster) GetNodePools() *plugin.TValue[[]any] 
 	})
 }
 
+func (c *mqlDigitaloceanKubernetesCluster) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "volumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumes()
+	})
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetVolumeSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeSnapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "volumeSnapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeSnapshots()
+	})
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetStatusMessages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StatusMessages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "statusMessages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.statusMessages()
+	})
+}
+
 func (c *mqlDigitaloceanKubernetesCluster) GetExposure() *plugin.TValue[*mqlDigitaloceanNetworkExposure] {
 	return plugin.GetOrCompute[*mqlDigitaloceanNetworkExposure](&c.Exposure, func() (*mqlDigitaloceanNetworkExposure, error) {
 		if c.MqlRuntime.HasRecording {
@@ -17152,6 +20162,109 @@ func (c *mqlDigitaloceanKubernetesCluster) GetLintDiagnostics() *plugin.TValue[[
 
 		return c.lintDiagnostics()
 	})
+}
+
+// mqlDigitaloceanKubernetesClusterMaintenanceSchedule for the digitalocean.kubernetes.cluster.maintenanceSchedule resource
+type mqlDigitaloceanKubernetesClusterMaintenanceSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanKubernetesClusterMaintenanceScheduleInternal it will be used here
+	Day       plugin.TValue[string]
+	StartTime plugin.TValue[string]
+	Duration  plugin.TValue[string]
+}
+
+// createDigitaloceanKubernetesClusterMaintenanceSchedule creates a new instance of this resource
+func createDigitaloceanKubernetesClusterMaintenanceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanKubernetesClusterMaintenanceSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.kubernetes.cluster.maintenanceSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanKubernetesClusterMaintenanceSchedule) MqlName() string {
+	return "digitalocean.kubernetes.cluster.maintenanceSchedule"
+}
+
+func (c *mqlDigitaloceanKubernetesClusterMaintenanceSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanKubernetesClusterMaintenanceSchedule) GetDay() *plugin.TValue[string] {
+	return &c.Day
+}
+
+func (c *mqlDigitaloceanKubernetesClusterMaintenanceSchedule) GetStartTime() *plugin.TValue[string] {
+	return &c.StartTime
+}
+
+func (c *mqlDigitaloceanKubernetesClusterMaintenanceSchedule) GetDuration() *plugin.TValue[string] {
+	return &c.Duration
+}
+
+// mqlDigitaloceanKubernetesStatusMessage for the digitalocean.kubernetes.statusMessage resource
+type mqlDigitaloceanKubernetesStatusMessage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanKubernetesStatusMessageInternal it will be used here
+	Message   plugin.TValue[string]
+	Timestamp plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanKubernetesStatusMessage creates a new instance of this resource
+func createDigitaloceanKubernetesStatusMessage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanKubernetesStatusMessage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.kubernetes.statusMessage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanKubernetesStatusMessage) MqlName() string {
+	return "digitalocean.kubernetes.statusMessage"
+}
+
+func (c *mqlDigitaloceanKubernetesStatusMessage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanKubernetesStatusMessage) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlDigitaloceanKubernetesStatusMessage) GetTimestamp() *plugin.TValue[*time.Time] {
+	return &c.Timestamp
 }
 
 // mqlDigitaloceanKubernetesLintDiagnostic for the digitalocean.kubernetes.lintDiagnostic resource
@@ -17238,20 +20351,22 @@ type mqlDigitaloceanKubernetesNodePool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlDigitaloceanKubernetesNodePoolInternal
-	Id          plugin.TValue[string]
-	ClusterId   plugin.TValue[string]
-	Cluster     plugin.TValue[*mqlDigitaloceanKubernetesCluster]
-	Name        plugin.TValue[string]
-	Size        plugin.TValue[string]
-	DropletSize plugin.TValue[*mqlDigitaloceanSize]
-	Count       plugin.TValue[int64]
-	AutoScale   plugin.TValue[bool]
-	MinNodes    plugin.TValue[int64]
-	MaxNodes    plugin.TValue[int64]
-	Tags        plugin.TValue[[]any]
-	Labels      plugin.TValue[any]
-	Taints      plugin.TValue[[]any]
-	Nodes       plugin.TValue[[]any]
+	Id               plugin.TValue[string]
+	ClusterId        plugin.TValue[string]
+	Cluster          plugin.TValue[*mqlDigitaloceanKubernetesCluster]
+	Name             plugin.TValue[string]
+	Size             plugin.TValue[string]
+	DropletSize      plugin.TValue[*mqlDigitaloceanSize]
+	Count            plugin.TValue[int64]
+	AutoScale        plugin.TValue[bool]
+	MinNodes         plugin.TValue[int64]
+	MaxNodes         plugin.TValue[int64]
+	Tags             plugin.TValue[[]any]
+	Labels           plugin.TValue[any]
+	Taints           plugin.TValue[[]any]
+	NodeTaints       plugin.TValue[[]any]
+	GpuPartitionMode plugin.TValue[string]
+	Nodes            plugin.TValue[[]any]
 }
 
 // createDigitaloceanKubernetesNodePool creates a new instance of this resource
@@ -17367,6 +20482,14 @@ func (c *mqlDigitaloceanKubernetesNodePool) GetTaints() *plugin.TValue[[]any] {
 	return &c.Taints
 }
 
+func (c *mqlDigitaloceanKubernetesNodePool) GetNodeTaints() *plugin.TValue[[]any] {
+	return &c.NodeTaints
+}
+
+func (c *mqlDigitaloceanKubernetesNodePool) GetGpuPartitionMode() *plugin.TValue[string] {
+	return &c.GpuPartitionMode
+}
+
 func (c *mqlDigitaloceanKubernetesNodePool) GetNodes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -17381,6 +20504,60 @@ func (c *mqlDigitaloceanKubernetesNodePool) GetNodes() *plugin.TValue[[]any] {
 
 		return c.nodes()
 	})
+}
+
+// mqlDigitaloceanKubernetesNodePoolTaint for the digitalocean.kubernetes.nodePool.taint resource
+type mqlDigitaloceanKubernetesNodePoolTaint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanKubernetesNodePoolTaintInternal it will be used here
+	Key    plugin.TValue[string]
+	Value  plugin.TValue[string]
+	Effect plugin.TValue[string]
+}
+
+// createDigitaloceanKubernetesNodePoolTaint creates a new instance of this resource
+func createDigitaloceanKubernetesNodePoolTaint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanKubernetesNodePoolTaint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.kubernetes.nodePool.taint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanKubernetesNodePoolTaint) MqlName() string {
+	return "digitalocean.kubernetes.nodePool.taint"
+}
+
+func (c *mqlDigitaloceanKubernetesNodePoolTaint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanKubernetesNodePoolTaint) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlDigitaloceanKubernetesNodePoolTaint) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlDigitaloceanKubernetesNodePoolTaint) GetEffect() *plugin.TValue[string] {
+	return &c.Effect
 }
 
 // mqlDigitaloceanKubernetesNode for the digitalocean.kubernetes.node resource
@@ -17731,6 +20908,8 @@ type mqlDigitaloceanCertificate struct {
 	DnsNames        plugin.TValue[[]any]
 	NotAfter        plugin.TValue[*time.Time]
 	CreatedAt       plugin.TValue[*time.Time]
+	LoadBalancers   plugin.TValue[[]any]
+	CdnEndpoints    plugin.TValue[[]any]
 }
 
 // createDigitaloceanCertificate creates a new instance of this resource
@@ -17800,6 +20979,38 @@ func (c *mqlDigitaloceanCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
 
 func (c *mqlDigitaloceanCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanCertificate) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.certificate", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+func (c *mqlDigitaloceanCertificate) GetCdnEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CdnEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.certificate", c.__id, "cdnEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cdnEndpoints()
+	})
 }
 
 // mqlDigitaloceanRegistry for the digitalocean.registry resource
@@ -18400,6 +21611,7 @@ type mqlDigitaloceanApp struct {
 	Project                      plugin.TValue[*mqlDigitaloceanProject]
 	ActiveDeploymentId           plugin.TValue[string]
 	Domains                      plugin.TValue[[]any]
+	CustomDomains                plugin.TValue[[]any]
 	Deployments                  plugin.TValue[[]any]
 	ActiveDeployment             plugin.TValue[*mqlDigitaloceanAppDeployment]
 	Alerts                       plugin.TValue[[]any]
@@ -18410,7 +21622,18 @@ type mqlDigitaloceanApp struct {
 	SecureHeaderValue            plugin.TValue[string]
 	SecureHeaderRemoved          plugin.TValue[bool]
 	CorsPolicies                 plugin.TValue[[]any]
+	CorsRules                    plugin.TValue[[]any]
 	EnvVars                      plugin.TValue[[]any]
+	EnvironmentVariables         plugin.TValue[[]any]
+	EgressType                   plugin.TValue[string]
+	MaintenanceEnabled           plugin.TValue[bool]
+	MaintenanceArchived          plugin.TValue[bool]
+	DisableEdgeCache             plugin.TValue[bool]
+	DisableEmailObfuscation      plugin.TValue[bool]
+	Features                     plugin.TValue[[]any]
+	Databases                    plugin.TValue[[]any]
+	DatabaseComponents           plugin.TValue[[]any]
+	Health                       plugin.TValue[[]any]
 	Vpc                          plugin.TValue[*mqlDigitaloceanVpc]
 	VpcEgressIps                 plugin.TValue[[]any]
 	DedicatedIps                 plugin.TValue[[]any]
@@ -18532,6 +21755,22 @@ func (c *mqlDigitaloceanApp) GetDomains() *plugin.TValue[[]any] {
 	return &c.Domains
 }
 
+func (c *mqlDigitaloceanApp) GetCustomDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomDomains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "customDomains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customDomains()
+	})
+}
+
 func (c *mqlDigitaloceanApp) GetDeployments() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -18612,8 +21851,112 @@ func (c *mqlDigitaloceanApp) GetCorsPolicies() *plugin.TValue[[]any] {
 	return &c.CorsPolicies
 }
 
+func (c *mqlDigitaloceanApp) GetCorsRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CorsRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "corsRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.corsRules()
+	})
+}
+
 func (c *mqlDigitaloceanApp) GetEnvVars() *plugin.TValue[[]any] {
 	return &c.EnvVars
+}
+
+func (c *mqlDigitaloceanApp) GetEnvironmentVariables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentVariables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "environmentVariables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.environmentVariables()
+	})
+}
+
+func (c *mqlDigitaloceanApp) GetEgressType() *plugin.TValue[string] {
+	return &c.EgressType
+}
+
+func (c *mqlDigitaloceanApp) GetMaintenanceEnabled() *plugin.TValue[bool] {
+	return &c.MaintenanceEnabled
+}
+
+func (c *mqlDigitaloceanApp) GetMaintenanceArchived() *plugin.TValue[bool] {
+	return &c.MaintenanceArchived
+}
+
+func (c *mqlDigitaloceanApp) GetDisableEdgeCache() *plugin.TValue[bool] {
+	return &c.DisableEdgeCache
+}
+
+func (c *mqlDigitaloceanApp) GetDisableEmailObfuscation() *plugin.TValue[bool] {
+	return &c.DisableEmailObfuscation
+}
+
+func (c *mqlDigitaloceanApp) GetFeatures() *plugin.TValue[[]any] {
+	return &c.Features
+}
+
+func (c *mqlDigitaloceanApp) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+func (c *mqlDigitaloceanApp) GetDatabaseComponents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DatabaseComponents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "databaseComponents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databaseComponents()
+	})
+}
+
+func (c *mqlDigitaloceanApp) GetHealth() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Health, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app", c.__id, "health")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.health()
+	})
 }
 
 func (c *mqlDigitaloceanApp) GetVpc() *plugin.TValue[*mqlDigitaloceanVpc] {
@@ -18764,6 +22107,14 @@ type mqlDigitaloceanAppComponent struct {
 	HttpPort                      plugin.TValue[int64]
 	InternalPorts                 plugin.TValue[[]any]
 	Routes                        plugin.TValue[[]any]
+	Protocol                      plugin.TValue[string]
+	HealthCheckHttpPath           plugin.TValue[string]
+	HealthCheckPort               plugin.TValue[int64]
+	LivenessHealthCheckHttpPath   plugin.TValue[string]
+	TerminationGracePeriodSeconds plugin.TValue[int64]
+	RunCommand                    plugin.TValue[string]
+	BuildCommand                  plugin.TValue[string]
+	DockerfilePath                plugin.TValue[string]
 }
 
 // createDigitaloceanAppComponent creates a new instance of this resource
@@ -18872,6 +22223,446 @@ func (c *mqlDigitaloceanAppComponent) GetInternalPorts() *plugin.TValue[[]any] {
 
 func (c *mqlDigitaloceanAppComponent) GetRoutes() *plugin.TValue[[]any] {
 	return &c.Routes
+}
+
+func (c *mqlDigitaloceanAppComponent) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlDigitaloceanAppComponent) GetHealthCheckHttpPath() *plugin.TValue[string] {
+	return &c.HealthCheckHttpPath
+}
+
+func (c *mqlDigitaloceanAppComponent) GetHealthCheckPort() *plugin.TValue[int64] {
+	return &c.HealthCheckPort
+}
+
+func (c *mqlDigitaloceanAppComponent) GetLivenessHealthCheckHttpPath() *plugin.TValue[string] {
+	return &c.LivenessHealthCheckHttpPath
+}
+
+func (c *mqlDigitaloceanAppComponent) GetTerminationGracePeriodSeconds() *plugin.TValue[int64] {
+	return &c.TerminationGracePeriodSeconds
+}
+
+func (c *mqlDigitaloceanAppComponent) GetRunCommand() *plugin.TValue[string] {
+	return &c.RunCommand
+}
+
+func (c *mqlDigitaloceanAppComponent) GetBuildCommand() *plugin.TValue[string] {
+	return &c.BuildCommand
+}
+
+func (c *mqlDigitaloceanAppComponent) GetDockerfilePath() *plugin.TValue[string] {
+	return &c.DockerfilePath
+}
+
+// mqlDigitaloceanAppEnvVar for the digitalocean.app.envVar resource
+type mqlDigitaloceanAppEnvVar struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanAppEnvVarInternal
+	Component plugin.TValue[*mqlDigitaloceanAppComponent]
+	Key       plugin.TValue[string]
+	Scope     plugin.TValue[string]
+	Type      plugin.TValue[string]
+}
+
+// createDigitaloceanAppEnvVar creates a new instance of this resource
+func createDigitaloceanAppEnvVar(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAppEnvVar{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.app.envVar", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAppEnvVar) MqlName() string {
+	return "digitalocean.app.envVar"
+}
+
+func (c *mqlDigitaloceanAppEnvVar) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAppEnvVar) GetComponent() *plugin.TValue[*mqlDigitaloceanAppComponent] {
+	return plugin.GetOrCompute[*mqlDigitaloceanAppComponent](&c.Component, func() (*mqlDigitaloceanAppComponent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app.envVar", c.__id, "component")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanAppComponent), nil
+			}
+		}
+
+		return c.component()
+	})
+}
+
+func (c *mqlDigitaloceanAppEnvVar) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlDigitaloceanAppEnvVar) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlDigitaloceanAppEnvVar) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+// mqlDigitaloceanAppCorsPolicy for the digitalocean.app.corsPolicy resource
+type mqlDigitaloceanAppCorsPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanAppCorsPolicyInternal
+	Path             plugin.TValue[string]
+	Component        plugin.TValue[*mqlDigitaloceanAppComponent]
+	AllowOrigins     plugin.TValue[[]any]
+	AllowMethods     plugin.TValue[[]any]
+	AllowHeaders     plugin.TValue[[]any]
+	ExposeHeaders    plugin.TValue[[]any]
+	MaxAge           plugin.TValue[string]
+	AllowCredentials plugin.TValue[bool]
+}
+
+// createDigitaloceanAppCorsPolicy creates a new instance of this resource
+func createDigitaloceanAppCorsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAppCorsPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.app.corsPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) MqlName() string {
+	return "digitalocean.app.corsPolicy"
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetComponent() *plugin.TValue[*mqlDigitaloceanAppComponent] {
+	return plugin.GetOrCompute[*mqlDigitaloceanAppComponent](&c.Component, func() (*mqlDigitaloceanAppComponent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app.corsPolicy", c.__id, "component")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanAppComponent), nil
+			}
+		}
+
+		return c.component()
+	})
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetAllowOrigins() *plugin.TValue[[]any] {
+	return &c.AllowOrigins
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetAllowMethods() *plugin.TValue[[]any] {
+	return &c.AllowMethods
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetAllowHeaders() *plugin.TValue[[]any] {
+	return &c.AllowHeaders
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetExposeHeaders() *plugin.TValue[[]any] {
+	return &c.ExposeHeaders
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetMaxAge() *plugin.TValue[string] {
+	return &c.MaxAge
+}
+
+func (c *mqlDigitaloceanAppCorsPolicy) GetAllowCredentials() *plugin.TValue[bool] {
+	return &c.AllowCredentials
+}
+
+// mqlDigitaloceanAppDomain for the digitalocean.app.domain resource
+type mqlDigitaloceanAppDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanAppDomainInternal it will be used here
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Wildcard             plugin.TValue[bool]
+	Zone                 plugin.TValue[string]
+	MinimumTlsVersion    plugin.TValue[string]
+	Phase                plugin.TValue[string]
+	CertificateExpiresAt plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanAppDomain creates a new instance of this resource
+func createDigitaloceanAppDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAppDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.app.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAppDomain) MqlName() string {
+	return "digitalocean.app.domain"
+}
+
+func (c *mqlDigitaloceanAppDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAppDomain) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanAppDomain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanAppDomain) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanAppDomain) GetWildcard() *plugin.TValue[bool] {
+	return &c.Wildcard
+}
+
+func (c *mqlDigitaloceanAppDomain) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlDigitaloceanAppDomain) GetMinimumTlsVersion() *plugin.TValue[string] {
+	return &c.MinimumTlsVersion
+}
+
+func (c *mqlDigitaloceanAppDomain) GetPhase() *plugin.TValue[string] {
+	return &c.Phase
+}
+
+func (c *mqlDigitaloceanAppDomain) GetCertificateExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.CertificateExpiresAt
+}
+
+// mqlDigitaloceanAppDatabaseComponent for the digitalocean.app.databaseComponent resource
+type mqlDigitaloceanAppDatabaseComponent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanAppDatabaseComponentInternal
+	Name       plugin.TValue[string]
+	Engine     plugin.TValue[string]
+	Version    plugin.TValue[string]
+	Production plugin.TValue[bool]
+	Cluster    plugin.TValue[*mqlDigitaloceanDatabase]
+	DbName     plugin.TValue[string]
+	DbUser     plugin.TValue[string]
+}
+
+// createDigitaloceanAppDatabaseComponent creates a new instance of this resource
+func createDigitaloceanAppDatabaseComponent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAppDatabaseComponent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.app.databaseComponent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) MqlName() string {
+	return "digitalocean.app.databaseComponent"
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetEngine() *plugin.TValue[string] {
+	return &c.Engine
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetProduction() *plugin.TValue[bool] {
+	return &c.Production
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetCluster() *plugin.TValue[*mqlDigitaloceanDatabase] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDatabase](&c.Cluster, func() (*mqlDigitaloceanDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app.databaseComponent", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDatabase), nil
+			}
+		}
+
+		return c.cluster()
+	})
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetDbName() *plugin.TValue[string] {
+	return &c.DbName
+}
+
+func (c *mqlDigitaloceanAppDatabaseComponent) GetDbUser() *plugin.TValue[string] {
+	return &c.DbUser
+}
+
+// mqlDigitaloceanAppComponentHealth for the digitalocean.app.componentHealth resource
+type mqlDigitaloceanAppComponentHealth struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanAppComponentHealthInternal
+	Component          plugin.TValue[*mqlDigitaloceanAppComponent]
+	State              plugin.TValue[string]
+	CpuUsagePercent    plugin.TValue[float64]
+	MemoryUsagePercent plugin.TValue[float64]
+	ReplicasDesired    plugin.TValue[int64]
+	ReplicasReady      plugin.TValue[int64]
+}
+
+// createDigitaloceanAppComponentHealth creates a new instance of this resource
+func createDigitaloceanAppComponentHealth(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAppComponentHealth{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.app.componentHealth", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) MqlName() string {
+	return "digitalocean.app.componentHealth"
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetComponent() *plugin.TValue[*mqlDigitaloceanAppComponent] {
+	return plugin.GetOrCompute[*mqlDigitaloceanAppComponent](&c.Component, func() (*mqlDigitaloceanAppComponent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.app.componentHealth", c.__id, "component")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanAppComponent), nil
+			}
+		}
+
+		return c.component()
+	})
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetCpuUsagePercent() *plugin.TValue[float64] {
+	return &c.CpuUsagePercent
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetMemoryUsagePercent() *plugin.TValue[float64] {
+	return &c.MemoryUsagePercent
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetReplicasDesired() *plugin.TValue[int64] {
+	return &c.ReplicasDesired
+}
+
+func (c *mqlDigitaloceanAppComponentHealth) GetReplicasReady() *plugin.TValue[int64] {
+	return &c.ReplicasReady
 }
 
 // mqlDigitaloceanAppLogDestination for the digitalocean.app.logDestination resource
@@ -19531,13 +23322,16 @@ func (c *mqlDigitaloceanAlertPolicy) GetAlertSlack() *plugin.TValue[[]any] {
 type mqlDigitaloceanUptimeCheck struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDigitaloceanUptimeCheckInternal it will be used here
-	Id      plugin.TValue[string]
-	Name    plugin.TValue[string]
-	Type    plugin.TValue[string]
-	Target  plugin.TValue[string]
-	Regions plugin.TValue[[]any]
-	Enabled plugin.TValue[bool]
+	mqlDigitaloceanUptimeCheckInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Type           plugin.TValue[string]
+	Target         plugin.TValue[string]
+	Regions        plugin.TValue[[]any]
+	Enabled        plugin.TValue[bool]
+	Alerts         plugin.TValue[[]any]
+	RegionStates   plugin.TValue[[]any]
+	PreviousOutage plugin.TValue[*mqlDigitaloceanUptimeCheckOutage]
 }
 
 // createDigitaloceanUptimeCheck creates a new instance of this resource
@@ -19599,6 +23393,251 @@ func (c *mqlDigitaloceanUptimeCheck) GetRegions() *plugin.TValue[[]any] {
 
 func (c *mqlDigitaloceanUptimeCheck) GetEnabled() *plugin.TValue[bool] {
 	return &c.Enabled
+}
+
+func (c *mqlDigitaloceanUptimeCheck) GetAlerts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Alerts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.uptimeCheck", c.__id, "alerts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.alerts()
+	})
+}
+
+func (c *mqlDigitaloceanUptimeCheck) GetRegionStates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegionStates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.uptimeCheck", c.__id, "regionStates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.regionStates()
+	})
+}
+
+func (c *mqlDigitaloceanUptimeCheck) GetPreviousOutage() *plugin.TValue[*mqlDigitaloceanUptimeCheckOutage] {
+	return plugin.GetOrCompute[*mqlDigitaloceanUptimeCheckOutage](&c.PreviousOutage, func() (*mqlDigitaloceanUptimeCheckOutage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.uptimeCheck", c.__id, "previousOutage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanUptimeCheckOutage), nil
+			}
+		}
+
+		return c.previousOutage()
+	})
+}
+
+// mqlDigitaloceanUptimeCheckAlert for the digitalocean.uptimeCheck.alert resource
+type mqlDigitaloceanUptimeCheckAlert struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanUptimeCheckAlertInternal it will be used here
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Type          plugin.TValue[string]
+	Threshold     plugin.TValue[int64]
+	Comparison    plugin.TValue[string]
+	Period        plugin.TValue[string]
+	Emails        plugin.TValue[[]any]
+	SlackChannels plugin.TValue[[]any]
+}
+
+// createDigitaloceanUptimeCheckAlert creates a new instance of this resource
+func createDigitaloceanUptimeCheckAlert(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanUptimeCheckAlert{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.uptimeCheck.alert", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) MqlName() string {
+	return "digitalocean.uptimeCheck.alert"
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetThreshold() *plugin.TValue[int64] {
+	return &c.Threshold
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetComparison() *plugin.TValue[string] {
+	return &c.Comparison
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetPeriod() *plugin.TValue[string] {
+	return &c.Period
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetEmails() *plugin.TValue[[]any] {
+	return &c.Emails
+}
+
+func (c *mqlDigitaloceanUptimeCheckAlert) GetSlackChannels() *plugin.TValue[[]any] {
+	return &c.SlackChannels
+}
+
+// mqlDigitaloceanUptimeCheckRegionState for the digitalocean.uptimeCheck.regionState resource
+type mqlDigitaloceanUptimeCheckRegionState struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanUptimeCheckRegionStateInternal it will be used here
+	Region                    plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	StatusChangedAt           plugin.TValue[*time.Time]
+	ThirtyDayUptimePercentage plugin.TValue[float64]
+}
+
+// createDigitaloceanUptimeCheckRegionState creates a new instance of this resource
+func createDigitaloceanUptimeCheckRegionState(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanUptimeCheckRegionState{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.uptimeCheck.regionState", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) MqlName() string {
+	return "digitalocean.uptimeCheck.regionState"
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) GetStatusChangedAt() *plugin.TValue[*time.Time] {
+	return &c.StatusChangedAt
+}
+
+func (c *mqlDigitaloceanUptimeCheckRegionState) GetThirtyDayUptimePercentage() *plugin.TValue[float64] {
+	return &c.ThirtyDayUptimePercentage
+}
+
+// mqlDigitaloceanUptimeCheckOutage for the digitalocean.uptimeCheck.outage resource
+type mqlDigitaloceanUptimeCheckOutage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanUptimeCheckOutageInternal it will be used here
+	Region          plugin.TValue[string]
+	StartedAt       plugin.TValue[*time.Time]
+	EndedAt         plugin.TValue[*time.Time]
+	DurationSeconds plugin.TValue[int64]
+}
+
+// createDigitaloceanUptimeCheckOutage creates a new instance of this resource
+func createDigitaloceanUptimeCheckOutage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanUptimeCheckOutage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.uptimeCheck.outage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) MqlName() string {
+	return "digitalocean.uptimeCheck.outage"
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlDigitaloceanUptimeCheckOutage) GetDurationSeconds() *plugin.TValue[int64] {
+	return &c.DurationSeconds
 }
 
 // mqlDigitaloceanCdn for the digitalocean.cdn resource
@@ -20883,6 +24922,7 @@ type mqlDigitaloceanVpcNatGateway struct {
 	Size                   plugin.TValue[int64]
 	Vpcs                   plugin.TValue[[]any]
 	IngressVpcs            plugin.TValue[[]any]
+	Attachments            plugin.TValue[[]any]
 	EgressPublicGatewayIps plugin.TValue[[]any]
 	UdpTimeoutSeconds      plugin.TValue[int64]
 	IcmpTimeoutSeconds     plugin.TValue[int64]
@@ -20974,6 +25014,10 @@ func (c *mqlDigitaloceanVpcNatGateway) GetIngressVpcs() *plugin.TValue[[]any] {
 	return &c.IngressVpcs
 }
 
+func (c *mqlDigitaloceanVpcNatGateway) GetAttachments() *plugin.TValue[[]any] {
+	return &c.Attachments
+}
+
 func (c *mqlDigitaloceanVpcNatGateway) GetEgressPublicGatewayIps() *plugin.TValue[[]any] {
 	return &c.EgressPublicGatewayIps
 }
@@ -21016,6 +25060,89 @@ func (c *mqlDigitaloceanVpcNatGateway) GetCreatedAt() *plugin.TValue[*time.Time]
 
 func (c *mqlDigitaloceanVpcNatGateway) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanVpcNatGatewayAttachment for the digitalocean.vpcNatGateway.attachment resource
+type mqlDigitaloceanVpcNatGatewayAttachment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanVpcNatGatewayAttachmentInternal
+	Vpc            plugin.TValue[*mqlDigitaloceanVpc]
+	Subnet         plugin.TValue[*mqlDigitaloceanVpcSubnet]
+	GatewayIp      plugin.TValue[string]
+	DefaultGateway plugin.TValue[bool]
+}
+
+// createDigitaloceanVpcNatGatewayAttachment creates a new instance of this resource
+func createDigitaloceanVpcNatGatewayAttachment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanVpcNatGatewayAttachment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.vpcNatGateway.attachment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) MqlName() string {
+	return "digitalocean.vpcNatGateway.attachment"
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) GetVpc() *plugin.TValue[*mqlDigitaloceanVpc] {
+	return plugin.GetOrCompute[*mqlDigitaloceanVpc](&c.Vpc, func() (*mqlDigitaloceanVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.vpcNatGateway.attachment", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) GetSubnet() *plugin.TValue[*mqlDigitaloceanVpcSubnet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanVpcSubnet](&c.Subnet, func() (*mqlDigitaloceanVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.vpcNatGateway.attachment", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) GetGatewayIp() *plugin.TValue[string] {
+	return &c.GatewayIp
+}
+
+func (c *mqlDigitaloceanVpcNatGatewayAttachment) GetDefaultGateway() *plugin.TValue[bool] {
+	return &c.DefaultGateway
 }
 
 // mqlDigitaloceanNfs for the digitalocean.nfs resource
@@ -21549,6 +25676,8 @@ type mqlDigitaloceanDropletAutoscalePool struct {
 	CurrentCpuUtilization    plugin.TValue[float64]
 	CurrentMemoryUtilization plugin.TValue[float64]
 	DropletTemplate          plugin.TValue[any]
+	Template                 plugin.TValue[*mqlDigitaloceanDropletAutoscalePoolTemplate]
+	History                  plugin.TValue[[]any]
 	Members                  plugin.TValue[[]any]
 	Project                  plugin.TValue[*mqlDigitaloceanProject]
 	Vpc                      plugin.TValue[*mqlDigitaloceanVpc]
@@ -21641,6 +25770,38 @@ func (c *mqlDigitaloceanDropletAutoscalePool) GetDropletTemplate() *plugin.TValu
 	return &c.DropletTemplate
 }
 
+func (c *mqlDigitaloceanDropletAutoscalePool) GetTemplate() *plugin.TValue[*mqlDigitaloceanDropletAutoscalePoolTemplate] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDropletAutoscalePoolTemplate](&c.Template, func() (*mqlDigitaloceanDropletAutoscalePoolTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool", c.__id, "template")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDropletAutoscalePoolTemplate), nil
+			}
+		}
+
+		return c.template()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePool) GetHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.History, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool", c.__id, "history")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.history()
+	})
+}
+
 func (c *mqlDigitaloceanDropletAutoscalePool) GetMembers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -21694,6 +25855,244 @@ func (c *mqlDigitaloceanDropletAutoscalePool) GetCreatedAt() *plugin.TValue[*tim
 }
 
 func (c *mqlDigitaloceanDropletAutoscalePool) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanDropletAutoscalePoolTemplate for the digitalocean.dropletAutoscalePool.template resource
+type mqlDigitaloceanDropletAutoscalePoolTemplate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanDropletAutoscalePoolTemplateInternal
+	Size             plugin.TValue[string]
+	DropletSize      plugin.TValue[*mqlDigitaloceanSize]
+	Region           plugin.TValue[string]
+	Image            plugin.TValue[string]
+	CustomImage      plugin.TValue[*mqlDigitaloceanImage]
+	SshKeys          plugin.TValue[[]any]
+	Vpc              plugin.TValue[*mqlDigitaloceanVpc]
+	Project          plugin.TValue[*mqlDigitaloceanProject]
+	Tags             plugin.TValue[[]any]
+	Ipv6             plugin.TValue[bool]
+	PublicNetworking plugin.TValue[bool]
+	WithDropletAgent plugin.TValue[bool]
+}
+
+// createDigitaloceanDropletAutoscalePoolTemplate creates a new instance of this resource
+func createDigitaloceanDropletAutoscalePoolTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDropletAutoscalePoolTemplate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.dropletAutoscalePool.template", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) MqlName() string {
+	return "digitalocean.dropletAutoscalePool.template"
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetSize() *plugin.TValue[string] {
+	return &c.Size
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetDropletSize() *plugin.TValue[*mqlDigitaloceanSize] {
+	return plugin.GetOrCompute[*mqlDigitaloceanSize](&c.DropletSize, func() (*mqlDigitaloceanSize, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool.template", c.__id, "dropletSize")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanSize), nil
+			}
+		}
+
+		return c.dropletSize()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetImage() *plugin.TValue[string] {
+	return &c.Image
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetCustomImage() *plugin.TValue[*mqlDigitaloceanImage] {
+	return plugin.GetOrCompute[*mqlDigitaloceanImage](&c.CustomImage, func() (*mqlDigitaloceanImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool.template", c.__id, "customImage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanImage), nil
+			}
+		}
+
+		return c.customImage()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool.template", c.__id, "sshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshKeys()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetVpc() *plugin.TValue[*mqlDigitaloceanVpc] {
+	return plugin.GetOrCompute[*mqlDigitaloceanVpc](&c.Vpc, func() (*mqlDigitaloceanVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool.template", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetProject() *plugin.TValue[*mqlDigitaloceanProject] {
+	return plugin.GetOrCompute[*mqlDigitaloceanProject](&c.Project, func() (*mqlDigitaloceanProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.dropletAutoscalePool.template", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetIpv6() *plugin.TValue[bool] {
+	return &c.Ipv6
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetPublicNetworking() *plugin.TValue[bool] {
+	return &c.PublicNetworking
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolTemplate) GetWithDropletAgent() *plugin.TValue[bool] {
+	return &c.WithDropletAgent
+}
+
+// mqlDigitaloceanDropletAutoscalePoolHistoryEvent for the digitalocean.dropletAutoscalePool.historyEvent resource
+type mqlDigitaloceanDropletAutoscalePoolHistoryEvent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanDropletAutoscalePoolHistoryEventInternal it will be used here
+	Id                   plugin.TValue[string]
+	CurrentInstanceCount plugin.TValue[int64]
+	DesiredInstanceCount plugin.TValue[int64]
+	Reason               plugin.TValue[string]
+	Status               plugin.TValue[string]
+	ErrorReason          plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanDropletAutoscalePoolHistoryEvent creates a new instance of this resource
+func createDigitaloceanDropletAutoscalePoolHistoryEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanDropletAutoscalePoolHistoryEvent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.dropletAutoscalePool.historyEvent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) MqlName() string {
+	return "digitalocean.dropletAutoscalePool.historyEvent"
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetCurrentInstanceCount() *plugin.TValue[int64] {
+	return &c.CurrentInstanceCount
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetDesiredInstanceCount() *plugin.TValue[int64] {
+	return &c.DesiredInstanceCount
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetReason() *plugin.TValue[string] {
+	return &c.Reason
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetErrorReason() *plugin.TValue[string] {
+	return &c.ErrorReason
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanDropletAutoscalePoolHistoryEvent) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
@@ -24091,6 +28490,7 @@ type mqlDigitaloceanSecurityScanFinding struct {
 	AffectedResourcesCount plugin.TValue[int64]
 	MitigationSteps        plugin.TValue[[]any]
 	AffectedResources      plugin.TValue[[]any]
+	ImpactedResources      plugin.TValue[[]any]
 }
 
 // createDigitaloceanSecurityScanFinding creates a new instance of this resource
@@ -24164,6 +28564,144 @@ func (c *mqlDigitaloceanSecurityScanFinding) GetMitigationSteps() *plugin.TValue
 func (c *mqlDigitaloceanSecurityScanFinding) GetAffectedResources() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AffectedResources, func() ([]any, error) {
 		return c.affectedResources()
+	})
+}
+
+func (c *mqlDigitaloceanSecurityScanFinding) GetImpactedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ImpactedResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.securityScan.finding", c.__id, "impactedResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.impactedResources()
+	})
+}
+
+// mqlDigitaloceanSecurityScanAffectedResource for the digitalocean.securityScan.affectedResource resource
+type mqlDigitaloceanSecurityScanAffectedResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanSecurityScanAffectedResourceInternal it will be used here
+	Urn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Droplet           plugin.TValue[*mqlDigitaloceanDroplet]
+	Database          plugin.TValue[*mqlDigitaloceanDatabase]
+	KubernetesCluster plugin.TValue[*mqlDigitaloceanKubernetesCluster]
+	LoadBalancer      plugin.TValue[*mqlDigitaloceanLoadBalancer]
+}
+
+// createDigitaloceanSecurityScanAffectedResource creates a new instance of this resource
+func createDigitaloceanSecurityScanAffectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanSecurityScanAffectedResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.securityScan.affectedResource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) MqlName() string {
+	return "digitalocean.securityScan.affectedResource"
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetUrn() *plugin.TValue[string] {
+	return &c.Urn
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetDroplet() *plugin.TValue[*mqlDigitaloceanDroplet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDroplet](&c.Droplet, func() (*mqlDigitaloceanDroplet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.securityScan.affectedResource", c.__id, "droplet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDroplet), nil
+			}
+		}
+
+		return c.droplet()
+	})
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetDatabase() *plugin.TValue[*mqlDigitaloceanDatabase] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDatabase](&c.Database, func() (*mqlDigitaloceanDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.securityScan.affectedResource", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetKubernetesCluster() *plugin.TValue[*mqlDigitaloceanKubernetesCluster] {
+	return plugin.GetOrCompute[*mqlDigitaloceanKubernetesCluster](&c.KubernetesCluster, func() (*mqlDigitaloceanKubernetesCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.securityScan.affectedResource", c.__id, "kubernetesCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanKubernetesCluster), nil
+			}
+		}
+
+		return c.kubernetesCluster()
+	})
+}
+
+func (c *mqlDigitaloceanSecurityScanAffectedResource) GetLoadBalancer() *plugin.TValue[*mqlDigitaloceanLoadBalancer] {
+	return plugin.GetOrCompute[*mqlDigitaloceanLoadBalancer](&c.LoadBalancer, func() (*mqlDigitaloceanLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.securityScan.affectedResource", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
 	})
 }
 
@@ -24380,7 +28918,7 @@ func (c *mqlDigitaloceanByoipPrefixResource) GetAssignedAt() *plugin.TValue[*tim
 type mqlDigitaloceanPartnerAttachment struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDigitaloceanPartnerAttachmentInternal it will be used here
+	mqlDigitaloceanPartnerAttachmentInternal
 	Id                        plugin.TValue[string]
 	Name                      plugin.TValue[string]
 	State                     plugin.TValue[string]
@@ -24391,6 +28929,7 @@ type mqlDigitaloceanPartnerAttachment struct {
 	VpcIds                    plugin.TValue[[]any]
 	Vpcs                      plugin.TValue[[]any]
 	Bgp                       plugin.TValue[any]
+	BgpPeering                plugin.TValue[*mqlDigitaloceanPartnerAttachmentBgpPeering]
 	ParentUuid                plugin.TValue[string]
 	ParentAttachment          plugin.TValue[*mqlDigitaloceanPartnerAttachment]
 	Children                  plugin.TValue[[]any]
@@ -24488,6 +29027,22 @@ func (c *mqlDigitaloceanPartnerAttachment) GetBgp() *plugin.TValue[any] {
 	return &c.Bgp
 }
 
+func (c *mqlDigitaloceanPartnerAttachment) GetBgpPeering() *plugin.TValue[*mqlDigitaloceanPartnerAttachmentBgpPeering] {
+	return plugin.GetOrCompute[*mqlDigitaloceanPartnerAttachmentBgpPeering](&c.BgpPeering, func() (*mqlDigitaloceanPartnerAttachmentBgpPeering, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.partnerAttachment", c.__id, "bgpPeering")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanPartnerAttachmentBgpPeering), nil
+			}
+		}
+
+		return c.bgpPeering()
+	})
+}
+
 func (c *mqlDigitaloceanPartnerAttachment) GetParentUuid() *plugin.TValue[string] {
 	return &c.ParentUuid
 }
@@ -24538,15 +29093,76 @@ func (c *mqlDigitaloceanPartnerAttachment) GetCreatedAt() *plugin.TValue[*time.T
 	return &c.CreatedAt
 }
 
+// mqlDigitaloceanPartnerAttachmentBgpPeering for the digitalocean.partnerAttachment.bgpPeering resource
+type mqlDigitaloceanPartnerAttachmentBgpPeering struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanPartnerAttachmentBgpPeeringInternal it will be used here
+	LocalAsn      plugin.TValue[int64]
+	LocalRouterIp plugin.TValue[string]
+	PeerAsn       plugin.TValue[int64]
+	PeerRouterIp  plugin.TValue[string]
+}
+
+// createDigitaloceanPartnerAttachmentBgpPeering creates a new instance of this resource
+func createDigitaloceanPartnerAttachmentBgpPeering(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanPartnerAttachmentBgpPeering{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.partnerAttachment.bgpPeering", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) MqlName() string {
+	return "digitalocean.partnerAttachment.bgpPeering"
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) GetLocalAsn() *plugin.TValue[int64] {
+	return &c.LocalAsn
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) GetLocalRouterIp() *plugin.TValue[string] {
+	return &c.LocalRouterIp
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) GetPeerAsn() *plugin.TValue[int64] {
+	return &c.PeerAsn
+}
+
+func (c *mqlDigitaloceanPartnerAttachmentBgpPeering) GetPeerRouterIp() *plugin.TValue[string] {
+	return &c.PeerRouterIp
+}
+
 // mqlDigitaloceanBilling for the digitalocean.billing resource
 type mqlDigitaloceanBilling struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDigitaloceanBillingInternal it will be used here
+	mqlDigitaloceanBillingInternal
 	AccountBalance     plugin.TValue[string]
 	MonthToDateUsage   plugin.TValue[string]
 	MonthToDateBalance plugin.TValue[string]
 	GeneratedAt        plugin.TValue[*time.Time]
+	Invoices           plugin.TValue[[]any]
+	History            plugin.TValue[[]any]
 }
 
 // createDigitaloceanBilling creates a new instance of this resource
@@ -24600,4 +29216,284 @@ func (c *mqlDigitaloceanBilling) GetMonthToDateBalance() *plugin.TValue[string] 
 
 func (c *mqlDigitaloceanBilling) GetGeneratedAt() *plugin.TValue[*time.Time] {
 	return &c.GeneratedAt
+}
+
+func (c *mqlDigitaloceanBilling) GetInvoices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Invoices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.billing", c.__id, "invoices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.invoices()
+	})
+}
+
+func (c *mqlDigitaloceanBilling) GetHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.History, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.billing", c.__id, "history")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.history()
+	})
+}
+
+// mqlDigitaloceanBillingInvoice for the digitalocean.billing.invoice resource
+type mqlDigitaloceanBillingInvoice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanBillingInvoiceInternal it will be used here
+	Uuid      plugin.TValue[string]
+	Amount    plugin.TValue[string]
+	Period    plugin.TValue[string]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanBillingInvoice creates a new instance of this resource
+func createDigitaloceanBillingInvoice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanBillingInvoice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.billing.invoice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanBillingInvoice) MqlName() string {
+	return "digitalocean.billing.invoice"
+}
+
+func (c *mqlDigitaloceanBillingInvoice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanBillingInvoice) GetUuid() *plugin.TValue[string] {
+	return &c.Uuid
+}
+
+func (c *mqlDigitaloceanBillingInvoice) GetAmount() *plugin.TValue[string] {
+	return &c.Amount
+}
+
+func (c *mqlDigitaloceanBillingInvoice) GetPeriod() *plugin.TValue[string] {
+	return &c.Period
+}
+
+func (c *mqlDigitaloceanBillingInvoice) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanBillingHistoryEntry for the digitalocean.billing.historyEntry resource
+type mqlDigitaloceanBillingHistoryEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanBillingHistoryEntryInternal
+	Type        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Amount      plugin.TValue[string]
+	Date        plugin.TValue[*time.Time]
+	Invoice     plugin.TValue[*mqlDigitaloceanBillingInvoice]
+}
+
+// createDigitaloceanBillingHistoryEntry creates a new instance of this resource
+func createDigitaloceanBillingHistoryEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanBillingHistoryEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.billing.historyEntry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) MqlName() string {
+	return "digitalocean.billing.historyEntry"
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) GetAmount() *plugin.TValue[string] {
+	return &c.Amount
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) GetDate() *plugin.TValue[*time.Time] {
+	return &c.Date
+}
+
+func (c *mqlDigitaloceanBillingHistoryEntry) GetInvoice() *plugin.TValue[*mqlDigitaloceanBillingInvoice] {
+	return plugin.GetOrCompute[*mqlDigitaloceanBillingInvoice](&c.Invoice, func() (*mqlDigitaloceanBillingInvoice, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.billing.historyEntry", c.__id, "invoice")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanBillingInvoice), nil
+			}
+		}
+
+		return c.invoice()
+	})
+}
+
+// mqlDigitaloceanAction for the digitalocean.action resource
+type mqlDigitaloceanAction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanActionInternal it will be used here
+	Id           plugin.TValue[int64]
+	Type         plugin.TValue[string]
+	Status       plugin.TValue[string]
+	StartedAt    plugin.TValue[*time.Time]
+	CompletedAt  plugin.TValue[*time.Time]
+	ResourceType plugin.TValue[string]
+	ResourceId   plugin.TValue[int64]
+	Region       plugin.TValue[string]
+	Droplet      plugin.TValue[*mqlDigitaloceanDroplet]
+	Image        plugin.TValue[*mqlDigitaloceanImage]
+}
+
+// createDigitaloceanAction creates a new instance of this resource
+func createDigitaloceanAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanAction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.action", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanAction) MqlName() string {
+	return "digitalocean.action"
+}
+
+func (c *mqlDigitaloceanAction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanAction) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanAction) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanAction) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanAction) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlDigitaloceanAction) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlDigitaloceanAction) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlDigitaloceanAction) GetResourceId() *plugin.TValue[int64] {
+	return &c.ResourceId
+}
+
+func (c *mqlDigitaloceanAction) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanAction) GetDroplet() *plugin.TValue[*mqlDigitaloceanDroplet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDroplet](&c.Droplet, func() (*mqlDigitaloceanDroplet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.action", c.__id, "droplet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDroplet), nil
+			}
+		}
+
+		return c.droplet()
+	})
+}
+
+func (c *mqlDigitaloceanAction) GetImage() *plugin.TValue[*mqlDigitaloceanImage] {
+	return plugin.GetOrCompute[*mqlDigitaloceanImage](&c.Image, func() (*mqlDigitaloceanImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.action", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanImage), nil
+			}
+		}
+
+		return c.image()
+	})
 }
