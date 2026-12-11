@@ -367,3 +367,100 @@ func TestSameNamedChartsKeepOwnChildren(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), fB[0].(*mqlHelmFile).Size.Data)
 }
+
+// Measured: `helm template ./testdata/conditional-deps` (helm v4.3.3,
+// 2026-12-10) renders no image; with `--set postgresql.enabled=true` it
+// renders the postgresql StatefulSet with image "postgres:16.4". The
+// disabled dependency must not contribute its image.
+func TestChartImagesFollowDependencyConditions(t *testing.T) {
+	disabled := newConditionalDepsChart(t)
+	got, err := disabled.images()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, got)
+
+	enabled := newConditionalDepsChart(t, "postgresql.enabled=true")
+	got, err = enabled.images()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"postgres:16.4"}, got)
+}
+
+// Synthetic: images from several resources are listed once, in resource
+// order (templates sorted by name).
+func TestChartImagesDeduplicateAcrossResources(t *testing.T) {
+	c := &chart.Chart{
+		Metadata: &chart.Metadata{Name: "imgs", Version: "1.0.0", APIVersion: "v2"},
+		Templates: []*chart.File{
+			{Name: "templates/b-job.yaml", Data: []byte("apiVersion: batch/v1\nkind: Job\nmetadata: {name: j}\nspec: {template: {spec: {containers: [{name: a, image: \"app:1\"}, {name: m, image: \"migrate:1\"}]}}}\n")},
+			{Name: "templates/a-deploy.yaml", Data: []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec: {template: {spec: {containers: [{name: a, image: \"app:1\"}]}}}\n")},
+			{Name: "templates/c-svc.yaml", Data: []byte("apiVersion: v1\nkind: Service\nmetadata: {name: s}\n")},
+		},
+	}
+	mqlChart, err := newMqlHelmChart(newTestRuntime(), c, "", nil)
+	require.NoError(t, err)
+	got, err := mqlChart.images()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"app:1", "migrate:1"}, got)
+}
+
+func TestChartSourceArgs(t *testing.T) {
+	t.Run("nil source leaves every field null", func(t *testing.T) {
+		for k, v := range chartSourceArgs(nil) {
+			assert.Nil(t, v.Value, k)
+		}
+	})
+
+	t.Run("fetched repository chart", func(t *testing.T) {
+		args := chartSourceArgs(&connection.ChartSource{
+			Type:             connection.SourceRepository,
+			RepositoryURL:    "https://charts.example.com",
+			ArchiveURL:       "https://charts.example.com/app-1.2.0.tgz",
+			RequestedVersion: "1.2.0",
+			ArchiveDigest:    "sha256:abc",
+		})
+		assert.Equal(t, "repository", args["sourceType"].Value)
+		assert.Equal(t, "https://charts.example.com", args["repositoryUrl"].Value)
+		assert.Equal(t, "https://charts.example.com/app-1.2.0.tgz", args["archiveUrl"].Value)
+		assert.Equal(t, "1.2.0", args["requestedVersion"].Value)
+		assert.Equal(t, "sha256:abc", args["archiveDigest"].Value)
+		assert.Nil(t, args["ociReference"].Value)
+	})
+}
+
+func TestChartSourceFieldsAndRegistryRef(t *testing.T) {
+	meta := &chart.Metadata{Name: "redis", Version: "19.0.0"}
+
+	t.Run("oci chart parses its reference", func(t *testing.T) {
+		c, err := createMqlHelmChart(newTestRuntime(), &chart.Chart{Metadata: meta}, "/tmp/chart.tgz", nil, &connection.ChartSource{
+			Type:             connection.SourceOCI,
+			OCIReference:     "oci://ghcr.io/acme/charts/redis",
+			RequestedVersion: "19.0.0",
+			ArchiveDigest:    "sha256:abc",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "oci", c.SourceType.Data)
+		assert.Equal(t, "sha256:abc", c.ArchiveDigest.Data)
+		ref, err := c.registryRef()
+		require.NoError(t, err)
+		require.NotNil(t, ref)
+		assert.Equal(t, "ghcr.io", ref.Registry.Data)
+		assert.Equal(t, "acme/charts/redis", ref.Repository.Data)
+		assert.Equal(t, "19.0.0", ref.Tag.Data)
+	})
+
+	t.Run("local chart has a null registryRef and archiveDigest", func(t *testing.T) {
+		c, err := createMqlHelmChart(newTestRuntime(), &chart.Chart{Metadata: meta}, "/src/redis", nil, &connection.ChartSource{Type: connection.SourceLocal})
+		require.NoError(t, err)
+		assert.Equal(t, "local", c.SourceType.Data)
+		assert.True(t, c.ArchiveDigest.IsNull())
+		ref, err := c.registryRef()
+		require.NoError(t, err)
+		assert.Nil(t, ref)
+		assert.True(t, c.RegistryRef.IsNull())
+	})
+
+	t.Run("subchart has a null sourceType", func(t *testing.T) {
+		c, err := newMqlHelmChart(newTestRuntime(), &chart.Chart{Metadata: meta}, "", nil)
+		require.NoError(t, err)
+		assert.True(t, c.SourceType.IsNull())
+	})
+}

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,7 +41,8 @@ func (r *mqlHelm) charts() ([]any, error) {
 
 	var mqlCharts []any
 	for _, lc := range charts {
-		mqlChart, err := newMqlHelmChart(r.MqlRuntime, lc.Chart, lc.Path, nil)
+		src := lc.Source
+		mqlChart, err := createMqlHelmChart(r.MqlRuntime, lc.Chart, lc.Path, nil, &src)
 		if err != nil {
 			return nil, err
 		}
@@ -84,6 +86,13 @@ type mqlHelmChartInternal struct {
 // parent-qualified so that sibling subcharts sharing name+version under
 // different parents don't collapse onto one cached instance.
 func newMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, parent *mqlHelmChart) (*mqlHelmChart, error) {
+	return createMqlHelmChart(runtime, c, chartPath, parent, nil)
+}
+
+// createMqlHelmChart is newMqlHelmChart with the chart's source. src is nil
+// for a subchart and for a chart whose source is unknown; every source field
+// is then null.
+func createMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, parent *mqlHelmChart, src *connection.ChartSource) (*mqlHelmChart, error) {
 	// Guard against archives that load with a nil Metadata pointer.
 	// loader.LoadDir always populates Metadata for a valid chart, but
 	// loader.LoadFile (the .tgz path) can return a chart with nil
@@ -130,6 +139,7 @@ func newMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, 
 		}
 		args["annotations"] = llx.MapData(annotations, types.String)
 	}
+	maps.Copy(args, chartSourceArgs(src))
 
 	res, err := CreateResource(runtime, "helm.chart", args)
 	if err != nil {
@@ -141,6 +151,68 @@ func newMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, 
 	mqlChart.parentChart = parent
 	mqlChart.idKey = idKey
 	return mqlChart, nil
+}
+
+// chartSourceArgs turns a chart's source into the helm.chart source fields.
+// A field that does not apply to the source type is null, as is every field
+// when src is nil.
+func chartSourceArgs(src *connection.ChartSource) map[string]*llx.RawData {
+	strOrNil := func(v string) *llx.RawData {
+		if v == "" {
+			return llx.NilData
+		}
+		return llx.StringData(v)
+	}
+	if src == nil {
+		src = &connection.ChartSource{}
+	}
+	return map[string]*llx.RawData{
+		"sourceType":       strOrNil(src.Type),
+		"repositoryUrl":    strOrNil(src.RepositoryURL),
+		"archiveUrl":       strOrNil(src.ArchiveURL),
+		"requestedVersion": strOrNil(src.RequestedVersion),
+		"ociReference":     strOrNil(src.OCIReference),
+		"archiveDigest":    strOrNil(src.ArchiveDigest),
+	}
+}
+
+// registryRef parses the OCI reference a top-level chart was pulled from.
+func (c *mqlHelmChart) registryRef() (*mqlHelmOciRef, error) {
+	if c.OciReference.IsNull() || c.OciReference.Data == "" {
+		c.RegistryRef.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parsed := parseOciRef(c.OciReference.Data, c.RequestedVersion.Data)
+	res, err := CreateResource(c.MqlRuntime, "helm.ociRef", map[string]*llx.RawData{
+		"__id":       llx.StringData(c.idKey + "/ociRef"),
+		"reference":  llx.StringData(parsed.reference),
+		"registry":   llx.StringData(parsed.registry),
+		"repository": llx.StringData(parsed.repository),
+		"tag":        llx.StringData(parsed.tag),
+		"digest":     llx.StringData(parsed.digest),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHelmOciRef), nil
+}
+
+// images lists the container images across the chart's rendered resources,
+// each once, in resource order.
+func (c *mqlHelmChart) images() ([]any, error) {
+	resources, err := c.fetchResources()
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, r := range resources {
+		res, ok := r.(*mqlHelmResource)
+		if !ok {
+			continue
+		}
+		out = appendUnique(out, manifestImages(res.Manifest.Data))
+	}
+	return out, nil
 }
 
 // chartKey includes the chart's filesystem path so two distinct charts that
@@ -561,7 +633,10 @@ func (c *mqlHelmChart) fetchResources() ([]any, error) {
 			log.Warn().Err(err).Str("chart", c.chartObj.Name()).Msg("failed to render helm chart templates, returning empty resources")
 			return
 		}
-		for templateKey, content := range rendered {
+		// Walk templates in name order so resources (and the images
+		// collected from them) come back in the same order on every scan.
+		for _, templateKey := range slices.Sorted(maps.Keys(rendered)) {
+			content := rendered[templateKey]
 			resources, err := parseK8sResources(c.MqlRuntime, c.idKey, templateKey, content, false)
 			if err != nil {
 				continue

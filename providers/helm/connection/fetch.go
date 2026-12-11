@@ -31,6 +31,7 @@ type fetchedChart struct {
 	cleanup       func() // nil for local paths
 	provData      []byte // raw .prov contents; nil when no provenance was found
 	archiveSHA256 string // hex sha256 of the fetched archive; "" for local paths
+	source        ChartSource
 }
 
 // resolveChartRef turns a possibly-remote chart reference into a local
@@ -60,12 +61,14 @@ func resolveChartRef(rawPath string, opts map[string]string) (*fetchedChart, err
 	isOCI := strings.HasPrefix(rawPath, registry.OCIScheme+"://")
 	isHTTP := strings.HasPrefix(rawPath, "http://") || strings.HasPrefix(rawPath, "https://")
 
+	source := classifyChartSource(rawPath, opts)
+
 	// Purely local chart: no fetching, no provenance.
 	if !isOCI && !isHTTP && repoURL == "" {
-		return &fetchedChart{localPath: filepath.Clean(rawPath)}, nil
+		return &fetchedChart{localPath: filepath.Clean(rawPath), source: source}, nil
 	}
 
-	data, prov, err := fetchChartArchive(rawPath, repoURL, version, username, password, isOCI)
+	data, prov, archiveURL, err := fetchChartArchive(rawPath, repoURL, version, username, password, isOCI)
 	if err != nil {
 		return nil, err
 	}
@@ -87,22 +90,29 @@ func resolveChartRef(rawPath string, opts map[string]string) (*fetchedChart, err
 	}
 
 	sum := sha256.Sum256(data)
+	digest := hex.EncodeToString(sum[:])
+	if archiveURL != "" {
+		source.ArchiveURL = RedactLocation(archiveURL)
+	}
+	source.ArchiveDigest = "sha256:" + digest
 	return &fetchedChart{
 		localPath:     archive,
 		cleanup:       cleanup,
 		provData:      prov,
-		archiveSHA256: hex.EncodeToString(sum[:]),
+		archiveSHA256: digest,
+		source:        source,
 	}, nil
 }
 
 // fetchChartArchive downloads the raw .tgz bytes of a remote chart, along
 // with its provenance (.prov) bytes when the source provides one. A missing
-// provenance is not an error — prov is simply nil.
-func fetchChartArchive(rawPath, repoURL, version, username, password string, isOCI bool) (archive, prov []byte, err error) {
+// provenance is not an error — prov is simply nil. archiveURL is the HTTP URL
+// the archive was downloaded from; it is empty for an OCI pull.
+func fetchChartArchive(rawPath, repoURL, version, username, password string, isOCI bool) (archive, prov []byte, archiveURL string, err error) {
 	if isOCI {
 		client, err := registry.NewClient()
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		ref := strings.TrimPrefix(rawPath, registry.OCIScheme+"://")
 		// Append the requested version as a tag when the ref isn't already
@@ -116,12 +126,12 @@ func fetchChartArchive(rawPath, repoURL, version, username, password string, isO
 			registry.PullOptIgnoreMissingProv(true),
 		)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		if result.Prov != nil {
 			prov = result.Prov.Data
 		}
-		return result.Chart.Data, prov, nil
+		return result.Chart.Data, prov, "", nil
 	}
 
 	chartURL := rawPath
@@ -129,20 +139,20 @@ func fetchChartArchive(rawPath, repoURL, version, username, password string, isO
 		// Resolve "chartName" against the repository's index.yaml.
 		resolved, err := resolveChartInRepo(repoURL, rawPath, version, username, password)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		chartURL = resolved
 	}
 
 	archive, err = httpGetBytes(chartURL, username, password)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	// Provenance lives next to the archive at "<url>.prov" by Helm
 	// convention. Its absence is expected for unsigned charts, so a failed
 	// fetch is swallowed rather than failing the whole connection.
 	prov = fetchProvenanceHTTP(chartURL, username, password)
-	return archive, prov, nil
+	return archive, prov, chartURL, nil
 }
 
 // fetchProvenanceHTTP best-effort downloads the provenance file that sits

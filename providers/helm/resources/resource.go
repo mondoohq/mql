@@ -250,6 +250,10 @@ func (r *mqlHelmResource) template() (*mqlHelmTemplate, error) {
 	return nil, nil
 }
 
+func (r *mqlHelmResource) images() ([]any, error) {
+	return appendUnique([]any{}, manifestImages(r.Manifest.Data)), nil
+}
+
 func (r *mqlHelmResource) certificates() ([]any, error) {
 	certs := manifestCertificates(r.Manifest.Data)
 	if len(certs) == 0 {

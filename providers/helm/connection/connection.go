@@ -34,6 +34,7 @@ type LoadedChart struct {
 	Chart          *chart.Chart
 	ProvenanceData []byte // raw .prov contents; nil when none was fetched
 	ArchiveSHA256  string // hex sha256 of the fetched archive; "" for local charts
+	Source         ChartSource
 }
 
 type HelmConnection struct {
@@ -111,6 +112,9 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 	if len(charts) == 1 && (fetched.provData != nil || fetched.archiveSHA256 != "") {
 		charts[0].ProvenanceData = fetched.provData
 		charts[0].ArchiveSHA256 = fetched.archiveSHA256
+	}
+	for i := range charts {
+		charts[i].Source = fetched.source
 	}
 	conn.charts = charts
 

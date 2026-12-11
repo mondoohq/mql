@@ -19,6 +19,54 @@ helm @root {
   charts() []helm.chart
 }
 
+// Inputs Helm renders the charts with
+//
+// The release name, namespace, Kubernetes version, API versions, values
+// files and override keys given on the connection, which together with each
+// chart's values.yaml decide what the chart renders. Use it to tell which
+// inputs produced the scanned resources, for example
+// `helm.renderOptions { valuesFiles setKeys }`. Override values are never
+// reported, only their keys, because an override often carries a secret.
+helm.renderOptions @defaults("releaseName namespace") {
+  // Release name the charts render with
+  //
+  // From --release-name. Empty when not set, in which case each chart
+  // renders with its own name as the release name, as `helm template` does.
+  releaseName string
+  // Namespace the charts render into
+  //
+  // From --namespace; "default" when not set, as in Helm.
+  namespace string
+  // Kubernetes version the charts render against
+  //
+  // From --kube-version, the value of `.Capabilities.KubeVersion`. Empty when
+  // not set, in which case Helm's built-in default version applies.
+  kubeVersion string
+  // Extra Kubernetes API versions the charts render against
+  //
+  // From --api-versions, added to `.Capabilities.APIVersions`.
+  apiVersions []string
+  // Whether the charts render as an upgrade
+  //
+  // True when --is-upgrade sets `.Release.IsUpgrade` (and clears
+  // `.Release.IsInstall`).
+  isUpgrade bool
+  // Values files, in the order they are applied
+  //
+  // Each --values file as given on the command line (often a path relative
+  // to where the scan ran). A URL is listed without its user name, password,
+  // query string or fragment.
+  valuesFiles []string
+  // Value paths that --set overrides assign
+  //
+  // The keys that --set, --set-string, --set-json and --set-file assign, in
+  // the order given, each listed once, for example `image.tag` for
+  // `--set image.tag=1.2.3`. A dot inside a key is escaped as on the Helm
+  // command line, and a path stops at a list (`a[0].b=1` gives `a`). The
+  // values themselves are not reported.
+  setKeys []string
+}
+
 // Helm chart
 //
 // Parsed Helm chart covering its Chart.yaml metadata, declared
@@ -155,6 +203,61 @@ private helm.chart @defaults("name version") {
   // null for charts loaded from a local path, for subcharts, and for fetched
   // charts that carry no provenance. See helm.chart.provenanceRecord.
   provenance() helm.chart.provenanceRecord
+  // Where the chart was loaded from
+  //
+  // One of "local" (a chart directory or archive on disk), "git" (a chart
+  // directory in a cloned git repository), "repository" (a chart name
+  // resolved against a chart repository index with --repo), "url" (a chart
+  // archive downloaded from an http or https URL), or "oci" (a chart pulled
+  // from an OCI registry). Null for subcharts, whose source is described by
+  // the parent's helm.dependency.
+  sourceType string
+  // URL of the chart repository or git repository
+  //
+  // The --repo URL for a "repository" chart, or the cloned repository for a
+  // "git" chart, without its user name, password, query string or fragment.
+  // Null for other source types and for subcharts.
+  repositoryUrl string
+  // URL the chart archive was downloaded from
+  //
+  // For a "url" chart the URL given; for a "repository" chart the archive
+  // URL the repository index resolved the chart to. Listed without user
+  // name, password, query string or fragment. Null for other source types
+  // and for subcharts.
+  archiveUrl string
+  // Chart version requested with --version
+  //
+  // For a "repository" or "oci" chart. Null when no version was requested
+  // (the repository's latest version, or the reference's own tag, was used),
+  // for other source types and for subcharts. Compare with version, the
+  // version the fetched chart declares.
+  requestedVersion string
+  // OCI reference the chart was pulled from
+  //
+  // The `oci://` reference as given, for example
+  // `oci://ghcr.io/acme/charts/redis`. Null for other source types and for
+  // subcharts.
+  ociReference string
+  // Parsed OCI reference the chart was pulled from
+  //
+  // Registry, repository, tag and digest of ociReference. Null for other
+  // source types and for subcharts.
+  registryRef() helm.ociRef
+  // Digest of the fetched chart archive
+  //
+  // The `sha256:...` digest of the archive downloaded from a repository, a
+  // URL or an OCI registry, computed locally. Pin a chart by comparing it
+  // with a known digest. Null for charts loaded from a local path or a git
+  // checkout, and for subcharts.
+  archiveDigest string
+  // Container images the chart deploys
+  //
+  // Every container image referenced by the chart's rendered resources, each
+  // listed once, in the order of resources, for example
+  // `helm.charts { images }`. Read from the rendered workloads (see
+  // helm.resource.images), so a disabled dependency contributes no images.
+  // Empty when the chart renders no workload.
+  images() []string
 }
 
 // Helm chart dependency
@@ -385,6 +488,15 @@ private helm.resource @defaults("kind name") {
   // parse are skipped, so a single bad block does not hide the others. Empty
   // when the manifest holds no certificate.
   certificates() []network.certificate
+  // Container images the resource references
+  //
+  // The images of the init containers, containers and ephemeral containers
+  // in the pod spec of a Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet,
+  // ReplicationController, Job or CronJob, in that container order, each
+  // listed once and written as in the manifest. Empty for every other kind,
+  // for example
+  // `helm.charts { resources.where(kind == "Deployment") { name images } }`.
+  images() []string
 }
 
 // File within a Helm chart
