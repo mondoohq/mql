@@ -462,6 +462,11 @@ var awsPermissionOverrides = map[string]string{
 	"ec2:DescribeSecondaryNetworkAclAssociations": "",
 	"ec2:DescribeSecondaryNetworkAclEntries":      "",
 	"ec2:DescribeSecondaryNetworkAcls":            "",
+
+	// EC2 integration with AWS Organizations (ec2 SDK v1.354.0): AWS's Service
+	// Reference lists the GetAwsOrganizationsFeatureState operation but maps it
+	// to no action, and has no action of that name (checked 2026-12-11).
+	"ec2:GetAwsOrganizationsFeatureState": "",
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against

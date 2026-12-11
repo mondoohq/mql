@@ -746,3 +746,26 @@ func TestVolumeMultiAzConfiguration(t *testing.T) {
 	assert.Equal(t, "multi-az-1", *volumeMultiAzConfigurationType(cfg))
 	assert.Equal(t, []any{"us-east-1b"}, volumeMultiAzStandbyZones(cfg).Value)
 }
+
+func TestImageOwnerOrganizationPaths(t *testing.T) {
+	// Synthetic: an image stamped with two paths, one empty entry and one nil path; no target showed this.
+	got := imageOwnerOrganizationPaths([]ec2types.OwnerOrganizationPath{
+		{Path: aws.String("o-123/r-ab12/ou-ab12-def/")},
+		{Path: nil},
+		{Path: aws.String("")},
+		{Path: aws.String("o-123/r-ab12/ou-ab12-def/ou-ab12-ghi/")},
+	})
+	assert.Equal(t, []any{"o-123/r-ab12/ou-ab12-def/", "o-123/r-ab12/ou-ab12-def/ou-ab12-ghi/"}, got)
+
+	// Synthetic: an image published without path stamping; no target showed this.
+	empty := imageOwnerOrganizationPaths(nil)
+	assert.NotNil(t, empty)
+	assert.Empty(t, empty)
+}
+
+func TestVolumePlacementPartitionNumber(t *testing.T) {
+	// Synthetic: no placement, placement without a partition, and partition 3; no target showed this.
+	assert.Nil(t, volumePlacementPartitionNumber(nil).Value)
+	assert.Nil(t, volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{GroupId: aws.String("pg-0123")}).Value)
+	assert.Equal(t, int64(3), volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{PartitionNumber: aws.Int32(3)}).Value)
+}

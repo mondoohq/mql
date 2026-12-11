@@ -312,3 +312,38 @@ func TestClassicListenerPortsByPolicy(t *testing.T) {
 	assert.NotContains(t, got, "orphan")
 	assert.Len(t, got, 2)
 }
+
+func TestTargetGroupQuicCidEncryption(t *testing.T) {
+	// Synthetic: QUIC connection ID encryption not enabled; no target showed this.
+	status, reason := targetGroupQuicCidEncryption(nil)
+	assert.Nil(t, status.Value)
+	assert.Nil(t, reason.Value)
+	assert.Equal(t, "", quicCidEncryptionSecretArn(nil))
+
+	secretArn := "arn:aws:secretsmanager:us-east-1:123456789012:secret:elb-quic-abc"
+	// Synthetic: an active secret reports no reason; no target showed this.
+	active := &elbtypes.QuicCidEncryption{SecretArn: aws.String(secretArn), SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumActive}
+	status, reason = targetGroupQuicCidEncryption(active)
+	assert.Equal(t, "active", status.Value)
+	assert.Nil(t, reason.Value)
+	assert.Equal(t, secretArn, quicCidEncryptionSecretArn(active))
+
+	// Synthetic: an impaired secret the load balancer lost access to still resolves; no target showed this.
+	denied := &elbtypes.QuicCidEncryption{
+		SecretArn:    aws.String(secretArn),
+		SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumImpaired,
+		Reason:       elbtypes.QuicCidEncryptionSecretReasonEnumSecretAccessDenied,
+	}
+	status, reason = targetGroupQuicCidEncryption(denied)
+	assert.Equal(t, "impaired", status.Value)
+	assert.Equal(t, "Secret.AccessDenied", reason.Value)
+	assert.Equal(t, secretArn, quicCidEncryptionSecretArn(denied))
+
+	// Synthetic: a deleted secret has nothing to resolve; no target showed this.
+	deleted := &elbtypes.QuicCidEncryption{
+		SecretArn:    aws.String(secretArn),
+		SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumImpaired,
+		Reason:       elbtypes.QuicCidEncryptionSecretReasonEnumSecretDeleted,
+	}
+	assert.Equal(t, "", quicCidEncryptionSecretArn(deleted))
+}

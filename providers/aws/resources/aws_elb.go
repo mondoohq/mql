@@ -1373,6 +1373,9 @@ func (a *mqlAwsElbLoadbalancer) targetGroups() ([]any, error) {
 				"healthyThresholdCount":      llx.IntDataPtr(tg.HealthyThresholdCount),
 				"region":                     llx.StringData(regionVal),
 			}
+			status, reason := targetGroupQuicCidEncryption(tg.QuicCidEncryption)
+			args["quicCidEncryptionSecretStatus"] = status
+			args["quicCidEncryptionReason"] = reason
 
 			mqlLb, err := CreateResource(a.MqlRuntime, ResourceAwsElbTargetgroup, args)
 			if err != nil {
@@ -1390,6 +1393,47 @@ type mqlAwsElbTargetgroupInternal struct {
 	lazyTags
 	targetGroup elbtypes.TargetGroup
 	region      string
+}
+
+// targetGroupQuicCidEncryption returns the secret status and impairment
+// reason of a target group's QUIC connection ID encryption, each null when not
+// reported. Both are null when the encryption is not enabled.
+func targetGroupQuicCidEncryption(q *elbtypes.QuicCidEncryption) (status, reason *llx.RawData) {
+	if q == nil {
+		return llx.NilData, llx.NilData
+	}
+	status, reason = llx.NilData, llx.NilData
+	if q.SecretStatus != "" {
+		status = llx.StringData(string(q.SecretStatus))
+	}
+	if q.Reason != "" {
+		reason = llx.StringData(string(q.Reason))
+	}
+	return status, reason
+}
+
+// quicCidEncryptionSecretArn returns the ARN of the secret holding the QUIC
+// connection ID encryption keys, empty when the encryption is not enabled or
+// the secret was deleted, so there is nothing to resolve.
+func quicCidEncryptionSecretArn(q *elbtypes.QuicCidEncryption) string {
+	if q == nil || q.Reason == elbtypes.QuicCidEncryptionSecretReasonEnumSecretDeleted {
+		return ""
+	}
+	return convert.ToValue(q.SecretArn)
+}
+
+func (a *mqlAwsElbTargetgroup) quicCidEncryptionSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	secretArn := quicCidEncryptionSecretArn(a.targetGroup.QuicCidEncryption)
+	if secretArn == "" {
+		a.QuicCidEncryptionSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(secretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsElbTargetgroup) vpc() (*mqlAwsVpc, error) {

@@ -1184,6 +1184,7 @@ func (a *mqlAwsLambda) getLayers(conn *connection.AwsConnection) []*jobpool.Job 
 							"compatibleArchitectures": llx.ArrayData(compatibleArchitectures, types.String),
 							"createdDate":             llx.TimeDataPtr(createdDate),
 							"licenseInfo":             llx.StringData(licenseInfo),
+							"state":                   llx.StringDataPtr(nonEmptyEnum(layer.State)),
 						})
 					if err != nil {
 						return nil, err

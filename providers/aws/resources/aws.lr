@@ -7496,6 +7496,100 @@ private aws.opensearch.domain @defaults("name engineVersion") {
   // When true, the domain builds vector indexes on GPU-accelerated serverless
   // capacity. Null when the domain reports no vector acceleration setting.
   serverlessVectorAccelerationEnabled bool
+  // Ingestion streams that load objects from Amazon S3 buckets into the domain
+  ingestionStreams() []aws.opensearch.domain.ingestionStream
+  // Ingestion jobs that load the objects of an Amazon S3 bucket into the domain
+  ingestionJobs() []aws.opensearch.domain.ingestionJob
+}
+
+// Amazon OpenSearch Service ingestion stream
+//
+// A continuous stream that indexes the objects of up to five Amazon S3
+// buckets into an index of the domain, driven by the buckets' event
+// notifications delivered to an Amazon SQS queue. Covers the source buckets,
+// the IAM role the stream assumes to read them, the target and failure
+// indexes, status, and failure reasons.
+private aws.opensearch.domain.ingestionStream @defaults("name status indexName") {
+  // ARN of the ingestion stream
+  arn string
+  // Identifier of the ingestion stream
+  id string
+  // Name of the ingestion stream
+  name string
+  // Region of the ingestion stream
+  region string
+  // Domain the stream loads data into
+  domain() aws.opensearch.domain
+  // Status of the stream
+  //
+  // One of CREATING, ACTIVE, DELETING, DELETED, CREATE_FAILED, or
+  // DELETE_FAILED.
+  status string
+  // Processing state of the stream
+  //
+  // One of STARTING, SCANNING, INGESTION_IN_PROGRESS, INGESTION_COMPLETE,
+  // STOPPED, or FAILED.
+  state string
+  // Index the stream writes documents to
+  indexName string
+  // Index the stream records documents that failed ingestion in
+  failureIndexName string
+  // Time the stream was created
+  createdAt time
+  // Time the stream was last updated
+  updatedAt time
+  // IAM role the stream assumes to read its sources
+  iamRole() aws.iam.role
+  // SQS queue receiving the S3 event notifications of the source buckets
+  sqsQueue() aws.sqs.queue
+  // S3 buckets the stream reads from
+  sourceBuckets() []aws.s3.bucket
+  // Reasons the stream failed, each with a `code` and a `message`
+  failureReasons []dict
+}
+
+// Amazon OpenSearch Service ingestion job
+//
+// A one-time job that indexes the objects of an Amazon S3 bucket, optionally
+// limited to a key prefix, into an index of the domain. Covers the source
+// bucket, the target and failure indexes, status, and failure reasons.
+private aws.opensearch.domain.ingestionJob @defaults("name status indexName") {
+  // ARN of the ingestion job
+  arn string
+  // Identifier of the ingestion job
+  id string
+  // Name of the ingestion job
+  name string
+  // Region of the ingestion job
+  region string
+  // Domain the job loads data into
+  domain() aws.opensearch.domain
+  // Status of the job
+  //
+  // One of CREATING, ACTIVE, COMPLETED, CANCELLING, CANCELLED, FAILED,
+  // CREATE_FAILED, or CANCEL_FAILED.
+  status string
+  // Processing state of the job
+  //
+  // One of STARTING, SCANNING, INGESTION_IN_PROGRESS, INGESTION_COMPLETE,
+  // STOPPED, or FAILED.
+  state string
+  // Index the job writes documents to
+  indexName string
+  // Index the job records documents that failed ingestion in
+  failureIndexName string
+  // Time the job was created
+  createdAt time
+  // Time the job was last updated
+  updatedAt time
+  // S3 bucket the job reads from
+  sourceBucket() aws.s3.bucket
+  // Key prefix limiting which objects the job reads
+  //
+  // Empty when the job reads the whole bucket.
+  sourceKeyPrefix string
+  // Reasons the job failed, each with a `code` and a `message`
+  failureReasons []dict
 }
 
 // Amazon OpenSearch Ingestion
@@ -8268,6 +8362,22 @@ private aws.elb.targetgroup @defaults("name port ec2Targets lambdaTargets") {
   unhealthyThresholdCount int
   // Healthy threshold count for the load balancer target group
   healthyThresholdCount int
+  // Secrets Manager secret holding the QUIC connection ID encryption keys
+  //
+  // Elastic Load Balancing manages the secret, and targets read their
+  // encryption keys from it. Null when QUIC connection ID encryption is not
+  // enabled for the target group or the secret was deleted.
+  quicCidEncryptionSecret() aws.secretsmanager.secret
+  // Status of the QUIC connection ID encryption secret
+  //
+  // One of active, or impaired when the load balancer can't rotate the
+  // secret. Null when QUIC connection ID encryption is not enabled.
+  quicCidEncryptionSecretStatus string
+  // Reason the QUIC connection ID encryption secret is impaired
+  //
+  // For example Secret.AccessDenied or Secret.Deleted. Null unless
+  // quicCidEncryptionSecretStatus is impaired.
+  quicCidEncryptionReason string
   // Attributes for the load balancer target group
   attributes() aws.elb.targetgroup.attributes
   // VPC for the load balancer target group
@@ -21429,6 +21539,10 @@ private aws.lambda.layer @defaults("arn name") {
   createdDate time
   // License information for the latest version
   licenseInfo string
+  // State of the layer
+  //
+  // One of Pending, Active, Failed, or Deleting. Null when not reported.
+  state string
   // All published versions of this layer
   versions() []aws.lambda.layer.version
 }
@@ -21848,6 +21962,12 @@ aws.ec2 {
   ipams() []aws.ec2.ipam
   // List of application status checks across the account
   applicationStatusChecks() []aws.ec2.applicationStatusCheck
+  // State of the EC2 features integrated with AWS Organizations, per region and feature
+  //
+  // One entry per feature in each region the caller can read. Accounts other
+  // than the organization's management account or the delegated
+  // administrator for Amazon EC2 get no entries.
+  organizationsFeatureStates() []aws.ec2.organizationsFeatureState
 }
 
 // EC2 application status check
@@ -22886,6 +23006,22 @@ private aws.ec2.placementGroup @defaults("name strategy state") {
   tags map[string]string
 }
 
+// EC2 integration with AWS Organizations: state of one feature in one region
+//
+// One feature of the Amazon EC2 integration with AWS Organizations, for
+// example image-organization-path-stamping, which records the publishing
+// account's organization path on each new AMI as `ownerOrganizationPaths`.
+// Only the organization's management account or the delegated administrator
+// for Amazon EC2 can read the state.
+private aws.ec2.organizationsFeatureState @defaults("feature region state") {
+  // Feature, for example image-organization-path-stamping
+  feature string
+  // State of the feature in the region: enabled or disabled
+  state string
+  // Region the state applies to
+  region string
+}
+
 // Amazon EC2 capacity reservation
 private aws.ec2.capacityReservation @defaults("id instanceType state availabilityZone") {
   // ID of the capacity reservation
@@ -23629,6 +23765,15 @@ private aws.ec2.volume @defaults("id region volumeType size encrypted state") {
   // `availabilityZone` is the active zone. Null for volumes that are not
   // Multi-Availability Zone volumes.
   multiAzStandbyAvailabilityZones []string
+  // Placement group the volume is placed in
+  //
+  // Null when the volume is not in a placement group, or when the group is
+  // not listed in the account.
+  placementGroup() aws.ec2.placementGroup
+  // Partition of the placement group the volume is placed in
+  //
+  // Null when the volume is not placed in a partition.
+  placementPartitionNumber int
 }
 
 // AWS Signer
@@ -24411,6 +24556,13 @@ private aws.ec2.image @defaults("ownerAlias id name") {
   productCodes []dict
   // Provenance watermarks recorded on the image
   watermarks []aws.ec2.image.watermark
+  // Organization paths of the account that published the image
+  //
+  // Each path has the form of the aws:PrincipalOrgPaths condition key, for
+  // example o-123/r-xxx/ou-def/ou-abc/. Recorded only when the publishing
+  // organization had image-organization-path-stamping enabled when the image
+  // was created. Empty otherwise.
+  ownerOrganizationPaths []string
   // Date of the most recent Amazon Inspector scan of the image
   //
   // Null when Amazon Inspector has not scanned the image. Results of a shared
@@ -30846,6 +30998,30 @@ private aws.dsql.cluster @defaults("arn identifier status region") {
   multiRegionPeers() []string
   // Region serving as the witness for a multi-Region cluster
   witnessRegion() string
+  // Time the cluster was deleted
+  //
+  // Null unless status is DELETED.
+  deletedAt() time
+  // Reason code for a FAILED cluster status
+  //
+  // For example SOURCE_CMK_INACCESSIBLE, CLUSTER_CMK_INACCESSIBLE,
+  // SOURCE_TIME_OUT_OF_RANGE, or INTERNAL_ERROR. Null unless status is
+  // FAILED.
+  statusReason() string
+  // Number of days the cluster can be recovered to an earlier point in time
+  //
+  // 0 means the cluster is opted out of point-in-time recovery. Null when
+  // not reported.
+  recoveryPeriodInDays() int
+  // Earliest point in time the cluster can be recovered to
+  //
+  // Null when recoveryPeriodInDays is 0.
+  earliestRecoverableTime() time
+  // Cluster this cluster was restored from
+  //
+  // Null when the cluster was created empty, or when the source cluster is
+  // no longer listed in the account.
+  sourceCluster() aws.dsql.cluster
   // Change data capture (CDC) streams that deliver row-level changes from the cluster
   streams() []aws.dsql.cluster.stream
   // Tags for the cluster
@@ -33558,6 +33734,64 @@ aws.cloudformation @defaults("stacks") {
   stacks() []aws.cloudformation.stack
   // List of CloudFormation stack sets
   stackSets() []aws.cloudformation.stackSet
+  // Registry extensions registered or activated in the account, across all enabled regions
+  extensions() []aws.cloudformation.extension
+}
+
+// AWS CloudFormation registry extension
+//
+// A resource type, module, or hook usable in the account and region: a
+// private extension the account registered, or a public extension it
+// activated. `typePolicy` reports which accounts of the organization a
+// private resource type is shared with.
+private aws.cloudformation.extension @defaults("name type region") {
+  // ARN of the extension
+  arn string
+  // Name of the extension, for example MyOrg::Storage::Bucket
+  //
+  // For a public extension activated under an alias, the alias.
+  name string
+  // Kind of extension: RESOURCE, MODULE, or HOOK
+  type string
+  // Region where the extension is registered or activated
+  region string
+  // Description of the extension
+  description string
+  // Default version of a private extension
+  //
+  // Null for public extensions.
+  defaultVersionId string
+  // Whether a third-party public extension is activated
+  //
+  // Null when the registry does not report it.
+  activated bool
+  // ID of the publisher of a third-party public extension
+  //
+  // Null for private extensions and extensions published by AWS.
+  publisherId string
+  // Name of the publisher of a third-party public extension
+  publisherName string
+  // Name of the public extension when it was activated under an alias
+  originalTypeName string
+  // Version of the activated public extension used in this account and region
+  publicVersionNumber string
+  // Time the extension version in use was registered
+  //
+  // Null for public extensions activated without automatic updates.
+  lastUpdatedAt time
+  // Type policy of a private resource type
+  //
+  // The IAM policy document that shares the resource type with accounts of
+  // the organization, allowing cloudformation:DescribeType for a list of
+  // accounts, or for the wildcard principal limited by an
+  // aws:PrincipalOrgID or aws:PrincipalOrgPaths condition. Null when the
+  // extension is not a private resource type or has no type policy. Only the
+  // organization's management account can read it.
+  typePolicy() dict
+  // Time the type policy was created or last updated
+  //
+  // Null when there is no type policy.
+  typePolicyUpdatedAt() time
 }
 
 // AWS CloudFormation stack
@@ -41247,6 +41481,17 @@ private aws.s3vectors.vectorBucket @defaults("name region sseType") {
   tags() map[string]string
   // Vector indexes in the bucket
   indexes() []aws.s3vectors.index
+  // Whether server access logging is enabled for the vector bucket
+  loggingEnabled() bool
+  // General purpose bucket that server access logs are delivered to
+  //
+  // Null when logging is disabled.
+  loggingTargetBucket() aws.s3.bucket
+  // Key prefix of the delivered log objects
+  //
+  // Empty when logs are written without a prefix. Null when logging is
+  // disabled.
+  loggingTargetPrefix() string
 }
 
 // Amazon S3 Vectors vector index

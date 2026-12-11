@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.27.1",
-  "generated_at": "2026-12-11T07:44:14-08:00",
+  "generated_at": "2026-12-11T09:54:23-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -228,8 +228,10 @@
     "ce:GetCostForecast",
     "cloudformation:DescribeStackSet",
     "cloudformation:DescribeStacks",
+    "cloudformation:GetTypePolicy",
     "cloudformation:ListStackResources",
     "cloudformation:ListStackSets",
+    "cloudformation:ListTypes",
     "cloudfront:DescribeKeyValueStore",
     "cloudfront:GetAnycastIpList",
     "cloudfront:GetDistribution",
@@ -598,7 +600,11 @@
     "es:DescribeDomains",
     "es:DescribeElasticsearchDomain",
     "es:DescribeElasticsearchDomains",
+    "es:GetIngestionJob",
+    "es:GetIngestionStream",
     "es:ListDomainNames",
+    "es:ListIngestionJobs",
+    "es:ListIngestionStreams",
     "es:ListTags",
     "events:DescribeApiDestination",
     "events:DescribeArchive",
@@ -1112,6 +1118,7 @@
     "s3:ListTagsForResource",
     "s3vectors:GetIndex",
     "s3vectors:GetVectorBucket",
+    "s3vectors:GetVectorBucketLogging",
     "s3vectors:GetVectorBucketPolicy",
     "s3vectors:ListIndexes",
     "s3vectors:ListTagsForResource",
@@ -2840,6 +2847,12 @@
       "source_file": "aws_cloudformation.go"
     },
     {
+      "permission": "cloudformation:GetTypePolicy",
+      "service": "cloudformation",
+      "action": "GetTypePolicy",
+      "source_file": "aws_cloudformation_extension.go"
+    },
+    {
       "permission": "cloudformation:ListStackResources",
       "service": "cloudformation",
       "action": "ListStackResources",
@@ -2850,6 +2863,12 @@
       "service": "cloudformation",
       "action": "ListStackSets",
       "source_file": "aws_cloudformation.go"
+    },
+    {
+      "permission": "cloudformation:ListTypes",
+      "service": "cloudformation",
+      "action": "ListTypes",
+      "source_file": "aws_cloudformation_extension.go"
     },
     {
       "permission": "cloudfront:DescribeKeyValueStore",
@@ -5138,6 +5157,18 @@
       "source_file": "aws_es.go"
     },
     {
+      "permission": "es:GetIngestionJob",
+      "service": "es",
+      "action": "GetIngestionJob",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
+      "permission": "es:GetIngestionStream",
+      "service": "es",
+      "action": "GetIngestionStream",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
       "permission": "es:ListDomainNames",
       "service": "es",
       "action": "ListDomainNames",
@@ -5148,6 +5179,18 @@
       "service": "es",
       "action": "ListDomainNames",
       "source_file": "aws_opensearch.go"
+    },
+    {
+      "permission": "es:ListIngestionJobs",
+      "service": "es",
+      "action": "ListIngestionJobs",
+      "source_file": "aws_opensearch_ingestion.go"
+    },
+    {
+      "permission": "es:ListIngestionStreams",
+      "service": "es",
+      "action": "ListIngestionStreams",
+      "source_file": "aws_opensearch_ingestion.go"
     },
     {
       "permission": "es:ListTags",
@@ -8369,6 +8412,12 @@
       "permission": "s3vectors:GetVectorBucket",
       "service": "s3vectors",
       "action": "GetVectorBucket",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:GetVectorBucketLogging",
+      "service": "s3vectors",
+      "action": "GetVectorBucketLogging",
       "source_file": "aws_s3vectors.go"
     },
     {

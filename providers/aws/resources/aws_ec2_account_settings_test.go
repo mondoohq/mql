@@ -4,7 +4,12 @@
 package resources
 
 import (
+	"errors"
+	nethttp "net/http"
 	"testing"
+
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -89,4 +94,32 @@ func TestInstanceUserDataPresent(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestIsPartitionRefusal(t *testing.T) {
+	respErr := func(status int, msg string) error {
+		return &smithyhttp.ResponseError{
+			Response: &smithyhttp.Response{Response: &nethttp.Response{StatusCode: status}},
+			Err:      errors.New(msg),
+		}
+	}
+	// Synthetic: a non-management account is refused with a 4xx; no target showed this.
+	assert.True(t, isPartitionRefusal(respErr(403, "api error UnauthorizedOperation: You are not authorized")))
+	assert.True(t, isPartitionRefusal(&smithy.GenericAPIError{Code: "OperationNotPermitted", Message: "the account is not the management account"}))
+	assert.True(t, isPartitionRefusal(&smithy.GenericAPIError{Code: "OptInRequired", Message: "the region is not enabled"}))
+	assert.True(t, isPartitionRefusal(errors.New("api error InvalidAction: The action GetAwsOrganizationsFeatureState is not valid for this web service")))
+	// Synthetic: throttling, server errors and transport errors are failures, not refusals; no target showed this.
+	assert.False(t, isPartitionRefusal(respErr(429, "api error Throttling")))
+	// Synthetic: a malformed request is a bug to surface, not a region to skip; no target showed this.
+	assert.False(t, isPartitionRefusal(respErr(400, "api error InvalidParameterValue: bad feature")))
+	assert.False(t, isPartitionRefusal(respErr(503, "api error Unavailable")))
+	assert.False(t, isPartitionRefusal(errors.New("dial tcp: connection refused")))
+	assert.False(t, isPartitionRefusal(nil))
+}
+
+func TestOrganizationsFeatureStateID(t *testing.T) {
+	// Synthetic: the same feature in two regions must not share a cache id; no target showed this.
+	assert.NotEqual(t,
+		organizationsFeatureStateID("us-east-1", "image-organization-path-stamping"),
+		organizationsFeatureStateID("eu-west-1", "image-organization-path-stamping"))
 }

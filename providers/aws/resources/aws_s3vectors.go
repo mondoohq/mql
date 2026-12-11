@@ -104,6 +104,85 @@ type mqlAwsS3vectorsVectorBucketInternal struct {
 	policyAbsent     bool
 	policyUnreadable bool
 	policyErr        error
+
+	loggingLock    sync.Mutex
+	loggingFetched atomic.Bool
+	loggingErr     error
+	logging        *s3vtypes.LoggingEnabled
+}
+
+// loadLogging reads the server access logging configuration once for the
+// logging fields. logging stays nil when logging is disabled.
+func (a *mqlAwsS3vectorsVectorBucket) loadLogging() error {
+	if a.loggingFetched.Load() {
+		return a.loggingErr
+	}
+	a.loggingLock.Lock()
+	defer a.loggingLock.Unlock()
+	if a.loggingFetched.Load() {
+		return a.loggingErr
+	}
+	defer a.loggingFetched.Store(true)
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	bucketArn := a.Arn.Data
+	out, err := conn.S3Vectors(a.Region.Data).GetVectorBucketLogging(context.Background(), &s3vectors.GetVectorBucketLoggingInput{
+		VectorBucketArn: &bucketArn,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			a.loggingErr = llx.Forbidden(err, llx.WithPermissions("s3vectors:GetVectorBucketLogging"))
+		} else {
+			a.loggingErr = err
+		}
+		return a.loggingErr
+	}
+	a.logging = s3VectorsLoggingTarget(out.VectorBucketLoggingStatus)
+	return nil
+}
+
+// s3VectorsLoggingTarget returns the logging destination of a vector bucket,
+// nil when logging is disabled.
+func s3VectorsLoggingTarget(status *s3vtypes.VectorBucketLoggingStatus) *s3vtypes.LoggingEnabled {
+	if status == nil || status.LoggingEnabled == nil || convert.ToValue(status.LoggingEnabled.TargetBucket) == "" {
+		return nil
+	}
+	return status.LoggingEnabled
+}
+
+func (a *mqlAwsS3vectorsVectorBucket) loggingEnabled() (bool, error) {
+	if err := a.loadLogging(); err != nil {
+		return false, err
+	}
+	return a.logging != nil, nil
+}
+
+func (a *mqlAwsS3vectorsVectorBucket) loggingTargetBucket() (*mqlAwsS3Bucket, error) {
+	if err := a.loadLogging(); err != nil {
+		return nil, err
+	}
+	if a.logging == nil {
+		a.LoggingTargetBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket, map[string]*llx.RawData{
+		"name": llx.StringData(convert.ToValue(a.logging.TargetBucket)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
+}
+
+func (a *mqlAwsS3vectorsVectorBucket) loggingTargetPrefix() (string, error) {
+	if err := a.loadLogging(); err != nil {
+		return "", err
+	}
+	if a.logging == nil {
+		a.LoggingTargetPrefix.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return convert.ToValue(a.logging.TargetPrefix), nil
 }
 
 func (a *mqlAwsS3vectorsVectorBucket) fetchDetail() (*s3vtypes.VectorBucket, error) {
