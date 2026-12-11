@@ -85,6 +85,54 @@ opensearch.cluster @defaults("name version healthStatus") {
   // restapi:admin/ssl/certs/info permission (or the admin certificate); an
   // older cluster gets a not-applicable error.
   nodeCertificates() []opensearch.nodeCertificate
+  // Nodes in the cluster
+  //
+  // Read from the nodes info API. Requires the cluster_monitor permission.
+  nodes() []opensearch.node
+}
+
+// OpenSearch node
+//
+// One node of the cluster: its `name`, `host`, `ip`, `roles`, and `version`,
+// and the memory its indexing requests use. The indexing pressure fields
+// show how close a node is to its indexing memory limit and how many
+// indexing requests it rejected for exceeding it, for example
+// `opensearch.cluster.nodes.where(indexingPressureCoordinatingRejections > 0)`.
+// The indexing pressure fields are read from the nodes stats API.
+opensearch.node @defaults("name roles version") {
+  // Node ID
+  id string
+  // Node name
+  name string
+  // Host name of the node
+  host string
+  // IP address the node publishes
+  ip string
+  // Node roles
+  //
+  // For example cluster_manager, data, ingest, remote_cluster_client,
+  // search, or warm.
+  roles []string
+  // OpenSearch version the node runs
+  version string
+  // Memory limit for indexing requests on the node, in bytes
+  indexingPressureLimitBytes() int
+  // Memory in use by indexing requests on the node, in bytes
+  //
+  // Covers the coordinating, primary, and replica stages.
+  indexingPressureCurrentBytes() int
+  // Memory in use by indexing requests in the coordinating stage, in bytes
+  indexingPressureCurrentCoordinatingBytes() int
+  // Memory in use by indexing requests in the primary stage, in bytes
+  indexingPressureCurrentPrimaryBytes() int
+  // Memory in use by indexing requests in the replica stage, in bytes
+  indexingPressureCurrentReplicaBytes() int
+  // Indexing requests rejected in the coordinating stage since the node started
+  indexingPressureCoordinatingRejections() int
+  // Indexing requests rejected in the primary stage since the node started
+  indexingPressurePrimaryRejections() int
+  // Indexing requests rejected in the replica stage since the node started
+  indexingPressureReplicaRejections() int
 }
 
 // TLS certificate loaded by an OpenSearch node
