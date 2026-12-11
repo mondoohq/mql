@@ -338,7 +338,9 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 			// A mount that can't be read fails this RUN's mount fields only.
 			mounts, mountsErr := p.mountResources(v, st.mountExpander)
 			mountsSecret, mountsSsh := mountTypeFlags(mounts)
-			var devices []any
+			// GetDevices parses `--device=<name>[,required]` into the name and a
+			// required flag
+			devices := []any{}
 			for _, d := range instructions.GetDevices(v) {
 				devices = append(devices, d.Name)
 			}
@@ -553,7 +555,8 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 	}
 
 	baseStage := llx.NilData
-	// FROM can only name a stage defined before it
+	// FROM can only name a stage defined before it, and only by name:
+	// BuildKit reads `FROM 0` as the image docker.io/library/0
 	if parent, ok := p.stageByName[strings.ToLower(baseName)]; ok {
 		baseStage = llx.ResourceData(parent, ResourceDockerFileStage)
 	}

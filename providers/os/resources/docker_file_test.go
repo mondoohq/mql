@@ -1701,6 +1701,11 @@ COPY . /src
 	require.Equal(t, build.MqlID(), test.BaseStage.Data.MqlID(), "FROM names a stage, case-insensitively")
 	require.True(t, assets.BaseStage.IsNull())
 
+	// Measured: Docker 29.10.1 (2026-12-10) builds `FROM 0` from the image
+	// docker.io/library/0, not from stage 0.
+	byIndex := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", "FROM alpine:3.20 AS build\nFROM 0\n")
+	require.True(t, dockerfileStage(t, byIndex, 1).BaseStage.IsNull())
+
 	fromStage := func(c any) *plugin.TValue[*mqlDockerFileStage] {
 		return c.(*mqlDockerFileCopy).GetFromStage()
 	}
