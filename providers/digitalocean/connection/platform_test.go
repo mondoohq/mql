@@ -25,14 +25,14 @@ func TestSubAssetPlatform(t *testing.T) {
 			opts:       map[string]string{OptionAccount: "acct-1", OptionApp: "app-1"},
 			platform:   "digitalocean-app",
 			platformID: "//platformid.api.mondoo.app/runtime/digitalocean/account/acct-1/app/app-1",
-			assetName:  "DigitalOcean App app-1",
+			assetName:  "app-1",
 		},
 		{
 			name:       "functions namespace",
 			opts:       map[string]string{OptionAccount: "acct-1", OptionFunctionNamespace: "fn-1"},
 			platform:   "digitalocean-function-namespace",
 			platformID: "//platformid.api.mondoo.app/runtime/digitalocean/account/acct-1/function-namespace/fn-1",
-			assetName:  "DigitalOcean Functions Namespace fn-1",
+			assetName:  "fn-1",
 		},
 	}
 
