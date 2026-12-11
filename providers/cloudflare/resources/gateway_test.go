@@ -451,3 +451,63 @@ func TestGatewayConfigurationInterceptionCertificate(t *testing.T) {
 		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, cfg.InterceptionCertificate.State)
 	})
 }
+
+// Synthetic: the gateway_configuration_full fixture's three regions: one that
+// turns TLS decryption off with the account certificate, one that keeps it on
+// with the Cloudflare Root CA, and one that sends tls_decrypt as null; no
+// target showed this.
+func TestGatewayConfigurationRegionalSettings(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/configuration", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, loadFixture("gateway_configuration_full"))
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, gatewayCertificatesResponse)
+	})
+
+	cfg, err := one.gatewayConfiguration()
+	require.NoError(t, err)
+	result, err := cfg.regionalSettings()
+	require.NoError(t, err)
+	require.Len(t, result, 3)
+
+	// Sorted by region key.
+	eu := result[0].(*mqlCloudflareOneGatewayConfigurationRegionSetting)
+	in := result[1].(*mqlCloudflareOneGatewayConfigurationRegionSetting)
+	us := result[2].(*mqlCloudflareOneGatewayConfigurationRegionSetting)
+	assert.Equal(t, "eu", eu.Region.Data)
+	assert.Equal(t, "in", in.Region.Data)
+	assert.Equal(t, "us", us.Region.Data)
+	assert.NotEqual(t, eu.MqlID(), us.MqlID())
+
+	assert.True(t, eu.TlsDecryptEnabled.Data)
+	assert.True(t, in.TlsDecryptEnabled.IsNull())
+	assert.False(t, us.TlsDecryptEnabled.IsNull())
+	assert.False(t, us.TlsDecryptEnabled.Data)
+
+	cert, err := us.interceptionCertificate()
+	require.NoError(t, err)
+	require.NotNil(t, cert)
+	assert.Equal(t, "d4c5e6f7-1234-4321-abcd-0123456789ab", cert.Id.Data)
+
+	cert, err = eu.interceptionCertificate()
+	require.NoError(t, err)
+	assert.Nil(t, cert)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, eu.InterceptionCertificate.State)
+}
+
+// Synthetic: a configuration without regions; no target showed this.
+func TestGatewayConfigurationRegionalSettingsAbsent(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/configuration", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, loadFixture("gateway_configuration"))
+	})
+
+	cfg, err := one.gatewayConfiguration()
+	require.NoError(t, err)
+	result, err := cfg.regionalSettings()
+	require.NoError(t, err)
+	assert.Empty(t, result)
+}

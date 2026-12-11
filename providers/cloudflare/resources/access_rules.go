@@ -4,6 +4,7 @@ package resources
 
 import (
 	"context"
+	"strconv"
 
 	cloudflare "github.com/cloudflare/cloudflare-go/v7"
 	"github.com/cloudflare/cloudflare-go/v7/firewall"
@@ -159,14 +160,27 @@ func (c *mqlCloudflareZone) hold() (*mqlCloudflareZoneHold, error) {
 	}
 
 	res, err := CreateResource(c.MqlRuntime, "cloudflare.zone.hold", map[string]*llx.RawData{
-		"__id":              llx.StringData("cloudflare.zone.hold@" + c.Id.Data),
-		"enabled":           llx.BoolData(resp.Hold),
-		"holdAfter":         cfTimeString(resp.HoldAfter),
-		"includeSubdomains": llx.StringData(resp.IncludeSubdomains),
+		"__id":      llx.StringData("cloudflare.zone.hold@" + c.Id.Data),
+		"enabled":   llx.BoolData(resp.Hold),
+		"holdAfter": cfTimeString(resp.HoldAfter),
+		// The SDK types this as a bool; the shipped field is a string, so keep
+		// the "true"/"false" text the API value always had, and "" when the
+		// API leaves it out.
+		"includeSubdomains":  llx.StringData(holdSubdomainsText(resp.IncludeSubdomains, resp.JSON.IncludeSubdomains.IsNull())),
+		"includesSubdomains": boolOrNil(resp.IncludeSubdomains, resp.JSON.IncludeSubdomains.IsNull()),
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	return res.(*mqlCloudflareZoneHold), nil
+}
+
+// holdSubdomainsText renders the hold's subdomain flag as the string the
+// deprecated includeSubdomains field has always returned.
+func holdSubdomainsText(v bool, absent bool) string {
+	if absent {
+		return ""
+	}
+	return strconv.FormatBool(v)
 }

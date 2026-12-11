@@ -502,6 +502,51 @@ func TestAppSettingsAbsent(t *testing.T) {
 	assert.True(t, app.MfaDisabled.IsNull())
 	assert.True(t, app.MfaAllowedAuthenticators.IsNull())
 	assert.True(t, app.Destinations.IsNull())
+	// A SaaS app has no OAuth authorization server settings.
+	assert.True(t, app.OauthEnabled.IsNull())
+	assert.True(t, app.OauthDeviceAuthorizationEnabled.IsNull())
+	assert.True(t, app.OauthAllowedRedirectUris.IsNull())
+	assert.True(t, app.OauthAccessTokenLifetime.IsNull())
+}
+
+// Synthetic: an MCP server app with OAuth dynamic client registration open to
+// any localhost redirect, and a self-hosted app whose OAuth configuration sets
+// only `enabled`; no target showed this.
+func TestAppOAuthConfiguration(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	serveAccessApps(env, `{"id":"app-mcp","name":"MCP","domain":"mcp.example.com","type":"mcp",
+		"oauth_configuration":{"enabled":true,
+			"device_authorization":{"enabled":false},
+			"dynamic_client_registration":{"enabled":true,"allow_any_on_localhost":true,"allow_any_on_loopback":false,
+				"allowed_uris":["https://client.example.com/cb"]},
+			"grant":{"access_token_lifetime":"15m","session_duration":"24h"}}},
+		{"id":"app-sh","name":"Self-hosted","domain":"sh.example.com","type":"self_hosted",
+		"oauth_configuration":{"enabled":false}}`)
+
+	result, err := one.apps()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	mcp := result[0].(*mqlCloudflareOneApp)
+	assert.True(t, mcp.OauthEnabled.Data)
+	assert.False(t, mcp.OauthDeviceAuthorizationEnabled.IsNull())
+	assert.False(t, mcp.OauthDeviceAuthorizationEnabled.Data)
+	assert.True(t, mcp.OauthDynamicClientRegistrationEnabled.Data)
+	assert.True(t, mcp.OauthAllowAnyLocalhostRedirect.Data)
+	assert.False(t, mcp.OauthAllowAnyLoopbackRedirect.IsNull())
+	assert.False(t, mcp.OauthAllowAnyLoopbackRedirect.Data)
+	assert.Equal(t, []any{"https://client.example.com/cb"}, mcp.OauthAllowedRedirectUris.Data)
+	assert.Equal(t, "15m", mcp.OauthAccessTokenLifetime.Data)
+	assert.Equal(t, "24h", mcp.OauthSessionDuration.Data)
+
+	sh := result[1].(*mqlCloudflareOneApp)
+	assert.False(t, sh.OauthEnabled.IsNull())
+	assert.False(t, sh.OauthEnabled.Data)
+	assert.True(t, sh.OauthDeviceAuthorizationEnabled.IsNull())
+	assert.True(t, sh.OauthDynamicClientRegistrationEnabled.IsNull())
+	assert.True(t, sh.OauthAllowAnyLocalhostRedirect.IsNull())
+	assert.True(t, sh.OauthSessionDuration.IsNull())
 }
 
 func serveOrganization(env *testEnv, fields string) {
@@ -584,6 +629,9 @@ func TestIdentityProviderScimAndOidcSettings(t *testing.T) {
 	result, err := one.identityProviders()
 	require.NoError(t, err)
 	require.Len(t, result, 2)
+	// Neither provider is SAML, so the SAML-only settings read null.
+	assert.True(t, result[0].(*mqlCloudflareOneIdp).MetadataUrl.IsNull())
+	assert.True(t, result[1].(*mqlCloudflareOneIdp).MaxSsoUrlLength.IsNull())
 
 	entra := result[0].(*mqlCloudflareOneIdp)
 	assert.True(t, entra.ScimUserDeprovision.Data)
@@ -600,6 +648,27 @@ func TestIdentityProviderScimAndOidcSettings(t *testing.T) {
 	assert.True(t, otp.ScimIdentityUpdateBehavior.IsNull())
 	assert.True(t, otp.PkceEnabled.IsNull())
 	assert.True(t, otp.ConditionalAccessEnabled.IsNull())
+}
+
+// Synthetic: a SAML identity provider that reads its signing certificates
+// from a metadata URL and caps the SSO URL length; no target showed this.
+func TestIdentityProviderSamlMetadata(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/access/identity_providers", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"result":[
+			{"id":"idp-saml","name":"SAML","type":"saml",
+			 "config":{"issuer_url":"https://idp.example.com","sso_target_url":"https://idp.example.com/sso",
+			   "metadata_url":"https://idp.example.com/metadata.xml","max_sso_url_length":2048}}
+		],"result_info":{"page":1,"total_pages":1}}`)
+	})
+
+	result, err := one.identityProviders()
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+	idp := result[0].(*mqlCloudflareOneIdp)
+	assert.Equal(t, "https://idp.example.com/metadata.xml", idp.MetadataUrl.Data)
+	assert.Equal(t, int64(2048), idp.MaxSsoUrlLength.Data)
 }
 
 func TestAccessCertificates(t *testing.T) {

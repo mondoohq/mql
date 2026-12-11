@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 
 	cloudflare "github.com/cloudflare/cloudflare-go/v7"
+	"github.com/cloudflare/cloudflare-go/v7/firewall"
 	"github.com/cloudflare/cloudflare-go/v7/page_rules"
 	"github.com/cloudflare/cloudflare-go/v7/rulesets"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -131,4 +133,48 @@ func pageRuleActionValue(a page_rules.PageRuleAction) any {
 		return nil
 	}
 	return v
+}
+
+// payloadLoggingKey reads the public key WAF payload logging encrypts with, at
+// zone or account scope. ok is false when no key is configured or the key
+// cannot be read in a way that reads as null.
+func payloadLoggingKey(conn *connection.CloudflareConnection, params firewall.PayloadLoggingGetParams) (key string, ok bool, err error) {
+	resp, err := conn.Cf.Firewall.PayloadLogging.Get(context.TODO(), params)
+	if err != nil {
+		null, err := planGatedErr(err)
+		if null {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if resp == nil || resp.PublicKey == "" {
+		return "", false, nil
+	}
+	return resp.PublicKey, true, nil
+}
+
+func (c *mqlCloudflareZone) payloadLoggingPublicKey() (string, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+	key, ok, err := payloadLoggingKey(conn, firewall.PayloadLoggingGetParams{ZoneID: cloudflare.F(c.Id.Data)})
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		c.PayloadLoggingPublicKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return key, nil
+}
+
+func (c *mqlCloudflareAccount) payloadLoggingPublicKey() (string, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+	key, ok, err := payloadLoggingKey(conn, firewall.PayloadLoggingGetParams{AccountID: cloudflare.F(c.Id.Data)})
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		c.PayloadLoggingPublicKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return key, nil
 }

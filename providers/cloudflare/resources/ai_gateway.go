@@ -35,6 +35,8 @@ const aiGatewayReadPermission = "AI Gateway Read"
 // authorization headers and keys.
 type aiGatewayRecord struct {
 	ID                      string               `json:"id"`
+	InternalID              *string              `json:"internal_id"`
+	MultiproviderEnabled    *bool                `json:"multiprovider_enabled"`
 	Authentication          bool                 `json:"authentication"`
 	ByokOnly                bool                 `json:"byok_only"`
 	IsDefault               bool                 `json:"is_default"`
@@ -259,6 +261,8 @@ func (c *mqlCloudflareAccount) aiGateways() ([]any, error) {
 			"id":                      llx.StringData(rec.ID),
 			"authentication":          llx.BoolData(rec.Authentication),
 			"byokOnly":                llx.BoolData(rec.ByokOnly),
+			"internalId":              stringPtrOrNil(rec.InternalID),
+			"multiproviderEnabled":    llx.BoolDataPtr(rec.MultiproviderEnabled),
 			"isDefault":               llx.BoolData(rec.IsDefault),
 			"collectLogs":             llx.BoolData(rec.CollectLogs),
 			"logpush":                 llx.BoolData(rec.Logpush),

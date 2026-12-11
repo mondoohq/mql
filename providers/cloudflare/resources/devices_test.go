@@ -147,3 +147,84 @@ func TestDevicesPagination(t *testing.T) {
 	}
 	assert.Equal(t, []string{"device-p1", "device-p2", "device-p3", "device-p4"}, ids)
 }
+
+// Synthetic: a default profile that locks the WARP switch and a custom
+// profile that lets users leave and adds split tunnel entries; no target
+// showed this. Field names follow cloudflare-go's SettingsPolicy tags.
+func TestDeviceSettingsProfiles(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/devices/policy", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{
+			"default":true,"enabled":true,"name":"Default","switch_locked":true,"allowed_to_leave":false,
+			"allow_mode_switch":false,"allow_updates":true,"auto_connect":0,"captive_portal":180,
+			"disable_auto_fallback":false,"tunnel_protocol":"masque","exclude_office_ips":false,
+			"lan_allow_minutes":30,"lan_allow_subnet_size":24,"uninstall_protection":true,
+			"service_mode_v2":{"mode":"warp"},
+			"exclude":[{"address":"10.0.0.0/8","description":"RFC1918"},{"host":"example.internal"}]}}`)
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/devices/policies", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[
+			{"policy_id":"pol-1","name":"Contractors","default":false,"enabled":true,"precedence":100,
+			 "match":"identity.email matches \"@contractor.example\"","switch_locked":false,"allowed_to_leave":true,
+			 "support_url":"https://help.example.com","include":[{"address":"192.0.2.0/24"}]}
+		]}`)
+	})
+
+	result, err := one.deviceSettingsProfiles()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	def := result[0].(*mqlCloudflareOneDeviceSettingsProfile)
+	assert.True(t, def.IsDefault.Data)
+	assert.True(t, def.Id.IsNull())
+	assert.True(t, def.Precedence.IsNull())
+	assert.True(t, def.Match.IsNull())
+	assert.Equal(t, "Default", def.Name.Data)
+	assert.True(t, def.SwitchLocked.Data)
+	assert.False(t, def.AllowedToLeave.IsNull())
+	assert.False(t, def.AllowedToLeave.Data)
+	assert.True(t, def.AllowUpdates.Data)
+	assert.Equal(t, int64(0), def.AutoConnect.Data)
+	assert.False(t, def.AutoConnect.IsNull())
+	assert.Equal(t, int64(180), def.CaptivePortal.Data)
+	assert.Equal(t, "masque", def.TunnelProtocol.Data)
+	assert.Equal(t, int64(30), def.LanAllowMinutes.Data)
+	assert.Equal(t, int64(24), def.LanAllowSubnetSize.Data)
+	assert.True(t, def.UninstallProtection.Data)
+	assert.Equal(t, "warp", def.ServiceMode.Data)
+	assert.Equal(t, []any{
+		map[string]any{"address": "10.0.0.0/8", "description": "RFC1918"},
+		map[string]any{"host": "example.internal"},
+	}, def.Exclude.Data)
+	assert.True(t, def.Include.IsNull())
+	assert.True(t, def.SupportUrl.IsNull())
+
+	custom := result[1].(*mqlCloudflareOneDeviceSettingsProfile)
+	assert.False(t, custom.IsDefault.Data)
+	assert.Equal(t, "pol-1", custom.Id.Data)
+	assert.Equal(t, int64(100), custom.Precedence.Data)
+	assert.Equal(t, `identity.email matches "@contractor.example"`, custom.Match.Data)
+	assert.True(t, custom.AllowedToLeave.Data)
+	assert.Equal(t, "https://help.example.com", custom.SupportUrl.Data)
+	assert.Equal(t, []any{map[string]any{"address": "192.0.2.0/24"}}, custom.Include.Data)
+	// Settings the custom profile omits read null, not false or zero.
+	assert.True(t, custom.AllowUpdates.IsNull())
+	assert.True(t, custom.AutoConnect.IsNull())
+	assert.True(t, custom.ServiceMode.IsNull())
+	assert.NotEqual(t, def.MqlID(), custom.MqlID())
+}
+
+func TestDeviceSettingsProfilesWithoutZeroTrustIsEmpty(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	// Synthetic: an account without Zero Trust answers 403 with the generic code.
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/devices/policy", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"Zero Trust is not enabled"}]}`)
+	})
+
+	result, err := one.deviceSettingsProfiles()
+	require.NoError(t, err)
+	assert.Empty(t, result)
+}

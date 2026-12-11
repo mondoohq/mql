@@ -48,3 +48,28 @@ func TestStreamLiveInputsNilMeta(t *testing.T) {
 	assert.Equal(t, "", got["input-3"])
 	assert.Equal(t, "explicit-name", got["input-4"])
 }
+
+// Synthetic: a preview-first video and a default-encoded one, whose preview
+// status the API sends as null; no target showed this.
+func TestStreamVideoEncoding(t *testing.T) {
+	env := setupTestEnv(t)
+	acc := createTestAccount(t, env)
+
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/stream", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success": true, "errors": [], "messages": [], "result": [
+			{"uid": "v-1", "encodingMode": "previewFirst", "previewStatus": "not-eligible-video-codec"},
+			{"uid": "v-2", "encodingMode": "default", "previewStatus": null}
+		]}`)
+	})
+
+	result, err := acc.videos()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	first := result[0].(*mqlCloudflareStreamsVideo)
+	assert.Equal(t, "previewFirst", first.EncodingMode.Data)
+	assert.Equal(t, "not-eligible-video-codec", first.PreviewStatus.Data)
+	second := result[1].(*mqlCloudflareStreamsVideo)
+	assert.Equal(t, "default", second.EncodingMode.Data)
+	assert.True(t, second.PreviewStatus.IsNull())
+}

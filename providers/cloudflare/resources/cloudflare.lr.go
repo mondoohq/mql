@@ -38,7 +38,10 @@ const (
 	ResourceCloudflareStreams                                         string = "cloudflare.streams"
 	ResourceCloudflareStreamsLiveInput                                string = "cloudflare.streams.liveInput"
 	ResourceCloudflareStreamsVideo                                    string = "cloudflare.streams.video"
+	ResourceCloudflareContainersApplication                           string = "cloudflare.containers.application"
+	ResourceCloudflareD1Database                                      string = "cloudflare.d1.database"
 	ResourceCloudflareR2                                              string = "cloudflare.r2"
+	ResourceCloudflareR2DataCatalog                                   string = "cloudflare.r2.dataCatalog"
 	ResourceCloudflareR2Bucket                                        string = "cloudflare.r2.bucket"
 	ResourceCloudflareR2BucketCustomDomain                            string = "cloudflare.r2.bucket.customDomain"
 	ResourceCloudflareWorkers                                         string = "cloudflare.workers"
@@ -62,9 +65,15 @@ const (
 	ResourceCloudflareOneServiceToken                                 string = "cloudflare.one.serviceToken"
 	ResourceCloudflareOneOrganization                                 string = "cloudflare.one.organization"
 	ResourceCloudflareOneCasbPosturePolicy                            string = "cloudflare.one.casbPosturePolicy"
+	ResourceCloudflareOneCasbIntegration                              string = "cloudflare.one.casbIntegration"
+	ResourceCloudflareOneDeviceSettingsProfile                        string = "cloudflare.one.deviceSettingsProfile"
+	ResourceCloudflareOneMcpPortal                                    string = "cloudflare.one.mcpPortal"
+	ResourceCloudflareOneMcpPortalServer                              string = "cloudflare.one.mcpPortal.server"
+	ResourceCloudflareOneMcpPortalCapability                          string = "cloudflare.one.mcpPortal.capability"
 	ResourceCloudflareOneCasbPosturePolicyRemediation                 string = "cloudflare.one.casbPosturePolicy.remediation"
 	ResourceCloudflareOneCasbPosturePolicyWebhook                     string = "cloudflare.one.casbPosturePolicy.webhook"
 	ResourceCloudflareOneGatewayConfiguration                         string = "cloudflare.one.gatewayConfiguration"
+	ResourceCloudflareOneGatewayConfigurationRegionSetting            string = "cloudflare.one.gatewayConfiguration.regionSetting"
 	ResourceCloudflareOneGatewayCertificate                           string = "cloudflare.one.gatewayCertificate"
 	ResourceCloudflareOneAccessCertificate                            string = "cloudflare.one.accessCertificate"
 	ResourceCloudflareOneGatewayRule                                  string = "cloudflare.one.gatewayRule"
@@ -80,6 +89,7 @@ const (
 	ResourceCloudflareTunnelConnection                                string = "cloudflare.tunnel.connection"
 	ResourceCloudflareTunnelRoute                                     string = "cloudflare.tunnel.route"
 	ResourceCloudflareTunnelVirtualNetwork                            string = "cloudflare.tunnel.virtualNetwork"
+	ResourceCloudflareZoneSpectrumApp                                 string = "cloudflare.zone.spectrumApp"
 	ResourceCloudflareZoneRuleset                                     string = "cloudflare.zone.ruleset"
 	ResourceCloudflareZonePageRule                                    string = "cloudflare.zone.pageRule"
 	ResourceCloudflareZoneLoadBalancer                                string = "cloudflare.zone.loadBalancer"
@@ -218,9 +228,21 @@ func init() {
 			// to override args, implement: initCloudflareStreamsVideo(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareStreamsVideo,
 		},
+		"cloudflare.containers.application": {
+			// to override args, implement: initCloudflareContainersApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareContainersApplication,
+		},
+		"cloudflare.d1.database": {
+			// to override args, implement: initCloudflareD1Database(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareD1Database,
+		},
 		"cloudflare.r2": {
 			Init:   initCloudflareR2,
 			Create: createCloudflareR2,
+		},
+		"cloudflare.r2.dataCatalog": {
+			// to override args, implement: initCloudflareR2DataCatalog(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareR2DataCatalog,
 		},
 		"cloudflare.r2.bucket": {
 			// to override args, implement: initCloudflareR2Bucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -314,6 +336,26 @@ func init() {
 			// to override args, implement: initCloudflareOneCasbPosturePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareOneCasbPosturePolicy,
 		},
+		"cloudflare.one.casbIntegration": {
+			// to override args, implement: initCloudflareOneCasbIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneCasbIntegration,
+		},
+		"cloudflare.one.deviceSettingsProfile": {
+			// to override args, implement: initCloudflareOneDeviceSettingsProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneDeviceSettingsProfile,
+		},
+		"cloudflare.one.mcpPortal": {
+			// to override args, implement: initCloudflareOneMcpPortal(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneMcpPortal,
+		},
+		"cloudflare.one.mcpPortal.server": {
+			// to override args, implement: initCloudflareOneMcpPortalServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneMcpPortalServer,
+		},
+		"cloudflare.one.mcpPortal.capability": {
+			// to override args, implement: initCloudflareOneMcpPortalCapability(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneMcpPortalCapability,
+		},
 		"cloudflare.one.casbPosturePolicy.remediation": {
 			// to override args, implement: initCloudflareOneCasbPosturePolicyRemediation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareOneCasbPosturePolicyRemediation,
@@ -325,6 +367,10 @@ func init() {
 		"cloudflare.one.gatewayConfiguration": {
 			// to override args, implement: initCloudflareOneGatewayConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareOneGatewayConfiguration,
+		},
+		"cloudflare.one.gatewayConfiguration.regionSetting": {
+			// to override args, implement: initCloudflareOneGatewayConfigurationRegionSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneGatewayConfigurationRegionSetting,
 		},
 		"cloudflare.one.gatewayCertificate": {
 			// to override args, implement: initCloudflareOneGatewayCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -385,6 +431,10 @@ func init() {
 		"cloudflare.tunnel.virtualNetwork": {
 			// to override args, implement: initCloudflareTunnelVirtualNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareTunnelVirtualNetwork,
+		},
+		"cloudflare.zone.spectrumApp": {
+			// to override args, implement: initCloudflareZoneSpectrumApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareZoneSpectrumApp,
 		},
 		"cloudflare.zone.ruleset": {
 			// to override args, implement: initCloudflareZoneRuleset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -780,6 +830,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.hostnameTlsSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZone).GetHostnameTlsSettings()).ToDataRes(types.Array(types.Resource("cloudflare.zone.hostnameTlsSetting")))
 	},
+	"cloudflare.zone.spectrumApps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZone).GetSpectrumApps()).ToDataRes(types.Array(types.Resource("cloudflare.zone.spectrumApp")))
+	},
+	"cloudflare.zone.payloadLoggingPublicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZone).GetPayloadLoggingPublicKey()).ToDataRes(types.String)
+	},
 	"cloudflare.zone.hostnameTlsSetting.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneHostnameTlsSetting).GetHostname()).ToDataRes(types.String)
 	},
@@ -1077,6 +1133,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.account.registrarDomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccount).GetRegistrarDomains()).ToDataRes(types.Array(types.Resource("cloudflare.account.registrarDomain")))
 	},
+	"cloudflare.account.dataLocalizationRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetDataLocalizationRegion()).ToDataRes(types.String)
+	},
+	"cloudflare.account.availableDataLocalizationRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetAvailableDataLocalizationRegions()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.account.securityCenterScansEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetSecurityCenterScansEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.account.payloadLoggingPublicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetPayloadLoggingPublicKey()).ToDataRes(types.String)
+	},
+	"cloudflare.account.containerApplications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetContainerApplications()).ToDataRes(types.Array(types.Resource("cloudflare.containers.application")))
+	},
+	"cloudflare.account.d1Databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetD1Databases()).ToDataRes(types.Array(types.Resource("cloudflare.d1.database")))
+	},
 	"cloudflare.account.registrarDomain.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccountRegistrarDomain).GetName()).ToDataRes(types.String)
 	},
@@ -1112,6 +1186,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.account.aiGateway.isDefault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccountAiGateway).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"cloudflare.account.aiGateway.internalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountAiGateway).GetInternalId()).ToDataRes(types.String)
+	},
+	"cloudflare.account.aiGateway.multiproviderEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountAiGateway).GetMultiproviderEnabled()).ToDataRes(types.Bool)
 	},
 	"cloudflare.account.aiGateway.collectLogs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccountAiGateway).GetCollectLogs()).ToDataRes(types.Bool)
@@ -1365,8 +1445,107 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.streams.video.uploaded": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareStreamsVideo).GetUploaded()).ToDataRes(types.Time)
 	},
+	"cloudflare.streams.video.encodingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareStreamsVideo).GetEncodingMode()).ToDataRes(types.String)
+	},
+	"cloudflare.streams.video.previewStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareStreamsVideo).GetPreviewStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetImage()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetCommand()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.containers.application.entrypoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetEntrypoint()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.containers.application.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.containers.application.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetInstanceType()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.vcpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetVcpu()).ToDataRes(types.Float)
+	},
+	"cloudflare.containers.application.memoryMib": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetMemoryMib()).ToDataRes(types.Int)
+	},
+	"cloudflare.containers.application.diskMb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetDiskMb()).ToDataRes(types.Int)
+	},
+	"cloudflare.containers.application.sshEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetSshEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.containers.application.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetInstances()).ToDataRes(types.Int)
+	},
+	"cloudflare.containers.application.maxInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetMaxInstances()).ToDataRes(types.Int)
+	},
+	"cloudflare.containers.application.activeRolloutId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetActiveRolloutId()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.durableObjectNamespaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetDurableObjectNamespaceId()).ToDataRes(types.String)
+	},
+	"cloudflare.containers.application.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.containers.application.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareContainersApplication).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.d1.database.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.d1.database.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.d1.database.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetVersion()).ToDataRes(types.String)
+	},
+	"cloudflare.d1.database.jurisdiction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetJurisdiction()).ToDataRes(types.String)
+	},
+	"cloudflare.d1.database.fileSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetFileSize()).ToDataRes(types.Int)
+	},
+	"cloudflare.d1.database.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareD1Database).GetCreatedAt()).ToDataRes(types.Time)
+	},
 	"cloudflare.r2.buckets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareR2).GetBuckets()).ToDataRes(types.Array(types.Resource("cloudflare.r2.bucket")))
+	},
+	"cloudflare.r2.dataCatalogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2).GetDataCatalogs()).ToDataRes(types.Array(types.Resource("cloudflare.r2.dataCatalog")))
+	},
+	"cloudflare.r2.dataCatalog.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.r2.dataCatalog.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.r2.dataCatalog.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetBucket()).ToDataRes(types.Resource("cloudflare.r2.bucket"))
+	},
+	"cloudflare.r2.dataCatalog.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.r2.dataCatalog.catalogUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetCatalogUri()).ToDataRes(types.String)
+	},
+	"cloudflare.r2.dataCatalog.credentialStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetCredentialStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.r2.dataCatalog.jurisdiction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareR2DataCatalog).GetJurisdiction()).ToDataRes(types.String)
 	},
 	"cloudflare.r2.bucket.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareR2Bucket).GetName()).ToDataRes(types.String)
@@ -1457,6 +1636,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.workers.worker.observabilityEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareWorkersWorker).GetObservabilityEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.workers.worker.observabilityAgentsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetObservabilityAgentsEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.workers.worker.observabilityAgentsPersist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetObservabilityAgentsPersist()).ToDataRes(types.Bool)
+	},
+	"cloudflare.workers.worker.observabilityAgentsSamplingRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetObservabilityAgentsSamplingRate()).ToDataRes(types.Float)
+	},
+	"cloudflare.workers.worker.subrequestLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetSubrequestLimit()).ToDataRes(types.Int)
+	},
+	"cloudflare.workers.worker.cpuLimitMs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetCpuLimitMs()).ToDataRes(types.Int)
 	},
 	"cloudflare.workers.worker.binding.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareWorkersWorkerBinding).GetName()).ToDataRes(types.String)
@@ -1559,6 +1753,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.one.casbPosturePolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOne).GetCasbPosturePolicies()).ToDataRes(types.Array(types.Resource("cloudflare.one.casbPosturePolicy")))
+	},
+	"cloudflare.one.casbIntegrations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOne).GetCasbIntegrations()).ToDataRes(types.Array(types.Resource("cloudflare.one.casbIntegration")))
+	},
+	"cloudflare.one.deviceSettingsProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOne).GetDeviceSettingsProfiles()).ToDataRes(types.Array(types.Resource("cloudflare.one.deviceSettingsProfile")))
+	},
+	"cloudflare.one.mcpPortals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOne).GetMcpPortals()).ToDataRes(types.Array(types.Resource("cloudflare.one.mcpPortal")))
 	},
 	"cloudflare.one.cws": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOne).GetCws()).ToDataRes(types.Resource("cloudflare.one.cws"))
@@ -1830,6 +2033,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.app.destinations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneApp).GetDestinations()).ToDataRes(types.Array(types.Dict))
 	},
+	"cloudflare.one.app.oauthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.app.oauthDeviceAuthorizationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthDeviceAuthorizationEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.app.oauthDynamicClientRegistrationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthDynamicClientRegistrationEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.app.oauthAllowAnyLocalhostRedirect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthAllowAnyLocalhostRedirect()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.app.oauthAllowAnyLoopbackRedirect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthAllowAnyLoopbackRedirect()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.app.oauthAllowedRedirectUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthAllowedRedirectUris()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.one.app.oauthAccessTokenLifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthAccessTokenLifetime()).ToDataRes(types.String)
+	},
+	"cloudflare.one.app.oauthSessionDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneApp).GetOauthSessionDuration()).ToDataRes(types.String)
+	},
 	"cloudflare.corsHeaders.allowAllHeaders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareCorsHeaders).GetAllowAllHeaders()).ToDataRes(types.Bool)
 	},
@@ -1904,6 +2131,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.one.idp.conditionalAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneIdp).GetConditionalAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.idp.metadataUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneIdp).GetMetadataUrl()).ToDataRes(types.String)
+	},
+	"cloudflare.one.idp.maxSsoUrlLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneIdp).GetMaxSsoUrlLength()).ToDataRes(types.Int)
 	},
 	"cloudflare.one.accessPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneAccessPolicy).GetId()).ToDataRes(types.String)
@@ -2100,6 +2333,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.casbPosturePolicy.integrationIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneCasbPosturePolicy).GetIntegrationIds()).ToDataRes(types.Array(types.String))
 	},
+	"cloudflare.one.casbPosturePolicy.integrations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbPosturePolicy).GetIntegrations()).ToDataRes(types.Array(types.Resource("cloudflare.one.casbIntegration")))
+	},
 	"cloudflare.one.casbPosturePolicy.remediations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneCasbPosturePolicy).GetRemediations()).ToDataRes(types.Array(types.Resource("cloudflare.one.casbPosturePolicy.remediation")))
 	},
@@ -2114,6 +2350,192 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.one.casbPosturePolicy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneCasbPosturePolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.casbIntegration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.casbIntegration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.casbIntegration.application": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetApplication()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"cloudflare.one.casbIntegration.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.one.casbIntegration.isPaused": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetIsPaused()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.casbIntegration.useCases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetUseCases()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.one.casbIntegration.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetAuthMethod()).ToDataRes(types.String)
+	},
+	"cloudflare.one.casbIntegration.config": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetConfig()).ToDataRes(types.Dict)
+	},
+	"cloudflare.one.casbIntegration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.casbIntegration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneCasbIntegration).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.deviceSettingsProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.precedence": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetPrecedence()).ToDataRes(types.Int)
+	},
+	"cloudflare.one.deviceSettingsProfile.match": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetMatch()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.switchLocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetSwitchLocked()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.allowModeSwitch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetAllowModeSwitch()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.allowedToLeave": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetAllowedToLeave()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.allowUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetAllowUpdates()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.autoConnect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetAutoConnect()).ToDataRes(types.Int)
+	},
+	"cloudflare.one.deviceSettingsProfile.captivePortal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetCaptivePortal()).ToDataRes(types.Int)
+	},
+	"cloudflare.one.deviceSettingsProfile.disableAutoFallback": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetDisableAutoFallback()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.tunnelProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetTunnelProtocol()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.excludeOfficeIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetExcludeOfficeIps()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.enableNetbt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetEnableNetbt()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.lanAllowMinutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetLanAllowMinutes()).ToDataRes(types.Int)
+	},
+	"cloudflare.one.deviceSettingsProfile.lanAllowSubnetSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetLanAllowSubnetSize()).ToDataRes(types.Int)
+	},
+	"cloudflare.one.deviceSettingsProfile.enableDeviceCredentialAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetEnableDeviceCredentialAuthentication()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.uninstallProtection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetUninstallProtection()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.deviceSettingsProfile.supportUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetSupportUrl()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.serviceMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetServiceMode()).ToDataRes(types.String)
+	},
+	"cloudflare.one.deviceSettingsProfile.include": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetInclude()).ToDataRes(types.Array(types.Dict))
+	},
+	"cloudflare.one.deviceSettingsProfile.exclude": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneDeviceSettingsProfile).GetExclude()).ToDataRes(types.Array(types.Dict))
+	},
+	"cloudflare.one.mcpPortal.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetHostname()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetDescription()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.codeMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetCodeMode()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.secureWebGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetSecureWebGateway()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.servers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetServers()).ToDataRes(types.Array(types.Resource("cloudflare.one.mcpPortal.server")))
+	},
+	"cloudflare.one.mcpPortal.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.mcpPortal.modifiedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetModifiedBy()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortal).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.mcpPortal.server.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetHostname()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetDescription()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetAuthType()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.onBehalf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetOnBehalf()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.server.defaultDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetDefaultDisabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.server.secureWebGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetSecureWebGateway()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.server.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.server.lastSuccessfulSync": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetLastSuccessfulSync()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.mcpPortal.server.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetTools()).ToDataRes(types.Array(types.Resource("cloudflare.one.mcpPortal.capability")))
+	},
+	"cloudflare.one.mcpPortal.server.prompts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalServer).GetPrompts()).ToDataRes(types.Array(types.Resource("cloudflare.one.mcpPortal.capability")))
+	},
+	"cloudflare.one.mcpPortal.capability.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalCapability).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.mcpPortal.capability.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalCapability).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.capability.portalEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalCapability).GetPortalEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.mcpPortal.capability.serverEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneMcpPortalCapability).GetServerEnabled()).ToDataRes(types.Bool)
 	},
 	"cloudflare.one.casbPosturePolicy.remediation.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneCasbPosturePolicyRemediation).GetId()).ToDataRes(types.String)
@@ -2184,11 +2606,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.gatewayConfiguration.interceptionCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetInterceptionCertificate()).ToDataRes(types.Resource("cloudflare.one.gatewayCertificate"))
 	},
+	"cloudflare.one.gatewayConfiguration.regionalSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayConfiguration).GetRegionalSettings()).ToDataRes(types.Array(types.Resource("cloudflare.one.gatewayConfiguration.regionSetting")))
+	},
 	"cloudflare.one.gatewayConfiguration.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"cloudflare.one.gatewayConfiguration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).GetRegion()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.tlsDecryptEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).GetTlsDecryptEnabled()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.interceptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).GetInterceptionCertificate()).ToDataRes(types.Resource("cloudflare.one.gatewayCertificate"))
 	},
 	"cloudflare.one.gatewayCertificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayCertificate).GetId()).ToDataRes(types.String)
@@ -2622,6 +3056,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.tunnel.virtualNetwork.deletedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareTunnelVirtualNetwork).GetDeletedAt()).ToDataRes(types.Time)
 	},
+	"cloudflare.zone.spectrumApp.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.dnsName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetDnsName()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.dnsType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetDnsType()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetProtocol()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.tlsMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetTlsMode()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.ipFirewall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetIpFirewall()).ToDataRes(types.Bool)
+	},
+	"cloudflare.zone.spectrumApp.proxyProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetProxyProtocol()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.trafficType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetTrafficType()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.argoSmartRouting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetArgoSmartRouting()).ToDataRes(types.Bool)
+	},
+	"cloudflare.zone.spectrumApp.edgeAlpnProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetEdgeAlpnProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.spectrumApp.edgeIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetEdgeIps()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.spectrumApp.edgeIpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetEdgeIpType()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.edgeIpConnectivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetEdgeIpConnectivity()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.originDirect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetOriginDirect()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.spectrumApp.originDnsName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetOriginDnsName()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.originPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetOriginPort()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.spectrumApp.originWorker": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetOriginWorker()).ToDataRes(types.Resource("cloudflare.workers.worker"))
+	},
+	"cloudflare.zone.spectrumApp.virtualNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetVirtualNetwork()).ToDataRes(types.Resource("cloudflare.tunnel.virtualNetwork"))
+	},
+	"cloudflare.zone.spectrumApp.createdOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetCreatedOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.zone.spectrumApp.modifiedOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSpectrumApp).GetModifiedOn()).ToDataRes(types.Time)
+	},
 	"cloudflare.zone.ruleset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneRuleset).GetId()).ToDataRes(types.String)
 	},
@@ -2898,6 +3392,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.logpushJob.destinationConf": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneLogpushJob).GetDestinationConf()).ToDataRes(types.String)
 	},
+	"cloudflare.zone.logpushJob.destinationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneLogpushJob).GetDestinationName()).ToDataRes(types.String)
+	},
 	"cloudflare.zone.logpushJob.frequency": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneLogpushJob).GetFrequency()).ToDataRes(types.String)
 	},
@@ -2999,6 +3496,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.botManagement.crawlerProtection": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneBotManagement).GetCrawlerProtection()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.botManagement.siteInsightsSharingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneBotManagement).GetSiteInsightsSharingEnabled()).ToDataRes(types.Bool)
 	},
 	"cloudflare.account.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccountRole).GetId()).ToDataRes(types.String)
@@ -3341,6 +3841,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.hold.includeSubdomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneHold).GetIncludeSubdomains()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.hold.includesSubdomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneHold).GetIncludesSubdomains()).ToDataRes(types.Bool)
 	},
 	"cloudflare.zone.emailRouting.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneEmailRouting).GetEnabled()).ToDataRes(types.Bool)
@@ -3936,6 +4439,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareZone).HostnameTlsSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudflare.zone.spectrumApps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZone).SpectrumApps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.payloadLoggingPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZone).PayloadLoggingPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"cloudflare.zone.hostnameTlsSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneHostnameTlsSetting).__id, ok = v.Value.(string)
 		return
@@ -4372,6 +4883,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareAccount).RegistrarDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudflare.account.dataLocalizationRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).DataLocalizationRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.availableDataLocalizationRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).AvailableDataLocalizationRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.securityCenterScansEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).SecurityCenterScansEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.payloadLoggingPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).PayloadLoggingPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.containerApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).ContainerApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.d1Databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).D1Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.account.registrarDomain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareAccountRegistrarDomain).__id, ok = v.Value.(string)
 		return
@@ -4426,6 +4961,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.account.aiGateway.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareAccountAiGateway).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.aiGateway.internalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountAiGateway).InternalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.aiGateway.multiproviderEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountAiGateway).MultiproviderEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cloudflare.account.aiGateway.collectLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4796,12 +5339,156 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareStreamsVideo).Uploaded, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"cloudflare.streams.video.encodingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareStreamsVideo).EncodingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.streams.video.previewStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareStreamsVideo).PreviewStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.containers.application.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Image, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Command, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.entrypoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Entrypoint, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.vcpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Vcpu, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.memoryMib": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).MemoryMib, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.diskMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).DiskMb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.sshEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).SshEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).Instances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.maxInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).MaxInstances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.activeRolloutId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).ActiveRolloutId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.durableObjectNamespaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).DurableObjectNamespaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.containers.application.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareContainersApplication).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.d1.database.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.jurisdiction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).Jurisdiction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.fileSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).FileSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.d1.database.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareD1Database).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"cloudflare.r2.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareR2).__id, ok = v.Value.(string)
 		return
 	},
 	"cloudflare.r2.buckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareR2).Buckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2).DataCatalogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.r2.dataCatalog.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).Bucket, ok = plugin.RawToTValue[*mqlCloudflareR2Bucket](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.catalogUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).CatalogUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.credentialStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).CredentialStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.r2.dataCatalog.jurisdiction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareR2DataCatalog).Jurisdiction, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cloudflare.r2.bucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4938,6 +5625,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.workers.worker.observabilityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareWorkersWorker).ObservabilityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.observabilityAgentsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).ObservabilityAgentsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.observabilityAgentsPersist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).ObservabilityAgentsPersist, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.observabilityAgentsSamplingRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).ObservabilityAgentsSamplingRate, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.subrequestLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).SubrequestLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.cpuLimitMs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).CpuLimitMs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cloudflare.workers.worker.binding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5086,6 +5793,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.one.casbPosturePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOne).CasbPosturePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOne).CasbIntegrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOne).DeviceSettingsProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOne).McpPortals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.cws": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5484,6 +6203,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOneApp).Destinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.app.oauthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthDeviceAuthorizationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthDeviceAuthorizationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthDynamicClientRegistrationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthDynamicClientRegistrationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthAllowAnyLocalhostRedirect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthAllowAnyLocalhostRedirect, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthAllowAnyLoopbackRedirect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthAllowAnyLoopbackRedirect, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthAllowedRedirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthAllowedRedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthAccessTokenLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthAccessTokenLifetime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.app.oauthSessionDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneApp).OauthSessionDuration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"cloudflare.corsHeaders.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareCorsHeaders).__id, ok = v.Value.(string)
 		return
@@ -5590,6 +6341,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.one.idp.conditionalAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneIdp).ConditionalAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.idp.metadataUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneIdp).MetadataUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.idp.maxSsoUrlLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneIdp).MaxSsoUrlLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.accessPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5872,6 +6631,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOneCasbPosturePolicy).IntegrationIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.casbPosturePolicy.integrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbPosturePolicy).Integrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.one.casbPosturePolicy.remediations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneCasbPosturePolicy).Remediations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5890,6 +6653,274 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.one.casbPosturePolicy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneCasbPosturePolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.casbIntegration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.application": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).Application, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.isPaused": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).IsPaused, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.useCases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).UseCases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).AuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).Config, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.casbIntegration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneCasbIntegration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.precedence": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Precedence, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.match": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Match, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.switchLocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).SwitchLocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.allowModeSwitch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).AllowModeSwitch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.allowedToLeave": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).AllowedToLeave, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.allowUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).AllowUpdates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.autoConnect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).AutoConnect, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.captivePortal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).CaptivePortal, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.disableAutoFallback": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).DisableAutoFallback, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.tunnelProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).TunnelProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.excludeOfficeIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).ExcludeOfficeIps, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.enableNetbt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).EnableNetbt, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.lanAllowMinutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).LanAllowMinutes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.lanAllowSubnetSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).LanAllowSubnetSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.enableDeviceCredentialAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).EnableDeviceCredentialAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.uninstallProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).UninstallProtection, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.supportUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).SupportUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.serviceMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).ServiceMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.include": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Include, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.deviceSettingsProfile.exclude": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneDeviceSettingsProfile).Exclude, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.mcpPortal.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.codeMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).CodeMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.secureWebGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).SecureWebGateway, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.modifiedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).ModifiedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortal).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.onBehalf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).OnBehalf, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.defaultDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).DefaultDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.secureWebGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).SecureWebGateway, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.lastSuccessfulSync": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).LastSuccessfulSync, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.server.prompts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalServer).Prompts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.capability.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalCapability).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.mcpPortal.capability.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalCapability).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.capability.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalCapability).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.capability.portalEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalCapability).PortalEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.mcpPortal.capability.serverEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneMcpPortalCapability).ServerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.casbPosturePolicy.remediation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5996,12 +7027,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOneGatewayConfiguration).InterceptionCertificate, ok = plugin.RawToTValue[*mqlCloudflareOneGatewayCertificate](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.gatewayConfiguration.regionalSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfiguration).RegionalSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.one.gatewayConfiguration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneGatewayConfiguration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.gatewayConfiguration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneGatewayConfiguration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.tlsDecryptEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).TlsDecryptEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayConfiguration.regionSetting.interceptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfigurationRegionSetting).InterceptionCertificate, ok = plugin.RawToTValue[*mqlCloudflareOneGatewayCertificate](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.gatewayCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6640,6 +7691,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareTunnelVirtualNetwork).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"cloudflare.zone.spectrumApp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.zone.spectrumApp.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.dnsName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).DnsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.dnsType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).DnsType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.tlsMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).TlsMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.ipFirewall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).IpFirewall, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.proxyProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).ProxyProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.trafficType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).TrafficType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.argoSmartRouting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).ArgoSmartRouting, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.edgeAlpnProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).EdgeAlpnProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.edgeIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).EdgeIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.edgeIpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).EdgeIpType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.edgeIpConnectivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).EdgeIpConnectivity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.originDirect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).OriginDirect, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.originDnsName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).OriginDnsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.originPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).OriginPort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.originWorker": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).OriginWorker, ok = plugin.RawToTValue[*mqlCloudflareWorkersWorker](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.virtualNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).VirtualNetwork, ok = plugin.RawToTValue[*mqlCloudflareTunnelVirtualNetwork](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.createdOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).CreatedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.spectrumApp.modifiedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSpectrumApp).ModifiedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"cloudflare.zone.ruleset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneRuleset).__id, ok = v.Value.(string)
 		return
@@ -7044,6 +8179,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareZoneLogpushJob).DestinationConf, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cloudflare.zone.logpushJob.destinationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneLogpushJob).DestinationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"cloudflare.zone.logpushJob.frequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneLogpushJob).Frequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -7186,6 +8325,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.botManagement.crawlerProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneBotManagement).CrawlerProtection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.botManagement.siteInsightsSharingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneBotManagement).SiteInsightsSharingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cloudflare.account.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7690,6 +8833,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.hold.includeSubdomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneHold).IncludeSubdomains, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hold.includesSubdomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHold).IncludesSubdomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.emailRouting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8450,6 +9597,8 @@ type mqlCloudflareZone struct {
 	Hold                     plugin.TValue[*mqlCloudflareZoneHold]
 	WorkerRoutes             plugin.TValue[[]any]
 	HostnameTlsSettings      plugin.TValue[[]any]
+	SpectrumApps             plugin.TValue[[]any]
+	PayloadLoggingPublicKey  plugin.TValue[string]
 }
 
 // createCloudflareZone creates a new instance of this resource
@@ -9032,6 +10181,28 @@ func (c *mqlCloudflareZone) GetHostnameTlsSettings() *plugin.TValue[[]any] {
 		}
 
 		return c.hostnameTlsSettings()
+	})
+}
+
+func (c *mqlCloudflareZone) GetSpectrumApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpectrumApps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone", c.__id, "spectrumApps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spectrumApps()
+	})
+}
+
+func (c *mqlCloudflareZone) GetPayloadLoggingPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PayloadLoggingPublicKey, func() (string, error) {
+		return c.payloadLoggingPublicKey()
 	})
 }
 
@@ -9829,29 +11000,35 @@ type mqlCloudflareAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlCloudflareAccountInternal it will be used here
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	Type                  plugin.TValue[string]
-	Settings              plugin.TValue[*mqlCloudflareAccountSettings]
-	CreatedOn             plugin.TValue[*time.Time]
-	LiveInputs            plugin.TValue[[]any]
-	Videos                plugin.TValue[[]any]
-	Roles                 plugin.TValue[[]any]
-	Members               plugin.TValue[[]any]
-	AuditLogs             plugin.TValue[[]any]
-	NotificationPolicies  plugin.TValue[[]any]
-	One                   plugin.TValue[*mqlCloudflareOne]
-	R2                    plugin.TValue[*mqlCloudflareR2]
-	Workers               plugin.TValue[*mqlCloudflareWorkers]
-	Tunnels               plugin.TValue[[]any]
-	TunnelRoutes          plugin.TValue[[]any]
-	TunnelVirtualNetworks plugin.TValue[[]any]
-	TurnstileWidgets      plugin.TValue[[]any]
-	LogExplorerDatasets   plugin.TValue[[]any]
-	ApiTokens             plugin.TValue[[]any]
-	IpAccessRules         plugin.TValue[[]any]
-	AiGateways            plugin.TValue[[]any]
-	RegistrarDomains      plugin.TValue[[]any]
+	Id                               plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	Type                             plugin.TValue[string]
+	Settings                         plugin.TValue[*mqlCloudflareAccountSettings]
+	CreatedOn                        plugin.TValue[*time.Time]
+	LiveInputs                       plugin.TValue[[]any]
+	Videos                           plugin.TValue[[]any]
+	Roles                            plugin.TValue[[]any]
+	Members                          plugin.TValue[[]any]
+	AuditLogs                        plugin.TValue[[]any]
+	NotificationPolicies             plugin.TValue[[]any]
+	One                              plugin.TValue[*mqlCloudflareOne]
+	R2                               plugin.TValue[*mqlCloudflareR2]
+	Workers                          plugin.TValue[*mqlCloudflareWorkers]
+	Tunnels                          plugin.TValue[[]any]
+	TunnelRoutes                     plugin.TValue[[]any]
+	TunnelVirtualNetworks            plugin.TValue[[]any]
+	TurnstileWidgets                 plugin.TValue[[]any]
+	LogExplorerDatasets              plugin.TValue[[]any]
+	ApiTokens                        plugin.TValue[[]any]
+	IpAccessRules                    plugin.TValue[[]any]
+	AiGateways                       plugin.TValue[[]any]
+	RegistrarDomains                 plugin.TValue[[]any]
+	DataLocalizationRegion           plugin.TValue[string]
+	AvailableDataLocalizationRegions plugin.TValue[[]any]
+	SecurityCenterScansEnabled       plugin.TValue[bool]
+	PayloadLoggingPublicKey          plugin.TValue[string]
+	ContainerApplications            plugin.TValue[[]any]
+	D1Databases                      plugin.TValue[[]any]
 }
 
 // createCloudflareAccount creates a new instance of this resource
@@ -10199,6 +11376,62 @@ func (c *mqlCloudflareAccount) GetRegistrarDomains() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlCloudflareAccount) GetDataLocalizationRegion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DataLocalizationRegion, func() (string, error) {
+		return c.dataLocalizationRegion()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetAvailableDataLocalizationRegions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AvailableDataLocalizationRegions, func() ([]any, error) {
+		return c.availableDataLocalizationRegions()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetSecurityCenterScansEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecurityCenterScansEnabled, func() (bool, error) {
+		return c.securityCenterScansEnabled()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetPayloadLoggingPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PayloadLoggingPublicKey, func() (string, error) {
+		return c.payloadLoggingPublicKey()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetContainerApplications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerApplications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.account", c.__id, "containerApplications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containerApplications()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetD1Databases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.D1Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.account", c.__id, "d1Databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.d1Databases()
+	})
+}
+
 // mqlCloudflareAccountRegistrarDomain for the cloudflare.account.registrarDomain resource
 type mqlCloudflareAccountRegistrarDomain struct {
 	MqlRuntime *plugin.Runtime
@@ -10299,6 +11532,8 @@ type mqlCloudflareAccountAiGateway struct {
 	Authentication          plugin.TValue[bool]
 	ByokOnly                plugin.TValue[bool]
 	IsDefault               plugin.TValue[bool]
+	InternalId              plugin.TValue[string]
+	MultiproviderEnabled    plugin.TValue[bool]
 	CollectLogs             plugin.TValue[bool]
 	Logpush                 plugin.TValue[bool]
 	LogManagement           plugin.TValue[int64]
@@ -10370,6 +11605,14 @@ func (c *mqlCloudflareAccountAiGateway) GetByokOnly() *plugin.TValue[bool] {
 
 func (c *mqlCloudflareAccountAiGateway) GetIsDefault() *plugin.TValue[bool] {
 	return &c.IsDefault
+}
+
+func (c *mqlCloudflareAccountAiGateway) GetInternalId() *plugin.TValue[string] {
+	return &c.InternalId
+}
+
+func (c *mqlCloudflareAccountAiGateway) GetMultiproviderEnabled() *plugin.TValue[bool] {
+	return &c.MultiproviderEnabled
 }
 
 func (c *mqlCloudflareAccountAiGateway) GetCollectLogs() *plugin.TValue[bool] {
@@ -11049,6 +12292,8 @@ type mqlCloudflareStreamsVideo struct {
 	Thumbnail             plugin.TValue[string]
 	ThumbnailTimestampPct plugin.TValue[float64]
 	Uploaded              plugin.TValue[*time.Time]
+	EncodingMode          plugin.TValue[string]
+	PreviewStatus         plugin.TValue[string]
 }
 
 // createCloudflareStreamsVideo creates a new instance of this resource
@@ -11156,12 +12401,214 @@ func (c *mqlCloudflareStreamsVideo) GetUploaded() *plugin.TValue[*time.Time] {
 	return &c.Uploaded
 }
 
+func (c *mqlCloudflareStreamsVideo) GetEncodingMode() *plugin.TValue[string] {
+	return &c.EncodingMode
+}
+
+func (c *mqlCloudflareStreamsVideo) GetPreviewStatus() *plugin.TValue[string] {
+	return &c.PreviewStatus
+}
+
+// mqlCloudflareContainersApplication for the cloudflare.containers.application resource
+type mqlCloudflareContainersApplication struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareContainersApplicationInternal it will be used here
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Image                    plugin.TValue[string]
+	Command                  plugin.TValue[[]any]
+	Entrypoint               plugin.TValue[[]any]
+	EnvironmentVariableNames plugin.TValue[[]any]
+	InstanceType             plugin.TValue[string]
+	Vcpu                     plugin.TValue[float64]
+	MemoryMib                plugin.TValue[int64]
+	DiskMb                   plugin.TValue[int64]
+	SshEnabled               plugin.TValue[bool]
+	Instances                plugin.TValue[int64]
+	MaxInstances             plugin.TValue[int64]
+	ActiveRolloutId          plugin.TValue[string]
+	DurableObjectNamespaceId plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createCloudflareContainersApplication creates a new instance of this resource
+func createCloudflareContainersApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareContainersApplication{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.containers.application", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareContainersApplication) MqlName() string {
+	return "cloudflare.containers.application"
+}
+
+func (c *mqlCloudflareContainersApplication) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareContainersApplication) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareContainersApplication) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareContainersApplication) GetImage() *plugin.TValue[string] {
+	return &c.Image
+}
+
+func (c *mqlCloudflareContainersApplication) GetCommand() *plugin.TValue[[]any] {
+	return &c.Command
+}
+
+func (c *mqlCloudflareContainersApplication) GetEntrypoint() *plugin.TValue[[]any] {
+	return &c.Entrypoint
+}
+
+func (c *mqlCloudflareContainersApplication) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlCloudflareContainersApplication) GetInstanceType() *plugin.TValue[string] {
+	return &c.InstanceType
+}
+
+func (c *mqlCloudflareContainersApplication) GetVcpu() *plugin.TValue[float64] {
+	return &c.Vcpu
+}
+
+func (c *mqlCloudflareContainersApplication) GetMemoryMib() *plugin.TValue[int64] {
+	return &c.MemoryMib
+}
+
+func (c *mqlCloudflareContainersApplication) GetDiskMb() *plugin.TValue[int64] {
+	return &c.DiskMb
+}
+
+func (c *mqlCloudflareContainersApplication) GetSshEnabled() *plugin.TValue[bool] {
+	return &c.SshEnabled
+}
+
+func (c *mqlCloudflareContainersApplication) GetInstances() *plugin.TValue[int64] {
+	return &c.Instances
+}
+
+func (c *mqlCloudflareContainersApplication) GetMaxInstances() *plugin.TValue[int64] {
+	return &c.MaxInstances
+}
+
+func (c *mqlCloudflareContainersApplication) GetActiveRolloutId() *plugin.TValue[string] {
+	return &c.ActiveRolloutId
+}
+
+func (c *mqlCloudflareContainersApplication) GetDurableObjectNamespaceId() *plugin.TValue[string] {
+	return &c.DurableObjectNamespaceId
+}
+
+func (c *mqlCloudflareContainersApplication) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareContainersApplication) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlCloudflareD1Database for the cloudflare.d1.database resource
+type mqlCloudflareD1Database struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareD1DatabaseInternal it will be used here
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Version      plugin.TValue[string]
+	Jurisdiction plugin.TValue[string]
+	FileSize     plugin.TValue[int64]
+	CreatedAt    plugin.TValue[*time.Time]
+}
+
+// createCloudflareD1Database creates a new instance of this resource
+func createCloudflareD1Database(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareD1Database{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.d1.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareD1Database) MqlName() string {
+	return "cloudflare.d1.database"
+}
+
+func (c *mqlCloudflareD1Database) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareD1Database) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareD1Database) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareD1Database) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlCloudflareD1Database) GetJurisdiction() *plugin.TValue[string] {
+	return &c.Jurisdiction
+}
+
+func (c *mqlCloudflareD1Database) GetFileSize() *plugin.TValue[int64] {
+	return &c.FileSize
+}
+
+func (c *mqlCloudflareD1Database) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
 // mqlCloudflareR2 for the cloudflare.r2 resource
 type mqlCloudflareR2 struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlCloudflareR2Internal
-	Buckets plugin.TValue[[]any]
+	Buckets      plugin.TValue[[]any]
+	DataCatalogs plugin.TValue[[]any]
 }
 
 // createCloudflareR2 creates a new instance of this resource
@@ -11215,6 +12662,108 @@ func (c *mqlCloudflareR2) GetBuckets() *plugin.TValue[[]any] {
 
 		return c.buckets()
 	})
+}
+
+func (c *mqlCloudflareR2) GetDataCatalogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataCatalogs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.r2", c.__id, "dataCatalogs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataCatalogs()
+	})
+}
+
+// mqlCloudflareR2DataCatalog for the cloudflare.r2.dataCatalog resource
+type mqlCloudflareR2DataCatalog struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareR2DataCatalogInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Bucket           plugin.TValue[*mqlCloudflareR2Bucket]
+	Status           plugin.TValue[string]
+	CatalogUri       plugin.TValue[string]
+	CredentialStatus plugin.TValue[string]
+	Jurisdiction     plugin.TValue[string]
+}
+
+// createCloudflareR2DataCatalog creates a new instance of this resource
+func createCloudflareR2DataCatalog(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareR2DataCatalog{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.r2.dataCatalog", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareR2DataCatalog) MqlName() string {
+	return "cloudflare.r2.dataCatalog"
+}
+
+func (c *mqlCloudflareR2DataCatalog) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetBucket() *plugin.TValue[*mqlCloudflareR2Bucket] {
+	return plugin.GetOrCompute[*mqlCloudflareR2Bucket](&c.Bucket, func() (*mqlCloudflareR2Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.r2.dataCatalog", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareR2Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetCatalogUri() *plugin.TValue[string] {
+	return &c.CatalogUri
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetCredentialStatus() *plugin.TValue[string] {
+	return &c.CredentialStatus
+}
+
+func (c *mqlCloudflareR2DataCatalog) GetJurisdiction() *plugin.TValue[string] {
+	return &c.Jurisdiction
 }
 
 // mqlCloudflareR2Bucket for the cloudflare.r2.bucket resource
@@ -11495,19 +13044,24 @@ type mqlCloudflareWorkersWorker struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlCloudflareWorkersWorkerInternal
-	Id                   plugin.TValue[string]
-	Etag                 plugin.TValue[string]
-	Size                 plugin.TValue[int64]
-	DeploymentId         plugin.TValue[string]
-	PipelineHash         plugin.TValue[string]
-	PlacementMode        plugin.TValue[string]
-	LastDeployedFrom     plugin.TValue[string]
-	LogPush              plugin.TValue[bool]
-	CreatedOn            plugin.TValue[*time.Time]
-	ModifiedOn           plugin.TValue[*time.Time]
-	Bindings             plugin.TValue[[]any]
-	TailConsumers        plugin.TValue[[]any]
-	ObservabilityEnabled plugin.TValue[bool]
+	Id                              plugin.TValue[string]
+	Etag                            plugin.TValue[string]
+	Size                            plugin.TValue[int64]
+	DeploymentId                    plugin.TValue[string]
+	PipelineHash                    plugin.TValue[string]
+	PlacementMode                   plugin.TValue[string]
+	LastDeployedFrom                plugin.TValue[string]
+	LogPush                         plugin.TValue[bool]
+	CreatedOn                       plugin.TValue[*time.Time]
+	ModifiedOn                      plugin.TValue[*time.Time]
+	Bindings                        plugin.TValue[[]any]
+	TailConsumers                   plugin.TValue[[]any]
+	ObservabilityEnabled            plugin.TValue[bool]
+	ObservabilityAgentsEnabled      plugin.TValue[bool]
+	ObservabilityAgentsPersist      plugin.TValue[bool]
+	ObservabilityAgentsSamplingRate plugin.TValue[float64]
+	SubrequestLimit                 plugin.TValue[int64]
+	CpuLimitMs                      plugin.TValue[int64]
 }
 
 // createCloudflareWorkersWorker creates a new instance of this resource
@@ -11607,6 +13161,36 @@ func (c *mqlCloudflareWorkersWorker) GetTailConsumers() *plugin.TValue[[]any] {
 func (c *mqlCloudflareWorkersWorker) GetObservabilityEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ObservabilityEnabled, func() (bool, error) {
 		return c.observabilityEnabled()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetObservabilityAgentsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ObservabilityAgentsEnabled, func() (bool, error) {
+		return c.observabilityAgentsEnabled()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetObservabilityAgentsPersist() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ObservabilityAgentsPersist, func() (bool, error) {
+		return c.observabilityAgentsPersist()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetObservabilityAgentsSamplingRate() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.ObservabilityAgentsSamplingRate, func() (float64, error) {
+		return c.observabilityAgentsSamplingRate()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetSubrequestLimit() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SubrequestLimit, func() (int64, error) {
+		return c.subrequestLimit()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetCpuLimitMs() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CpuLimitMs, func() (int64, error) {
+		return c.cpuLimitMs()
 	})
 }
 
@@ -11795,6 +13379,9 @@ type mqlCloudflareOne struct {
 	DevicePostureRules        plugin.TValue[[]any]
 	DevicePostureIntegrations plugin.TValue[[]any]
 	CasbPosturePolicies       plugin.TValue[[]any]
+	CasbIntegrations          plugin.TValue[[]any]
+	DeviceSettingsProfiles    plugin.TValue[[]any]
+	McpPortals                plugin.TValue[[]any]
 	Cws                       plugin.TValue[*mqlCloudflareOneCws]
 }
 
@@ -12099,6 +13686,54 @@ func (c *mqlCloudflareOne) GetCasbPosturePolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.casbPosturePolicies()
+	})
+}
+
+func (c *mqlCloudflareOne) GetCasbIntegrations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CasbIntegrations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one", c.__id, "casbIntegrations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.casbIntegrations()
+	})
+}
+
+func (c *mqlCloudflareOne) GetDeviceSettingsProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeviceSettingsProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one", c.__id, "deviceSettingsProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deviceSettingsProfiles()
+	})
+}
+
+func (c *mqlCloudflareOne) GetMcpPortals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.McpPortals, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one", c.__id, "mcpPortals")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mcpPortals()
 	})
 }
 
@@ -12939,35 +14574,43 @@ type mqlCloudflareOneApp struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlCloudflareOneAppInternal
-	Id                          plugin.TValue[string]
-	Aud                         plugin.TValue[string]
-	Name                        plugin.TValue[string]
-	Domain                      plugin.TValue[string]
-	AllowedIdentityProviders    plugin.TValue[[]any]
-	AppLauncherVisible          plugin.TValue[bool]
-	AutoRedirectToIdentity      plugin.TValue[bool]
-	CorsHeaders                 plugin.TValue[*mqlCloudflareCorsHeaders]
-	OptionsPreflightBypass      plugin.TValue[bool]
-	CustomDenyMessage           plugin.TValue[string]
-	CustomDenyUrl               plugin.TValue[string]
-	ServiceAuth401Redirect      plugin.TValue[bool]
-	EnableBindingCookie         plugin.TValue[bool]
-	HttpOnlyCookieAttribute     plugin.TValue[bool]
-	SameSiteCookieAttribute     plugin.TValue[string]
-	LogoUrl                     plugin.TValue[string]
-	SessionDuration             plugin.TValue[string]
-	SkipInterstitial            plugin.TValue[bool]
-	Type                        plugin.TValue[string]
-	CreatedAt                   plugin.TValue[*time.Time]
-	UpdatedAt                   plugin.TValue[*time.Time]
-	Policies                    plugin.TValue[[]any]
-	AllowAuthenticateViaWarp    plugin.TValue[bool]
-	AllowIframe                 plugin.TValue[bool]
-	ReadServiceTokensFromHeader plugin.TValue[string]
-	PathCookieAttribute         plugin.TValue[bool]
-	MfaDisabled                 plugin.TValue[bool]
-	MfaAllowedAuthenticators    plugin.TValue[[]any]
-	Destinations                plugin.TValue[[]any]
+	Id                                    plugin.TValue[string]
+	Aud                                   plugin.TValue[string]
+	Name                                  plugin.TValue[string]
+	Domain                                plugin.TValue[string]
+	AllowedIdentityProviders              plugin.TValue[[]any]
+	AppLauncherVisible                    plugin.TValue[bool]
+	AutoRedirectToIdentity                plugin.TValue[bool]
+	CorsHeaders                           plugin.TValue[*mqlCloudflareCorsHeaders]
+	OptionsPreflightBypass                plugin.TValue[bool]
+	CustomDenyMessage                     plugin.TValue[string]
+	CustomDenyUrl                         plugin.TValue[string]
+	ServiceAuth401Redirect                plugin.TValue[bool]
+	EnableBindingCookie                   plugin.TValue[bool]
+	HttpOnlyCookieAttribute               plugin.TValue[bool]
+	SameSiteCookieAttribute               plugin.TValue[string]
+	LogoUrl                               plugin.TValue[string]
+	SessionDuration                       plugin.TValue[string]
+	SkipInterstitial                      plugin.TValue[bool]
+	Type                                  plugin.TValue[string]
+	CreatedAt                             plugin.TValue[*time.Time]
+	UpdatedAt                             plugin.TValue[*time.Time]
+	Policies                              plugin.TValue[[]any]
+	AllowAuthenticateViaWarp              plugin.TValue[bool]
+	AllowIframe                           plugin.TValue[bool]
+	ReadServiceTokensFromHeader           plugin.TValue[string]
+	PathCookieAttribute                   plugin.TValue[bool]
+	MfaDisabled                           plugin.TValue[bool]
+	MfaAllowedAuthenticators              plugin.TValue[[]any]
+	Destinations                          plugin.TValue[[]any]
+	OauthEnabled                          plugin.TValue[bool]
+	OauthDeviceAuthorizationEnabled       plugin.TValue[bool]
+	OauthDynamicClientRegistrationEnabled plugin.TValue[bool]
+	OauthAllowAnyLocalhostRedirect        plugin.TValue[bool]
+	OauthAllowAnyLoopbackRedirect         plugin.TValue[bool]
+	OauthAllowedRedirectUris              plugin.TValue[[]any]
+	OauthAccessTokenLifetime              plugin.TValue[string]
+	OauthSessionDuration                  plugin.TValue[string]
 }
 
 // createCloudflareOneApp creates a new instance of this resource
@@ -13135,6 +14778,38 @@ func (c *mqlCloudflareOneApp) GetDestinations() *plugin.TValue[[]any] {
 	return &c.Destinations
 }
 
+func (c *mqlCloudflareOneApp) GetOauthEnabled() *plugin.TValue[bool] {
+	return &c.OauthEnabled
+}
+
+func (c *mqlCloudflareOneApp) GetOauthDeviceAuthorizationEnabled() *plugin.TValue[bool] {
+	return &c.OauthDeviceAuthorizationEnabled
+}
+
+func (c *mqlCloudflareOneApp) GetOauthDynamicClientRegistrationEnabled() *plugin.TValue[bool] {
+	return &c.OauthDynamicClientRegistrationEnabled
+}
+
+func (c *mqlCloudflareOneApp) GetOauthAllowAnyLocalhostRedirect() *plugin.TValue[bool] {
+	return &c.OauthAllowAnyLocalhostRedirect
+}
+
+func (c *mqlCloudflareOneApp) GetOauthAllowAnyLoopbackRedirect() *plugin.TValue[bool] {
+	return &c.OauthAllowAnyLoopbackRedirect
+}
+
+func (c *mqlCloudflareOneApp) GetOauthAllowedRedirectUris() *plugin.TValue[[]any] {
+	return &c.OauthAllowedRedirectUris
+}
+
+func (c *mqlCloudflareOneApp) GetOauthAccessTokenLifetime() *plugin.TValue[string] {
+	return &c.OauthAccessTokenLifetime
+}
+
+func (c *mqlCloudflareOneApp) GetOauthSessionDuration() *plugin.TValue[string] {
+	return &c.OauthSessionDuration
+}
+
 // mqlCloudflareCorsHeaders for the cloudflare.corsHeaders resource
 type mqlCloudflareCorsHeaders struct {
 	MqlRuntime *plugin.Runtime
@@ -13236,6 +14911,8 @@ type mqlCloudflareOneIdp struct {
 	ScimIdentityUpdateBehavior plugin.TValue[string]
 	PkceEnabled                plugin.TValue[bool]
 	ConditionalAccessEnabled   plugin.TValue[bool]
+	MetadataUrl                plugin.TValue[string]
+	MaxSsoUrlLength            plugin.TValue[int64]
 }
 
 // createCloudflareOneIdp creates a new instance of this resource
@@ -13353,6 +15030,14 @@ func (c *mqlCloudflareOneIdp) GetPkceEnabled() *plugin.TValue[bool] {
 
 func (c *mqlCloudflareOneIdp) GetConditionalAccessEnabled() *plugin.TValue[bool] {
 	return &c.ConditionalAccessEnabled
+}
+
+func (c *mqlCloudflareOneIdp) GetMetadataUrl() *plugin.TValue[string] {
+	return &c.MetadataUrl
+}
+
+func (c *mqlCloudflareOneIdp) GetMaxSsoUrlLength() *plugin.TValue[int64] {
+	return &c.MaxSsoUrlLength
 }
 
 // mqlCloudflareOneAccessPolicy for the cloudflare.one.accessPolicy resource
@@ -13846,7 +15531,7 @@ func (c *mqlCloudflareOneOrganization) GetTrustedAccounts() *plugin.TValue[[]any
 type mqlCloudflareOneCasbPosturePolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareOneCasbPosturePolicyInternal it will be used here
+	mqlCloudflareOneCasbPosturePolicyInternal
 	Id                       plugin.TValue[string]
 	DisplayName              plugin.TValue[string]
 	Description              plugin.TValue[string]
@@ -13854,6 +15539,7 @@ type mqlCloudflareOneCasbPosturePolicy struct {
 	FindingTypeId            plugin.TValue[string]
 	AppliesToAllIntegrations plugin.TValue[bool]
 	IntegrationIds           plugin.TValue[[]any]
+	Integrations             plugin.TValue[[]any]
 	Remediations             plugin.TValue[[]any]
 	Webhooks                 plugin.TValue[[]any]
 	LastTriggeredAt          plugin.TValue[*time.Time]
@@ -13926,6 +15612,22 @@ func (c *mqlCloudflareOneCasbPosturePolicy) GetIntegrationIds() *plugin.TValue[[
 	return &c.IntegrationIds
 }
 
+func (c *mqlCloudflareOneCasbPosturePolicy) GetIntegrations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Integrations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.casbPosturePolicy", c.__id, "integrations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.integrations()
+	})
+}
+
 func (c *mqlCloudflareOneCasbPosturePolicy) GetRemediations() *plugin.TValue[[]any] {
 	return &c.Remediations
 }
@@ -13944,6 +15646,547 @@ func (c *mqlCloudflareOneCasbPosturePolicy) GetCreatedAt() *plugin.TValue[*time.
 
 func (c *mqlCloudflareOneCasbPosturePolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlCloudflareOneCasbIntegration for the cloudflare.one.casbIntegration resource
+type mqlCloudflareOneCasbIntegration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareOneCasbIntegrationInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Application plugin.TValue[map[string]any]
+	Status      plugin.TValue[string]
+	IsPaused    plugin.TValue[bool]
+	UseCases    plugin.TValue[[]any]
+	AuthMethod  plugin.TValue[string]
+	Config      plugin.TValue[any]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createCloudflareOneCasbIntegration creates a new instance of this resource
+func createCloudflareOneCasbIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneCasbIntegration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.casbIntegration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneCasbIntegration) MqlName() string {
+	return "cloudflare.one.casbIntegration"
+}
+
+func (c *mqlCloudflareOneCasbIntegration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetApplication() *plugin.TValue[map[string]any] {
+	return &c.Application
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetIsPaused() *plugin.TValue[bool] {
+	return &c.IsPaused
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetUseCases() *plugin.TValue[[]any] {
+	return &c.UseCases
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetAuthMethod() *plugin.TValue[string] {
+	return &c.AuthMethod
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetConfig() *plugin.TValue[any] {
+	return &c.Config
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareOneCasbIntegration) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlCloudflareOneDeviceSettingsProfile for the cloudflare.one.deviceSettingsProfile resource
+type mqlCloudflareOneDeviceSettingsProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareOneDeviceSettingsProfileInternal it will be used here
+	Id                                   plugin.TValue[string]
+	Name                                 plugin.TValue[string]
+	Description                          plugin.TValue[string]
+	IsDefault                            plugin.TValue[bool]
+	Enabled                              plugin.TValue[bool]
+	Precedence                           plugin.TValue[int64]
+	Match                                plugin.TValue[string]
+	SwitchLocked                         plugin.TValue[bool]
+	AllowModeSwitch                      plugin.TValue[bool]
+	AllowedToLeave                       plugin.TValue[bool]
+	AllowUpdates                         plugin.TValue[bool]
+	AutoConnect                          plugin.TValue[int64]
+	CaptivePortal                        plugin.TValue[int64]
+	DisableAutoFallback                  plugin.TValue[bool]
+	TunnelProtocol                       plugin.TValue[string]
+	ExcludeOfficeIps                     plugin.TValue[bool]
+	EnableNetbt                          plugin.TValue[bool]
+	LanAllowMinutes                      plugin.TValue[int64]
+	LanAllowSubnetSize                   plugin.TValue[int64]
+	EnableDeviceCredentialAuthentication plugin.TValue[bool]
+	UninstallProtection                  plugin.TValue[bool]
+	SupportUrl                           plugin.TValue[string]
+	ServiceMode                          plugin.TValue[string]
+	Include                              plugin.TValue[[]any]
+	Exclude                              plugin.TValue[[]any]
+}
+
+// createCloudflareOneDeviceSettingsProfile creates a new instance of this resource
+func createCloudflareOneDeviceSettingsProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneDeviceSettingsProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.deviceSettingsProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) MqlName() string {
+	return "cloudflare.one.deviceSettingsProfile"
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetPrecedence() *plugin.TValue[int64] {
+	return &c.Precedence
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetMatch() *plugin.TValue[string] {
+	return &c.Match
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetSwitchLocked() *plugin.TValue[bool] {
+	return &c.SwitchLocked
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetAllowModeSwitch() *plugin.TValue[bool] {
+	return &c.AllowModeSwitch
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetAllowedToLeave() *plugin.TValue[bool] {
+	return &c.AllowedToLeave
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetAllowUpdates() *plugin.TValue[bool] {
+	return &c.AllowUpdates
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetAutoConnect() *plugin.TValue[int64] {
+	return &c.AutoConnect
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetCaptivePortal() *plugin.TValue[int64] {
+	return &c.CaptivePortal
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetDisableAutoFallback() *plugin.TValue[bool] {
+	return &c.DisableAutoFallback
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetTunnelProtocol() *plugin.TValue[string] {
+	return &c.TunnelProtocol
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetExcludeOfficeIps() *plugin.TValue[bool] {
+	return &c.ExcludeOfficeIps
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetEnableNetbt() *plugin.TValue[bool] {
+	return &c.EnableNetbt
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetLanAllowMinutes() *plugin.TValue[int64] {
+	return &c.LanAllowMinutes
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetLanAllowSubnetSize() *plugin.TValue[int64] {
+	return &c.LanAllowSubnetSize
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetEnableDeviceCredentialAuthentication() *plugin.TValue[bool] {
+	return &c.EnableDeviceCredentialAuthentication
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetUninstallProtection() *plugin.TValue[bool] {
+	return &c.UninstallProtection
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetSupportUrl() *plugin.TValue[string] {
+	return &c.SupportUrl
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetServiceMode() *plugin.TValue[string] {
+	return &c.ServiceMode
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetInclude() *plugin.TValue[[]any] {
+	return &c.Include
+}
+
+func (c *mqlCloudflareOneDeviceSettingsProfile) GetExclude() *plugin.TValue[[]any] {
+	return &c.Exclude
+}
+
+// mqlCloudflareOneMcpPortal for the cloudflare.one.mcpPortal resource
+type mqlCloudflareOneMcpPortal struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareOneMcpPortalInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Hostname         plugin.TValue[string]
+	Description      plugin.TValue[string]
+	CodeMode         plugin.TValue[string]
+	SecureWebGateway plugin.TValue[bool]
+	Servers          plugin.TValue[[]any]
+	CreatedBy        plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	ModifiedBy       plugin.TValue[string]
+	ModifiedAt       plugin.TValue[*time.Time]
+}
+
+// createCloudflareOneMcpPortal creates a new instance of this resource
+func createCloudflareOneMcpPortal(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneMcpPortal{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.mcpPortal", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneMcpPortal) MqlName() string {
+	return "cloudflare.one.mcpPortal"
+}
+
+func (c *mqlCloudflareOneMcpPortal) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetCodeMode() *plugin.TValue[string] {
+	return &c.CodeMode
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetSecureWebGateway() *plugin.TValue[bool] {
+	return &c.SecureWebGateway
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Servers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.mcpPortal", c.__id, "servers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.servers()
+	})
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetModifiedBy() *plugin.TValue[string] {
+	return &c.ModifiedBy
+}
+
+func (c *mqlCloudflareOneMcpPortal) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+// mqlCloudflareOneMcpPortalServer for the cloudflare.one.mcpPortal.server resource
+type mqlCloudflareOneMcpPortalServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareOneMcpPortalServerInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Hostname           plugin.TValue[string]
+	Description        plugin.TValue[string]
+	AuthType           plugin.TValue[string]
+	OnBehalf           plugin.TValue[bool]
+	DefaultDisabled    plugin.TValue[bool]
+	SecureWebGateway   plugin.TValue[bool]
+	Status             plugin.TValue[string]
+	LastSuccessfulSync plugin.TValue[*time.Time]
+	Tools              plugin.TValue[[]any]
+	Prompts            plugin.TValue[[]any]
+}
+
+// createCloudflareOneMcpPortalServer creates a new instance of this resource
+func createCloudflareOneMcpPortalServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneMcpPortalServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.mcpPortal.server", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) MqlName() string {
+	return "cloudflare.one.mcpPortal.server"
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetOnBehalf() *plugin.TValue[bool] {
+	return &c.OnBehalf
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetDefaultDisabled() *plugin.TValue[bool] {
+	return &c.DefaultDisabled
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetSecureWebGateway() *plugin.TValue[bool] {
+	return &c.SecureWebGateway
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetLastSuccessfulSync() *plugin.TValue[*time.Time] {
+	return &c.LastSuccessfulSync
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.mcpPortal.server", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlCloudflareOneMcpPortalServer) GetPrompts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Prompts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.mcpPortal.server", c.__id, "prompts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.prompts()
+	})
+}
+
+// mqlCloudflareOneMcpPortalCapability for the cloudflare.one.mcpPortal.capability resource
+type mqlCloudflareOneMcpPortalCapability struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareOneMcpPortalCapabilityInternal it will be used here
+	Name          plugin.TValue[string]
+	Enabled       plugin.TValue[bool]
+	PortalEnabled plugin.TValue[bool]
+	ServerEnabled plugin.TValue[bool]
+}
+
+// createCloudflareOneMcpPortalCapability creates a new instance of this resource
+func createCloudflareOneMcpPortalCapability(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneMcpPortalCapability{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.mcpPortal.capability", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) MqlName() string {
+	return "cloudflare.one.mcpPortal.capability"
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) GetPortalEnabled() *plugin.TValue[bool] {
+	return &c.PortalEnabled
+}
+
+func (c *mqlCloudflareOneMcpPortalCapability) GetServerEnabled() *plugin.TValue[bool] {
+	return &c.ServerEnabled
 }
 
 // mqlCloudflareOneCasbPosturePolicyRemediation for the cloudflare.one.casbPosturePolicy.remediation resource
@@ -14082,6 +16325,7 @@ type mqlCloudflareOneGatewayConfiguration struct {
 	MaxTtlSeconds                      plugin.TValue[int64]
 	InterceptionCertificateId          plugin.TValue[string]
 	InterceptionCertificate            plugin.TValue[*mqlCloudflareOneGatewayCertificate]
+	RegionalSettings                   plugin.TValue[[]any]
 	CreatedAt                          plugin.TValue[*time.Time]
 	UpdatedAt                          plugin.TValue[*time.Time]
 }
@@ -14202,12 +16446,94 @@ func (c *mqlCloudflareOneGatewayConfiguration) GetInterceptionCertificate() *plu
 	})
 }
 
+func (c *mqlCloudflareOneGatewayConfiguration) GetRegionalSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegionalSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.gatewayConfiguration", c.__id, "regionalSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.regionalSettings()
+	})
+}
+
 func (c *mqlCloudflareOneGatewayConfiguration) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlCloudflareOneGatewayConfiguration) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlCloudflareOneGatewayConfigurationRegionSetting for the cloudflare.one.gatewayConfiguration.regionSetting resource
+type mqlCloudflareOneGatewayConfigurationRegionSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareOneGatewayConfigurationRegionSettingInternal
+	Region                  plugin.TValue[string]
+	TlsDecryptEnabled       plugin.TValue[bool]
+	InterceptionCertificate plugin.TValue[*mqlCloudflareOneGatewayCertificate]
+}
+
+// createCloudflareOneGatewayConfigurationRegionSetting creates a new instance of this resource
+func createCloudflareOneGatewayConfigurationRegionSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneGatewayConfigurationRegionSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.gatewayConfiguration.regionSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) MqlName() string {
+	return "cloudflare.one.gatewayConfiguration.regionSetting"
+}
+
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) GetTlsDecryptEnabled() *plugin.TValue[bool] {
+	return &c.TlsDecryptEnabled
+}
+
+func (c *mqlCloudflareOneGatewayConfigurationRegionSetting) GetInterceptionCertificate() *plugin.TValue[*mqlCloudflareOneGatewayCertificate] {
+	return plugin.GetOrCompute[*mqlCloudflareOneGatewayCertificate](&c.InterceptionCertificate, func() (*mqlCloudflareOneGatewayCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.gatewayConfiguration.regionSetting", c.__id, "interceptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareOneGatewayCertificate), nil
+			}
+		}
+
+		return c.interceptionCertificate()
+	})
 }
 
 // mqlCloudflareOneGatewayCertificate for the cloudflare.one.gatewayCertificate resource
@@ -15618,6 +17944,169 @@ func (c *mqlCloudflareTunnelVirtualNetwork) GetDeletedAt() *plugin.TValue[*time.
 	return &c.DeletedAt
 }
 
+// mqlCloudflareZoneSpectrumApp for the cloudflare.zone.spectrumApp resource
+type mqlCloudflareZoneSpectrumApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareZoneSpectrumAppInternal
+	Id                 plugin.TValue[string]
+	DnsName            plugin.TValue[string]
+	DnsType            plugin.TValue[string]
+	Protocol           plugin.TValue[string]
+	TlsMode            plugin.TValue[string]
+	IpFirewall         plugin.TValue[bool]
+	ProxyProtocol      plugin.TValue[string]
+	TrafficType        plugin.TValue[string]
+	ArgoSmartRouting   plugin.TValue[bool]
+	EdgeAlpnProtocols  plugin.TValue[[]any]
+	EdgeIps            plugin.TValue[[]any]
+	EdgeIpType         plugin.TValue[string]
+	EdgeIpConnectivity plugin.TValue[string]
+	OriginDirect       plugin.TValue[[]any]
+	OriginDnsName      plugin.TValue[string]
+	OriginPort         plugin.TValue[string]
+	OriginWorker       plugin.TValue[*mqlCloudflareWorkersWorker]
+	VirtualNetwork     plugin.TValue[*mqlCloudflareTunnelVirtualNetwork]
+	CreatedOn          plugin.TValue[*time.Time]
+	ModifiedOn         plugin.TValue[*time.Time]
+}
+
+// createCloudflareZoneSpectrumApp creates a new instance of this resource
+func createCloudflareZoneSpectrumApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareZoneSpectrumApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.zone.spectrumApp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) MqlName() string {
+	return "cloudflare.zone.spectrumApp"
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetDnsName() *plugin.TValue[string] {
+	return &c.DnsName
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetDnsType() *plugin.TValue[string] {
+	return &c.DnsType
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetTlsMode() *plugin.TValue[string] {
+	return &c.TlsMode
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetIpFirewall() *plugin.TValue[bool] {
+	return &c.IpFirewall
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetProxyProtocol() *plugin.TValue[string] {
+	return &c.ProxyProtocol
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetTrafficType() *plugin.TValue[string] {
+	return &c.TrafficType
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetArgoSmartRouting() *plugin.TValue[bool] {
+	return &c.ArgoSmartRouting
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetEdgeAlpnProtocols() *plugin.TValue[[]any] {
+	return &c.EdgeAlpnProtocols
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetEdgeIps() *plugin.TValue[[]any] {
+	return &c.EdgeIps
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetEdgeIpType() *plugin.TValue[string] {
+	return &c.EdgeIpType
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetEdgeIpConnectivity() *plugin.TValue[string] {
+	return &c.EdgeIpConnectivity
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetOriginDirect() *plugin.TValue[[]any] {
+	return &c.OriginDirect
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetOriginDnsName() *plugin.TValue[string] {
+	return &c.OriginDnsName
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetOriginPort() *plugin.TValue[string] {
+	return &c.OriginPort
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetOriginWorker() *plugin.TValue[*mqlCloudflareWorkersWorker] {
+	return plugin.GetOrCompute[*mqlCloudflareWorkersWorker](&c.OriginWorker, func() (*mqlCloudflareWorkersWorker, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.spectrumApp", c.__id, "originWorker")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareWorkersWorker), nil
+			}
+		}
+
+		return c.originWorker()
+	})
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetVirtualNetwork() *plugin.TValue[*mqlCloudflareTunnelVirtualNetwork] {
+	return plugin.GetOrCompute[*mqlCloudflareTunnelVirtualNetwork](&c.VirtualNetwork, func() (*mqlCloudflareTunnelVirtualNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.spectrumApp", c.__id, "virtualNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareTunnelVirtualNetwork), nil
+			}
+		}
+
+		return c.virtualNetwork()
+	})
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetCreatedOn() *plugin.TValue[*time.Time] {
+	return &c.CreatedOn
+}
+
+func (c *mqlCloudflareZoneSpectrumApp) GetModifiedOn() *plugin.TValue[*time.Time] {
+	return &c.ModifiedOn
+}
+
 // mqlCloudflareZoneRuleset for the cloudflare.zone.ruleset resource
 type mqlCloudflareZoneRuleset struct {
 	MqlRuntime *plugin.Runtime
@@ -16482,6 +18971,7 @@ type mqlCloudflareZoneLogpushJob struct {
 	Dataset              plugin.TValue[string]
 	LogpullOptions       plugin.TValue[string]
 	DestinationConf      plugin.TValue[string]
+	DestinationName      plugin.TValue[string]
 	Frequency            plugin.TValue[string]
 	ErrorMessage         plugin.TValue[string]
 	Enabled              plugin.TValue[bool]
@@ -16549,6 +19039,10 @@ func (c *mqlCloudflareZoneLogpushJob) GetLogpullOptions() *plugin.TValue[string]
 
 func (c *mqlCloudflareZoneLogpushJob) GetDestinationConf() *plugin.TValue[string] {
 	return &c.DestinationConf
+}
+
+func (c *mqlCloudflareZoneLogpushJob) GetDestinationName() *plugin.TValue[string] {
+	return &c.DestinationName
 }
 
 func (c *mqlCloudflareZoneLogpushJob) GetFrequency() *plugin.TValue[string] {
@@ -16713,6 +19207,7 @@ type mqlCloudflareZoneBotManagement struct {
 	AiUser                       plugin.TValue[string]
 	AiSearch                     plugin.TValue[string]
 	CrawlerProtection            plugin.TValue[string]
+	SiteInsightsSharingEnabled   plugin.TValue[bool]
 }
 
 // createCloudflareZoneBotManagement creates a new instance of this resource
@@ -16801,6 +19296,10 @@ func (c *mqlCloudflareZoneBotManagement) GetAiSearch() *plugin.TValue[string] {
 
 func (c *mqlCloudflareZoneBotManagement) GetCrawlerProtection() *plugin.TValue[string] {
 	return &c.CrawlerProtection
+}
+
+func (c *mqlCloudflareZoneBotManagement) GetSiteInsightsSharingEnabled() *plugin.TValue[bool] {
+	return &c.SiteInsightsSharingEnabled
 }
 
 // mqlCloudflareAccountRole for the cloudflare.account.role resource
@@ -17832,9 +20331,10 @@ type mqlCloudflareZoneHold struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlCloudflareZoneHoldInternal it will be used here
-	Enabled           plugin.TValue[bool]
-	HoldAfter         plugin.TValue[*time.Time]
-	IncludeSubdomains plugin.TValue[string]
+	Enabled            plugin.TValue[bool]
+	HoldAfter          plugin.TValue[*time.Time]
+	IncludeSubdomains  plugin.TValue[string]
+	IncludesSubdomains plugin.TValue[bool]
 }
 
 // createCloudflareZoneHold creates a new instance of this resource
@@ -17879,6 +20379,10 @@ func (c *mqlCloudflareZoneHold) GetHoldAfter() *plugin.TValue[*time.Time] {
 
 func (c *mqlCloudflareZoneHold) GetIncludeSubdomains() *plugin.TValue[string] {
 	return &c.IncludeSubdomains
+}
+
+func (c *mqlCloudflareZoneHold) GetIncludesSubdomains() *plugin.TValue[bool] {
+	return &c.IncludesSubdomains
 }
 
 // mqlCloudflareZoneEmailRouting for the cloudflare.zone.emailRouting resource
