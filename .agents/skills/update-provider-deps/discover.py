@@ -37,7 +37,7 @@ from structdiff import parse  # noqa: E402
 
 SKIP_TYPE = re.compile(r"(Input|Request|Options|Paginator|Waiter|Params|Patch|Mock|Call|Builder|Middleware|Serializer|Deserializer)$")
 OP_RE = re.compile(r"^func \(\w+ \*([A-Z]\w*Client)\) ([A-Z]\w*)\(", re.M)
-SKIP_OP = re.compile(r"^(New|Begin|Options|Close|Get[A-Z]\w*Pager)$|WithContext$|WithOptions$")
+SKIP_OP = re.compile(r"^(?:New|Begin|Options|Close|Get[A-Z]\w*Pager|\w*WithContext|\w*WithOptions)$")
 
 
 def fetch(path, ver):
@@ -50,11 +50,14 @@ def fetch(path, ver):
 def ops(d):
     found = set()
     for root, dirs, files in os.walk(d):
+        # internal/ packages cannot be imported from outside the module, so a provider
+        # can never call a client method declared there.
         dirs[:] = [x for x in dirs if x not in ("vendor", "testdata", "examples", "internal")]
         for f in files:
             if f.endswith(".go") and not f.endswith("_test.go"):
                 try:
-                    src = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+                    with open(os.path.join(root, f), encoding="utf-8", errors="replace") as fh:
+                        src = fh.read()
                 except OSError:
                     continue
                 found.update(f"{c}.{m}" for c, m in OP_RE.findall(src) if not SKIP_OP.search(m))
@@ -68,10 +71,11 @@ def lr_fields(provider):
         return names
     for f in os.listdir(rd):
         if f.endswith(".lr"):
-            for line in open(os.path.join(rd, f), encoding="utf-8"):
-                m = re.match(r"^\s+([a-zA-Z][A-Za-z0-9]*)\b", line)
-                if m and not line.strip().startswith("//"):
-                    names.add(m.group(1).lower())
+            with open(os.path.join(rd, f), encoding="utf-8") as fh:
+                for line in fh:
+                    m = re.match(r"^\s+([a-zA-Z][A-Za-z0-9]*)\b", line)
+                    if m and not line.strip().startswith("//"):
+                        names.add(m.group(1).lower())
     return names
 
 
@@ -94,7 +98,8 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
         print(__doc__)
         sys.exit(2)
-    rows = json.load(open(sys.argv[1]))
+    with open(sys.argv[1]) as fh:
+        rows = json.load(fh)
     lr_cache = {}
     for r in rows:
         if r.get("status") != "UP":
