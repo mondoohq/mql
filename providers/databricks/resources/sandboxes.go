@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"go.mondoo.com/mql/llx"
@@ -36,17 +37,69 @@ func sandboxInactivityTimeoutSeconds(s sandbox.Sandbox) *llx.RawData {
 	return llx.IntData(int64(d.Seconds()))
 }
 
+// presentBool reports a boolean the API sent, or null when the key was absent.
+// The SDK records every key the response carried in ForceSendFields, so an
+// explicit false is told apart from a setting the server did not report.
+func presentBool(v bool, field string, sent []string) *llx.RawData {
+	if v || slices.Contains(sent, field) {
+		return llx.BoolData(v)
+	}
+	return llx.NilData
+}
+
+// sandboxPersistenceEnabled reports whether the home directory persists, or
+// null when the sandbox reports no storage setting.
+func sandboxPersistenceEnabled(s sandbox.Sandbox) *llx.RawData {
+	if s.Spec == nil || s.Spec.Storage == nil {
+		return llx.NilData
+	}
+	st := s.Spec.Storage
+	return presentBool(st.PersistenceEnabled, "PersistenceEnabled", st.ForceSendFields)
+}
+
+// sandboxInternetAccess reports whether the sandbox can reach the internet, or
+// null when the sandbox reports no network setting. The request default is
+// true, so an absent value is not read as false.
+func sandboxInternetAccess(s sandbox.Sandbox) *llx.RawData {
+	if s.Spec == nil || s.Spec.Network == nil {
+		return llx.NilData
+	}
+	n := s.Spec.Network
+	return presentBool(n.InternetAccess, "InternetAccess", n.ForceSendFields)
+}
+
+// sandboxCompute reports the vCPU count and memory, each null when unset. A
+// sandbox never has zero CPUs or zero memory, so zero means not reported.
+func sandboxCompute(s sandbox.Sandbox) (*llx.RawData, *llx.RawData) {
+	if s.Spec == nil || s.Spec.Compute == nil {
+		return llx.NilData, llx.NilData
+	}
+	cpu, mem := llx.NilData, llx.NilData
+	if s.Spec.Compute.Cpu > 0 {
+		cpu = llx.FloatData(s.Spec.Compute.Cpu)
+	}
+	if s.Spec.Compute.MemoryMib > 0 {
+		mem = llx.IntData(int64(s.Spec.Compute.MemoryMib))
+	}
+	return cpu, mem
+}
+
 // sandboxFields maps one sandbox record to its MQL fields. Kept apart from the
 // API call so the absent cases can be asserted directly: a sandbox without a
 // status block, without a compute spec, or without timestamps has to arrive as
 // null rather than as an empty state, a zero timeout, or the zero time.
 func sandboxFields(s sandbox.Sandbox) map[string]*llx.RawData {
+	cpu, mem := sandboxCompute(s)
 	return map[string]*llx.RawData{
 		"__id":                     llx.StringData("databricks.sandbox/" + s.Name),
 		"name":                     llx.StringData(s.Name),
 		"displayName":              llx.StringData(s.DisplayName),
 		"state":                    sandboxState(s),
 		"inactivityTimeoutSeconds": sandboxInactivityTimeoutSeconds(s),
+		"persistenceEnabled":       sandboxPersistenceEnabled(s),
+		"cpu":                      cpu,
+		"memoryMib":                mem,
+		"internetAccess":           sandboxInternetAccess(s),
 		"createTime":               llx.TimeDataPtr(sdkTime(s.CreateTime)),
 		"updateTime":               llx.TimeDataPtr(sdkTime(s.UpdateTime)),
 	}

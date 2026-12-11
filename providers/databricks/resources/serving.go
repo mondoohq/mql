@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -116,6 +117,7 @@ func (r *mqlDatabricksServingEndpoint) servedEntities() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDatabricksServingEndpointServedEntity).endpoint = r
 		out = append(out, res)
 	}
 	return out, nil
@@ -196,6 +198,74 @@ func (r *mqlDatabricksServingEndpoint) routeOptimized() (bool, error) {
 		return false, nil
 	}
 	return detail.RouteOptimized, nil
+}
+
+type mqlDatabricksServingEndpointServedEntityInternal struct {
+	// endpoint is the serving endpoint the entity belongs to. The replica
+	// bounds are only in the endpoint detail, which the endpoint reads once.
+	endpoint *mqlDatabricksServingEndpoint
+}
+
+// servedEntityReplicas reports the replica bounds of the named entity in the
+// endpoint detail, each null when the entity sets none. The minimum is
+// legitimately 0 for scale-to-zero, so only a key the API sent counts.
+func servedEntityReplicas(detail *serving.ServingEndpointDetailed, name string) (*int64, *int64) {
+	if detail == nil || detail.Config == nil {
+		return nil, nil
+	}
+	for i := range detail.Config.ServedEntities {
+		e := detail.Config.ServedEntities[i]
+		if e.Name != name {
+			continue
+		}
+		var minR, maxR *int64
+		if e.MinReplicas != 0 || slices.Contains(e.ForceSendFields, "MinReplicas") {
+			v := int64(e.MinReplicas)
+			minR = &v
+		}
+		if e.MaxReplicas != 0 || slices.Contains(e.ForceSendFields, "MaxReplicas") {
+			v := int64(e.MaxReplicas)
+			maxR = &v
+		}
+		return minR, maxR
+	}
+	return nil, nil
+}
+
+func (r *mqlDatabricksServingEndpointServedEntity) replicas() (*int64, *int64, error) {
+	if r.endpoint == nil {
+		return nil, nil, nil
+	}
+	detail, err := r.endpoint.endpointDetail()
+	if err != nil {
+		return nil, nil, err
+	}
+	minR, maxR := servedEntityReplicas(detail, r.Name.Data)
+	return minR, maxR, nil
+}
+
+func (r *mqlDatabricksServingEndpointServedEntity) minReplicas() (int64, error) {
+	minR, _, err := r.replicas()
+	if err != nil {
+		return 0, err
+	}
+	if minR == nil {
+		r.MinReplicas.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *minR, nil
+}
+
+func (r *mqlDatabricksServingEndpointServedEntity) maxReplicas() (int64, error) {
+	_, maxR, err := r.replicas()
+	if err != nil {
+		return 0, err
+	}
+	if maxR == nil {
+		r.MaxReplicas.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *maxR, nil
 }
 
 func (r *mqlDatabricksServingEndpoint) endpointDetail() (*serving.ServingEndpointDetailed, error) {

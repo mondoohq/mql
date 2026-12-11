@@ -95,28 +95,43 @@ func appResourceId(name string) string {
 // dedicated principal, so a direct lookup by id is cheaper than listing every
 // principal in the workspace.
 func (r *mqlDatabricksApp) servicePrincipal() (*mqlDatabricksServicePrincipal, error) {
-	id := r.app.ServicePrincipalId
-	if id == 0 {
+	sp, err := workspaceServicePrincipal(r.MqlRuntime, r.app.ServicePrincipalId)
+	if err != nil {
+		return nil, err
+	}
+	if sp == nil {
 		r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	ws, err := workspaceClient(r.MqlRuntime)
+	return sp, nil
+}
+
+// workspaceServicePrincipal reads a service principal by SCIM id through the
+// workspace SCIM API. nil, nil means no id, or no principal with that id.
+func workspaceServicePrincipal(runtime *plugin.Runtime, id int64) (*mqlDatabricksServicePrincipal, error) {
+	if id == 0 {
+		return nil, nil
+	}
+	if cached, ok := runtime.Resources.Get("databricks.servicePrincipal\x00databricks.servicePrincipal/" + strconv.FormatInt(id, 10)); ok {
+		if sp, ok := cached.(*mqlDatabricksServicePrincipal); ok {
+			return sp, nil
+		}
+	}
+	ws, err := workspaceClient(runtime)
 	if err != nil {
 		return nil, err
 	}
 	sp, err := ws.ServicePrincipalsV2.Get(context.Background(), iam.GetServicePrincipalRequest{Id: strconv.FormatInt(id, 10)})
 	if err != nil {
 		if code, ok := databricksStatusCode(err); ok && code == 404 {
-			r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
 		return nil, classifyDatabricksError(err)
 	}
 	if sp == nil {
-		r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	res, err := CreateResource(r.MqlRuntime, "databricks.servicePrincipal", map[string]*llx.RawData{
+	res, err := CreateResource(runtime, "databricks.servicePrincipal", map[string]*llx.RawData{
 		"__id":          llx.StringData("databricks.servicePrincipal/" + sp.Id),
 		"id":            llx.StringData(sp.Id),
 		"applicationId": llx.StringData(sp.ApplicationId),
@@ -175,15 +190,21 @@ func appResourceKind(b apps.AppResource) (string, string) {
 }
 
 func (r *mqlDatabricksApp) resources() ([]any, error) {
+	return newAppResources(r.MqlRuntime, appResourceId(r.app.Name), appBindings(r.app))
+}
+
+// newAppResources maps resource bindings to resources. The cache id is the
+// owner's id plus the binding name, which is unique within the owner.
+func newAppResources(runtime *plugin.Runtime, ownerId string, bindings []apps.AppResource) ([]any, error) {
 	out := []any{}
-	for _, b := range appBindings(r.app) {
+	for _, b := range bindings {
 		kind, permission := appResourceKind(b)
 		secretKey := ""
 		if b.Secret != nil {
 			secretKey = b.Secret.Key
 		}
-		res, err := CreateResource(r.MqlRuntime, "databricks.app.resource", map[string]*llx.RawData{
-			"__id":        llx.StringData(appResourceId(r.app.Name) + "/resource/" + b.Name),
+		res, err := CreateResource(runtime, "databricks.app.resource", map[string]*llx.RawData{
+			"__id":        llx.StringData(ownerId + "/resource/" + b.Name),
 			"name":        llx.StringData(b.Name),
 			"description": llx.StringData(b.Description),
 			"type":        llx.StringData(kind),
@@ -425,4 +446,121 @@ func scanFindingFields(parent string, f apps.AppDeploymentScanFinding) map[strin
 		"line":        llx.IntData(int64(f.Line)),
 		"message":     llx.StringData(f.Message),
 	}
+}
+
+type mqlDatabricksAppSpaceInternal struct {
+	space apps.Space
+}
+
+func (r *mqlDatabricks) appSpaces() ([]any, error) {
+	ws, err := workspaceClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
+	list, err := ws.Apps.ListSpacesAll(context.Background(), apps.ListSpacesRequest{})
+	if err != nil {
+		return nil, classifyDatabricksError(err)
+	}
+
+	out := []any{}
+	for i := range list {
+		res, err := CreateResource(r.MqlRuntime, "databricks.appSpace", appSpaceFields(list[i]))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlDatabricksAppSpace).space = list[i]
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func appSpaceResourceId(name string) string {
+	return "databricks.appSpace/" + name
+}
+
+// appSpaceFields maps an app space to its resource arguments. The status
+// block is optional, so an absent block reports empty strings.
+func appSpaceFields(s apps.Space) map[string]*llx.RawData {
+	state, message := "", ""
+	if s.Status != nil {
+		state = string(s.Status.State)
+		message = s.Status.Message
+	}
+	return map[string]*llx.RawData{
+		"__id":                   llx.StringData(appSpaceResourceId(s.Name)),
+		"id":                     llx.StringData(s.Id),
+		"name":                   llx.StringData(s.Name),
+		"description":            llx.StringData(s.Description),
+		"spaceType":              llx.StringData(string(s.SpaceType)),
+		"state":                  llx.StringData(state),
+		"statusMessage":          llx.StringData(message),
+		"creator":                llx.StringData(s.Creator),
+		"updater":                llx.StringData(s.Updater),
+		"createTime":             llx.TimeDataPtr(sdkTime(s.CreateTime)),
+		"updateTime":             llx.TimeDataPtr(sdkTime(s.UpdateTime)),
+		"userApiScopes":          llx.ArrayData(strSlice(s.UserApiScopes), types.String),
+		"effectiveUserApiScopes": llx.ArrayData(strSlice(s.EffectiveUserApiScopes), types.String),
+		"usagePolicyId":          llx.StringData(s.UsagePolicyId),
+		"effectiveUsagePolicyId": llx.StringData(s.EffectiveUsagePolicyId),
+	}
+}
+
+func (r *mqlDatabricksAppSpace) servicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	sp, err := workspaceServicePrincipal(r.MqlRuntime, r.space.ServicePrincipalId)
+	if err != nil {
+		return nil, err
+	}
+	if sp == nil {
+		r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return sp, nil
+}
+
+func (r *mqlDatabricksAppSpace) resources() ([]any, error) {
+	return newAppResources(r.MqlRuntime, appSpaceResourceId(r.space.Name), r.space.Resources)
+}
+
+// apps lists the workspace apps that belong to this space, read from the apps
+// list the scan already holds.
+func (r *mqlDatabricksAppSpace) apps() ([]any, error) {
+	list, err := rootList(r.MqlRuntime, (*mqlDatabricks).GetApps)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for i := range list {
+		if a, ok := list[i].(*mqlDatabricksApp); ok && a.app.Space != "" && a.app.Space == r.space.Name {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// space resolves the app's space against the spaces list the scan already
+// holds.
+func (r *mqlDatabricksApp) space() (*mqlDatabricksAppSpace, error) {
+	if r.app.Space == "" {
+		r.Space.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	list, err := rootList(r.MqlRuntime, (*mqlDatabricks).GetAppSpaces)
+	if err != nil {
+		return nil, err
+	}
+	if s := findAppSpace(list, r.app.Space); s != nil {
+		return s, nil
+	}
+	r.Space.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func findAppSpace(spaces []any, name string) *mqlDatabricksAppSpace {
+	for i := range spaces {
+		if s, ok := spaces[i].(*mqlDatabricksAppSpace); ok && s.Name.Data == name {
+			return s
+		}
+	}
+	return nil
 }

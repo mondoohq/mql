@@ -515,6 +515,8 @@ func (r *mqlDatabricksJob) triggers() ([]any, error) {
 			"sqlConditionQueryId":           llx.StringData(""),
 			"sqlConditionWarehouseId":       llx.StringData(""),
 			"sqlConditionTriggerMode":       llx.StringData(""),
+			"sqlConditionFilePath":          llx.StringData(""),
+			"sqlConditionFileSource":        llx.StringData(""),
 			"jobCompletionIfStatus":         llx.StringData(""),
 			"upstreamWorkspaceIds":          llx.ArrayData([]any{}, types.String),
 		}
@@ -553,6 +555,9 @@ func (r *mqlDatabricksJob) triggers() ([]any, error) {
 			args["sqlConditionQueryId"] = llx.StringData(c.SqlQueryId)
 			args["sqlConditionWarehouseId"] = llx.StringData(c.WarehouseId)
 			args["sqlConditionTriggerMode"] = llx.StringData(string(c.TriggerMode))
+			path, source := sqlConditionFileOf(*c)
+			args["sqlConditionFilePath"] = llx.StringData(path)
+			args["sqlConditionFileSource"] = llx.StringData(source)
 		}
 
 		res, err := CreateResource(r.MqlRuntime, "databricks.job.trigger", args)
@@ -563,6 +568,20 @@ func (r *mqlDatabricksJob) triggers() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// sqlConditionFileOf reports the SQL file gating a trigger and where it is
+// stored. The API treats a file with no source as a workspace file, so that is
+// what is reported for it. A condition gated by a saved query has no file.
+func sqlConditionFileOf(c jobs.SqlConditionConfiguration) (string, string) {
+	if c.File == nil {
+		return "", ""
+	}
+	source := string(c.File.Source)
+	if source == "" {
+		source = string(jobs.SourceWorkspace)
+	}
+	return c.File.Path, source
 }
 
 // taskTypeOf names the kind of work a task performs. The task is a union in

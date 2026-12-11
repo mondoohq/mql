@@ -312,16 +312,29 @@ func findFunction(fns []any, fullName string) *mqlDatabricksFunction {
 // mask resolves the column mask's function against the functions its schema
 // lists, one list per schema for the scan.
 func (r *mqlDatabricksTableColumn) mask() (*mqlDatabricksFunction, error) {
-	if r.cacheMaskFunction == "" {
+	fn, err := resolveFunctionByFullName(r.MqlRuntime, r.cacheMaskFunction)
+	if err != nil {
+		return nil, err
+	}
+	if fn == nil {
 		r.Mask.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	catalogName, schemaName, _, ok := splitFunctionName(r.cacheMaskFunction)
+	return fn, nil
+}
+
+// resolveFunctionByFullName finds a catalog.schema.function among the
+// functions its schema lists. nil, nil means the name is empty, does not
+// split into three parts, or names no function the schema lists.
+func resolveFunctionByFullName(runtime *plugin.Runtime, fullName string) (*mqlDatabricksFunction, error) {
+	if fullName == "" {
+		return nil, nil
+	}
+	catalogName, schemaName, _, ok := splitFunctionName(fullName)
 	if !ok {
-		r.Mask.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	schema, err := databricksSchemaByName(r.MqlRuntime, catalogName, schemaName)
+	schema, err := databricksSchemaByName(runtime, catalogName, schemaName)
 	if err != nil {
 		return nil, err
 	}
@@ -330,15 +343,10 @@ func (r *mqlDatabricksTableColumn) mask() (*mqlDatabricksFunction, error) {
 		return nil, fns.Error
 	}
 	if fns.State&plugin.StateIsNull != 0 {
-		// The schema's functions could not be read, so the mask cannot be
-		// resolved. That is not the same as "no mask".
-		return nil, fmt.Errorf("cannot read the functions of schema %s.%s to resolve column mask %s",
-			catalogName, schemaName, r.cacheMaskFunction)
+		// The schema's functions could not be read, so the function cannot be
+		// resolved. That is not the same as "no function".
+		return nil, fmt.Errorf("cannot read the functions of schema %s.%s to resolve function %s",
+			catalogName, schemaName, fullName)
 	}
-	fn := findFunction(fns.Data, r.cacheMaskFunction)
-	if fn == nil {
-		r.Mask.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	return fn, nil
+	return findFunction(fns.Data, fullName), nil
 }
