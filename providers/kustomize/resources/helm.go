@@ -1,0 +1,229 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"sigs.k8s.io/kustomize/api/konfig"
+	kustomizeTypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/filesys"
+)
+
+// chartGuardFS checks every kustomization file krusty reads, before krusty
+// acts on it, so the checks reach bases and components as well as the
+// kustomization being rendered. A kustomization whose helmCharts would make
+// krusty download a chart, or read or run anything outside the
+// kustomization directory, fails the read, and with it the render, before
+// helm is started.
+type chartGuardFS struct {
+	filesys.FileSystem
+	mu  sync.Mutex
+	err error
+}
+
+func (g *chartGuardFS) ReadFile(path string) ([]byte, error) {
+	data, err := g.FileSystem.ReadFile(path)
+	if err != nil || !slices.Contains(konfig.RecognizedKustomizationFileNames(), filepath.Base(path)) {
+		return data, err
+	}
+	k := &kustomizeTypes.Kustomization{}
+	if err := k.Unmarshal(data); err != nil {
+		// Not ours to report: krusty parses the same bytes and fails with
+		// its own error.
+		return data, nil
+	}
+	k.FixKustomization()
+	if err := checkHelmCharts(filepath.Dir(path), k); err != nil {
+		g.mu.Lock()
+		if g.err == nil {
+			g.err = err
+		}
+		g.mu.Unlock()
+		return nil, err
+	}
+	return data, nil
+}
+
+func (g *chartGuardFS) firstErr() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.err
+}
+
+// checkHelmCharts verifies that krusty can inflate every chart of the
+// kustomization in root from local files alone. It mirrors how krusty's
+// HelmChartInflationGenerator resolves a chart: the chart home is
+// helmGlobals.chartHome (default "charts") relative to root, a chart with
+// both a repo and a version lives under <chartHome>/<name>-<version>/<name>,
+// any other under <chartHome>/<name>, and krusty runs `helm pull` only when
+// that directory is missing. Everything helm reads must stay inside root.
+func checkHelmCharts(root string, k *kustomizeTypes.Kustomization) error {
+	if len(k.HelmCharts) == 0 {
+		return nil
+	}
+	chartHome := kustomizeTypes.HelmDefaultHome
+	if k.HelmGlobals != nil {
+		if k.HelmGlobals.ConfigHome != "" {
+			return fmt.Errorf("kustomize: helmGlobals.configHome %q is not supported during a scan; "+
+				"helm runs with a temporary configuration", k.HelmGlobals.ConfigHome)
+		}
+		if k.HelmGlobals.ChartHome != "" {
+			chartHome = k.HelmGlobals.ChartHome
+		}
+	}
+	absChartHome := chartHome
+	if !filepath.IsAbs(absChartHome) {
+		absChartHome = filepath.Join(root, chartHome)
+	}
+	if err := requireContained(root, absChartHome, "helm chart home "+chartHome); err != nil {
+		return err
+	}
+
+	for _, chart := range k.HelmCharts {
+		if !isPlainName(chart.Name) {
+			return fmt.Errorf("kustomize: helm chart name %q is not a plain directory name", chart.Name)
+		}
+		home := absChartHome
+		if chart.Version != "" && chart.Repo != "" {
+			if !isPlainName(chart.Version) {
+				return fmt.Errorf("kustomize: helm chart %q version %q is not a plain directory name", chart.Name, chart.Version)
+			}
+			home = filepath.Join(absChartHome, chart.Name+"-"+chart.Version)
+		}
+		chartDir := filepath.Join(home, chart.Name)
+		if fi, err := os.Stat(chartDir); err != nil || !fi.IsDir() {
+			return fmt.Errorf("kustomize: helm chart %q (%s) is not vendored under %s; "+
+				"charts are not downloaded during a scan", chart.Name, chart.Version, home)
+		}
+		if err := requireContained(root, chartDir, "helm chart "+chart.Name); err != nil {
+			return err
+		}
+		if err := requireNoEscapingLinks(root, chartDir); err != nil {
+			return err
+		}
+		valuesFiles := chart.AdditionalValuesFiles
+		if chart.ValuesFile != "" {
+			valuesFiles = append([]string{chart.ValuesFile}, valuesFiles...)
+		}
+		for _, vf := range valuesFiles {
+			if strings.Contains(vf, "://") || filepath.IsAbs(vf) {
+				return fmt.Errorf("kustomize: helm values file %q of chart %q must be a path inside the kustomization directory", vf, chart.Name)
+			}
+			if err := requireContained(root, filepath.Join(root, vf), "helm values file "+vf); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// isPlainName reports whether s can be used as a single path element.
+func isPlainName(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}
+
+// requireContained fails unless target, after resolving symlinks, lies inside
+// root. A target that doesn't exist is checked lexically.
+func requireContained(root, target, what string) error {
+	base, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		base = filepath.Clean(root)
+	}
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("kustomize: cannot resolve %s: %w", what, err)
+		}
+		// Resolve the part that exists so a symlinked parent still counts.
+		resolved = filepath.Clean(target)
+		if rb, err := filepath.EvalSymlinks(filepath.Dir(target)); err == nil {
+			resolved = filepath.Join(rb, filepath.Base(target))
+		}
+	}
+	rel, err := filepath.Rel(base, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("kustomize: %s resolves outside the kustomization directory %s", what, root)
+	}
+	return nil
+}
+
+// requireNoEscapingLinks fails when any symlink inside chartDir resolves
+// outside root: helm follows symlinks while loading a chart, so such a link
+// would put files from elsewhere on the machine into the rendered output.
+func requireNoEscapingLinks(root, chartDir string) error {
+	return filepath.WalkDir(chartDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		return requireContained(root, p, "symlink "+p)
+	})
+}
+
+// helmEnvMu serializes renders while the process environment carries the
+// helm settings below.
+var helmEnvMu sync.Mutex
+
+// withHelmEnv runs fn with every helm setting that could reach outside a
+// temporary directory pointed into one, and restores the environment
+// afterwards. krusty starts helm with the process environment plus
+// HELM_CONFIG_HOME, HELM_CACHE_HOME and HELM_DATA_HOME, and has no option
+// for any other variable, so the process environment is the only place to
+// set the rest. Only helm reads these variables, and this provider starts
+// helm nowhere else.
+func withHelmEnv(fn func() error) error {
+	tmp, err := os.MkdirTemp("", "mql-kustomize-helm-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+
+	pins := map[string]string{
+		"HELM_PLUGINS":           filepath.Join(tmp, "plugins"),
+		"HELM_REPOSITORY_CONFIG": filepath.Join(tmp, "repositories.yaml"),
+		"HELM_REPOSITORY_CACHE":  filepath.Join(tmp, "repository"),
+		"HELM_REGISTRY_CONFIG":   filepath.Join(tmp, "registry.json"),
+		"HELM_CONFIG_HOME":       filepath.Join(tmp, "config"),
+		"HELM_CACHE_HOME":        filepath.Join(tmp, "cache"),
+		"HELM_DATA_HOME":         filepath.Join(tmp, "data"),
+	}
+	if err := os.Mkdir(pins["HELM_PLUGINS"], 0o700); err != nil {
+		return err
+	}
+
+	helmEnvMu.Lock()
+	defer helmEnvMu.Unlock()
+	type prev struct {
+		val string
+		set bool
+	}
+	saved := make(map[string]prev, len(pins))
+	for k, v := range pins {
+		old, ok := os.LookupEnv(k)
+		saved[k] = prev{old, ok}
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+	defer func() {
+		for k, p := range saved {
+			if p.set {
+				_ = os.Setenv(k, p.val)
+			} else {
+				_ = os.Unsetenv(k)
+			}
+		}
+	}()
+	return fn()
+}

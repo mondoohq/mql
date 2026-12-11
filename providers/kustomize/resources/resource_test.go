@@ -145,9 +145,11 @@ func TestRenderKustomization_InflatesHelmCharts(t *testing.T) {
 	if err != nil {
 		t.Skip("helm is not on PATH")
 	}
+	before := listFiles(t, "../testdata/helm-chart")
 	rendered, err := renderKustomization("../testdata/helm-chart", helm)
 	require.NoError(t, err)
 	require.Len(t, rendered, 2)
+	assert.Equal(t, before, listFiles(t, "../testdata/helm-chart"), "nothing may be written into the scanned tree")
 
 	byKind := map[string]map[string]any{}
 	for _, obj := range rendered {

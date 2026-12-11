@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/types"
 	"gopkg.in/yaml.v3"
 	"sigs.k8s.io/kustomize/api/krusty"
+	"sigs.k8s.io/kustomize/api/resmap"
 	kustomizeTypes "sigs.k8s.io/kustomize/api/types"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
@@ -64,7 +65,8 @@ func helmCommand() string {
 }
 
 // renderOptions returns the krusty options for a render. Helm inflation is
-// on, as with `kustomize build --enable-helm`. With it off, krusty refuses
+// on, as with `kustomize build --enable-helm`, limited to vendored charts by
+// chartGuardFS. With it off, krusty refuses
 // every kustomization that declares `helmCharts`, so nothing it renders could
 // be read, not even the resources that come from plain manifests.
 func renderOptions(helmCmd string) *krusty.Options {
@@ -76,13 +78,24 @@ func renderOptions(helmCmd string) *krusty.Options {
 	return opts
 }
 
-// renderKustomization runs `kustomize build` on dir. Every failure is
+// renderKustomization runs `kustomize build` on dir. Helm charts are
+// inflated only from the chart home; chartGuardFS fails the render before
+// krusty would download one. Every failure is
 // returned: a resource that can't be read back from the render fails the
 // whole render rather than leaving it out, so the resource list is never
 // shorter than what kustomize produced.
 func renderKustomization(dir, helmCmd string) ([]map[string]any, error) {
 	kustomizer := krusty.MakeKustomizer(renderOptions(helmCmd))
-	resMap, err := kustomizer.Run(filesys.MakeFsOnDisk(), dir)
+	guard := &chartGuardFS{FileSystem: filesys.MakeFsOnDisk()}
+	var resMap resmap.ResMap
+	err := withHelmEnv(func() error {
+		var runErr error
+		resMap, runErr = kustomizer.Run(guard, dir)
+		return runErr
+	})
+	if gerr := guard.firstErr(); gerr != nil {
+		return nil, gerr
+	}
 	if err != nil {
 		if isHelmNotRunnable(err, helmCmd) {
 			return nil, fmt.Errorf("kustomize: cannot inflate helmCharts in %s: helm binary %q not found; "+

@@ -76,10 +76,11 @@ kustomize.kustomization @defaults("path") {
   // Rendered Kubernetes resources (kustomize build output)
   //
   // The output of `kustomize build --enable-helm`. Charts declared in
-  // `helmCharts` are inflated with the `helm` binary on PATH, which pulls a
-  // chart that is not already in the chart home from its repository. The
-  // field is an error, not an empty list, when the build fails, including
-  // when `helmCharts` are declared and no helm binary is found.
+  // `helmCharts` are rendered with the `helm` binary on PATH, only from the
+  // chart home inside the kustomization directory, and are never downloaded.
+  // The field is an error, not an empty list, when the build fails: a chart
+  // that is not in the chart home, a chart path that leaves the
+  // kustomization directory, or no helm binary on PATH.
   resources() []kustomize.resource
   // Replacements (var-free field substitution)
   replacements() []kustomize.replacement
