@@ -96,6 +96,98 @@ microsoft @root {
   // metadata is reported: the recovery key itself is never requested.
   // Requires the BitlockerKey.ReadBasic.All permission.
   bitlockerRecoveryKeys() []microsoft.bitlockerRecoveryKey
+  // Universal Print printers registered in the tenant
+  //
+  // Each entry reports whether the printer is shared, whether it accepts
+  // jobs, and whether the device supports releasing held jobs at the printer.
+  // Requires the Printer.Read.All permission and a Universal Print license.
+  printers() []microsoft.printer
+  // Universal Print printer shares
+  //
+  // Each entry reports who may print to the share and whether jobs sent to it
+  // are held until the user releases them at the printer. Requires the
+  // PrinterShare.Read.All permission and a Universal Print license.
+  printerShares() []microsoft.printerShare
+  // Universal Print pull print printers
+  //
+  // Virtual printers that hold print jobs until the user releases them at one
+  // of the member printers. Requires the Printer.Read.All permission and a
+  // Universal Print license.
+  pullPrintPrinters() []microsoft.pullPrintPrinter
+}
+
+// Universal Print printer
+//
+// A printer registered with Universal Print. isShared reports whether a share
+// publishes it to users, and isPullPrintEnabled with jobReleaseMethods report
+// whether the device itself can release held jobs, for example after a badge
+// tap.
+private microsoft.printer @defaults("displayName isShared") {
+  // Unique identifier of the printer
+  id string
+  // Display name of the printer
+  displayName string
+  // Manufacturer of the printer
+  manufacturer string
+  // Model of the printer
+  model string
+  // Whether a printer share publishes the printer
+  isShared bool
+  // Whether the printer accepts new print jobs
+  isAcceptingJobs bool
+  // Whether the printer is a physical device
+  hasPhysicalDevice bool
+  // When the printer was registered
+  registeredDateTime time
+  // When the printer last contacted Universal Print
+  lastSeenDateTime time
+  // Whether the device supports releasing held jobs at the printer
+  //
+  // Null when the printer does not report its release support.
+  isPullPrintEnabled bool
+  // Methods the device offers to release held jobs
+  //
+  // A combination of none, unknown, badge, biometrics, usernamePassword, and
+  // unknownFutureValue.
+  jobReleaseMethods []string
+}
+
+// Universal Print printer share
+//
+// A share that publishes a printer to users. allowAllUsers reports whether
+// every user in the tenant may print to it, and holdJobsForSecureRelease
+// reports whether jobs wait until the user releases them at the printer.
+private microsoft.printerShare @defaults("displayName holdJobsForSecureRelease") {
+  // Unique identifier of the share
+  id string
+  // Display name of the share
+  displayName string
+  // Whether every user in the tenant may print to the share
+  allowAllUsers bool
+  // Whether jobs sent to the share are held until released at the printer
+  holdJobsForSecureRelease bool
+  // When the share was created
+  createdDateTime time
+  // Printer the share publishes
+  printer() microsoft.printer
+}
+
+// Universal Print pull print printer
+//
+// A virtual printer that holds jobs until the user releases them at a member
+// printer. includeAllPrinters reports whether every printer in the tenant is a
+// member, and printers lists the members.
+private microsoft.pullPrintPrinter @defaults("displayName includeAllPrinters") {
+  // Unique identifier of the pull print printer
+  id string
+  // Display name of the pull print printer
+  displayName string
+  // Whether every printer in the tenant is a member
+  includeAllPrinters bool
+  // When the pull print printer was registered
+  registeredDateTime time
+  // Member printers at which held jobs can be released
+  printers() []microsoft.printer
 }
 
 // Microsoft Entra ID Access Review Definitions
@@ -879,6 +971,15 @@ microsoft.identityAndAccess {
   // lifecycle workflows needs a Microsoft Entra ID Governance license in the
   // tenant.
   lifecycleWorkflows() []microsoft.identityAndAccess.lifecycleWorkflow
+  // Lifecycle policies
+  //
+  // The Microsoft Entra ID Governance policies that keep guest users and
+  // agent identities compliant, for example by disabling and then deleting
+  // guests that stay inactive or lose their sponsors. Each entry reports the
+  // identities in scope, the rules evaluated, the enforcement action, and the
+  // notification schedule. Reading lifecycle policies needs a Microsoft Entra
+  // ID Governance license in the tenant.
+  lifecyclePolicies() []microsoft.identityAndAccess.lifecyclePolicy
   // Custom security attribute definitions
   //
   // The custom security attributes defined in the tenant, used to tag users,
@@ -1331,8 +1432,8 @@ private microsoft.identityAndAccess.externalOriginResourceConnector @defaults("d
   description string
   // External system the connector integrates with
   //
-  // One of sapIag (SAP Cloud Identity Access Governance) or
-  // unknownFutureValue.
+  // One of sapIag (SAP Cloud Identity Access Governance), sapAc (SAP Access
+  // Control), or unknownFutureValue.
   connectorType string
   // Identifier of the user or application that created the connector
   //
@@ -1359,43 +1460,51 @@ private microsoft.identityAndAccess.externalOriginResourceConnector @defaults("d
 // Where the connector reaches the external system and how it authenticates.
 // The kind field reports which connection shape Microsoft Graph returned,
 // which decides which of the remaining fields carry values. For the
-// tokenBasedSapIag shape the credential itself is never reported: only the
-// key vault and secret name that hold it, so an audit can check where the
-// secret lives without reading it.
+// tokenBasedSapIag and sapAc shapes the credential itself is never reported:
+// only the key vault and secret name that hold it, so an audit can check where
+// the secret lives without reading it.
 private microsoft.identityAndAccess.externalOriginResourceConnector.connection @defaults("kind url") {
   // Shape of the connection details
   //
-  // Either tokenBasedSapIag for an SAP Cloud Identity Access Governance
-  // connector, or unknown when Microsoft Graph reports a shape this provider
-  // does not model.
+  // One of tokenBasedSapIag for an SAP Cloud Identity Access Governance
+  // connector, sapAc for an SAP Access Control connector, or unknown when
+  // Microsoft Graph reports a shape this provider does not model.
   kind string
   // Endpoint the connector communicates with
   url string
   // Endpoint the connector requests an access token from
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   accessTokenUrl string
   // Client identifier the connector authenticates as
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   clientId string
   // Azure subscription holding the key vault
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   subscriptionId string
   // Azure resource group holding the key vault
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   resourceGroup string
   // Key vault holding the connector secret
   //
-  // Carries a value for the tokenBasedSapIag shape.
+  // Carries a value for the tokenBasedSapIag and sapAc shapes.
   keyVaultName string
   // Name of the key vault secret the connector authenticates with
   //
   // The name only. The secret value is never read or reported. Carries a
-  // value for the tokenBasedSapIag shape.
+  // value for the tokenBasedSapIag and sapAc shapes.
   secretName string
+  // SAP Access Control system the connector connects to
+  //
+  // Carries a value for the sapAc shape.
+  systemId string
+  // User identifier the connector connects to SAP Access Control as
+  //
+  // Carries a value for the sapAc shape.
+  userIdentifier string
 }
 
 // Terms of use agreement
@@ -1481,6 +1590,109 @@ private microsoft.identityAndAccess.lifecycleWorkflow @defaults("displayName cat
   lastModifiedBy() microsoft.user
   // Tasks the workflow runs, in execution order
   tasks() []microsoft.identityAndAccess.lifecycleWorkflow.task
+}
+
+// Lifecycle policy
+//
+// A Microsoft Entra ID Governance policy that evaluates guest users or agent
+// identities against compliance rules, such as inactivity, sponsor presence,
+// invitation redemption, or periodic attestation, and acts on identities that
+// stay non-compliant past gracePeriodInDays. kind reports which identities the
+// policy governs, scope selects them, rules lists the checks, and
+// enforcementAction reports what happens to a non-compliant identity.
+private microsoft.identityAndAccess.lifecyclePolicy @defaults("displayName kind isEnabled") {
+  // Unique identifier of the policy
+  id string
+  // Display name of the policy
+  displayName string
+  // Description of the policy
+  description string
+  // Identities the policy governs
+  //
+  // One of guest, agentIdentity, or unknown when Microsoft Graph reports a
+  // policy type this provider does not model.
+  kind string
+  // Whether the policy is enabled and evaluated
+  isEnabled bool
+  // Days after an identity becomes non-compliant before the enforcement action applies
+  gracePeriodInDays int
+  // Origin of the policy
+  //
+  // One of systemDefault, userCreated, or unknownFutureValue.
+  policySource string
+  // Version number of the policy, incremented on each update
+  versionNumber int
+  // When the policy was created
+  createdDateTime time
+  // When the policy was last modified
+  lastModifiedDateTime time
+  // Subjects the policy applies to
+  //
+  // A dict whose `@odata.type` names the subject set, for example
+  // `#microsoft.graph.identityGovernance.allExcludingGroupsSubjectSet` with
+  // `excludedGroups`, `#microsoft.graph.identityGovernance.allExcludingSpecificObjectsSubjectSet`
+  // with `excludedObjects`, or
+  // `#microsoft.graph.identityGovernance.selectedObjectsSubjectSet` with
+  // `inScopeObjects`.
+  scope dict
+  // Action taken on a non-compliant identity after the grace period
+  //
+  // One of disableOnly, deleteOnly, disableThenDelete, or unknown when
+  // Microsoft Graph reports an action this provider does not model.
+  enforcementAction string
+  // Days between disabling and deleting a non-compliant identity
+  //
+  // Set for the disableThenDelete enforcement action, null otherwise.
+  deletionGracePeriodInDays int
+  // Days after non-compliance at which notifications are sent
+  notificationOffsetsInDays []int
+  // Email addresses notified when no targeted recipient has a valid address
+  notificationFallbackRecipients []string
+  // Position of the policy in the evaluation order for its subject type
+  //
+  // 1 is the highest priority. Null when no priority configuration lists the
+  // policy.
+  priority() int
+  // Number of subjects currently in scope for the policy
+  subjectsInScopeCount() int
+  // State of the latest scope processing
+  //
+  // A dict with keys `currentStatus` (one of notStarted, evaluating,
+  // processing, idle, or unknownFutureValue), `currentStartedDateTime`,
+  // `lastSuccessfulProcessingDateTime`, and `latestAttempt`.
+  scopeProcessing() dict
+  // Compliance rules the policy evaluates, all of which must pass
+  rules() []microsoft.identityAndAccess.lifecyclePolicy.rule
+}
+
+// Compliance rule of a lifecycle policy
+//
+// One check a lifecycle policy evaluates. ruleType names the check, and the
+// threshold field matching it carries its setting: lastActivityThresholdInDays
+// for inactivity, minimumSponsorCount for sponsorPresence,
+// invitationRedemptionThresholdInDays for invitationRedemption, and
+// attestationIntervalInDays for periodicAttestation.
+private microsoft.identityAndAccess.lifecyclePolicy.rule @defaults("ruleType isEnabled") {
+  // Unique identifier of the rule
+  id string
+  // Check the rule performs
+  //
+  // One of inactivity, sponsorPresence, invitationRedemption,
+  // periodicAttestation, accessPackageAssignmentRequired, or unknown when
+  // Microsoft Graph reports a rule this provider does not model.
+  ruleType string
+  // Whether the rule is evaluated
+  isEnabled bool
+  // Days after a violation is detected before the identity counts as non-compliant
+  gracePeriodInDays int
+  // Days an identity may stay inactive before it violates the rule
+  lastActivityThresholdInDays int
+  // Minimum number of sponsors an identity must have
+  minimumSponsorCount int
+  // Days a guest has to redeem the invitation
+  invitationRedemptionThresholdInDays int
+  // Days within which an identity must be attested
+  attestationIntervalInDays int
 }
 
 // Task run by a lifecycle workflow
@@ -2382,6 +2594,12 @@ private microsoft.user @defaults("id displayName userPrincipalName") {
   licenseDetails() []microsoft.user.licenseDetail
   // Authentication requirements information
   authenticationRequirements() microsoft.user.authenticationRequirements
+  // Identity lifecycle compliance of the user
+  //
+  // How the user stands against the lifecycle policy that governs it, for
+  // example a guest that has gone inactive or lost its sponsors. Null when no
+  // lifecycle policy evaluates the user.
+  identityLifecycle() microsoft.user.identityLifecycle
   // The employee type (e.g., Employee, Contractor, etc.)
   employeeType string
   // The date and time when the user was hired
@@ -2658,6 +2876,29 @@ private microsoft.auditLogs.provisioningEvent @defaults("activityDateTime provis
   targetIdentity dict
 }
 
+// Identity lifecycle compliance of a user
+//
+// The user's standing against its governing lifecycle policy: complianceState,
+// when the user was last attested, the policy that governs it, and the
+// compliance issues that make it non-compliant.
+private microsoft.user.identityLifecycle @defaults("complianceState") {
+  // Compliance state of the user
+  //
+  // One of compliant, warning, warningNotify, nonCompliant, or
+  // unknownFutureValue.
+  complianceState string
+  // When the user was last attested
+  lastAttestationDateTime time
+  // Highest-priority lifecycle policy that governs the user
+  governingPolicy() microsoft.identityAndAccess.lifecyclePolicy
+  // Compliance issues that make the user non-compliant
+  //
+  // Each entry is a dict with keys `issueCode`, `ruleType`, `description`,
+  // `governingPolicyReferenceId`, and `attestationBlockReasons` (set for
+  // attestation issues, null otherwise).
+  complianceIssues []dict
+}
+
 // Microsoft Entra authentication methods
 private microsoft.user.authenticationMethods {
     // Count of authentication methods
@@ -2665,40 +2906,40 @@ private microsoft.user.authenticationMethods {
     // Phone numbers registered to the user
     //
     // Each entry is a dict with keys `id`, `type` (mobile, alternateMobile, or
-    // office), `phoneNumber`, and `ssmSignInState` (whether SMS sign-in is
-    // enabled for the number).
+    // office), `phoneNumber`, `ssmSignInState` (whether SMS sign-in is
+    // enabled for the number), and `lastUsedDateTime`.
     phoneMethods() []dict
     // Email addresses registered for self-service password reset (SSPR)
     //
-    // Each entry is a dict with keys `id` and `emailAddress`.
+    // Each entry is a dict with keys `id`, `emailAddress`, and `lastUsedDateTime`.
     emailMethods() []dict
     // FIDO2 security keys registered to the user
     //
     // Each entry is a dict with keys `id`, `name`, `attestationLevel`, `model`,
-    // and `attestationCertificates`.
+    // `attestationCertificates`, and `lastUsedDateTime`.
     fido2Methods() []dict
     // Software OATH tokens registered to the user
     //
-    // Each entry is a dict with key `id`.
+    // Each entry is a dict with keys `id` and `lastUsedDateTime`.
     softwareMethods() []dict
     // Microsoft Authenticator app registrations for the user
     //
-    // Each entry is a dict with keys `id`, `name`, `phoneAppVersion`, and
-    // `deviceTag`.
+    // Each entry is a dict with keys `id`, `name`, `phoneAppVersion`,
+    // `deviceTag`, and `lastUsedDateTime`.
     microsoftAuthenticator() []dict
     // Password authentication methods for the user
     //
-    // Each entry is a dict with key `id`.
+    // Each entry is a dict with keys `id` and `lastUsedDateTime`.
     passwordMethods() []dict
     // Temporary Access Pass methods registered to the user
     //
-    // Each entry is a dict with keys `id`, `isUsable`, `isUsableOnce`, and
-    // `lifetimeInMinutes`.
+    // Each entry is a dict with keys `id`, `isUsable`, `isUsableOnce`,
+    // `lifetimeInMinutes`, and `lastUsedDateTime`.
     temporaryAccessPassMethods() []dict
     // Windows Hello for Business methods registered to the user
     //
-    // Each entry is a dict with keys `id`, `name`, `deviceId`, and
-    // `keyStrength`.
+    // Each entry is a dict with keys `id`, `name`, `deviceId`, `keyStrength`,
+    // and `lastUsedDateTime`.
     windowsHelloMethods() []dict
     // Retrieves the registration and capability status for a user's authentication methods
     registrationDetails() microsoft.user.authenticationMethods.userRegistrationDetails
@@ -3601,6 +3842,27 @@ microsoft.serviceprincipal @defaults("name") {
   homepageUrl string
   // Service principal terms of service URL
   termsOfServiceUrl string
+  // Lifecycle policy compliance state of the agent identity
+  //
+  // One of compliant, warning, warningNotify, nonCompliant, or
+  // unknownFutureValue. Null for a service principal that is not an agent
+  // identity or agent identity blueprint principal.
+  lifecyclePolicyComplianceState() string
+  // Reason for the lifecycle policy compliance state of the agent identity
+  //
+  // Null for a service principal that is not an agent identity or agent
+  // identity blueprint principal.
+  lifecyclePolicyComplianceStateReason() string
+  // When the lifecycle policy compliance state of the agent identity last changed
+  //
+  // Null for a service principal that is not an agent identity or agent
+  // identity blueprint principal.
+  lifecyclePolicyComplianceStateLastModifiedDateTime() time
+  // When the lifecycle policy disables the non-compliant agent identity
+  //
+  // Null for a compliant agent identity and for a service principal that is
+  // not an agent identity or agent identity blueprint principal.
+  lifecyclePolicyNonComplianceDisablementDateTime() time
   // Service principal reply URLs
   replyUrls []string
   // Whether users or other apps must be assigned to this service principal before using it
@@ -6186,6 +6448,10 @@ private microsoft.devicemanagement.configurationPolicy @defaults("name platforms
   templateDisplayName string
   // Template family when the policy was created from a template (for example endpointSecurityAntivirus, baseline)
   templateFamily string
+  // Publisher of the template the policy was created from
+  //
+  // Null when the policy was not created from a template.
+  templatePublisher() string
   // Date and time the policy was created
   createdDateTime time
   // Date and time the policy was last modified
