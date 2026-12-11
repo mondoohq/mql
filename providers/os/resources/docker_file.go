@@ -243,6 +243,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 	var onbuild []any
 	var unsupported []string
 	var entrypointRaw *instructions.EntrypointCommand
+	var entrypointWindows, cmdWindows bool
 	var cmdRaw *instructions.CmdCommand
 	var userRaw *instructions.UserCommand
 	var userValue, groupValue string
@@ -296,7 +297,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 			userValue, groupValue, userIsRoot = st.user(v.User)
 
 		case *instructions.RunCommand:
-			script, argvs := p.runScript(v)
+			script, argvs := p.runScript(v, st.windowsShell)
 			mounts, err := p.mountResources(v)
 			if err != nil {
 				return nil, err
@@ -330,9 +331,11 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 
 		case *instructions.EntrypointCommand:
 			entrypointRaw = v
+			entrypointWindows = st.windowsShell
 
 		case *instructions.CmdCommand:
 			cmdRaw = v
+			cmdWindows = st.windowsShell
 
 		case *instructions.CopyCommand:
 			src := make([]any, len(v.SourcePaths))
@@ -438,6 +441,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 
 		case *instructions.ShellCommand:
 			shellRaw = v
+			st.windowsShell = isWindowsShell(v.Shell)
 
 		case *instructions.WorkdirCommand:
 			ctx, err := p.locationContext(v.Location())
@@ -527,7 +531,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 
 	if entrypointRaw != nil {
 		script := p.commandScript(entrypointRaw.Location(), entrypointRaw.CmdLine, entrypointRaw.PrependShell)
-		commands, err := p.runCommandResources(p.locationID(entrypointRaw.Location()), cmdLineArgvs(entrypointRaw.CmdLine, !entrypointRaw.PrependShell))
+		commands, err := p.runCommandResources(p.locationID(entrypointRaw.Location()), cmdLineArgvs(entrypointRaw.CmdLine, !entrypointRaw.PrependShell, entrypointWindows))
 		if err != nil {
 			return nil, err
 		}
@@ -558,7 +562,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 
 	if cmdRaw != nil {
 		script := p.commandScript(cmdRaw.Location(), cmdRaw.CmdLine, cmdRaw.PrependShell)
-		commands, err := p.runCommandResources(p.locationID(cmdRaw.Location()), cmdLineArgvs(cmdRaw.CmdLine, !cmdRaw.PrependShell))
+		commands, err := p.runCommandResources(p.locationID(cmdRaw.Location()), cmdLineArgvs(cmdRaw.CmdLine, !cmdRaw.PrependShell, cmdWindows))
 		if err != nil {
 			return nil, err
 		}

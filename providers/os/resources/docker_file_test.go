@@ -1281,6 +1281,14 @@ func runCommandBinaries(t *testing.T, run *mqlDockerFileRun) []string {
 
 // A RUN heredoc's body is what the build runs.
 func TestParseDockerfile_RunHeredoc(t *testing.T) {
+	t.Run("a non-shell shebang runs no shell commands", func(t *testing.T) {
+		// Synthetic: BuildKit runs a heredoc that starts with #! as a file.
+		df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", "FROM python:3.13\nRUN <<EOF\n#!/usr/bin/env python3\nimport os\nprint(os.getcwd())\nEOF\nRUN <<EOF\n#!/bin/bash\napt-get update\nEOF\n")
+		stage := dockerfileStage(t, df, 0)
+		require.Empty(t, runCommandBinaries(t, stage.Run.Data[0].(*mqlDockerFileRun)))
+		require.Equal(t, []string{"apt-get"}, runCommandBinaries(t, stage.Run.Data[1].(*mqlDockerFileRun)))
+	})
+
 	t.Run("body as the script", func(t *testing.T) {
 		df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile.heredoc", `# syntax=docker/dockerfile:1
 FROM scratch AS s0
@@ -1546,4 +1554,27 @@ func TestParseDockerfile_EmptyFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse dockerfile "+path)
 	assert.Contains(t, err.Error(), "file with no instructions")
+}
+
+// The shell in effect decides how a shell-form command is tokenized.
+func TestParseDockerfile_WindowsShellCommands(t *testing.T) {
+	// Synthetic: cmd SHELL, then a POSIX stage built from scratch, then a
+	// stage built FROM the cmd stage, which keeps its SHELL.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS win\nSHELL [\"cmd\", \"/S\", \"/C\"]\nRUN del C:\\temp\\x.exe\nCMD dir C:\\app\n"+
+			"FROM alpine:3.20\nRUN echo a\\b\n"+
+			"FROM win\nRUN del C:\\y\n")
+	args := func(run *mqlDockerFileRun) []any {
+		return run.Commands.Data[0].(*mqlDockerFileRunCommand).Args.Data
+	}
+	win := dockerfileStage(t, df, 0)
+	require.Equal(t, []any{`C:\temp\x.exe`}, args(win.Run.Data[0].(*mqlDockerFileRun)))
+	require.Equal(t, []any{`C:\app`}, args(win.Cmd.Data))
+	require.Equal(t, []any{"ab"}, args(dockerfileStage(t, df, 1).Run.Data[0].(*mqlDockerFileRun)))
+	require.Equal(t, []any{`C:\y`}, args(dockerfileStage(t, df, 2).Run.Data[0].(*mqlDockerFileRun)))
+
+	// Synthetic: the backtick escape directive marks a Windows Dockerfile.
+	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"# escape=`\nFROM mcr.microsoft.com/windows/servercore:ltsc2022\nRUN del C:\\temp\\x.exe\n")
+	require.Equal(t, []any{`C:\temp\x.exe`}, args(dockerfileStage(t, df, 0).Run.Data[0].(*mqlDockerFileRun)))
 }

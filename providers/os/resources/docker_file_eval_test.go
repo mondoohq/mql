@@ -36,3 +36,24 @@ func TestParseExposePort(t *testing.T) {
 		})
 	}
 }
+
+func TestShebangInterpreter(t *testing.T) {
+	// Synthetic: each shebang form a heredoc can start with.
+	cases := []struct {
+		script string
+		want   string
+		ok     bool
+	}{
+		{"#!/usr/bin/env python3\nimport os\n", "python3", true},
+		{"#!/usr/bin/env -S python3 -u\n", "python3", true},
+		{"#!/bin/bash\nset -e\n", "bash", true},
+		{"#!/bin/sh -e\n", "sh", true},
+		{"set -e\napk add curl\n", "", false},
+		{"#!\n", "", false},
+	}
+	for _, kase := range cases {
+		got, ok := shebangInterpreter(kase.script)
+		require.Equal(t, kase.ok, ok, kase.script)
+		require.Equal(t, kase.want, got, kase.script)
+	}
+}

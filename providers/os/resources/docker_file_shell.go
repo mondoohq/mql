@@ -64,6 +64,44 @@ var shellValueFlags = map[string]map[string]bool{
 		"-g", "--group", "-m", "--mode", "-o", "--owner", "-S", "--suffix",
 		"-t", "--target-directory", "--strip-program",
 	),
+	// git 2.56.1, global options in git(1) that take a separate value
+	"git": shellFlagSet(
+		"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace",
+	),
+}
+
+// shellReservedPrefixes are the shell reserved words that can start a
+// command without being the program: the program follows them
+// (`then apt-get install`, `! grep -q x`).
+var shellReservedPrefixes = map[string]bool{
+	"if": true, "then": true, "else": true, "elif": true, "while": true, "until": true,
+	"do": true, "!": true, "{": true, "time": true,
+}
+
+// shellCompoundEnds are the reserved words that close a compound command.
+// They run nothing themselves.
+var shellCompoundEnds = map[string]bool{
+	"fi": true, "done": true, "esac": true, "}": true,
+}
+
+// shellLoopHeaders are the reserved words whose command is a loop or case
+// header (`for p in a b`), which names no program.
+var shellLoopHeaders = map[string]bool{
+	"for": true, "case": true, "select": true,
+}
+
+// isWindowsShell reports whether a SHELL instruction selects cmd or
+// PowerShell, where a backslash is a path separator and not an escape.
+func isWindowsShell(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	name := strings.ToLower(path.Base(strings.ReplaceAll(argv[0], `\`, "/")))
+	switch strings.TrimSuffix(name, ".exe") {
+	case "cmd", "powershell", "pwsh":
+		return true
+	}
+	return false
 }
 
 // shellNoSubcommand lists programs whose arguments never name a subcommand.
@@ -133,8 +171,10 @@ type shellToken struct {
 // single quotes (literal), double quotes (with backslash escapes for " \ $ `),
 // backslash escapes, line continuations, and `#` comments. It is intentionally
 // lightweight: it does not interpret subshells, command substitutions, or
-// redirections, treating their characters as ordinary word content.
-func lexShell(s string) []shellToken {
+// redirections, treating their characters as ordinary word content; the `&`
+// of a redirection (`2>&1`, `>&2`, `&>file`) stays part of the word. With
+// windows set, a backslash is an ordinary character, as in cmd and PowerShell.
+func lexShell(s string, windows bool) []shellToken {
 	var toks []shellToken
 	var buf strings.Builder
 	wordInProgress := false
@@ -160,6 +200,17 @@ func lexShell(s string) []shellToken {
 			toks = append(toks, shellToken{text: string(c), op: true})
 			i++
 		case '&':
+			// `2>&1`, `>&2` and `&>file` redirect output, they don't
+			// separate commands
+			if i+1 < n && runes[i+1] != '&' &&
+				(wordInProgress && strings.HasSuffix(buf.String(), ">") ||
+					wordInProgress && strings.HasSuffix(buf.String(), "<") ||
+					runes[i+1] == '>') {
+				wordInProgress = true
+				buf.WriteRune(c)
+				i++
+				continue
+			}
 			flush()
 			if i+1 < n && runes[i+1] == '&' {
 				toks = append(toks, shellToken{text: "&&", op: true})
@@ -202,7 +253,7 @@ func lexShell(s string) []shellToken {
 			wordInProgress = true
 			i++
 			for i < n && runes[i] != '"' {
-				if runes[i] == '\\' && i+1 < n {
+				if runes[i] == '\\' && i+1 < n && !windows {
 					nxt := runes[i+1]
 					if nxt == '"' || nxt == '\\' || nxt == '$' || nxt == '`' {
 						buf.WriteRune(nxt)
@@ -217,6 +268,12 @@ func lexShell(s string) []shellToken {
 				i++ // closing quote
 			}
 		case '\\':
+			if windows {
+				wordInProgress = true
+				buf.WriteRune(c)
+				i++
+				continue
+			}
 			if i+1 < n {
 				if runes[i+1] == '\n' {
 					i += 2 // line continuation
@@ -251,27 +308,99 @@ func stripEnvAssignments(argv []string) []string {
 	return argv[i:]
 }
 
+// stripReservedPrefixes removes the reserved words and environment
+// assignments in front of a command's program (`then DEBIAN_FRONTEND=x
+// apt-get install`).
+func stripReservedPrefixes(argv []string) []string {
+	for {
+		stripped := stripEnvAssignments(argv)
+		if len(stripped) > 0 && shellReservedPrefixes[stripped[0]] {
+			stripped = stripped[1:]
+		}
+		if len(stripped) == len(argv) {
+			return stripped
+		}
+		argv = stripped
+	}
+}
+
 // parseShellCommands splits a shell script into individual commands on the
 // top-level operators &&, ||, ;, |, & and newlines, then returns the argv of
-// each command with any leading environment assignments removed. Empty
-// commands are dropped.
+// each command with any leading environment assignments and reserved words
+// removed. Empty commands, the ends of compound commands (`fi`, `done`), loop
+// headers (`for p in a b`), and case statement headers and patterns
+// (`case "$arch" in`, `amd64|arm64)`) are dropped.
 func parseShellCommands(script string) [][]string {
-	toks := lexShell(script)
+	return parseShellCommandsFor(script, false)
+}
+
+// parseShellCommandsFor is parseShellCommands for a script that runs in cmd
+// or PowerShell when windows is set.
+func parseShellCommandsFor(script string, windows bool) [][]string {
+	toks := lexShell(script, windows)
 
 	var cmds [][]string
 	var cur []string
 	push := func() {
-		argv := stripEnvAssignments(cur)
-		if len(argv) > 0 {
+		argv := stripReservedPrefixes(cur)
+		if len(argv) > 0 && !shellCompoundEnds[argv[0]] && !shellLoopHeaders[argv[0]] {
 			cmds = append(cmds, argv)
 		}
 		cur = nil
 	}
 
+	// case statements: after `case WORD in`, the words up to a closing `)` are
+	// a pattern, where `|` separates alternatives instead of piping; a pattern
+	// follows `in` and every `;;`, until `esac`
+	caseDepth := 0
+	inCaseHeader := false
+	expectPattern := false
+	lastSemicolon := false
 	for _, t := range toks {
-		if t.op {
-			push()
+		if expectPattern {
+			switch {
+			case t.op:
+			case t.text == "esac":
+				caseDepth--
+				expectPattern = false
+			case strings.HasSuffix(t.text, ")"):
+				expectPattern = false
+			}
 			continue
+		}
+		if t.op {
+			if t.text == ";" && lastSemicolon && caseDepth > 0 {
+				push()
+				expectPattern = true
+				lastSemicolon = false
+				continue
+			}
+			lastSemicolon = t.text == ";"
+			if !inCaseHeader {
+				push()
+			}
+			continue
+		}
+		lastSemicolon = false
+		if inCaseHeader {
+			if t.text == "in" {
+				inCaseHeader = false
+				caseDepth++
+				expectPattern = true
+			}
+			continue
+		}
+		if len(stripReservedPrefixes(cur)) == 0 {
+			if t.text == "case" {
+				cur = nil
+				inCaseHeader = true
+				continue
+			}
+			if t.text == "esac" && caseDepth > 0 {
+				caseDepth--
+				cur = nil
+				continue
+			}
 		}
 		cur = append(cur, t.text)
 	}
