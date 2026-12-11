@@ -4,13 +4,19 @@
 package connection
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"helm.sh/helm/v3/pkg/chart/loader"
+	"helm.sh/helm/v3/pkg/chartutil"
 )
 
 // httpGetBytes must reject a response that exceeds maxChartDownloadSize rather
@@ -112,7 +118,7 @@ entries:
 `
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/index.yaml" {
-			w.Write([]byte(index))
+			_, _ = w.Write([]byte(index))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -142,4 +148,56 @@ entries:
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "version")
 	})
+}
+
+// A chart fetched from a repository records the repository, the archive URL
+// the index resolved to, the requested version and the archive's sha256,
+// with the credentials in the repository URL removed. The archive is
+// packaged from testdata/mychart and served from a local test server.
+func TestFetchedChartSource(t *testing.T) {
+	c, err := loader.LoadDir("../testdata/mychart")
+	require.NoError(t, err)
+	archivePath, err := chartutil.Save(c, t.TempDir())
+	require.NoError(t, err)
+	archive, err := os.ReadFile(archivePath)
+	require.NoError(t, err)
+	sum := sha256.Sum256(archive)
+
+	const index = `apiVersion: v1
+entries:
+  mychart:
+    - version: 1.2.3
+      urls:
+        - charts/mychart-1.2.3.tgz
+`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.yaml":
+			_, _ = w.Write([]byte(index))
+		case "/charts/mychart-1.2.3.tgz":
+			_, _ = w.Write(archive)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	repoWithCreds := strings.Replace(srv.URL, "http://", "http://ci:s3cret@", 1)
+	conn, err := NewHelmConnection(0, &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{
+			OptionPath:    "mychart",
+			OptionRepo:    repoWithCreds,
+			OptionVersion: "1.2.3",
+		},
+	}}}, nil)
+	require.NoError(t, err)
+	charts := conn.Charts()
+	require.Len(t, charts, 1)
+	assert.Equal(t, ChartSource{
+		Type:             SourceRepository,
+		RepositoryURL:    srv.URL,
+		ArchiveURL:       srv.URL + "/charts/mychart-1.2.3.tgz",
+		RequestedVersion: "1.2.3",
+		ArchiveDigest:    "sha256:" + hex.EncodeToString(sum[:]),
+	}, charts[0].Source)
 }

@@ -4,3 +4,8 @@ metadata:
   name: {{ .Release.Name }}-postgresql
 spec:
   serviceName: postgresql
+  template:
+    spec:
+      containers:
+        - name: postgresql
+          image: "postgres:16.4"

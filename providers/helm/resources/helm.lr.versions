@@ -6,6 +6,8 @@ helm.chart 13.0.0
 helm.chart.annotations 13.0.9
 helm.chart.apiVersion 13.0.0
 helm.chart.appVersion 13.0.0
+helm.chart.archiveDigest 14.1.2
+helm.chart.archiveUrl 14.1.2
 helm.chart.crds 13.1.1
 helm.chart.dependencies 13.0.0
 helm.chart.dependencyLock 13.1.1
@@ -18,6 +20,7 @@ helm.chart.files 13.0.0
 helm.chart.home 13.0.0
 helm.chart.hooks 13.1.1
 helm.chart.icon 13.0.0
+helm.chart.images 14.1.2
 helm.chart.isSubchart 13.0.10
 helm.chart.keywords 13.0.0
 helm.chart.kubeVersion 13.0.9
@@ -33,6 +36,7 @@ helm.chart.lock 13.1.1
 helm.chart.maintainers 13.0.0
 helm.chart.name 13.0.0
 helm.chart.notes 13.1.1
+helm.chart.ociReference 14.1.2
 helm.chart.parent 13.0.10
 helm.chart.provenance 13.2.1
 helm.chart.provenanceRecord 13.2.1
@@ -45,8 +49,12 @@ helm.chart.provenanceRecord.keyId 13.2.1
 helm.chart.provenanceRecord.signatureVersion 14.1.1
 helm.chart.provenanceRecord.signed 13.2.1
 helm.chart.provenanceRecord.signedAt 14.1.1
+helm.chart.registryRef 14.1.2
 helm.chart.renderedValues 13.1.1
+helm.chart.repositoryUrl 14.1.2
+helm.chart.requestedVersion 14.1.2
 helm.chart.resources 13.0.0
+helm.chart.sourceType 14.1.2
 helm.chart.sources 13.0.0
 helm.chart.subcharts 13.0.10
 helm.chart.templates 13.0.0
@@ -87,6 +95,14 @@ helm.ociRef.reference 13.0.10
 helm.ociRef.registry 13.0.10
 helm.ociRef.repository 13.0.10
 helm.ociRef.tag 13.0.10
+helm.renderOptions 14.1.2
+helm.renderOptions.apiVersions 14.1.2
+helm.renderOptions.isUpgrade 14.1.2
+helm.renderOptions.kubeVersion 14.1.2
+helm.renderOptions.namespace 14.1.2
+helm.renderOptions.releaseName 14.1.2
+helm.renderOptions.setKeys 14.1.2
+helm.renderOptions.valuesFiles 14.1.2
 helm.resource 13.0.0
 helm.resource.annotations 13.0.0
 helm.resource.apiVersion 13.0.0
@@ -94,6 +110,7 @@ helm.resource.certificates 14.0.16
 helm.resource.hookDeletePolicies 13.1.1
 helm.resource.hookTypes 13.1.1
 helm.resource.hookWeight 13.1.1
+helm.resource.images 14.1.2
 helm.resource.isCRD 13.1.1
 helm.resource.isHook 13.1.1
 helm.resource.kind 13.0.0

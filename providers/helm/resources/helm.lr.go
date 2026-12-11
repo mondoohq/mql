@@ -17,6 +17,7 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceHelm                      string = "helm"
+	ResourceHelmRenderOptions         string = "helm.renderOptions"
 	ResourceHelmChart                 string = "helm.chart"
 	ResourceHelmDependency            string = "helm.dependency"
 	ResourceHelmOciRef                string = "helm.ociRef"
@@ -38,6 +39,10 @@ func init() {
 		"helm": {
 			// to override args, implement: initHelm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHelm,
+		},
+		"helm.renderOptions": {
+			Init:   initHelmRenderOptions,
+			Create: createHelmRenderOptions,
 		},
 		"helm.chart": {
 			// to override args, implement: initHelmChart(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -161,6 +166,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"helm.charts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelm).GetCharts()).ToDataRes(types.Array(types.Resource("helm.chart")))
 	},
+	"helm.renderOptions.releaseName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetReleaseName()).ToDataRes(types.String)
+	},
+	"helm.renderOptions.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetNamespace()).ToDataRes(types.String)
+	},
+	"helm.renderOptions.kubeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetKubeVersion()).ToDataRes(types.String)
+	},
+	"helm.renderOptions.apiVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetApiVersions()).ToDataRes(types.Array(types.String))
+	},
+	"helm.renderOptions.isUpgrade": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetIsUpgrade()).ToDataRes(types.Bool)
+	},
+	"helm.renderOptions.valuesFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetValuesFiles()).ToDataRes(types.Array(types.String))
+	},
+	"helm.renderOptions.setKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmRenderOptions).GetSetKeys()).ToDataRes(types.Array(types.String))
+	},
 	"helm.chart.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmChart).GetName()).ToDataRes(types.String)
 	},
@@ -250,6 +276,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"helm.chart.provenance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmChart).GetProvenance()).ToDataRes(types.Resource("helm.chart.provenanceRecord"))
+	},
+	"helm.chart.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetSourceType()).ToDataRes(types.String)
+	},
+	"helm.chart.repositoryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetRepositoryUrl()).ToDataRes(types.String)
+	},
+	"helm.chart.archiveUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetArchiveUrl()).ToDataRes(types.String)
+	},
+	"helm.chart.requestedVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetRequestedVersion()).ToDataRes(types.String)
+	},
+	"helm.chart.ociReference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetOciReference()).ToDataRes(types.String)
+	},
+	"helm.chart.registryRef": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetRegistryRef()).ToDataRes(types.Resource("helm.ociRef"))
+	},
+	"helm.chart.archiveDigest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetArchiveDigest()).ToDataRes(types.String)
+	},
+	"helm.chart.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChart).GetImages()).ToDataRes(types.Array(types.String))
 	},
 	"helm.dependency.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmDependency).GetName()).ToDataRes(types.String)
@@ -380,6 +430,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"helm.resource.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmResource).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
+	"helm.resource.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmResource).GetImages()).ToDataRes(types.Array(types.String))
+	},
 	"helm.file.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmFile).GetPath()).ToDataRes(types.String)
 	},
@@ -461,6 +514,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"helm.charts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHelm).Charts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).__id, ok = v.Value.(string)
+		return
+	},
+	"helm.renderOptions.releaseName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).ReleaseName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.kubeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).KubeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.apiVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).ApiVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.isUpgrade": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).IsUpgrade, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.valuesFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).ValuesFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"helm.renderOptions.setKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmRenderOptions).SetKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"helm.chart.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -585,6 +670,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"helm.chart.provenance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHelmChart).Provenance, ok = plugin.RawToTValue[*mqlHelmChartProvenanceRecord](v.Value, v.Error)
+		return
+	},
+	"helm.chart.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.repositoryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).RepositoryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.archiveUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).ArchiveUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.requestedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).RequestedVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.ociReference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).OciReference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.registryRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).RegistryRef, ok = plugin.RawToTValue[*mqlHelmOciRef](v.Value, v.Error)
+		return
+	},
+	"helm.chart.archiveDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).ArchiveDigest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChart).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"helm.dependency.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -783,6 +900,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHelmResource).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"helm.resource.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmResource).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"helm.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHelmFile).__id, ok = v.Value.(string)
 		return
@@ -972,41 +1093,123 @@ func (c *mqlHelm) GetCharts() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlHelmRenderOptions for the helm.renderOptions resource
+type mqlHelmRenderOptions struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHelmRenderOptionsInternal it will be used here
+	ReleaseName plugin.TValue[string]
+	Namespace   plugin.TValue[string]
+	KubeVersion plugin.TValue[string]
+	ApiVersions plugin.TValue[[]any]
+	IsUpgrade   plugin.TValue[bool]
+	ValuesFiles plugin.TValue[[]any]
+	SetKeys     plugin.TValue[[]any]
+}
+
+// createHelmRenderOptions creates a new instance of this resource
+func createHelmRenderOptions(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHelmRenderOptions{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("helm.renderOptions", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHelmRenderOptions) MqlName() string {
+	return "helm.renderOptions"
+}
+
+func (c *mqlHelmRenderOptions) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHelmRenderOptions) GetReleaseName() *plugin.TValue[string] {
+	return &c.ReleaseName
+}
+
+func (c *mqlHelmRenderOptions) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlHelmRenderOptions) GetKubeVersion() *plugin.TValue[string] {
+	return &c.KubeVersion
+}
+
+func (c *mqlHelmRenderOptions) GetApiVersions() *plugin.TValue[[]any] {
+	return &c.ApiVersions
+}
+
+func (c *mqlHelmRenderOptions) GetIsUpgrade() *plugin.TValue[bool] {
+	return &c.IsUpgrade
+}
+
+func (c *mqlHelmRenderOptions) GetValuesFiles() *plugin.TValue[[]any] {
+	return &c.ValuesFiles
+}
+
+func (c *mqlHelmRenderOptions) GetSetKeys() *plugin.TValue[[]any] {
+	return &c.SetKeys
+}
+
 // mqlHelmChart for the helm.chart resource
 type mqlHelmChart struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlHelmChartInternal
-	Name           plugin.TValue[string]
-	Version        plugin.TValue[string]
-	ApiVersion     plugin.TValue[string]
-	Type           plugin.TValue[string]
-	AppVersion     plugin.TValue[string]
-	Description    plugin.TValue[string]
-	Dependencies   plugin.TValue[[]any]
-	Maintainers    plugin.TValue[[]any]
-	Keywords       plugin.TValue[[]any]
-	Home           plugin.TValue[string]
-	Sources        plugin.TValue[[]any]
-	Icon           plugin.TValue[string]
-	Deprecated     plugin.TValue[bool]
-	KubeVersion    plugin.TValue[string]
-	Annotations    plugin.TValue[map[string]any]
-	Templates      plugin.TValue[[]any]
-	Values         plugin.TValue[any]
-	RenderedValues plugin.TValue[any]
-	Resources      plugin.TValue[[]any]
-	Files          plugin.TValue[[]any]
-	Notes          plugin.TValue[string]
-	Crds           plugin.TValue[[]any]
-	ValuesSchema   plugin.TValue[any]
-	Hooks          plugin.TValue[[]any]
-	Lock           plugin.TValue[*mqlHelmChartDependencyLock]
-	Lint           plugin.TValue[*mqlHelmChartLintResult]
-	Subcharts      plugin.TValue[[]any]
-	IsSubchart     plugin.TValue[bool]
-	Parent         plugin.TValue[*mqlHelmChart]
-	Provenance     plugin.TValue[*mqlHelmChartProvenanceRecord]
+	Name             plugin.TValue[string]
+	Version          plugin.TValue[string]
+	ApiVersion       plugin.TValue[string]
+	Type             plugin.TValue[string]
+	AppVersion       plugin.TValue[string]
+	Description      plugin.TValue[string]
+	Dependencies     plugin.TValue[[]any]
+	Maintainers      plugin.TValue[[]any]
+	Keywords         plugin.TValue[[]any]
+	Home             plugin.TValue[string]
+	Sources          plugin.TValue[[]any]
+	Icon             plugin.TValue[string]
+	Deprecated       plugin.TValue[bool]
+	KubeVersion      plugin.TValue[string]
+	Annotations      plugin.TValue[map[string]any]
+	Templates        plugin.TValue[[]any]
+	Values           plugin.TValue[any]
+	RenderedValues   plugin.TValue[any]
+	Resources        plugin.TValue[[]any]
+	Files            plugin.TValue[[]any]
+	Notes            plugin.TValue[string]
+	Crds             plugin.TValue[[]any]
+	ValuesSchema     plugin.TValue[any]
+	Hooks            plugin.TValue[[]any]
+	Lock             plugin.TValue[*mqlHelmChartDependencyLock]
+	Lint             plugin.TValue[*mqlHelmChartLintResult]
+	Subcharts        plugin.TValue[[]any]
+	IsSubchart       plugin.TValue[bool]
+	Parent           plugin.TValue[*mqlHelmChart]
+	Provenance       plugin.TValue[*mqlHelmChartProvenanceRecord]
+	SourceType       plugin.TValue[string]
+	RepositoryUrl    plugin.TValue[string]
+	ArchiveUrl       plugin.TValue[string]
+	RequestedVersion plugin.TValue[string]
+	OciReference     plugin.TValue[string]
+	RegistryRef      plugin.TValue[*mqlHelmOciRef]
+	ArchiveDigest    plugin.TValue[string]
+	Images           plugin.TValue[[]any]
 }
 
 // createHelmChart creates a new instance of this resource
@@ -1315,6 +1518,52 @@ func (c *mqlHelmChart) GetProvenance() *plugin.TValue[*mqlHelmChartProvenanceRec
 		}
 
 		return c.provenance()
+	})
+}
+
+func (c *mqlHelmChart) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlHelmChart) GetRepositoryUrl() *plugin.TValue[string] {
+	return &c.RepositoryUrl
+}
+
+func (c *mqlHelmChart) GetArchiveUrl() *plugin.TValue[string] {
+	return &c.ArchiveUrl
+}
+
+func (c *mqlHelmChart) GetRequestedVersion() *plugin.TValue[string] {
+	return &c.RequestedVersion
+}
+
+func (c *mqlHelmChart) GetOciReference() *plugin.TValue[string] {
+	return &c.OciReference
+}
+
+func (c *mqlHelmChart) GetRegistryRef() *plugin.TValue[*mqlHelmOciRef] {
+	return plugin.GetOrCompute[*mqlHelmOciRef](&c.RegistryRef, func() (*mqlHelmOciRef, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("helm.chart", c.__id, "registryRef")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHelmOciRef), nil
+			}
+		}
+
+		return c.registryRef()
+	})
+}
+
+func (c *mqlHelmChart) GetArchiveDigest() *plugin.TValue[string] {
+	return &c.ArchiveDigest
+}
+
+func (c *mqlHelmChart) GetImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Images, func() ([]any, error) {
+		return c.images()
 	})
 }
 
@@ -1729,6 +1978,7 @@ type mqlHelmResource struct {
 	HookDeletePolicies plugin.TValue[[]any]
 	IsCRD              plugin.TValue[bool]
 	Certificates       plugin.TValue[[]any]
+	Images             plugin.TValue[[]any]
 }
 
 // createHelmResource creates a new instance of this resource
@@ -1840,6 +2090,12 @@ func (c *mqlHelmResource) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlHelmResource) GetImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Images, func() ([]any, error) {
+		return c.images()
 	})
 }
 
