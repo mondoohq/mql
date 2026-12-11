@@ -9515,7 +9515,8 @@ docker.file @defaults("file.path instructions.length stages.length") {
   // Final stage in this Dockerfile
   //
   // Shortcut to the last `docker.file.stage`, which is the one that produces
-  // the image when the build runs without `--target`. Null for an empty file.
+  // the image when the build runs without `--target`. Null when the file
+  // declares only global ARGs.
   finalStage(file) docker.file.stage
 }
 
@@ -9605,9 +9606,9 @@ private docker.file.stage @defaults("from.name") {
 // the release (`version`), and the SPDX license expression (`licenses`). The
 // `all` field holds every `org.opencontainers.*` label found on the stage,
 // including vendor-specific annotations that have no named field. A field is
-// empty when its annotation is not declared in the stage. Surrounding quotes
-// are removed from values, so a quoted `LABEL` reads back unquoted; the
-// verbatim form remains available in the stage `labels` map.
+// empty when its annotation is not declared in the stage. Values are what the
+// build stores: quotes and escapes are removed and variables are substituted.
+// The verbatim form remains available in the stage `labels` map.
 private docker.file.oci @defaults("source version revision") {
   // Date and time the image was built, as an RFC 3339 string (`org.opencontainers.image.created`)
   created string
@@ -9660,6 +9661,8 @@ private docker.file.arg @defaults("name default") @context("file.context") {
   // The value the build uses: shell quotes are removed and variables set
   // earlier in the Dockerfile are substituted. A reference to a variable
   // without a value in the Dockerfile stays as written, for example `$PATH`.
+  // An ARG without a default in a stage takes the default of the global ARG
+  // of the same name, declared before the first `FROM`.
   default string
 }
 
@@ -9702,7 +9705,8 @@ private docker.file.user @defaults("user") @context("file.context") {
 // Dockerfile EXPOSE instruction
 //
 // A network port advertised by `EXPOSE`, with its `port` number and
-// `protocol`. A port range such as `8000-8010` has one entry per port. This
+// `protocol`. A port range such as `8000-8010` has one entry per port, and a
+// port set from a variable without a value in the Dockerfile has none. This
 // documents intended listening ports, useful for reconciling against what a
 // container actually binds.
 private docker.file.expose @defaults("port protocol") @context("file.context") {
@@ -9832,10 +9836,11 @@ private docker.file.run.mount @defaults("type target") {
   source string
   // Stage or image to bind-mount from (`--from=<name>`)
   from string
-  // Identifier
+  // Identifier the build uses
   //
-  // For `cache` mounts this is the cache id; for `secret` and `ssh` mounts
-  // this is the secret/ssh id supplied via `id=...`.
+  // For `cache` mounts, the cache id. For `secret` mounts, the secret id:
+  // `source`, else `id`, else the base name of `target`. For `ssh` mounts,
+  // the ssh id, `default` when not set.
   id string
   // Cache sharing mode
   //
@@ -9847,7 +9852,10 @@ private docker.file.run.mount @defaults("type target") {
   required bool
   // Tmpfs size limit in bytes
   sizeLimit int
-  // File mode for secret / ssh mounts (octal)
+  // File mode for secret, ssh, and cache mounts, as a number
+  //
+  // `mode=0440` reads as 288. 0 when not set, in which case the build uses
+  // 0400 for secrets, 0600 for ssh sockets, and 0755 for cache directories.
   mode int
   // Owner UID for secret / ssh mounts
   uid int
