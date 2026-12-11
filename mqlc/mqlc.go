@@ -347,6 +347,10 @@ type CompilerConfig struct {
 	// once leaves it off and keeps nothing it will not use again.
 	// MQL_COMPILE_CACHE turns the cache on for every compile of the process.
 	Cache bool
+
+	// EditorMode suppresses non-fatal interactive advisories, like standalone
+	// where warnings, that would otherwise spam terminals during live shell recompiles.
+	EditorMode bool
 }
 
 func (c *CompilerConfig) EnableStats() {
