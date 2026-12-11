@@ -90,6 +90,13 @@ var shellLoopHeaders = map[string]bool{
 	"for": true, "case": true, "select": true,
 }
 
+// shellTestCommands evaluate a condition (`[ -f x ]`, `[[ ... ]]`,
+// `test -f x`) and run nothing, so they are not reported as commands. The
+// command after `&&` or `||` still is.
+var shellTestCommands = map[string]bool{
+	"[": true, "[[": true, "test": true,
+}
+
 // shellSyntax is how a shell-form command is tokenized.
 type shellSyntax int
 
@@ -407,7 +414,7 @@ func parseShellTokens(script string, windows bool) [][]string {
 	var cur []string
 	push := func() {
 		argv := stripReservedPrefixes(cur)
-		if len(argv) > 0 && !shellCompoundEnds[argv[0]] && !shellLoopHeaders[argv[0]] {
+		if len(argv) > 0 && !shellCompoundEnds[argv[0]] && !shellLoopHeaders[argv[0]] && !shellTestCommands[argv[0]] {
 			cmds = append(cmds, argv)
 		}
 		cur = nil

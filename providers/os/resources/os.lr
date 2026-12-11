@@ -9784,8 +9784,9 @@ private docker.file.run @defaults("script") @context("file.context") {
   // newlines) into separate commands, each tokenized into its executable and
   // arguments with leading `VAR=value` assignments and shell keywords (`if`,
   // `then`, `do`, `!`) removed, so `if ...; then apt-get install x; fi`
-  // yields `apt-get`. Loop headers (`for p in a b`) and closing keywords
-  // (`fi`, `done`) are not commands. Exec-form instructions yield a single
+  // yields `apt-get`. Loop headers (`for p in a b`), closing keywords
+  // (`fi`, `done`) and test conditions (`[ -f x ]`, `[[ ... ]]`, `test`) are
+  // not commands. Exec-form instructions yield a single
   // command from the argv, and a heredoc run by a known non-shell
   // interpreter such as `#!/usr/bin/env python3` yields none. Under a cmd or
   // PowerShell `SHELL`, a backslash is a path character; with the backtick

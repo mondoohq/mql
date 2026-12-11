@@ -62,7 +62,6 @@ func TestParseShellCommands(t *testing.T) {
 			name:   "if then fi",
 			script: "if [ -f x ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y foo; else ! grep -q x y; fi",
 			want: [][]string{
-				{"[", "-f", "x", "]"},
 				{"apt-get", "install", "-y", "foo"},
 				{"grep", "-q", "x", "y"},
 			},
@@ -126,10 +125,20 @@ func TestParseShellCommands(t *testing.T) {
 			},
 		},
 		{
+			// Synthetic: each form of a test condition is dropped, and the
+			// command it guards is still reported.
+			name:   "test conditions",
+			script: "[ -n \"$X\" ] && curl -fsSL x; [[ -d /y ]] || mkdir /y; while [ ! -f z ]; do sleep 1; done",
+			want: [][]string{
+				{"curl", "-fsSL", "x"},
+				{"mkdir", "/y"},
+				{"sleep", "1"},
+			},
+		},
+		{
 			name:   "or and semicolon separators",
 			script: "test -f x || touch x ; echo done",
 			want: [][]string{
-				{"test", "-f", "x"},
 				{"touch", "x"},
 				{"echo", "done"},
 			},
