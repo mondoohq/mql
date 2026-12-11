@@ -2529,6 +2529,47 @@ azure.subscription.batchService.account.pool @defaults("id name") {
   creationTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Maximum number of availability zones the pool may use
+  //
+  // Null when the pool sets no zone allocation policy.
+  zoneMaxCount int
+  // Whether the per-zone instance cap is enabled
+  //
+  // When true, zoneMaxInstancePercent limits the share of pool nodes placed
+  // in a single availability zone. Null when the pool sets no such policy.
+  zoneMaxInstancePercentEnabled bool
+  // Maximum percentage of pool nodes allowed in a single availability zone
+  //
+  // Applies when zoneMaxInstancePercentEnabled is true. Null when the pool
+  // sets no such policy.
+  zoneMaxInstancePercent int
+  // Zone placement policy of the pool's nodes
+  //
+  // For example, Auto, which delegates zone selection and balancing to the
+  // virtual machine scale set. Null when the pool sets no placement policy.
+  zonePlacementPolicy string
+  // Ratio of vCPUs to physical cores on the pool's nodes
+  //
+  // A value of 1 means hyper-threading is disabled. Null when the pool does
+  // not customize the VM size, in which case the VM size's own ratio applies.
+  vCPUsPerCore int
+  // Number of vCPUs available on each of the pool's nodes
+  //
+  // Null when the pool does not customize the VM size, in which case all
+  // vCPUs of the VM size are available.
+  vCPUsAvailable int
+  // Allocation strategy for choosing among the pool's VM sizes
+  //
+  // One of LowestPrice, CapacityOptimized, or Prioritized. Null when the pool
+  // has no VM SKU profile or the profile does not set a strategy (Azure then
+  // applies LowestPrice).
+  vmSkuAllocationStrategy string
+  // VM sizes the pool may allocate
+  //
+  // VM size names from the pool's VM SKU profile, for example
+  // `Standard_D8s_v5`, in priority order when the sizes are ranked.
+  // Empty when the pool has no VM SKU profile and uses vmSize alone.
+  vmSkus []string
 }
 
 // Azure Databricks
