@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/digitalocean/godo"
@@ -152,6 +153,12 @@ func (r *mqlDigitaloceanSecurityScan) findings() ([]any, error) {
 
 type mqlDigitaloceanSecurityScanFindingInternal struct {
 	scanUUID string
+
+	// The affected resources feed both affectedResources and
+	// impactedResources, so the list is read once.
+	affectedOnce  sync.Once
+	affectedValue []*godo.AffectedResource
+	affectedErr   error
 }
 
 func (r *mqlDigitaloceanSecurityScan) newFinding(f *godo.ScanFinding) (*mqlDigitaloceanSecurityScanFinding, error) {
@@ -186,8 +193,16 @@ func (r *mqlDigitaloceanSecurityScan) newFinding(f *godo.ScanFinding) (*mqlDigit
 	return finding, nil
 }
 
-// listAffectedResources walks the resources a finding applies to.
+// listAffectedResources returns the resources a finding applies to, read once.
 func (r *mqlDigitaloceanSecurityScanFinding) listAffectedResources() ([]*godo.AffectedResource, error) {
+	r.affectedOnce.Do(func() {
+		r.affectedValue, r.affectedErr = r.fetchAffectedResources()
+	})
+	return r.affectedValue, r.affectedErr
+}
+
+// fetchAffectedResources walks the resources a finding applies to.
+func (r *mqlDigitaloceanSecurityScanFinding) fetchAffectedResources() ([]*godo.AffectedResource, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 	req := &godo.ListFindingAffectedResourcesRequest{

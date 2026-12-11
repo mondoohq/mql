@@ -222,7 +222,7 @@ func (r *mqlDigitalocean) sshKeysByRef(refs []string) ([]any, error) {
 			r.sshKeyIndexErr = keys.Error
 			return
 		}
-		idx := make(map[string]*mqlDigitaloceanSshKey, 2*len(keys.Data))
+		idx := make(map[string]*mqlDigitaloceanSshKey, len(keys.Data))
 		for _, k := range keys.Data {
 			mk, ok := k.(*mqlDigitaloceanSshKey)
 			if !ok {

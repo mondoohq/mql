@@ -5,8 +5,9 @@ package resources
 
 import (
 	"context"
-	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
@@ -109,9 +110,16 @@ func listBillingHistory(ctx context.Context, svc godo.BillingHistoryService) ([]
 }
 
 // billingHistoryArgs maps one billing history entry. Entries carry no id of
-// their own, so the position in the history keys them.
-func billingHistoryArgs(pos int, e *godo.BillingHistoryEntry) (map[string]*llx.RawData, error) {
-	id, err := resourceID("digitalocean.billing.historyEntry", strconv.Itoa(pos))
+// their own, so their content keys them: a position would shift each time a
+// new entry arrives. Two entries equal in every keyed field carry the same
+// data, so sharing a cache entry reports nothing wrong.
+func billingHistoryArgs(e *godo.BillingHistoryEntry) (map[string]*llx.RawData, error) {
+	invoice := ""
+	if e.InvoiceUUID != nil {
+		invoice = *e.InvoiceUUID
+	}
+	key := strings.Join([]string{e.Date.UTC().Format(time.RFC3339Nano), e.Type, e.Amount, invoice, e.Description}, "|")
+	id, err := resourceID("digitalocean.billing.historyEntry", key)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +146,7 @@ func (r *mqlDigitaloceanBilling) history() ([]any, error) {
 	out := make([]any, 0, len(entries))
 	for i := range entries {
 		e := &entries[i]
-		args, err := billingHistoryArgs(i, e)
+		args, err := billingHistoryArgs(e)
 		if err != nil {
 			return nil, err
 		}
