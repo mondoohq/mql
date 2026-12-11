@@ -995,6 +995,10 @@ type rdsBackupPolicy struct {
 	backupCompressed           *bool
 	archiveBackupRetentionDays *int64
 	releasedBackupKeepPolicy   string
+
+	highFrequencyBackupRetentionDays *int64
+	incrementalBackupRetentionDays   *int64
+	publicDownloadDisabled           *bool
 }
 
 // rdsTwoState decodes an on/off setting that the RDS API returns as a string.
@@ -1081,7 +1085,34 @@ func rdsBackupPolicyFrom(body *rdsclient.DescribeBackupPolicyResponseBody) *rdsB
 	res.backupCompressed = rdsCompressed(body.CompressType)
 	res.archiveBackupRetentionDays = rdsIntString(body.ArchiveBackupRetentionPeriod)
 	res.releasedBackupKeepPolicy = tea.StringValue(body.ReleasedKeepPolicy)
+	res.highFrequencyBackupRetentionDays = rdsInt32(body.HighFrequencyBackupRetentionPeriod)
+	res.incrementalBackupRetentionDays = rdsInt32(body.IncrementBackupRetentionPeriod)
+	res.publicDownloadDisabled = body.DisablePublicAccess
 	return res
+}
+
+func (r *mqlAlicloudRdsInstance) highFrequencyBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.HighFrequencyBackupRetentionDays, p.highFrequencyBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) incrementalBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.IncrementalBackupRetentionDays, p.incrementalBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) backupPublicDownloadDisabled() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.BackupPublicDownloadDisabled, p.publicDownloadDisabled)
 }
 
 // fetchBackupPolicy loads the instance's backup policy with one

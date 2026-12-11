@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -250,17 +252,43 @@ func newRamOidcProvider(runtime *plugin.Runtime, p *imsclient.ListOIDCProvidersR
 		updated = parseAlicloudTime(p.GmtModified)
 	}
 	return CreateResource(runtime, "alicloud.ram.oidcProvider", map[string]*llx.RawData{
-		"__id":              llx.StringData("alicloud.ram.oidcProvider/" + tea.StringValue(p.OIDCProviderName)),
-		"oidcProviderName":  llx.StringDataPtr(p.OIDCProviderName),
-		"arn":               llx.StringDataPtr(p.Arn),
-		"description":       llx.StringDataPtr(p.Description),
-		"issuerUrl":         llx.StringDataPtr(p.IssuerUrl),
-		"clientIds":         llx.ArrayData(stringsToAny(splitCommaList(p.ClientIds)), types.String),
-		"fingerprints":      llx.ArrayData(stringsToAny(splitCommaList(p.Fingerprints)), types.String),
-		"issuanceLimitTime": llx.IntDataPtr(p.IssuanceLimitTime),
-		"createDate":        llx.TimeDataPtr(created),
-		"updateDate":        llx.TimeDataPtr(updated),
+		"__id":                  llx.StringData("alicloud.ram.oidcProvider/" + tea.StringValue(p.OIDCProviderName)),
+		"oidcProviderName":      llx.StringDataPtr(p.OIDCProviderName),
+		"arn":                   llx.StringDataPtr(p.Arn),
+		"description":           llx.StringDataPtr(p.Description),
+		"issuerUrl":             llx.StringDataPtr(p.IssuerUrl),
+		"clientIds":             llx.ArrayData(stringsToAny(splitCommaList(p.ClientIds)), types.String),
+		"fingerprints":          llx.ArrayData(stringsToAny(splitCommaList(p.Fingerprints)), types.String),
+		"issuanceLimitTime":     llx.IntDataPtr(p.IssuanceLimitTime),
+		"createDate":            llx.TimeDataPtr(created),
+		"updateDate":            llx.TimeDataPtr(updated),
+		"customConditionClaims": llx.MapData(ramConditionClaims(p.CustomConditionClaims), types.String),
 	})
+}
+
+// ramConditionClaims decodes an OIDC provider's CustomConditionClaims, a JSON
+// array of {"Name": ..., "Format": ...} objects, into a claim name to format
+// map. Claim names are unique per provider. An absent, empty, or undecodable
+// value yields an empty map, and entries without a name are skipped.
+func ramConditionClaims(v *string) map[string]any {
+	res := map[string]any{}
+	raw := strings.TrimSpace(tea.StringValue(v))
+	if raw == "" {
+		return res
+	}
+	var claims []struct {
+		Name   string `json:"Name"`
+		Format string `json:"Format"`
+	}
+	if err := json.Unmarshal([]byte(raw), &claims); err != nil {
+		return res
+	}
+	for _, c := range claims {
+		if name := strings.TrimSpace(c.Name); name != "" {
+			res[name] = c.Format
+		}
+	}
+	return res
 }
 
 // lastUsedDate reads when the access key last called an API. A key that has

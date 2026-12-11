@@ -157,11 +157,12 @@ type mqlAlicloudCasCertificateInternal struct {
 }
 
 // casCertificateContent is the part of GetUserCertificateDetail the resource
-// keeps: the certificate text and whether a private key is stored. The private
-// keys in the response are never kept.
+// keeps: the certificate text, whether a private key is stored, and the owning
+// account. The private keys in the response are never kept.
 type casCertificateContent struct {
 	cert          string
 	hasPrivateKey bool
+	ownerUserID   *int64
 }
 
 // casContentFromDetail extracts the certificate text from a
@@ -180,6 +181,7 @@ func casContentFromDetail(body *casclient.GetUserCertificateDetailResponseBody) 
 		hasPrivateKey: strings.TrimSpace(tea.StringValue(body.Key)) != "" ||
 			strings.TrimSpace(tea.StringValue(body.SignPrivateKey)) != "" ||
 			strings.TrimSpace(tea.StringValue(body.EncryptPrivateKey)) != "",
+		ownerUserID: body.OwnerUserId,
 	}
 }
 
@@ -252,4 +254,18 @@ func (r *mqlAlicloudCasCertificate) hasPrivateKey() (bool, error) {
 		return false, err
 	}
 	return content.hasPrivateKey, nil
+}
+
+// ownerUserId reads the owning account from the certificate detail. The
+// listing (ListUserCertificateOrder) does not carry it.
+func (r *mqlAlicloudCasCertificate) ownerUserId() (int64, error) {
+	content, err := r.fetchContent()
+	if err != nil {
+		return 0, err
+	}
+	if content.ownerUserID == nil {
+		r.OwnerUserId.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *content.ownerUserID, nil
 }

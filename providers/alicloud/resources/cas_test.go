@@ -61,3 +61,14 @@ func TestCasContentFromDetail(t *testing.T) {
 		assert.False(t, c.hasPrivateKey)
 	})
 }
+
+func TestCasContentFromDetailOwner(t *testing.T) {
+	// Synthetic: OwnerUserId as the GetUserCertificateDetail reference
+	// documents it; no target showed this.
+	c := casContentFromDetail(decodeCasDetail(t, `{"Cert":"CERT","OwnerUserId":1234567890123456}`))
+	assert.Equal(t, new(int64(1234567890123456)), c.ownerUserID)
+
+	// Synthetic: no target showed this.
+	assert.Nil(t, casContentFromDetail(decodeCasDetail(t, `{"Cert":"CERT"}`)).ownerUserID)
+	assert.Nil(t, casContentFromDetail(nil).ownerUserID)
+}

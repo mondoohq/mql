@@ -111,6 +111,11 @@ alicloud.ram {
   ssoAuxiliaryDomain() string
   // Signature algorithm for SAML authentication requests under user-based SSO
   ssoAuthnSignAlgorithm() string
+  // OAuth applications registered in the account
+  //
+  // An application signs RAM identities in through OAuth and receives access
+  // tokens on their behalf, so each one is a way into the account.
+  applications() []alicloud.ram.application
 }
 
 // Resource Access Management user
@@ -551,10 +556,90 @@ alicloud.ram.oidcProvider @defaults("oidcProviderName issuerUrl") {
   fingerprints []string
   // Validity window in hours within which an accepted ID token must have been issued
   issuanceLimitTime int
+  // Custom ID token claims that role trust policies can match as conditions
+  //
+  // Maps each claim name to its format, either string or array. A role trust
+  // policy can then require a value for the claim, for example a groups claim,
+  // in addition to the issuer, audience, and subject. Empty when the provider
+  // declares no custom claims.
+  customConditionClaims map[string]string
   // Time the provider was created
   createDate time
   // Time the provider was last modified
   updateDate time
+}
+
+// RAM OAuth application
+//
+// A single OAuth application registered in the account, keyed by appId.
+// Exposes the application type, who may use it (assignmentType and
+// assignments), whether users must consent, the redirect URIs tokens are sent
+// to, whether a client secret is required, the scopes it requests, and how
+// long its tokens stay valid. For example
+// `alicloud.ram.applications.all(assignmentType == "OnDemand")` checks that no
+// application is open to every RAM identity. Client secrets are never exposed.
+alicloud.ram.application @defaults("appName displayName appType assignmentType") {
+  // Application ID, used as the lookup key
+  appId string
+  // Application name
+  appName string
+  // Display name of the application
+  displayName string
+  // Application type, for example WebApp, NativeApp, or ServerApp
+  appType string
+  // Who may sign in to the application
+  //
+  // AllowAll lets every RAM user and role use the application. OnDemand allows
+  // only the users and roles listed in assignments.
+  assignmentType string
+  // Whether a user must grant consent before the application acts on their behalf
+  needPrincipalConsent bool
+  // Whether accounts other than the owning account can use the application
+  multiTenant bool
+  // OAuth protocol version, for example 2.0
+  protocolVersion string
+  // URIs the application may receive authorization codes and tokens at
+  redirectUris []string
+  // Whether the application must present a client secret to obtain tokens
+  //
+  // A public client that needs no secret relies on the redirect URIs alone to
+  // keep tokens from reaching another party.
+  secretRequired bool
+  // Scopes the application requests, for example openid or /acs/ccc
+  delegatedScopes []string
+  // Validity period of issued access tokens in seconds
+  accessTokenValidity int
+  // Validity period of issued refresh tokens in seconds
+  refreshTokenValidity int
+  // Time the application was created
+  createDate time
+  // Time the application was last updated
+  updateDate time
+  // RAM users and roles the application is assigned to
+  //
+  // Only consulted when assignmentType is OnDemand. Under AllowAll every RAM
+  // user and role may use the application regardless of this list.
+  assignments() []alicloud.ram.application.assignment
+}
+
+// Assignment of a RAM OAuth application to a principal
+private alicloud.ram.application.assignment @defaults("principalType principalName") {
+  // Type of principal the application is assigned to, either user or role
+  principalType string
+  // Principal name: the user principal name for a user, the role name for a role
+  //
+  // A user principal name has the form `<username>@<account-id>.onaliyun.com`.
+  principalName string
+  // RAM user the application is assigned to
+  //
+  // Null when principalType is not user, or when the user is no longer listed.
+  user() alicloud.ram.user
+  // RAM role the application is assigned to
+  //
+  // Null when principalType is not role, or when the role is no longer listed.
+  role() alicloud.ram.role
+  // Time the assignment was created
+  createTime time
 }
 
 // Elastic Compute Service (ECS)
@@ -3827,6 +3912,22 @@ alicloud.rds.instance {
   //
   // MySQL only; null when the instance reports no archive retention period.
   archiveBackupRetentionDays() int
+  // Days that high-frequency backups are retained
+  //
+  // Reported for MySQL instances with cloud disks that use sparse backup
+  // retention; null for other instances.
+  highFrequencyBackupRetentionDays() int
+  // Days that incremental backups are retained
+  //
+  // Reported for MySQL instances with local disks that use sparse backup
+  // retention; null for other instances.
+  incrementalBackupRetentionDays() int
+  // Whether the public download URL for backups is disabled
+  //
+  // When false, backup files can be downloaded through a URL reachable from the
+  // internet, not only from within Alibaba Cloud. Null when the instance does
+  // not report the setting.
+  backupPublicDownloadDisabled() bool
   // Backups kept after the instance is released
   //
   // One of None (no backup sets are kept), Lastest (the last backup set is
@@ -8524,6 +8625,48 @@ alicloud.sas {
   // under separate switches, so read every entry rather than assuming one
   // setting covers all three.
   logDeliveries() []alicloud.sas.logDelivery
+  // Configuration assessment policies
+  //
+  // Each policy runs its own set of configuration checks on its own schedule.
+  // The config resource shows only the default policy, so a policy whose
+  // automatic checks are switched off is visible only here.
+  checkPolicies() []alicloud.sas.checkPolicy
+}
+
+// Security Center configuration assessment policy
+private alicloud.sas.checkPolicy @defaults("name autoCheckEnabled frequency") {
+  // Policy ID
+  configId string
+  // Policy name
+  name string
+  // Whether this is the default policy
+  isDefault bool
+  // Whether the policy runs its checks automatically on a schedule
+  //
+  // False when the checks only run when somebody starts them by hand, so the
+  // reported results can be arbitrarily stale.
+  autoCheckEnabled bool
+  // How often automatic checks run
+  //
+  // One of DAILY, WEEKLY, MONTHLY, or 6HOURLY. WEEKLY runs on daysOfWeek and
+  // MONTHLY on daysOfMonth.
+  frequency string
+  // Days of the week, from 1 (Monday) to 7 (Sunday), on which a WEEKLY policy runs
+  daysOfWeek []int
+  // Days of the month on which a MONTHLY policy runs
+  daysOfMonth []int
+  // Hour of the day at which the check window starts, from 0 to 23
+  startHour int
+  // Hour of the day at which the check window ends, from 0 to 24
+  endHour int
+  // Number of check items the policy runs
+  checkItemCount int
+  // Number of cloud services the policy checks
+  cloudProductCount int
+  // Time the policy was created
+  createTime time
+  // Time the policy was last modified
+  modifiedTime time
 }
 
 // Security Center settings
@@ -9180,6 +9323,28 @@ alicloud.vpc.vpnConnection @defaults("vpnConnectionId name status") {
   ipsecLifetime int
   // Time the connection was created
   createTime time
+  // Administrative state of the connection, for example Enabled or Disabled
+  //
+  // A disabled connection carries no traffic until it is enabled again.
+  // Reported here for a single-tunnel connection; a dual-tunnel connection
+  // reports it on each tunnel instead.
+  adminStatus string
+  // Time a disabled connection is scheduled to re-enable itself
+  //
+  // Null when no automatic recovery is scheduled.
+  autoRecoverTime time
+  // IP version carried inside the tunnel, either ipv4 or ipv6
+  tunnelInsideIpVersion string
+  // IPv6 CIDR blocks on the Alibaba Cloud side reachable through the tunnel
+  //
+  // Comma-separated. Used instead of localSubnet when tunnelInsideIpVersion is
+  // ipv6.
+  localIpv6Subnet string
+  // IPv6 CIDR blocks on the remote side reachable through the tunnel
+  //
+  // Comma-separated. Used instead of remoteSubnet when tunnelInsideIpVersion is
+  // ipv6.
+  remoteIpv6Subnet string
   // Tunnels the connection is built from
   //
   // A dual-tunnel connection negotiates IKE and IPsec separately for each
@@ -9289,6 +9454,20 @@ alicloud.vpc.vpnConnection.tunnel @defaults("tunnelId role status ikeEncryptionA
   //
   // Null when the API reports no lifetime for the tunnel.
   ipsecLifetime int
+  // Administrative state of the tunnel, for example Enabled or Disabled
+  //
+  // A disabled tunnel carries no traffic until it is enabled again.
+  adminStatus string
+  // Time a disabled tunnel is scheduled to re-enable itself
+  //
+  // Null when no automatic recovery is scheduled.
+  autoRecoverTime time
+  // IPv6 address and prefix of the BGP session on the Alibaba Cloud side, for example fd04::1/126
+  localBgpIpv6 string
+  // IPv6 address and prefix of the BGP session on the remote side, for example fd04::2/126
+  peerBgpIpv6 string
+  // IPv6 CIDR block of the tunnel interface used for BGP, for example fd04::/126
+  tunnelIpv6Cidr string
 }
 
 // Alibaba Cloud Container Registry
@@ -10073,6 +10252,10 @@ alicloud.cas.certificate @defaults("name commonName notAfter") {
   // A certificate without its private key cannot be deployed to a load
   // balancer, WAF, or CDN by the service.
   hasPrivateKey() bool
+  // ID of the Alibaba Cloud account that owns the certificate
+  //
+  // Null when the service does not report an owner.
+  ownerUserId() int
 }
 
 // Alibaba Cloud PrivateLink
@@ -10210,6 +10393,15 @@ alicloud.privatelink.endpoint @defaults("endpointName endpointId serviceName end
   protectedEnabled bool
   // IP version the endpoint uses, for example IPv4 or DualStack
   addressIpVersion string
+  // Bandwidth tier of a cross-region endpoint, for example Platinum or Gold
+  //
+  // Empty for an endpoint in the same region as its service.
+  linkType string
+  // ID of the PrivateLink resource configuration the endpoint is associated with
+  //
+  // Empty when the endpoint connects to an endpoint service rather than a
+  // resource configuration.
+  resourceConfigurationId string
   // Time the endpoint was created
   createTime time
   // Resource group ID of the endpoint

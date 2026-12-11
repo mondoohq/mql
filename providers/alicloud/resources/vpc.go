@@ -474,7 +474,7 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		tags = vpcTagMap(pairs)
 	}
 
-	resource, err := CreateResource(runtime, "alicloud.vpc.vswitch", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(region + "/" + vpcStr(vsw.VSwitchId)),
 		"vSwitchId":               llx.StringDataPtr(vsw.VSwitchId),
 		"vSwitchName":             llx.StringDataPtr(vsw.VSwitchName),
@@ -493,7 +493,9 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		"shareType":               llx.StringDataPtr(vsw.ShareType),
 		"ownerId":                 llx.IntDataPtr(vsw.OwnerId),
 		"tags":                    llx.MapData(tags, types.String),
-	})
+	}
+	seedVswitchIpv6Only(args, vsw.Ipv6Only)
+	resource, err := CreateResource(runtime, "alicloud.vpc.vswitch", args)
 	if err != nil {
 		return nil, err
 	}
@@ -509,8 +511,19 @@ func (r *mqlAlicloudVpcVswitch) id() (string, error) {
 	return r.cacheRegion + "/" + r.VSwitchId.Data, nil
 }
 
-// ipv6Only reads Ipv6Only from DescribeVSwitchAttributes, the only call that
-// returns it; DescribeVSwitches, which builds the resource, does not.
+// seedVswitchIpv6Only sets ipv6Only from the DescribeVSwitches entry when the
+// listing reports it, so the field costs no further call. When the listing
+// leaves it out the field stays unset and ipv6Only falls back to
+// DescribeVSwitchAttributes.
+func seedVswitchIpv6Only(args map[string]*llx.RawData, ipv6Only *bool) {
+	if ipv6Only != nil {
+		args["ipv6Only"] = llx.BoolData(*ipv6Only)
+	}
+}
+
+// ipv6Only reads Ipv6Only from DescribeVSwitchAttributes. It runs only for a
+// vSwitch whose DescribeVSwitches entry did not report the value, since
+// newVpcVswitch seeds the field whenever the listing carries it.
 func (r *mqlAlicloudVpcVswitch) ipv6Only() (bool, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.VpcClient(r.cacheRegion)
