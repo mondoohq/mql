@@ -607,6 +607,17 @@ const (
 	ResourceAzureSubscriptionCognitiveServicesServiceAccountRaiBlocklistItem                            string = "azure.subscription.cognitiveServicesService.account.raiBlocklist.item"
 	ResourceAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope                             string = "azure.subscription.cognitiveServicesService.account.encryptionScope"
 	ResourceAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost                              string = "azure.subscription.cognitiveServicesService.account.capabilityHost"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork                              string = "azure.subscription.cognitiveServicesService.account.managedNetwork"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule                  string = "azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel                                string = "azure.subscription.cognitiveServicesService.account.raiToolLabel"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope                    string = "azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication                     string = "azure.subscription.cognitiveServicesService.account.project.agentApplication"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity        string = "azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule   string = "azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment           string = "azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment"
+	ResourceAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider                          string = "azure.subscription.cognitiveServicesService.raiExternalSafetyProvider"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider                     string = "azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider"
+	ResourceAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule                         string = "azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule"
 	ResourceAzureSubscriptionSentinelService                                                            string = "azure.subscription.sentinelService"
 	ResourceAzureSubscriptionSentinelServiceWorkspace                                                   string = "azure.subscription.sentinelService.workspace"
 	ResourceAzureSubscriptionSentinelServiceDataConnector                                               string = "azure.subscription.sentinelService.dataConnector"
@@ -3041,6 +3052,50 @@ func init() {
 		"azure.subscription.cognitiveServicesService.account.capabilityHost": {
 			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost,
+		},
+		"azure.subscription.cognitiveServicesService.account.managedNetwork": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork,
+		},
+		"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule,
+		},
+		"azure.subscription.cognitiveServicesService.account.raiToolLabel": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel,
+		},
+		"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope,
+		},
+		"azure.subscription.cognitiveServicesService.account.project.agentApplication": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication,
+		},
+		"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity,
+		},
+		"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule,
+		},
+		"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment,
+		},
+		"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider,
+		},
+		"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider,
+		},
+		"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule": {
+			// to override args, implement: initAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule,
 		},
 		"azure.subscription.sentinelService": {
 			Init:   initAzureSubscriptionSentinelService,
@@ -24199,6 +24254,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cognitiveServicesService.accounts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesService).GetAccounts()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account")))
 	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesService).GetRaiExternalSafetyProviders()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.raiExternalSafetyProvider")))
+	},
 	"azure.subscription.cognitiveServicesService.account.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).GetId()).ToDataRes(types.String)
 	},
@@ -24358,6 +24416,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cognitiveServicesService.account.capabilityHosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).GetCapabilityHosts()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.capabilityHost")))
 	},
+	"azure.subscription.cognitiveServicesService.account.managedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).GetManagedNetworks()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.managedNetwork")))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).GetRaiToolLabels()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.raiToolLabel")))
+	},
 	"azure.subscription.cognitiveServicesService.account.privateEndpointConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).GetPrivateEndpointConnections()).ToDataRes(types.Array(types.Resource("azure.subscription.privateEndpointConnection")))
 	},
@@ -24460,6 +24524,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cognitiveServicesService.account.deployment.spilloverDeployment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).GetSpilloverDeployment()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.account.deployment"))
 	},
+	"azure.subscription.cognitiveServicesService.account.deployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).GetState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.deployment.serviceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).GetServiceTier()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.deployment.routingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).GetRoutingMode()).ToDataRes(types.String)
+	},
 	"azure.subscription.cognitiveServicesService.account.deployment.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
@@ -24501,6 +24574,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cognitiveServicesService.account.project.capabilityHosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject).GetCapabilityHosts()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.capabilityHost")))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject).GetAgentApplications()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication")))
 	},
 	"azure.subscription.cognitiveServicesService.account.project.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
@@ -24613,6 +24689,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.customTopics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetCustomTopics()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef")))
 	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetSafetyProviders()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider")))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressDefaultAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetEgressDefaultAction()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetEgressMode()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetEgressDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetEgressRules()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule")))
+	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
@@ -24630,6 +24721,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.contentFilter.severityThreshold": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter).GetSeverityThreshold()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.contentFilter.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter).GetAction()).ToDataRes(types.String)
 	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef.topicName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyTopicRef).GetTopicName()).ToDataRes(types.String)
@@ -24843,6 +24937,333 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cognitiveServicesService.account.capabilityHost.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.isolationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetIsolationMode()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.changeableIsolationModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetChangeableIsolationModes()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetKind()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.firewallSku": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetFirewallSku()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.firewallPublicIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetFirewallPublicIpAddress()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.networkId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetNetworkId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetOutboundRules()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule")))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetCategory()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.errorInformation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetErrorInformation()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.parentRuleNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetParentRuleNames()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.fqdnDestination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetFqdnDestination()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointServiceResourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetPrivateEndpointServiceResourceId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointSubresourceTarget": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetPrivateEndpointSubresourceTarget()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetPrivateEndpointFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetServiceTag()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagAddressPrefixes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetServiceTagAddressPrefixes()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagPortRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetServiceTagPortRanges()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetServiceTagProtocol()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetAction()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.toolConnectionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetToolConnectionName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.accountLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetAccountLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetProjectScopes()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope")))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.etag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetEtag()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope).GetProject()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.account.project"))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.baseUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetBaseUrl()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.authorizationScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetAuthorizationScheme()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetAgents()).ToDataRes(types.Array(types.Dict))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetTrafficRoutingProtocol()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetTrafficRoutingRules()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule")))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.defaultInstanceIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetDefaultInstanceIdentity()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity"))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentityBlueprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetAgentIdentityBlueprint()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity"))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetDeployments()).ToDataRes(types.Array(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment")))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetKind()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.managementType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetManagementType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.principalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetPrincipalId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.clientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetClientId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.tenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetTenantId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetSubject()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.ruleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).GetRuleId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.trafficPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).GetTrafficPercentage()).ToDataRes(types.Int)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.deployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).GetDeployment()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment"))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.deploymentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetDeploymentId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.deploymentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetDeploymentType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetAgents()).ToDataRes(types.Array(types.Dict))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.minReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetMinReplicas()).ToDataRes(types.Int)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.maxReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetMaxReplicas()).ToDataRes(types.Int)
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.providerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetProviderId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.providerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetProviderName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetMode()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetUrl()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.keyVaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetKeyVaultUri()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.secretName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetSecretName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.managedIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetManagedIdentity()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.etag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetEtag()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.safetyProviderName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).GetSafetyProviderName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).GetSource()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.blocking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).GetBlocking()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).GetProvider()).ToDataRes(types.Resource("azure.subscription.cognitiveServicesService.raiExternalSafetyProvider"))
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.ruleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetRuleType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetActionType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.matchHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetMatchHost()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.matchPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetMatchPath()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewriteScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetRewriteScheme()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewriteHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetRewriteHost()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewritePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetRewritePath()).ToDataRes(types.String)
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.headerTransforms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).GetHeaderTransforms()).ToDataRes(types.Array(types.Dict))
 	},
 	"azure.subscription.sentinelService.subscriptionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionSentinelService).GetSubscriptionId()).ToDataRes(types.String)
@@ -57263,6 +57684,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCognitiveServicesService).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesService).RaiExternalSafetyProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cognitiveServicesService.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).__id, ok = v.Value.(string)
 		return
@@ -57479,6 +57904,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).CapabilityHosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cognitiveServicesService.account.managedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).ManagedNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).RaiToolLabels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cognitiveServicesService.account.privateEndpointConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccount).PrivateEndpointConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -57631,6 +58064,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).SpilloverDeployment, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cognitiveServicesService.account.deployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.deployment.serviceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).ServiceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.deployment.routingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).RoutingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cognitiveServicesService.account.deployment.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
@@ -57689,6 +58134,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cognitiveServicesService.account.project.capabilityHosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject).CapabilityHosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject).AgentApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cognitiveServicesService.account.project.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57851,6 +58300,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).CustomTopics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).SafetyProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressDefaultAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).EgressDefaultAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).EgressMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).EgressDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).EgressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
@@ -57877,6 +58346,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.contentFilter.severityThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter).SeverityThreshold, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.contentFilter.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58189,6 +58662,486 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cognitiveServicesService.account.capabilityHost.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.isolationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).IsolationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.changeableIsolationModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).ChangeableIsolationModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.firewallSku": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).FirewallSku, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.firewallPublicIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).FirewallPublicIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.networkId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).NetworkId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).OutboundRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.errorInformation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ErrorInformation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.parentRuleNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ParentRuleNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.fqdnDestination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).FqdnDestination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointServiceResourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).PrivateEndpointServiceResourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointSubresourceTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).PrivateEndpointSubresourceTarget, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.privateEndpointFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).PrivateEndpointFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ServiceTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagAddressPrefixes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ServiceTagAddressPrefixes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagPortRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ServiceTagPortRanges, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.serviceTagProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).ServiceTagProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.toolConnectionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).ToolConnectionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.accountLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).AccountLabels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).ProjectScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.etag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).Etag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope).Project, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProject](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.baseUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).BaseUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.authorizationScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).AuthorizationScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).TrafficRoutingProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).TrafficRoutingRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.defaultInstanceIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).DefaultInstanceIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentityBlueprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).AgentIdentityBlueprint, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.managementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).ManagementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).PrincipalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.clientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).ClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.tenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).TenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.ruleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).RuleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.trafficPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).TrafficPercentage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule).Deployment, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.deploymentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).DeploymentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.deploymentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).DeploymentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.minReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).MinReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.maxReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).MaxReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.providerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).ProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.providerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).ProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.keyVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).KeyVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.secretName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).SecretName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Secret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.managedIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).ManagedIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.etag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).Etag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.raiExternalSafetyProvider.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.safetyProviderName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).SafetyProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.blocking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).Blocking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider).Provider, ok = plugin.RawToTValue[*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.ruleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).RuleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.matchHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).MatchHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.matchPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).MatchPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewriteScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).RewriteScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewriteHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).RewriteHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.rewritePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).RewritePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule.headerTransforms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule).HeaderTransforms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.sentinelService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -134730,8 +135683,9 @@ type mqlAzureSubscriptionCognitiveServicesService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAzureSubscriptionCognitiveServicesServiceInternal it will be used here
-	SubscriptionId plugin.TValue[string]
-	Accounts       plugin.TValue[[]any]
+	SubscriptionId             plugin.TValue[string]
+	Accounts                   plugin.TValue[[]any]
+	RaiExternalSafetyProviders plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionCognitiveServicesService creates a new instance of this resource
@@ -134788,6 +135742,22 @@ func (c *mqlAzureSubscriptionCognitiveServicesService) GetAccounts() *plugin.TVa
 		}
 
 		return c.accounts()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesService) GetRaiExternalSafetyProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RaiExternalSafetyProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService", c.__id, "raiExternalSafetyProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.raiExternalSafetyProviders()
 	})
 }
 
@@ -134849,6 +135819,8 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccount struct {
 	RaiBlocklists                          plugin.TValue[[]any]
 	EncryptionScopes                       plugin.TValue[[]any]
 	CapabilityHosts                        plugin.TValue[[]any]
+	ManagedNetworks                        plugin.TValue[[]any]
+	RaiToolLabels                          plugin.TValue[[]any]
 	PrivateEndpointConnections             plugin.TValue[[]any]
 	NetworkSecurityPerimeterConfigurations plugin.TValue[[]any]
 	RoleAssignments                        plugin.TValue[[]any]
@@ -135240,6 +136212,38 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccount) GetCapabilityHosts
 	})
 }
 
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccount) GetManagedNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account", c.__id, "managedNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedNetworks()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccount) GetRaiToolLabels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RaiToolLabels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account", c.__id, "raiToolLabels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.raiToolLabels()
+	})
+}
+
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccount) GetPrivateEndpointConnections() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.PrivateEndpointConnections, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -135546,6 +136550,9 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment struct {
 	RaiPolicy                plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy]
 	Model                    plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountModel]
 	SpilloverDeployment      plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment]
+	State                    plugin.TValue[string]
+	ServiceTier              plugin.TValue[string]
+	RoutingMode              plugin.TValue[string]
 	SystemMetadata           plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -135698,6 +136705,18 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) GetSpill
 	})
 }
 
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) GetServiceTier() *plugin.TValue[string] {
+	return &c.ServiceTier
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) GetRoutingMode() *plugin.TValue[string] {
+	return &c.RoutingMode
+}
+
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
 	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
 		if c.MqlRuntime.HasRecording {
@@ -135732,6 +136751,7 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountProject struct {
 	Endpoints         plugin.TValue[map[string]any]
 	Connections       plugin.TValue[[]any]
 	CapabilityHosts   plugin.TValue[[]any]
+	AgentApplications plugin.TValue[[]any]
 	SystemMetadata    plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -135845,6 +136865,22 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProject) GetCapabili
 		}
 
 		return c.capabilityHosts()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProject) GetAgentApplications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgentApplications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project", c.__id, "agentApplications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agentApplications()
 	})
 }
 
@@ -136121,15 +137157,20 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyInternal
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Mode             plugin.TValue[string]
-	PolicyType       plugin.TValue[string]
-	BasePolicyName   plugin.TValue[string]
-	ContentFilters   plugin.TValue[[]any]
-	CustomBlocklists plugin.TValue[[]any]
-	CustomTopics     plugin.TValue[[]any]
-	SystemMetadata   plugin.TValue[*mqlAzureSubscriptionSystemData]
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Mode                plugin.TValue[string]
+	PolicyType          plugin.TValue[string]
+	BasePolicyName      plugin.TValue[string]
+	ContentFilters      plugin.TValue[[]any]
+	CustomBlocklists    plugin.TValue[[]any]
+	CustomTopics        plugin.TValue[[]any]
+	SafetyProviders     plugin.TValue[[]any]
+	EgressDefaultAction plugin.TValue[string]
+	EgressMode          plugin.TValue[string]
+	EgressDescription   plugin.TValue[string]
+	EgressRules         plugin.TValue[[]any]
+	SystemMetadata      plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
 // createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy creates a new instance of this resource
@@ -136201,6 +137242,26 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetCustom
 	return &c.CustomTopics
 }
 
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetSafetyProviders() *plugin.TValue[[]any] {
+	return &c.SafetyProviders
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetEgressDefaultAction() *plugin.TValue[string] {
+	return &c.EgressDefaultAction
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetEgressMode() *plugin.TValue[string] {
+	return &c.EgressMode
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetEgressDescription() *plugin.TValue[string] {
+	return &c.EgressDescription
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetEgressRules() *plugin.TValue[[]any] {
+	return &c.EgressRules
+}
+
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
 	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
 		if c.MqlRuntime.HasRecording {
@@ -136227,6 +137288,7 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter s
 	Enabled           plugin.TValue[bool]
 	Blocking          plugin.TValue[bool]
 	SeverityThreshold plugin.TValue[string]
+	Action            plugin.TValue[string]
 }
 
 // createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter creates a new instance of this resource
@@ -136279,6 +137341,10 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilt
 
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter) GetSeverityThreshold() *plugin.TValue[string] {
 	return &c.SeverityThreshold
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter) GetAction() *plugin.TValue[string] {
+	return &c.Action
 }
 
 // mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyTopicRef for the azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef resource
@@ -137040,6 +138106,1178 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost) GetS
 
 		return c.systemMetadata()
 	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork for the azure.subscription.cognitiveServicesService.account.managedNetwork resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	IsolationMode            plugin.TValue[string]
+	ChangeableIsolationModes plugin.TValue[[]any]
+	Kind                     plugin.TValue[string]
+	FirewallSku              plugin.TValue[string]
+	FirewallPublicIpAddress  plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	ProvisioningState        plugin.TValue[string]
+	NetworkId                plugin.TValue[string]
+	OutboundRules            plugin.TValue[[]any]
+	SystemMetadata           plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.managedNetwork", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.managedNetwork"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetIsolationMode() *plugin.TValue[string] {
+	return &c.IsolationMode
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetChangeableIsolationModes() *plugin.TValue[[]any] {
+	return &c.ChangeableIsolationModes
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetFirewallSku() *plugin.TValue[string] {
+	return &c.FirewallSku
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetFirewallPublicIpAddress() *plugin.TValue[string] {
+	return &c.FirewallPublicIpAddress
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetNetworkId() *plugin.TValue[string] {
+	return &c.NetworkId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetOutboundRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OutboundRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.managedNetwork", c.__id, "outboundRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.outboundRules()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetwork) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.managedNetwork", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule for the azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRuleInternal
+	Id                               plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	Type                             plugin.TValue[string]
+	Category                         plugin.TValue[string]
+	Status                           plugin.TValue[string]
+	ErrorInformation                 plugin.TValue[string]
+	ParentRuleNames                  plugin.TValue[[]any]
+	FqdnDestination                  plugin.TValue[string]
+	PrivateEndpointServiceResourceId plugin.TValue[string]
+	PrivateEndpointSubresourceTarget plugin.TValue[string]
+	PrivateEndpointFqdns             plugin.TValue[[]any]
+	ServiceTag                       plugin.TValue[string]
+	ServiceTagAddressPrefixes        plugin.TValue[[]any]
+	ServiceTagPortRanges             plugin.TValue[string]
+	ServiceTagProtocol               plugin.TValue[string]
+	Action                           plugin.TValue[string]
+	SystemMetadata                   plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetErrorInformation() *plugin.TValue[string] {
+	return &c.ErrorInformation
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetParentRuleNames() *plugin.TValue[[]any] {
+	return &c.ParentRuleNames
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetFqdnDestination() *plugin.TValue[string] {
+	return &c.FqdnDestination
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetPrivateEndpointServiceResourceId() *plugin.TValue[string] {
+	return &c.PrivateEndpointServiceResourceId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetPrivateEndpointSubresourceTarget() *plugin.TValue[string] {
+	return &c.PrivateEndpointSubresourceTarget
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetPrivateEndpointFqdns() *plugin.TValue[[]any] {
+	return &c.PrivateEndpointFqdns
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetServiceTag() *plugin.TValue[string] {
+	return &c.ServiceTag
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetServiceTagAddressPrefixes() *plugin.TValue[[]any] {
+	return &c.ServiceTagAddressPrefixes
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetServiceTagPortRanges() *plugin.TValue[string] {
+	return &c.ServiceTagPortRanges
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetServiceTagProtocol() *plugin.TValue[string] {
+	return &c.ServiceTagProtocol
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountManagedNetworkOutboundRule) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel for the azure.subscription.cognitiveServicesService.account.raiToolLabel resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	ToolConnectionName plugin.TValue[string]
+	AccountLabels      plugin.TValue[map[string]any]
+	ProjectScopes      plugin.TValue[[]any]
+	Tags               plugin.TValue[map[string]any]
+	Etag               plugin.TValue[string]
+	SystemMetadata     plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiToolLabel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.raiToolLabel"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetToolConnectionName() *plugin.TValue[string] {
+	return &c.ToolConnectionName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetAccountLabels() *plugin.TValue[map[string]any] {
+	return &c.AccountLabels
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetProjectScopes() *plugin.TValue[[]any] {
+	return &c.ProjectScopes
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetEtag() *plugin.TValue[string] {
+	return &c.Etag
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabel) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiToolLabel", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope for the azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScopeInternal
+	Labels  plugin.TValue[map[string]any]
+	Project plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProject]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiToolLabelProjectScope) GetProject() *plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProject] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionCognitiveServicesServiceAccountProject](&c.Project, func() (*mqlAzureSubscriptionCognitiveServicesServiceAccountProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication for the azure.subscription.cognitiveServicesService.account.project.agentApplication resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	BaseUrl                 plugin.TValue[string]
+	IsEnabled               plugin.TValue[bool]
+	ProvisioningState       plugin.TValue[string]
+	AuthorizationScheme     plugin.TValue[string]
+	Agents                  plugin.TValue[[]any]
+	TrafficRoutingProtocol  plugin.TValue[string]
+	TrafficRoutingRules     plugin.TValue[[]any]
+	DefaultInstanceIdentity plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity]
+	AgentIdentityBlueprint  plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity]
+	Deployments             plugin.TValue[[]any]
+	Tags                    plugin.TValue[map[string]any]
+	SystemMetadata          plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.project.agentApplication"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetBaseUrl() *plugin.TValue[string] {
+	return &c.BaseUrl
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetAuthorizationScheme() *plugin.TValue[string] {
+	return &c.AuthorizationScheme
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetAgents() *plugin.TValue[[]any] {
+	return &c.Agents
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetTrafficRoutingProtocol() *plugin.TValue[string] {
+	return &c.TrafficRoutingProtocol
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetTrafficRoutingRules() *plugin.TValue[[]any] {
+	return &c.TrafficRoutingRules
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetDefaultInstanceIdentity() *plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity](&c.DefaultInstanceIdentity, func() (*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication", c.__id, "defaultInstanceIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity), nil
+			}
+		}
+
+		return c.defaultInstanceIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetAgentIdentityBlueprint() *plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity](&c.AgentIdentityBlueprint, func() (*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication", c.__id, "agentIdentityBlueprint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity), nil
+			}
+		}
+
+		return c.agentIdentityBlueprint()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplication) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity for the azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentityInternal it will be used here
+	Kind              plugin.TValue[string]
+	ManagementType    plugin.TValue[string]
+	PrincipalId       plugin.TValue[string]
+	ClientId          plugin.TValue[string]
+	TenantId          plugin.TValue[string]
+	Subject           plugin.TValue[string]
+	ProvisioningState plugin.TValue[string]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetManagementType() *plugin.TValue[string] {
+	return &c.ManagementType
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetPrincipalId() *plugin.TValue[string] {
+	return &c.PrincipalId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetClientId() *plugin.TValue[string] {
+	return &c.ClientId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetTenantId() *plugin.TValue[string] {
+	return &c.TenantId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationAgentIdentity) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule for the azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRuleInternal
+	RuleId            plugin.TValue[string]
+	Description       plugin.TValue[string]
+	TrafficPercentage plugin.TValue[int64]
+	Deployment        plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) GetRuleId() *plugin.TValue[string] {
+	return &c.RuleId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) GetTrafficPercentage() *plugin.TValue[int64] {
+	return &c.TrafficPercentage
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationTrafficRoutingRule) GetDeployment() *plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment](&c.Deployment, func() (*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule", c.__id, "deployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment), nil
+			}
+		}
+
+		return c.deployment()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment for the azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeploymentInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	DeploymentId      plugin.TValue[string]
+	DisplayName       plugin.TValue[string]
+	Description       plugin.TValue[string]
+	DeploymentType    plugin.TValue[string]
+	State             plugin.TValue[string]
+	ProvisioningState plugin.TValue[string]
+	Protocols         plugin.TValue[[]any]
+	Agents            plugin.TValue[[]any]
+	MinReplicas       plugin.TValue[int64]
+	MaxReplicas       plugin.TValue[int64]
+	Tags              plugin.TValue[map[string]any]
+	SystemMetadata    plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetDeploymentId() *plugin.TValue[string] {
+	return &c.DeploymentId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetDeploymentType() *plugin.TValue[string] {
+	return &c.DeploymentType
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetAgents() *plugin.TValue[[]any] {
+	return &c.Agents
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetMinReplicas() *plugin.TValue[int64] {
+	return &c.MinReplicas
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetMaxReplicas() *plugin.TValue[int64] {
+	return &c.MaxReplicas
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountProjectAgentApplicationDeployment) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider for the azure.subscription.cognitiveServicesService.raiExternalSafetyProvider resource
+type mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProviderInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	ProviderId      plugin.TValue[string]
+	ProviderName    plugin.TValue[string]
+	Mode            plugin.TValue[string]
+	Url             plugin.TValue[string]
+	KeyVaultUri     plugin.TValue[string]
+	SecretName      plugin.TValue[string]
+	Secret          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
+	ManagedIdentity plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	LastModifiedAt  plugin.TValue[*time.Time]
+	Tags            plugin.TValue[map[string]any]
+	Etag            plugin.TValue[string]
+	SystemMetadata  plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.raiExternalSafetyProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.raiExternalSafetyProvider"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetProviderId() *plugin.TValue[string] {
+	return &c.ProviderId
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetProviderName() *plugin.TValue[string] {
+	return &c.ProviderName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetKeyVaultUri() *plugin.TValue[string] {
+	return &c.KeyVaultUri
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetSecretName() *plugin.TValue[string] {
+	return &c.SecretName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.Secret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.raiExternalSafetyProvider", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetManagedIdentity() *plugin.TValue[string] {
+	return &c.ManagedIdentity
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetEtag() *plugin.TValue[string] {
+	return &c.Etag
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.raiExternalSafetyProvider", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider for the azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProviderInternal it will be used here
+	SafetyProviderName plugin.TValue[string]
+	Source             plugin.TValue[string]
+	Blocking           plugin.TValue[bool]
+	Provider           plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) GetSafetyProviderName() *plugin.TValue[string] {
+	return &c.SafetyProviderName
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) GetBlocking() *plugin.TValue[bool] {
+	return &c.Blocking
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider) GetProvider() *plugin.TValue[*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider](&c.Provider, func() (*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider", c.__id, "provider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionCognitiveServicesServiceRaiExternalSafetyProvider), nil
+			}
+		}
+
+		return c.provider()
+	})
+}
+
+// mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule for the azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule resource
+type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRuleInternal it will be used here
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	RuleType         plugin.TValue[string]
+	ActionType       plugin.TValue[string]
+	MatchHost        plugin.TValue[string]
+	MatchPath        plugin.TValue[string]
+	RewriteScheme    plugin.TValue[string]
+	RewriteHost      plugin.TValue[string]
+	RewritePath      plugin.TValue[string]
+	HeaderTransforms plugin.TValue[[]any]
+}
+
+// createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule creates a new instance of this resource
+func createAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) MqlName() string {
+	return "azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule"
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetRuleType() *plugin.TValue[string] {
+	return &c.RuleType
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetMatchHost() *plugin.TValue[string] {
+	return &c.MatchHost
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetMatchPath() *plugin.TValue[string] {
+	return &c.MatchPath
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetRewriteScheme() *plugin.TValue[string] {
+	return &c.RewriteScheme
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetRewriteHost() *plugin.TValue[string] {
+	return &c.RewriteHost
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetRewritePath() *plugin.TValue[string] {
+	return &c.RewritePath
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule) GetHeaderTransforms() *plugin.TValue[[]any] {
+	return &c.HeaderTransforms
 }
 
 // mqlAzureSubscriptionSentinelService for the azure.subscription.sentinelService resource

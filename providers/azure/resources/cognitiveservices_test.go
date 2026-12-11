@@ -13,7 +13,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v3"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -215,4 +215,59 @@ func TestGetRaiPolicy(t *testing.T) {
 		assert.True(t, isAzureAccessDenied(err))
 		assert.Nil(t, pol)
 	})
+}
+
+func TestRaiPolicyToMql(t *testing.T) {
+	const policyId = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/a/raiPolicies/p"
+	// Synthetic: documented 2026-11-01 policy shape, plus a customTopics key an
+	// older api-version returned; no target showed this.
+	var pol armcognitiveservices.RaiPolicy
+	require.NoError(t, pol.UnmarshalJSON([]byte(`{"id":"`+policyId+`","name":"p","properties":{"mode":"Blocking","type":"UserManaged",
+		"contentFilters":[{"name":"Hate","source":"Prompt","enabled":true,"blocking":true,"action":"HITL"},{"name":"Violence","source":"Completion","enabled":true}],
+		"customTopics":[{"topicName":"t","source":"Prompt","blocking":true}],
+		"safetyProviders":[{"safetyProviderName":"acme","source":"PreToolCall","blocking":true}],
+		"egressPolicy":{"defaultAction":"Deny","mode":"Audit","rules":[{"name":"allow-openai","ruleType":"Fqdn","match":{"host":"*.openai.com"},"action":{"actionType":"Allow"}},{"name":"proxy","ruleType":"Fqdn","match":{"host":"api.example.invalid","path":"/v1/*"},"action":{"actionType":"Rewrite","rewrite":{"scheme":"https","host":"proxy.example.invalid"}}}]}}}`)))
+
+	got, err := raiPolicyToMql(cacheIDTestRuntime(), &pol)
+	require.NoError(t, err)
+
+	// customTopics is no longer read from the response, whatever it carries.
+	assert.Empty(t, got.CustomTopics.Data)
+
+	require.Len(t, got.ContentFilters.Data, 2)
+	hate := got.ContentFilters.Data[0].(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter)
+	assert.Equal(t, "HITL", hate.Action.Data)
+	violence := got.ContentFilters.Data[1].(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter)
+	assert.NotZero(t, violence.Action.State&plugin.StateIsNull)
+
+	require.Len(t, got.SafetyProviders.Data, 1)
+	sp := got.SafetyProviders.Data[0].(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicySafetyProvider)
+	assert.Equal(t, "acme", sp.SafetyProviderName.Data)
+	assert.Equal(t, "PreToolCall", sp.Source.Data)
+	assert.True(t, sp.Blocking.Data)
+
+	assert.Equal(t, "Deny", got.EgressDefaultAction.Data)
+	assert.Equal(t, "Audit", got.EgressMode.Data)
+	require.Len(t, got.EgressRules.Data, 2)
+	allow := got.EgressRules.Data[0].(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule)
+	assert.Equal(t, "Allow", allow.ActionType.Data)
+	assert.Equal(t, "*.openai.com", allow.MatchHost.Data)
+	assert.NotZero(t, allow.MatchPath.State&plugin.StateIsNull)
+	proxy := got.EgressRules.Data[1].(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyEgressRule)
+	assert.Equal(t, "Rewrite", proxy.ActionType.Data)
+	assert.Equal(t, "https", proxy.RewriteScheme.Data)
+	assert.Equal(t, "proxy.example.invalid", proxy.RewriteHost.Data)
+	assert.Equal(t, "/v1/*", proxy.MatchPath.Data)
+}
+
+func TestRaiPolicyToMqlWithoutEgressPolicy(t *testing.T) {
+	// Synthetic: a policy without an egress policy reports null, not "Allow"; no target showed this.
+	got, err := raiPolicyToMql(cacheIDTestRuntime(), &armcognitiveservices.RaiPolicy{
+		ID:         to.Ptr("/subscriptions/s/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/a/raiPolicies/plain"),
+		Properties: &armcognitiveservices.RaiPolicyProperties{},
+	})
+	require.NoError(t, err)
+	assert.NotZero(t, got.EgressDefaultAction.State&plugin.StateIsNull)
+	assert.NotZero(t, got.EgressMode.State&plugin.StateIsNull)
+	assert.Empty(t, got.EgressRules.Data)
 }

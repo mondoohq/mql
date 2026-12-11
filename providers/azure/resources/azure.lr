@@ -22215,6 +22215,8 @@ private azure.subscription.cognitiveServicesService {
   subscriptionId string
   // Azure AI Services accounts in the subscription
   accounts() []azure.subscription.cognitiveServicesService.account
+  // Responsible AI external safety providers registered in the subscription
+  raiExternalSafetyProviders() []azure.subscription.cognitiveServicesService.raiExternalSafetyProvider
 }
 
 // Azure AI Services account
@@ -22374,6 +22376,10 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   encryptionScopes() []azure.subscription.cognitiveServicesService.account.encryptionScope
   // Capability hosts backing the account's agents
   capabilityHosts() []azure.subscription.cognitiveServicesService.account.capabilityHost
+  // Managed networks the account's agents and compute run in, with their outbound isolation mode
+  managedNetworks() []azure.subscription.cognitiveServicesService.account.managedNetwork
+  // Responsible AI labels attached to the account's agent tool connections
+  raiToolLabels() []azure.subscription.cognitiveServicesService.account.raiToolLabel
   // Private endpoint connections to the account
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Network security perimeter configurations associated with the account
@@ -22511,6 +22517,15 @@ azure.subscription.cognitiveServicesService.account.deployment @defaults("name m
   // the application's traffic. Null when no spillover is configured or the
   // named deployment no longer exists on the account.
   spilloverDeployment() azure.subscription.cognitiveServicesService.account.deployment
+  // Whether the deployment accepts inference requests
+  //
+  // "Running" serves requests; "Paused" stops inference while keeping the
+  // deployment's configuration. Null when Azure does not report a state.
+  state string
+  // Service tier requests are processed at ("Default" or "Priority"); null when not set
+  serviceTier string
+  // Routing mode of a model-router deployment ("Balanced", "Quality", or "Cost"); null for other deployments
+  routingMode string
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -22554,6 +22569,8 @@ azure.subscription.cognitiveServicesService.account.project @defaults("name disp
   connections() []azure.subscription.cognitiveServicesService.account.project.connection
   // Capability hosts backing the project's agents
   capabilityHosts() []azure.subscription.cognitiveServicesService.account.capabilityHost
+  // Agent applications published from the project
+  agentApplications() []azure.subscription.cognitiveServicesService.account.project.agentApplication
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -22578,11 +22595,11 @@ private azure.subscription.cognitiveServicesService.account.project.connection @
   name string
   // What the connection points to
   //
-  // Examples include "AzureOpenAI", "OpenAI", "Serverless", "ManagedOnlineEndpoint", "CognitiveSearch", "CognitiveService", "ApiKey", and "CustomKeys" (the category used for Model Context Protocol tool servers).
+  // Examples include "AzureOpenAI", "OpenAI", "Serverless", "ManagedOnlineEndpoint", "CognitiveSearch", "CognitiveService", "AzureKeyVault", "RemoteTool", "RemoteA2A", "GroundingWithBingSearch", "ApiKey", and "CustomKeys" (the category used for Model Context Protocol tool servers).
   category string
   // Authentication type
   //
-  // One of "AAD", "ApiKey", "AccessKey", "AccountKey", "CustomKeys", "ManagedIdentity", "None", "OAuth2", "PAT", "SAS", "ServicePrincipal", or "UsernamePassword".
+  // One of "AAD", "AccountManagedIdentity", "AgentUserImpersonation", "AgenticIdentityToken", "AgenticUser", "ApiKey", "AccessKey", "AccountKey", "CustomKeys", "DelegatedSAS", "ManagedIdentity", "None", "OAuth2", "PAT", "ProjectManagedIdentity", "SAS", "ServicePrincipal", "UserEntraToken", or "UsernamePassword".
   authType string
   // Endpoint URL the connection targets
   target string
@@ -22626,11 +22643,11 @@ private azure.subscription.cognitiveServicesService.account.connection @defaults
   name string
   // What the connection points to
   //
-  // Examples include "AzureOpenAI", "OpenAI", "Serverless", "ManagedOnlineEndpoint", "CognitiveSearch", "CognitiveService", "ApiKey", and "CustomKeys" (the category used for Model Context Protocol tool servers).
+  // Examples include "AzureOpenAI", "OpenAI", "Serverless", "ManagedOnlineEndpoint", "CognitiveSearch", "CognitiveService", "AzureKeyVault", "RemoteTool", "RemoteA2A", "GroundingWithBingSearch", "ApiKey", and "CustomKeys" (the category used for Model Context Protocol tool servers).
   category string
   // Authentication type
   //
-  // One of "AAD", "ApiKey", "AccessKey", "AccountKey", "CustomKeys", "ManagedIdentity", "None", "OAuth2", "PAT", "SAS", "ServicePrincipal", or "UsernamePassword".
+  // One of "AAD", "AccountManagedIdentity", "AgentUserImpersonation", "AgenticIdentityToken", "AgenticUser", "ApiKey", "AccessKey", "AccountKey", "CustomKeys", "DelegatedSAS", "ManagedIdentity", "None", "OAuth2", "PAT", "ProjectManagedIdentity", "SAS", "ServicePrincipal", "UserEntraToken", or "UsernamePassword".
   authType string
   // Endpoint URL the connection targets
   target string
@@ -22679,10 +22696,23 @@ private azure.subscription.cognitiveServicesService.account.raiPolicy @defaults(
   // Custom RAI topic references attached to the policy
   //
   // Deprecated, please use raiTopics on the account. Azure stops reporting the
-  // topics a policy applies from api-version 2026-11-01 on, so this list cannot
-  // be read once the provider moves to that version. The account's raiTopics
-  // lists every custom topic but not which policy applies it.
+  // topics a policy applies from api-version 2026-11-01 on, which this provider
+  // reads, so this list is always empty. The account's raiTopics lists every
+  // custom topic but not which policy applies it.
   customTopics @maturity("deprecated") []azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef
+  // External safety providers the policy sends content to
+  safetyProviders []azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider
+  // Action applied to agent egress traffic no egress rule matches
+  //
+  // "Deny" blocks unmatched traffic and "Allow" lets it through. Null when the
+  // policy has no egress policy.
+  egressDefaultAction string
+  // Whether egress rules are enforced or only audited ("Enforced" or "Audit"); null when the policy has no egress policy
+  egressMode string
+  // Description of the egress policy
+  egressDescription string
+  // Ordered egress rules controlling which external endpoints sandboxed agents can reach
+  egressRules []azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -22705,6 +22735,11 @@ private azure.subscription.cognitiveServicesService.account.raiPolicy.contentFil
   blocking bool
   // Severity level at which the filter trips ("Low", "Medium", or "High"); empty when not set
   severityThreshold string
+  // Action taken on matching content
+  //
+  // One of "BLOCKING", "ANNOTATING", "RETRY", "HITL" (held for human review),
+  // or "None". Null when the policy does not set one.
+  action string
 }
 
 // Custom RAI topic reference on a Responsible AI policy
@@ -22947,6 +22982,335 @@ private azure.subscription.cognitiveServicesService.account.capabilityHost @defa
   tags map[string]string
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// Managed network of an Azure AI Services account
+//
+// Microsoft-managed virtual network that the account's agents and compute
+// run in, selected by `name`. `isolationMode` is the data-exfiltration
+// control: "Disabled" leaves the managed network off, "AllowInternetOutbound"
+// lets workloads reach any internet address, and "AllowOnlyApprovedOutbound"
+// limits outbound traffic to the destinations in `outboundRules`. `status`
+// reports whether the network is active, `firewallSku` the Azure Firewall tier
+// that enforces FQDN rules, and `kind` the managed network generation.
+private azure.subscription.cognitiveServicesService.account.managedNetwork @defaults("name isolationMode status") {
+  // Managed network resource ID
+  id string
+  // Managed network name, used as the selection key
+  name string
+  // Outbound isolation mode
+  //
+  // One of "Disabled", "AllowInternetOutbound", or "AllowOnlyApprovedOutbound".
+  // Only "AllowOnlyApprovedOutbound" stops workloads from sending data to
+  // destinations no outbound rule approves.
+  isolationMode string
+  // Isolation modes the network can still be switched to
+  changeableIsolationModes []string
+  // Managed network generation ("V1" or "V2"); V2 adds granular access controls and cannot be switched back to V1
+  kind string
+  // Azure Firewall SKU that enforces FQDN outbound rules ("Basic" or "Standard")
+  firewallSku string
+  // Public IP address assigned to the Azure Firewall
+  firewallPublicIpAddress string
+  // Whether the managed network is provisioned and in use ("Active" or "Inactive")
+  status string
+  // Provisioning state of the managed network (for example "Succeeded", "Failed", or "Deferred")
+  provisioningState string
+  // Identifier Azure assigns to the provisioned network
+  networkId string
+  // Outbound rules approving destinations the network's workloads may reach
+  outboundRules() []azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Outbound rule of an Azure AI Services managed network
+//
+// Single destination that workloads in the managed network may reach,
+// selected by `name`. `type` decides which destination fields apply: an FQDN
+// rule sets `fqdnDestination`, a private endpoint rule sets the
+// `privateEndpoint*` fields, and a service tag rule sets the `serviceTag*`
+// fields and `action`. `category` separates rules Azure requires or
+// recommends from the ones a user defined, and `status` whether the rule is
+// in effect.
+private azure.subscription.cognitiveServicesService.account.managedNetwork.outboundRule @defaults("name type category status") {
+  // Outbound rule resource ID
+  id string
+  // Rule name, used as the selection key
+  name string
+  // Rule type ("FQDN", "PrivateEndpoint", or "ServiceTag")
+  type string
+  // Who defined the rule ("Required", "Recommended", "UserDefined", or "Dependency")
+  category string
+  // Rule status ("Active", "Inactive", "Provisioning", "Deleting", or "Failed")
+  status string
+  // Error reported for the rule when its status is "Failed"
+  errorInformation string
+  // Names of the rules that caused Azure to add this one
+  parentRuleNames []string
+  // Fully qualified domain name an FQDN rule allows; null for other rule types
+  fqdnDestination string
+  // Resource ID of the service a private endpoint rule connects to; null for other rule types
+  privateEndpointServiceResourceId string
+  // Sub-resource of the target service a private endpoint rule connects to (for example "blob" or "vault")
+  privateEndpointSubresourceTarget string
+  // Fully qualified domain names served through a private endpoint rule
+  privateEndpointFqdns []string
+  // Azure service tag a service tag rule targets; null for other rule types
+  serviceTag string
+  // Address prefixes a service tag rule targets instead of its service tag
+  serviceTagAddressPrefixes []string
+  // Destination port ranges of a service tag rule
+  serviceTagPortRanges string
+  // Network protocol of a service tag rule (for example "TCP")
+  serviceTagProtocol string
+  // Action of a service tag rule ("Allow" or "Deny"); null for other rule types, which only allow
+  action string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Responsible AI tool label on an Azure AI Services account
+//
+// Labels attached to one agent tool connection, selected by `name`, which
+// Responsible AI policies use to decide how calls through that tool are
+// filtered. `toolConnectionName` names the tool (for example "Web_Search"),
+// `accountLabels` holds the labels that apply across the account, and
+// `projectScopes` the labels that apply in individual projects.
+private azure.subscription.cognitiveServicesService.account.raiToolLabel @defaults("name toolConnectionName") {
+  // Tool label resource ID
+  id string
+  // Tool label name, used as the selection key
+  name string
+  // Name of the tool connection the labels apply to
+  toolConnectionName string
+  // Labels that apply to the tool across the account
+  accountLabels map[string]string
+  // Labels that apply to the tool in individual projects
+  projectScopes []azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope
+  // Tool label tags
+  tags map[string]string
+  // ETag used for concurrency control on updates
+  etag string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Project-level labels of a Responsible AI tool label
+private azure.subscription.cognitiveServicesService.account.raiToolLabel.projectScope @defaults("labels") {
+  // Labels that apply to the tool in the project
+  labels map[string]string
+  // Project the labels apply to; null when the project no longer exists on the account
+  project() azure.subscription.cognitiveServicesService.account.project
+}
+
+// Agent application in an Azure AI Foundry project
+//
+// Published agent application, selected by `name`, that exposes a project's
+// agents at its own invocation endpoint (`baseUrl`). `authorizationScheme`
+// decides who may call it, `defaultInstanceIdentity` and
+// `agentIdentityBlueprint` the Microsoft Entra identities the agents run
+// as, `isEnabled` whether it accepts calls, and `deployments` the agent
+// deployments serving its traffic, split as `trafficRoutingRules` describe.
+private azure.subscription.cognitiveServicesService.account.project.agentApplication @defaults("name displayName isEnabled authorizationScheme") {
+  // Agent application resource ID
+  id string
+  // Application name, used as the selection key
+  name string
+  // Display name of the application
+  displayName string
+  // Application description
+  description string
+  // Invocation endpoint of the application
+  baseUrl string
+  // Whether the application is enabled and accepts calls
+  isEnabled bool
+  // Provisioning state of the application (for example "Succeeded", "Creating", or "Failed")
+  provisioningState string
+  // Authorization scheme that decides who may call the application
+  //
+  // One of "Default" (Azure role-based access on the application),
+  // "OrganizationScope" (shared with the whole organization), "Channels"
+  // (callers through published channels), or "Custom".
+  authorizationScheme string
+  // Agents that make up the application, each with its agentId and agentName
+  agents []dict
+  // Method used to split traffic across the application's deployments (for example "FixedRatio")
+  trafficRoutingProtocol string
+  // Rules that split the application's traffic across its deployments
+  trafficRoutingRules []azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule
+  // Default Microsoft Entra agent identity the application's agents run as
+  defaultInstanceIdentity() azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity
+  // Microsoft Entra agent identity blueprint of the application
+  agentIdentityBlueprint() azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity
+  // Agent deployments serving the application
+  deployments() []azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment
+  // Application tags
+  tags map[string]string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Microsoft Entra identity of an agent application
+//
+// Identity an agent application or its agents act as, keyed by
+// `principalId`. `kind` says what sort of Entra identity it is and
+// `managementType` whether Azure manages its lifecycle.
+private azure.subscription.cognitiveServicesService.account.project.agentApplication.agentIdentity @defaults("kind principalId") {
+  // Kind of Entra identity ("AgentBlueprint", "AgentInstance", "AgenticUser", "Managed", or "None")
+  kind string
+  // Who manages the identity's lifecycle ("System", "User", or "None")
+  managementType string
+  // Principal (object) ID of the identity
+  principalId string
+  // Client (application) ID of the identity
+  clientId string
+  // Tenant ID of the identity
+  tenantId string
+  // Subject of the identity assignment
+  subject string
+  // Provisioning state of the identity (for example "Succeeded" or "Failed")
+  provisioningState string
+}
+
+// Traffic routing rule of an agent application
+private azure.subscription.cognitiveServicesService.account.project.agentApplication.trafficRoutingRule @defaults("ruleId trafficPercentage") {
+  // Rule identifier
+  ruleId string
+  // Rule description
+  description string
+  // Percentage of the application's traffic routed to the deployment
+  trafficPercentage int
+  // Agent deployment that receives the traffic; null when it no longer exists
+  deployment() azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment
+}
+
+// Agent deployment of an agent application
+//
+// Running instance of one or more agent versions behind an agent
+// application, selected by `name`. `deploymentType` says where the agents
+// run ("Hosted" on Azure-managed containers, "Managed", or "Custom"),
+// `state` whether they are running, `protocols` the protocols the deployment
+// exposes to callers, and `agents` the agent versions it serves.
+private azure.subscription.cognitiveServicesService.account.project.agentApplication.deployment @defaults("name deploymentType state") {
+  // Agent deployment resource ID
+  id string
+  // Deployment name, used as the selection key
+  name string
+  // Identifier of the deployment, referenced by the application's traffic routing rules
+  deploymentId string
+  // Display name of the deployment
+  displayName string
+  // Deployment description
+  description string
+  // Where the agents run ("Custom", "Hosted", or "Managed")
+  deploymentType string
+  // Operational state of the deployment
+  //
+  // One of "Running", "Starting", "Stopping", "Stopped", "Updating",
+  // "Failed", "Deleting", or "Deleted".
+  state string
+  // Provisioning state of the deployment (for example "Succeeded", "Creating", or "Failed")
+  provisioningState string
+  // Protocols the deployment exposes to callers ("A2A", "Agent", or "Responses")
+  protocols []string
+  // Agent versions the deployment serves, each with its agentId, agentName, and agentVersion
+  agents []dict
+  // Minimum number of replicas of a hosted deployment; null for other deployment types
+  minReplicas int
+  // Maximum number of replicas of a hosted deployment; null for other deployment types
+  maxReplicas int
+  // Deployment tags
+  tags map[string]string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Responsible AI external safety provider in a subscription
+//
+// External content-safety service, selected by `name`, that Responsible AI
+// policies can send prompts and completions to through its webhook `url`.
+// `mode` reports whether calls wait for its verdict, and `secret` resolves
+// the Key Vault secret holding the API key the webhook is called with.
+private azure.subscription.cognitiveServicesService.raiExternalSafetyProvider @defaults("name providerName mode") {
+  // Safety provider resource ID
+  id string
+  // Safety provider resource name, used as the selection key
+  name string
+  // Unique identifier of the safety provider
+  providerId string
+  // Name of the safety provider
+  providerName string
+  // Whether calls wait for the provider's verdict (for example "sync" or "async")
+  mode string
+  // Webhook URL prompts and completions are sent to
+  url string
+  // URI of the Key Vault holding the provider's API key
+  keyVaultUri string
+  // Name of the Key Vault secret holding the provider's API key
+  secretName string
+  // Key Vault secret holding the provider's API key; null when no secret is configured
+  secret() azure.subscription.keyVaultService.secret
+  // Managed identity used to read the Key Vault secret
+  managedIdentity string
+  // When the safety provider was created
+  createdAt time
+  // When the safety provider was last modified
+  lastModifiedAt time
+  // Safety provider tags
+  tags map[string]string
+  // ETag used for concurrency control on updates
+  etag string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// External safety provider attached to a Responsible AI policy
+private azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider @defaults("safetyProviderName source blocking") {
+  // Name of the external safety provider
+  safetyProviderName string
+  // Content the provider checks (for example "Prompt", "Completion", "PreToolCall", or "PostRun")
+  source string
+  // Whether the provider's verdict blocks the request
+  blocking bool
+  // External safety provider in the subscription; null when no provider of that name exists
+  provider() azure.subscription.cognitiveServicesService.raiExternalSafetyProvider
+}
+
+// Egress rule of a Responsible AI policy
+//
+// Single rule of a policy's egress policy, selected by `name`, controlling
+// which external endpoints sandboxed agents may reach. Rules are evaluated
+// in order and the first match wins. `actionType` is what happens to
+// matching traffic: "Allow", "Deny", "Transform" (rewrite headers), or
+// "Rewrite" (send it to another destination, given by the `rewrite*`
+// fields).
+private azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule @defaults("name actionType matchHost") {
+  // Rule name, unique within the policy
+  name string
+  // Rule description
+  description string
+  // How the match criteria are read (for example "Fqdn")
+  ruleType string
+  // Action applied to matching traffic ("Allow", "Deny", "Transform", or "Rewrite")
+  actionType string
+  // Host pattern the rule matches, in DNS wildcard syntax; empty matches every host
+  matchHost string
+  // Path prefix the rule matches; empty matches every path
+  matchPath string
+  // Scheme a Rewrite rule sends traffic with ("http" or "https")
+  rewriteScheme string
+  // Host a Rewrite rule sends traffic to
+  rewriteHost string
+  // Path a Rewrite rule sends traffic to
+  rewritePath string
+  // Header changes applied to matching traffic
+  //
+  // Each entry has the header `name` and the `operation` ("Insert", "Set", or
+  // "Remove"), and, when the value comes from a reference, the `secretId`,
+  // `secretKey`, or `managedIdentityResource` it is resolved from and its
+  // `format`. Literal header values are never returned by Azure.
+  headerTransforms []dict
 }
 
 // Microsoft Sentinel
