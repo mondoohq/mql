@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	aci "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,13 +58,13 @@ func TestWithLegacyAzureFileIdentityKey(t *testing.T) {
 		// volumes of other types and a nil entry; no target showed this.
 		dicts := volumeDicts(t, []*aci.Volume{
 			{
-				Name: new("share"),
+				Name: to.Ptr("share"),
 				AzureFile: &aci.AzureFileVolume{
-					ShareName:          new("data"),
-					StorageAccountName: new("acct"),
+					ShareName:          to.Ptr("data"),
+					StorageAccountName: to.Ptr("acct"),
 				},
 			},
-			{Name: new("scratch"), EmptyDir: map[string]any{}},
+			{Name: to.Ptr("scratch"), EmptyDir: map[string]any{}},
 			nil,
 		})
 		require.Len(t, dicts, 3)
