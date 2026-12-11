@@ -203,6 +203,14 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			bomPkg.Scope = cyclonedx.ScopeExcluded
 		}
 		bomPkg.Properties = packageProperties(pkg)
+		if ccx.opts.IncludeEvidence {
+			if network := networkEvidenceProperties(pkg); len(network) > 0 {
+				if bomPkg.Properties == nil {
+					bomPkg.Properties = &[]cyclonedx.Property{}
+				}
+				*bomPkg.Properties = append(*bomPkg.Properties, network...)
+			}
+		}
 		if len(pkg.Hashes) > 0 {
 			hashes := make([]cyclonedx.Hash, 0, len(pkg.Hashes))
 			for _, h := range pkg.Hashes {
@@ -385,6 +393,10 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 					Value: e.Location,
 				})
 			}
+		}
+
+		if ccx.opts.IncludeEvidence && component.Type != cyclonedx.ComponentTypeOS {
+			pkg.EvidenceList = append(pkg.EvidenceList, networkEvidenceFromProperties(component.Properties)...)
 		}
 
 		switch component.Type {

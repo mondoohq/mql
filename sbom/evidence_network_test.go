@@ -1,9 +1,11 @@
-// Copyright Mondoo, Inc. 2026
+// Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
 package sbom
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,4 +59,63 @@ func TestPackageNetworkServices(t *testing.T) {
 		{Host: "203.0.113.7", Port: 22, Transport: "tcp"},
 		{Host: "www.example.com", Port: 443, Transport: "tcp"},
 	}, p.NetworkServices())
+}
+
+func networkEvidenceSbom() *Sbom {
+	return &Sbom{
+		Asset: &Asset{Name: "www.example.com", Platform: &Platform{Name: "host"}},
+		Packages: []*Package{{
+			Name:    "nginx",
+			Version: "1.18.0",
+			Purl:    "pkg:generic/nginx@1.18.0",
+			Type:    "generic",
+			EvidenceList: []*Evidence{
+				NewNetworkEvidence("www.example.com", 443, "tcp"),
+				NewNetworkEvidence("2001:db8::7", 8443, "tcp"),
+			},
+		}},
+	}
+}
+
+// Network evidence leaves CycloneDX as properties, never as an occurrence: an
+// occurrence location is a file path to every other reader.
+func TestCycloneDXNetworkEvidence(t *testing.T) {
+	cdx := NewCycloneDX(FormatCycloneDxJSON)
+	cdx.ApplyOptions(WithEvidence())
+	var buf bytes.Buffer
+	require.NoError(t, cdx.Render(&buf, networkEvidenceSbom()))
+	assert.NotContains(t, buf.String(), `"occurrences"`)
+	assert.Contains(t, buf.String(), `"mondoo:evidence:network"`)
+
+	out, err := cdx.Parse(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	var nginx *Package
+	for _, p := range out.Packages {
+		if p.Name == "nginx" {
+			nginx = p
+		}
+	}
+	require.NotNil(t, nginx)
+	assert.Equal(t, []NetworkService{
+		{Host: "www.example.com", Port: 443, Transport: "tcp"},
+		{Host: "2001:db8::7", Port: 8443, Transport: "tcp"},
+	}, nginx.NetworkServices())
+	for _, e := range nginx.GetEvidenceList() {
+		assert.Equal(t, EvidenceType_EVIDENCE_TYPE_NETWORK, e.GetType())
+	}
+}
+
+func TestCycloneDXNetworkEvidenceNeedsEvidenceOption(t *testing.T) {
+	cdx := NewCycloneDX(FormatCycloneDxJSON)
+	var buf bytes.Buffer
+	require.NoError(t, cdx.Render(&buf, networkEvidenceSbom()))
+	assert.NotContains(t, buf.String(), "mondoo:evidence:network")
+}
+
+func TestSpdxPackageCommentNetworkEvidence(t *testing.T) {
+	got := spdxPackageComment(networkEvidenceSbom().Packages[0])
+	assert.Equal(t, strings.Join([]string{
+		"mondoo:evidence:network: www.example.com:443/tcp",
+		"mondoo:evidence:network: [2001:db8::7]:8443/tcp",
+	}, "\n"), got)
 }
