@@ -183,7 +183,8 @@ func (x *mqlPackage) windows() (*mqlPackageWindows, error) {
 
 // installUser resolves the SID that reported this package (installScope ==
 // "user") to a local user account, or on macOS the account name whose home
-// directory holds the application bundle. Matched on SID only -- the same
+// directory holds the application bundle, or for a nix package from a devenv
+// shell the account name that built the shell. A SID is matched on SID only -- the same
 // precedent as windows.logonSession.user (windows_logonsession.go): an
 // account name is not unique across a machine and the domains it trusts.
 // Null when installUserSid is empty (machine-scope, or a backend with no
@@ -210,10 +211,11 @@ func (x *mqlPackage) installUser() (*mqlUser, error) {
 		return nil, list.Error
 	}
 
-	// A macOS bundle is attributed to the home directory it is in, so its
-	// backing value is an account name rather than a SID; macOS accounts
-	// carry no SID to match on.
-	byName := x.Format.Data == packages.MacosPkgFormat
+	// A macOS bundle is attributed to the home directory it is in, and a nix
+	// package from a devenv shell to the account that built the shell, so
+	// their backing value is an account name rather than a SID; macOS and
+	// Linux accounts carry no SID to match on.
+	byName := x.Format.Data == packages.MacosPkgFormat || x.Format.Data == packages.NixPkgFormat
 	for _, entry := range list.Data {
 		usr, ok := entry.(*mqlUser)
 		if !ok {
