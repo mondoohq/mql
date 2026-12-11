@@ -174,13 +174,14 @@ func valuePaths(m map[string]any, prefix string) []string {
 // credential, such as a signed download token). A string without "://" is a
 // path and is returned unchanged.
 //
-// The URL is not run through url.Parse: a password holding '/' or '@'
-// (`https://user:pa/ss@host/x`) can parse with the credential in Host or
-// Path. Instead the query and fragment are cut first, and everything up to
-// the last '@' after the scheme is treated as user info and dropped. A
-// trailing OCI digest (`@sha256:<hex>`) is kept. When the shape is still
-// unclear (an invalid scheme, nothing left for a host) the location is
-// replaced with a placeholder.
+// The URL is not run through url.Parse: a password holding '/', '@', '?' or
+// '#' (`https://user:pa/ss@host/x`) can parse with the credential in Host or
+// Path. Instead everything up to the last '@' after the scheme is treated as
+// user info and dropped, and only then the query and fragment are cut. A '?'
+// or '#' ahead of that '@' makes the split ambiguous, so the location is
+// replaced with a placeholder, as it is for an invalid scheme or when nothing
+// is left for a host. A trailing OCI digest (`@sha256:<hex>`) on a reference
+// with a repository path is kept when no other '@' comes before it.
 func RedactLocation(s string) string {
 	scheme, rest, ok := strings.Cut(s, "://")
 	if !ok {
@@ -189,25 +190,30 @@ func RedactLocation(s string) string {
 	if !validScheme(scheme) {
 		return redactedLocation
 	}
+	redacted := scheme + "://" + redactedLocation
+
+	lastAt := strings.LastIndex(rest, "@")
+	if lastAt >= 0 && strings.ContainsAny(rest[:lastAt], "?#") {
+		return redacted
+	}
+
+	digest := ""
+	if m := ociDigestSuffix.FindStringIndex(rest); m != nil && strings.Contains(rest[:m[0]], "/") {
+		if strings.Contains(rest[:m[0]], "@") {
+			return redacted
+		}
+		digest = rest[m[0]:]
+		rest = rest[:m[0]]
+	} else if lastAt >= 0 {
+		rest = rest[lastAt+1:]
+	}
+
 	if i := strings.IndexAny(rest, "?#"); i >= 0 {
 		rest = rest[:i]
 	}
-
-	// Keep a digest pin on a reference with a repository path, so
-	// oci://registry/repo@sha256:... survives. Credentials that come before
-	// the path are still removed below.
-	digest := ""
-	if m := ociDigestSuffix.FindStringIndex(rest); m != nil && strings.Contains(rest[:m[0]], "/") {
-		digest = rest[m[0]:]
-		rest = rest[:m[0]]
-	}
-
-	if i := strings.LastIndex(rest, "@"); i >= 0 {
-		rest = rest[i+1:]
-	}
 	host, _, _ := strings.Cut(rest, "/")
 	if host == "" || strings.ContainsAny(host, " \\") {
-		return scheme + "://" + redactedLocation
+		return redacted
 	}
 	return scheme + "://" + rest + digest
 }

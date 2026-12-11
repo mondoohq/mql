@@ -143,10 +143,32 @@ func TestRedactLocation(t *testing.T) {
 			secrets: []string{"user", "p%zz"},
 		},
 		{
-			// '@' only in the query: nothing before it is user info.
+			// '@' in the query: a '?' ahead of the last '@' is ambiguous.
 			in:      "https://example.com/v.yaml?u=user:secret@x",
-			want:    "https://example.com/v.yaml",
+			want:    "https://<redacted>",
 			secrets: []string{"secret"},
+		},
+		{
+			// '#' in the password.
+			in:      "https://user:pa#ss@host",
+			want:    "https://<redacted>",
+			secrets: []string{"user", "pa#ss", "pa"},
+		},
+		{
+			// '?' in the password.
+			in:      "https://user:pa?ss@host/x",
+			want:    "https://<redacted>",
+			secrets: []string{"user", "pa?ss", "pa"},
+		},
+		{
+			in:      "https://u:p#x@host/a?b=c",
+			want:    "https://<redacted>",
+			secrets: []string{"u:p", "p#x", "b=c"},
+		},
+		{
+			in:      "oci://u:p?x@ghcr.io/a/b@sha256:0123456789abcdef0123456789abcdef",
+			want:    "oci://<redacted>",
+			secrets: []string{"u:p", "p?x"},
 		},
 		{
 			in:      "https://user:secret@",
@@ -169,9 +191,10 @@ func TestRedactLocation(t *testing.T) {
 			secrets: []string{"user", "secret"},
 		},
 		{
-			// Credentials ahead of a digest-pinned OCI reference.
+			// Credentials ahead of a digest-pinned OCI reference: the
+			// digest exception does not apply, the whole location goes.
 			in:      "oci://user:pa/ss@ghcr.io/acme/redis@sha256:0123456789abcdef0123456789abcdef",
-			want:    "oci://ghcr.io/acme/redis@sha256:0123456789abcdef0123456789abcdef",
+			want:    "oci://<redacted>",
 			secrets: []string{"user", "pa/ss"},
 		},
 		{
