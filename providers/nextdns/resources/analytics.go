@@ -214,11 +214,17 @@ func (a *mqlNextdnsProfileAnalytics) loadEncryption() error {
 }
 
 func (a *mqlNextdnsProfileAnalytics) encryptedQueries() (int64, error) {
-	return a.encrypted, a.loadEncryption()
+	if err := a.loadEncryption(); err != nil {
+		return 0, err
+	}
+	return a.encrypted, nil
 }
 
 func (a *mqlNextdnsProfileAnalytics) unencryptedQueries() (int64, error) {
-	return a.unencrypted, a.loadEncryption()
+	if err := a.loadEncryption(); err != nil {
+		return 0, err
+	}
+	return a.unencrypted, nil
 }
 
 func (a *mqlNextdnsProfileAnalytics) queriesByProtocol() (map[string]any, error) {
@@ -242,11 +248,17 @@ func (a *mqlNextdnsProfileAnalytics) loadDNSSEC() error {
 }
 
 func (a *mqlNextdnsProfileAnalytics) dnssecValidatedQueries() (int64, error) {
-	return a.validated, a.loadDNSSEC()
+	if err := a.loadDNSSEC(); err != nil {
+		return 0, err
+	}
+	return a.validated, nil
 }
 
 func (a *mqlNextdnsProfileAnalytics) dnssecUnvalidatedQueries() (int64, error) {
-	return a.unvalidated, a.loadDNSSEC()
+	if err := a.loadDNSSEC(); err != nil {
+		return 0, err
+	}
+	return a.unvalidated, nil
 }
 
 func (a *mqlNextdnsProfileAnalytics) queriesByIpVersion() (map[string]any, error) {
