@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2026
+// Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -64,9 +64,10 @@ type nixDevenvProject struct {
 // ParseNixDevenvRoots reads the output of nixDevenvRootsCommand. Every package
 // is the user's who built the shell, and its purl names the project.
 //
-// A package two projects share is reported once, for the project whose path
-// sorts first: a package's identity in MQL is its name, version, scope and
-// user, so a second entry for the same user would be the same package.
+// A package's identity in MQL is its name, version, scope and user, not its
+// purl. Each user who has a package therefore gets an entry of their own, and
+// a package two projects of one user share is reported once, for the project
+// whose path sorts first: a second entry would be the same package.
 func ParseNixDevenvRoots(r io.Reader) ([]Package, error) {
 	var projects []*nixDevenvProject
 	var cur *nixDevenvProject
@@ -105,7 +106,7 @@ func ParseNixDevenvRoots(r io.Reader) ([]Package, error) {
 	var res []Package
 	for _, proj := range projects {
 		for _, p := range proj.pkgs {
-			key := p.Name + "@" + p.Version
+			key := p.Name + "@" + p.Version + "\x00" + proj.owner
 			if _, dup := seen[key]; dup {
 				continue
 			}

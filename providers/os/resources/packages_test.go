@@ -407,6 +407,8 @@ func TestMacOSApplicationSurface(t *testing.T) {
 
 // A nix package from a devenv shell belongs to the account that built the
 // shell. Unix accounts carry no SID, so installUser() matches the account name.
+//
+// Synthetic: the lookup against a fixed users list; no target is read.
 func TestNixDevenvPackageResolvesInstallUserByName(t *testing.T) {
 	args := make(map[string]*llx.RawData, 20)
 	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}

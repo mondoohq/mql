@@ -132,6 +132,10 @@ func TestParseNixSystemClosureDropsNonPackages(t *testing.T) {
 // A nix-darwin closure holds the system it was built as: the activated
 // generation itself, and an older one that darwin-uninstaller carries to
 // restore. Neither is a package, though both are named like one.
+//
+// Measured: store paths in the closure of an aarch64-darwin nix-darwin 26.11
+// system, 2026-12-11; `nix derivation show` names the first one's derivation
+// darwin-system-26.11.bb0b90d, the toplevel /run/current-system points to.
 func TestParseNixSystemClosureDropsDarwinSystem(t *testing.T) {
 	input := strings.Join([]string{
 		"/nix/store/c03p3mkaz3wxhhdj6xswmrf2cldqlc93-darwin-system-26.11.bb0b90d",

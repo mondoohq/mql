@@ -157,13 +157,16 @@ func TestSplitNixNameVersion(t *testing.T) {
 		{"lvm2-2.03.39-scripts", "lvm2", "2.03.39"},
 		{"cloud-utils-0.33-guest", "cloud-utils", "0.33"},
 
-		// Outputs that derivations on nix-darwin name for themselves, seen in
-		// the closure of a nix-darwin system and of devenv shells built on
-		// aarch64-darwin: cctools ships libtool, xcbuild ships xcrun, ffmpeg
-		// ships its data files, nodejs-slim splits npm, corepack and libv8,
-		// kubectl ships convert, postgresql builds each procedural language
-		// and its JIT as an output, alacritty ships terminfo, perses ships
-		// cue and adv_cmds ships ps.
+		// Outputs that derivations on nix-darwin name for themselves: cctools
+		// ships libtool, xcbuild ships xcrun, ffmpeg ships its data files,
+		// nodejs-slim splits npm, corepack and libv8, kubectl ships convert,
+		// postgresql builds each procedural language and its JIT as an output,
+		// alacritty ships terminfo, perses ships cue and adv_cmds ships ps.
+		// Measured: store paths in the closure of an aarch64-darwin nix-darwin
+		// 26.11 system and of two devenv shells on it, 2026-12-11. Each output
+		// name is in the outputs `nix derivation show` lists for the path's
+		// deriver, or for kubectl, perses and adv_cmds, whose .drv was
+		// substituted away, in `nix eval nixpkgs#<attr>.outputs`.
 		{"cctools-1010.6-libtool", "cctools", "1010.6"},
 		{"xcbuild-0.1.1-unstable-2019-11-20-xcrun", "xcbuild", "0.1.1-unstable-2019-11-20"},
 		{"ffmpeg-headless-9.0.2-data", "ffmpeg-headless", "9.0.2"},

@@ -123,19 +123,33 @@ func (npm *NixPkgManager) listFromSystemClosure() ([]Package, error) {
 	return ParseNixSystemClosure(cmd.Stdout)
 }
 
-// mergeNixPackages unions the two sources on name and version. A package in
-// the system closure is usually in no profile and vice versa, but a profile
-// can install the very version the system already has.
+// mergeNixPackages unions the sources on name and version. A package in the
+// system closure is usually in no profile and vice versa, but a profile can
+// install the very version the system already has.
+//
+// A package of one user is kept apart from the same version of another user,
+// because each is its own package in MQL. A machine-wide package covers every
+// user: a devenv shell that uses the system's own build adds nothing.
 func mergeNixPackages(lists ...[]Package) []Package {
-	seen := map[string]struct{}{}
+	machine := map[string]struct{}{}
+	perUser := map[string]struct{}{}
 	res := make([]Package, 0, len(lists[0]))
 	for _, list := range lists {
 		for _, p := range list {
 			key := p.Name + "@" + p.Version
-			if _, dup := seen[key]; dup {
+			if _, dup := machine[key]; dup {
 				continue
 			}
-			seen[key] = struct{}{}
+			if p.InstallScope != InstallScopeUser {
+				machine[key] = struct{}{}
+				res = append(res, p)
+				continue
+			}
+			userKey := key + "\x00" + p.InstallUser
+			if _, dup := perUser[userKey]; dup {
+				continue
+			}
+			perUser[userKey] = struct{}{}
 			res = append(res, p)
 		}
 	}
