@@ -468,29 +468,6 @@ LABEL com.example.team=platform
 	}, oci.All.Data)
 }
 
-func TestTrimMatchingQuotes(t *testing.T) {
-	cases := []struct {
-		in, out string
-	}{
-		{``, ``},
-		{`x`, `x`},
-		{`"`, `"`},                 // single char, no pair
-		{`""`, ``},                 // empty quoted
-		{`"abc"`, `abc`},           // double quotes
-		{`'abc'`, `abc`},           // single quotes
-		{`abc`, `abc`},             // no quotes
-		{`"abc`, `"abc`},           // unmatched leading
-		{`abc"`, `abc"`},           // unmatched trailing
-		{`"abc'`, `"abc'`},         // mismatched pair
-		{`"a"b"`, `a"b`},           // strips only the outer pair
-		{`https://x`, `https://x`}, // realistic unquoted url
-		{`"My App"`, `My App`},     // value with a space
-	}
-	for _, kase := range cases {
-		require.Equal(t, kase.out, trimMatchingQuotes(kase.in), "input %q", kase.in)
-	}
-}
-
 func TestParseDockerfile_Directives(t *testing.T) {
 	src := `# syntax=docker/dockerfile:1.7
 # escape=` + "`" + `
@@ -1156,9 +1133,36 @@ func TestParseDockerfile_UserFromVariable(t *testing.T) {
 			user: "${NOPE:-root}", root: true,
 		},
 		{
-			name: "ENV wins over ARG of the same name",
+			// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+			// Config.User = "root", Config.Env keeps RUNAS=app
+			name: "ARG with a default replaces an ENV of the same name",
 			src:  "FROM alpine:3.20\nENV RUNAS=app\nARG RUNAS=root\nUSER $RUNAS\n",
+			user: "root", root: true,
+		},
+		{
+			// Synthetic: an ARG without any value leaves the ENV value in place.
+			name: "ARG without a value keeps the ENV value",
+			src:  "FROM alpine:3.20\nENV RUNAS=app\nARG RUNAS\nUSER $RUNAS\n",
 			user: "app", root: false,
+		},
+		{
+			// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+			// Config.User = "0:0"
+			name: "a variable that carries user and group",
+			src:  "FROM alpine:3.20\nARG RUNAS=0:0\nUSER $RUNAS\n",
+			user: "0", group: "0", root: true,
+		},
+		{
+			// Synthetic: root:root through ENV.
+			name: "ENV that carries root and its group",
+			src:  "FROM alpine:3.20\nENV U=root:root\nUSER $U\n",
+			user: "root", group: "root", root: true,
+		},
+		{
+			// Synthetic: an unknown group does not make a known user root.
+			name: "known user with a group from an unknown variable",
+			src:  "FROM alpine:3.20\nARG GID\nUSER app:$GID\n",
+			user: "app", group: "$GID", root: false,
 		},
 		{
 			name: "expansion uses the values at the USER instruction",
@@ -1254,13 +1258,19 @@ func TestParseDockerfile_ExposeRangesAndVariables(t *testing.T) {
 		require.Equal(t, []string{"8080/udp", "9090/tcp"}, exposedPorts(t, dockerfileStage(t, df, 0)))
 	})
 
-	t.Run("a variable with no value is an error", func(t *testing.T) {
+	t.Run("a variable with no value exposes nothing", func(t *testing.T) {
+		// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+		// ExposedPorts = {80/tcp}
 		df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
-			"FROM alpine:3.20\nARG PORT\nEXPOSE $PORT\n")
-		stage := dockerfileStage(t, df, 0)
-		require.Error(t, stage.Expose.Error)
-		require.Contains(t, stage.Expose.Error.Error(), "$PORT")
-		require.NoError(t, stage.RunsAsRoot.Error, "the rest of the stage still reads")
+			"FROM alpine:3.20\nARG PORT\nEXPOSE $PORT\nEXPOSE 80\n")
+		require.Equal(t, []string{"80/tcp"}, exposedPorts(t, dockerfileStage(t, df, 0)))
+	})
+
+	t.Run("a port listed twice is one entry", func(t *testing.T) {
+		// Synthetic: the image config is a map keyed by port/protocol.
+		df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+			"FROM alpine:3.20\nEXPOSE 80 80/tcp\nEXPOSE 80/udp\n")
+		require.Equal(t, []string{"80/tcp", "80/udp"}, exposedPorts(t, dockerfileStage(t, df, 0)))
 	})
 
 	t.Run("an invalid port is an error", func(t *testing.T) {
@@ -1546,4 +1556,126 @@ func TestParseDockerfile_EmptyFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse dockerfile "+path)
 	assert.Contains(t, err.Error(), "file with no instructions")
+}
+
+// Variables set in a stage, ARGs included, carry into a stage built FROM it.
+func TestParseDockerfile_ArgInheritedFromStage(t *testing.T) {
+	// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+	// Config.User = "app", Config.Env has HOME_DIR=/home/app
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20 AS base\nARG APP_USER=app\nFROM base\nUSER ${APP_USER}\nENV HOME_DIR=/home/$APP_USER\n")
+	stage := dockerfileStage(t, df, 1)
+	require.Equal(t, "app", stage.User.Data.User.Data)
+	require.False(t, stage.RunsAsRoot.Data)
+	require.Equal(t, "/home/app", stage.Env.Data[0].(*mqlDockerFileEnv).Value.Data)
+}
+
+// A later ENV reads the ARG value, not the earlier ENV of the same name.
+func TestParseDockerfile_ArgOverridesEnvInExpansion(t *testing.T) {
+	// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+	// Config.Env = [... RUNAS=app Y=root Z=root]
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20\nENV RUNAS=app\nARG RUNAS=root\nENV Y=$RUNAS\nARG RUNAS\nENV Z=$RUNAS\n")
+	env := map[string]string{}
+	for _, e := range dockerfileStage(t, df, 0).Env.Data {
+		x := e.(*mqlDockerFileEnv)
+		env[x.Name.Data] = x.Value.Data
+	}
+	require.Equal(t, map[string]string{"RUNAS": "app", "Y": "root", "Z": "root"}, env)
+}
+
+// A stage ARG without a default reports the global default it takes.
+func TestParseDockerfile_ArgDefaultFromGlobal(t *testing.T) {
+	// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10:
+	// Config.Env has X=abc
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"ARG TOKEN=abc\nFROM alpine:3.20\nARG TOKEN\nENV X=$TOKEN\n")
+	stage := dockerfileStage(t, df, 0)
+	arg := stage.Arg.Data[0].(*mqlDockerFileArg)
+	require.False(t, arg.Default.IsNull())
+	require.Equal(t, "abc", arg.Default.Data)
+	require.Equal(t, "abc", stage.Env.Data[0].(*mqlDockerFileEnv).Value.Data)
+
+	// Synthetic: no global default, so the stage ARG has none either.
+	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"ARG TOKEN\nFROM alpine:3.20\nARG TOKEN\n")
+	require.True(t, dockerfileStage(t, df, 0).Arg.Data[0].(*mqlDockerFileArg).Default.IsNull())
+}
+
+// OCI annotations hold the label values the build stores.
+func TestParseDockerfile_OCILabelsExpanded(t *testing.T) {
+	// Measured: docker build + inspect, Docker 29.10.1, 2026-12-10: Labels =
+	// {org.opencontainers.image.title: "my app", org.opencontainers.image.version: "1.2.3"}
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20\nARG VERSION=1.2.3\nLABEL org.opencontainers.image.version=\"${VERSION}\" org.opencontainers.image.title=my\\ app\n")
+	stage := dockerfileStage(t, df, 0)
+	oci := stage.Oci.Data
+	require.Equal(t, "1.2.3", oci.Version.Data)
+	require.Equal(t, "my app", oci.Title.Data)
+	require.Equal(t, "1.2.3", oci.All.Data["org.opencontainers.image.version"])
+	require.Equal(t, `"${VERSION}"`, stage.Labels.Data["org.opencontainers.image.version"], "labels stay verbatim")
+}
+
+// RUN --mount values are expanded with the stage's variables.
+func TestParseDockerfile_MountVariables(t *testing.T) {
+	// Measured: docker build succeeded, Docker 29.10.1, 2026-12-10.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20\nARG UID=1000\nRUN --mount=type=cache,target=/c,uid=${UID} true\nRUN echo ok\n")
+	stage := dockerfileStage(t, df, 0)
+	run := stage.Run.Data[0].(*mqlDockerFileRun)
+	require.NoError(t, run.Mounts.Error)
+	require.Equal(t, int64(1000), run.Mounts.Data[0].(*mqlDockerFileRunMount).Uid.Data)
+
+	// Synthetic: a numeric option from a variable without a value fails that
+	// RUN's mounts, not the stage.
+	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20\nARG UID\nRUN --mount=type=cache,target=/c,uid=${UID} true\nRUN echo ok\n")
+	stage = dockerfileStage(t, df, 0)
+	run = stage.Run.Data[0].(*mqlDockerFileRun)
+	require.Error(t, run.Mounts.Error)
+	require.Error(t, run.MountsSecret.Error)
+	require.Len(t, stage.Run.Data, 2)
+	require.Equal(t, "echo ok", stage.Run.Data[1].(*mqlDockerFileRun).Script.Data)
+}
+
+// A mount's id is the one the build uses.
+func TestMountID(t *testing.T) {
+	// Synthetic: each default follows the BuildKit frontend (dispatchSecret,
+	// dispatchSSH).
+	cases := []struct {
+		src string
+		id  string
+	}{
+		{"type=secret,id=npm", "npm"},
+		{"type=secret,source=npmrc", "npmrc"},
+		{"type=secret,target=/run/secrets/token", "token"},
+		{"type=ssh", "default"},
+		{"type=ssh,id=github", "github"},
+		{"type=cache,target=/root/.cache,id=pip", "pip"},
+		{"type=cache,target=/root/.cache", ""},
+	}
+	for _, kase := range cases {
+		df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+			"FROM alpine:3.20\nRUN --mount="+kase.src+" true\n")
+		run := dockerfileStage(t, df, 0).Run.Data[0].(*mqlDockerFileRun)
+		require.NoError(t, run.Mounts.Error)
+		require.Equal(t, kase.id, run.Mounts.Data[0].(*mqlDockerFileRunMount).Id.Data, kase.src)
+	}
+}
+
+// A byte order mark does not hide the parser directives.
+func TestParseDockerfile_DirectivesAfterBOM(t *testing.T) {
+	// Synthetic: editors on Windows save files with a UTF-8 BOM.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"\ufeff# syntax=docker/dockerfile:1.7\nFROM alpine:3.20\n")
+	require.Equal(t, "docker/dockerfile:1.7", df.Directives.Data["syntax"])
+	require.True(t, df.HasSyntaxDirective.Data)
+}
+
+// A volume listed twice in a stage is one entry.
+func TestParseDockerfile_VolumeDedup(t *testing.T) {
+	// Synthetic: the image config is a map keyed by path.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"FROM alpine:3.20\nVOLUME /d /d\nVOLUME /e\n")
+	require.Len(t, dockerfileStage(t, df, 0).Volumes.Data, 2)
 }

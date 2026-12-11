@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +120,8 @@ func (p *mqlDockerFile) parse(file *mqlFile) error {
 
 	directives := map[string]any{}
 	dp := parser.DirectiveParser{}
-	parsed, derr := dp.ParseAll([]byte(content.Data))
+	// parser.Parse strips a UTF-8 byte order mark; the directive parser does not
+	parsed, derr := dp.ParseAll([]byte(strings.TrimPrefix(content.Data, "\ufeff")))
 	if derr == nil {
 		for _, d := range parsed {
 			directives[d.Name] = d.Value
@@ -234,7 +236,10 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 	var env []any
 	var arg []any
 	labels := map[string]string{}
+	builtLabels := map[string]string{}
 	var expose []any
+	seenPorts := map[string]struct{}{}
+	seenVolumes := map[string]struct{}{}
 	var runs []any
 	var copy []any
 	var add []any
@@ -289,7 +294,9 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 			}
 		case *instructions.LabelCommand:
 			for _, kv := range v.Labels {
-				labels[st.labelKey(kv.Key)] = kv.Value
+				key := st.labelKey(kv.Key)
+				labels[key] = kv.Value
+				builtLabels[key] = st.labelValue(kv.Value)
 			}
 		case *instructions.UserCommand:
 			userRaw = v
@@ -297,10 +304,8 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 
 		case *instructions.RunCommand:
 			script, argvs := p.runScript(v)
-			mounts, err := p.mountResources(v)
-			if err != nil {
-				return nil, err
-			}
+			// A mount that can't be read fails this RUN's mount fields only.
+			mounts, mountsErr := p.mountResources(v, st.mountExpander)
 			mountsSecret, mountsSsh := mountTypeFlags(mounts)
 			commands, err := p.runCommandResources(p.locationID(v.Location()), argvs)
 			if err != nil {
@@ -325,6 +330,13 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 			})
 			if err != nil {
 				return nil, err
+			}
+			if mountsErr != nil {
+				r := runResource.(*mqlDockerFileRun)
+				mountsErr = multierr.Wrap(mountsErr, "line "+strconv.Itoa(locationLine(v.Location())))
+				r.Mounts = plugin.TValue[[]any]{Error: mountsErr, State: plugin.StateIsSet}
+				r.MountsSecret = plugin.TValue[bool]{Error: mountsErr, State: plugin.StateIsSet}
+				r.MountsSsh = plugin.TValue[bool]{Error: mountsErr, State: plugin.StateIsSet}
 			}
 			runs = append(runs, runResource)
 
@@ -401,6 +413,11 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 			}
 			for _, port := range ports {
 				portStr := strconv.FormatInt(port.port, 10)
+				// the image config holds each port once, like the build
+				if _, ok := seenPorts[portStr+"/"+port.protocol]; ok {
+					continue
+				}
+				seenPorts[portStr+"/"+port.protocol] = struct{}{}
 				id := p.locationID(v.Location()) + ":" + portStr + "/" + port.protocol
 
 				resource, err := CreateResource(p.MqlRuntime, ResourceDockerFileExpose, map[string]*llx.RawData{
@@ -425,6 +442,10 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 				return nil, err
 			}
 			for _, vol := range v.Volumes {
+				if _, ok := seenVolumes[vol]; ok {
+					continue
+				}
+				seenVolumes[vol] = struct{}{}
 				resource, err := CreateResource(p.MqlRuntime, ResourceDockerFileVolume, map[string]*llx.RawData{
 					"__id":    llx.StringData(p.locationID(v.Location()) + ":" + vol),
 					"path":    llx.StringData(vol),
@@ -659,7 +680,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 		args["shell"] = llx.NilData
 	}
 
-	ociResource, err := p.ociResource(stageID, labels)
+	ociResource, err := p.ociResource(stageID, builtLabels)
 	if err != nil {
 		return nil, err
 	}
@@ -697,39 +718,26 @@ var ociAnnotationFields = map[string]string{
 	"baseDigest":    "org.opencontainers.image.base.digest",
 }
 
-// ociResource builds a docker.file.oci from a stage's LABEL map, surfacing the
-// standard OpenContainer image annotations as named fields and collecting every
-// org.opencontainers.* label into `all`. Values are unquoted for convenient
-// consumption, unlike the verbatim stage `labels` map.
+// ociResource builds a docker.file.oci from a stage's LABEL values as the
+// build stores them, surfacing the standard OpenContainer image annotations
+// as named fields and collecting every org.opencontainers.* label into `all`.
 func (p *mqlDockerFile) ociResource(stageID string, labels map[string]string) (plugin.Resource, error) {
 	args := map[string]*llx.RawData{
 		"__id": llx.StringData(stageID + "/oci"),
 	}
 	for field, annotation := range ociAnnotationFields {
-		args[field] = llx.StringData(trimMatchingQuotes(labels[annotation]))
+		args[field] = llx.StringData(labels[annotation])
 	}
 
 	all := map[string]string{}
 	for k, v := range labels {
 		if strings.HasPrefix(k, "org.opencontainers.") {
-			all[k] = trimMatchingQuotes(v)
+			all[k] = v
 		}
 	}
 	args["all"] = llx.MapData(llx.TMap2Raw(all), types.String)
 
 	return CreateResource(p.MqlRuntime, ResourceDockerFileOci, args)
-}
-
-// trimMatchingQuotes removes a single pair of matched surrounding double or
-// single quotes from a LABEL value (e.g. `"mql"` -> `mql`). Values without a
-// matched pair are returned unchanged.
-func trimMatchingQuotes(s string) string {
-	if len(s) >= 2 {
-		if c := s[0]; (c == '"' || c == '\'') && s[len(s)-1] == c {
-			return s[1 : len(s)-1]
-		}
-	}
-	return s
 }
 
 // splitDockerfileBaseName splits a FROM reference into image, tag and digest.
@@ -961,15 +969,14 @@ func (p *mqlDockerFile) runCommandResources(parentID string, argvs [][]string) (
 	return out, nil
 }
 
-func (p *mqlDockerFile) mountResources(cmd *instructions.RunCommand) ([]any, error) {
+func (p *mqlDockerFile) mountResources(cmd *instructions.RunCommand, expand instructions.SingleWordExpander) ([]any, error) {
 	hasMount := slices.Contains(cmd.FlagsUsed, "mount")
 	if !hasMount {
 		return nil, nil
 	}
 	// instructions.Parse defers mount field resolution until a variable
-	// expander is supplied. We don't expand build args during static analysis,
-	// so feed an identity expander to populate Type/Target/Source/etc.
-	if err := cmd.Expand(func(s string) (string, error) { return s, nil }); err != nil {
+	// expander is supplied; the build expands with the stage's variables.
+	if err := cmd.Expand(expand); err != nil {
 		return nil, err
 	}
 	mounts := instructions.GetMounts(cmd)
@@ -996,7 +1003,7 @@ func (p *mqlDockerFile) mountResources(cmd *instructions.RunCommand) ([]any, err
 			"target":    llx.StringData(m.Target),
 			"source":    llx.StringData(m.Source),
 			"from":      llx.StringData(m.From),
-			"id":        llx.StringData(m.CacheID),
+			"id":        llx.StringData(mountID(m)),
 			"sharing":   llx.StringData(string(m.CacheSharing)),
 			"readOnly":  llx.BoolData(m.ReadOnly),
 			"required":  llx.BoolData(m.Required),
@@ -1012,6 +1019,26 @@ func (p *mqlDockerFile) mountResources(cmd *instructions.RunCommand) ([]any, err
 		out = append(out, resource)
 	}
 	return out, nil
+}
+
+// mountID returns the id a mount uses in the build: the cache id, the secret
+// id (source, else id, else the base name of target), or the ssh id
+// (`default` when not set).
+func mountID(m *instructions.Mount) string {
+	switch m.Type {
+	case instructions.MountTypeSecret:
+		if m.Source != "" {
+			return m.Source
+		}
+		if m.CacheID == "" && m.Target != "" {
+			return path.Base(m.Target)
+		}
+	case instructions.MountTypeSSH:
+		if m.CacheID == "" {
+			return "default"
+		}
+	}
+	return m.CacheID
 }
 
 // The context field is populated when each instruction resource is created in
