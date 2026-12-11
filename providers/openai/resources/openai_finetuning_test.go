@@ -6,7 +6,7 @@ package resources
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )

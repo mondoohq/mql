@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -737,4 +737,42 @@ func TestMapCredentialMcpOAuthHasNoEnvironmentVariableFields(t *testing.T) {
 
 	args := mapCredential(c, "vault_0001")
 	assertNullFields(t, args, "secretName", "networkingType", "networkingAllowedHosts", "metadata")
+}
+
+func TestAgentToolMemoryAndHistory(t *testing.T) {
+	// Synthetic: memory and history tools in the shape of the SDK's
+	// PersistedAgentToolMemory and PersistedAgentToolHistory.
+	memory := decodeJSON[openai.PersistedAgentToolUnion](t, `{
+		"type": "memory",
+		"instructions": "Remember customer preferences.",
+		"store_id": "mem_0001",
+		"memory_store_id": "mem_legacy"
+	}`)
+	args, credentialID := agentToolArgs("agent_0001", 0, memory)
+	assert.Equal(t, "memory", args["type"].Value)
+	assert.Equal(t, "Remember customer preferences.", args["instructions"].Value)
+	assert.Empty(t, credentialID)
+	memID, histID := agentToolStoreIDs(memory)
+	assert.Equal(t, "mem_0001", memID, "store_id is read, not the deprecated alias")
+	assert.Empty(t, histID)
+
+	// a memory tool without a store creates one per session
+	perSession := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "memory", "instructions": ""}`)
+	memID, _ = agentToolStoreIDs(perSession)
+	assert.Empty(t, memID)
+
+	history := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "history", "store_id": "hist_0001"}`)
+	args, _ = agentToolArgs("agent_0001", 1, history)
+	assertNullFields(t, args, "instructions")
+	memID, histID = agentToolStoreIDs(history)
+	assert.Empty(t, memID)
+	assert.Equal(t, "hist_0001", histID)
+
+	// a store id on another variant is not a store reference
+	mcp := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "mcp", "server_label": "x", "store_id": "mem_0001"}`)
+	memID, histID = agentToolStoreIDs(mcp)
+	assert.Empty(t, memID)
+	assert.Empty(t, histID)
+	args, _ = agentToolArgs("agent_0001", 2, mcp)
+	assertNullFields(t, args, "instructions")
 }

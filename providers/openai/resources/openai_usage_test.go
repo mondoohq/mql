@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -25,6 +25,7 @@ func testAdminClient(url string) openai.Client {
 	return openai.NewClient(
 		option.WithAdminAPIKey("sk-admin-test"),
 		option.WithBaseURL(url+"/v1/"),
+		option.WithUnsafeAllowHTTP(),
 		option.WithMaxRetries(0),
 	)
 }
@@ -349,7 +350,9 @@ func TestCostPages(t *testing.T) {
 					"api_key_id": "key_abc",
 					"api_source": "agents_api",
 					"quantity": 24000,
-					"quantity_unit": "tokens"
+					"quantity_unit": "tokens",
+					"model": "gpt-4o-2024-08-06",
+					"token_type": "input"
 				}, {
 					"object": "organization.costs.result",
 					"amount": {"value": 1.5, "currency": "usd"},
@@ -382,6 +385,8 @@ func TestCostPages(t *testing.T) {
 	assert.Equal(t, "key_abc", tokens.apiKeyID)
 	assert.Equal(t, "agents_api", tokens.apiSource)
 	assert.Equal(t, "agents_api", costEntryArgs(tokens)["apiSource"].Value)
+	assert.Equal(t, "gpt-4o-2024-08-06", costEntryArgs(tokens)["model"].Value)
+	assert.Equal(t, "input", costEntryArgs(tokens)["tokenType"].Value)
 
 	storage := rows[1]
 	assert.Equal(t, 1.5, storage.amount)
@@ -393,6 +398,8 @@ func TestCostPages(t *testing.T) {
 	assert.Nil(t, args["quantity"].Value)
 	assert.Nil(t, args["quantityUnit"].Value)
 	assert.Nil(t, args["apiSource"].Value, "an ungrouped api_source is null")
+	assert.Nil(t, args["model"].Value, "a line item without a model association is null")
+	assert.Nil(t, args["tokenType"].Value)
 }
 
 func TestUsageRowID(t *testing.T) {

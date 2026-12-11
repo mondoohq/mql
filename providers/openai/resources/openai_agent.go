@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -132,6 +132,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		"allowedDomains":       llx.NilData,
 		"mode":                 llx.NilData,
 		"contextSize":          llx.NilData,
+		"instructions":         llx.NilData,
 	}
 
 	credentialID := ""
@@ -183,9 +184,26 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		args["allowedDomains"] = llx.ArrayData(convertStringSlice(ws.AllowedDomains), types.String)
 		args["mode"] = llx.StringDataPtr(emptyToNil(ws.Mode))
 		args["contextSize"] = llx.StringDataPtr(emptyToNil(ws.ContextSize))
+
+	case "memory":
+		args["instructions"] = llx.StringData(t.AsMemory().Instructions)
 	}
 
 	return args, credentialID
+}
+
+// agentToolStoreIDs returns the memory or history store a tool names. Only
+// the memory and history variants carry a store, and a memory tool without
+// one creates a fresh store for every session, so both ids are empty for
+// every other tool. The deprecated memory_store_id alias is not read.
+func agentToolStoreIDs(t openai.PersistedAgentToolUnion) (memoryStoreID, historyStoreID string) {
+	switch t.Type {
+	case "memory":
+		return t.AsMemory().StoreID, ""
+	case "history":
+		return "", t.AsHistory().StoreID
+	}
+	return "", ""
 }
 
 // newAgent builds an openai.agent along with the tools hanging off it.
@@ -197,7 +215,9 @@ func newAgent(runtime *plugin.Runtime, a openai.Agent) (plugin.Resource, error) 
 		if err != nil {
 			return nil, err
 		}
-		mqlTool.(*mqlOpenaiAgentTool).cacheCredentialID = credentialID
+		tool := mqlTool.(*mqlOpenaiAgentTool)
+		tool.cacheCredentialID = credentialID
+		tool.cacheMemoryStoreID, tool.cacheHistoryStoreID = agentToolStoreIDs(a.Tools[i])
 		tools = append(tools, mqlTool)
 	}
 
@@ -516,7 +536,33 @@ func resolveVaultCredential(runtime *plugin.Runtime, credentialID string) (*mqlO
 // openai.agent.tool
 
 type mqlOpenaiAgentToolInternal struct {
-	cacheCredentialID string
+	cacheCredentialID   string
+	cacheMemoryStoreID  string
+	cacheHistoryStoreID string
+}
+
+func (r *mqlOpenaiAgentTool) memoryStore() (*mqlOpenaiMemoryStore, error) {
+	s, err := resolveMemoryStore(r.MqlRuntime, r.cacheMemoryStoreID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.MemoryStore.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return s, nil
+}
+
+func (r *mqlOpenaiAgentTool) historyStore() (*mqlOpenaiHistoryStore, error) {
+	s, err := resolveHistoryStore(r.MqlRuntime, r.cacheHistoryStoreID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.HistoryStore.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return s, nil
 }
 
 func (r *mqlOpenaiAgentTool) credential() (*mqlOpenaiVaultCredential, error) {

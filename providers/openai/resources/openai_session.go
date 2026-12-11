@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -383,4 +383,79 @@ func resolveAgentEnvironment(runtime *plugin.Runtime, envID string) (*mqlOpenaiA
 		}
 	}
 	return nil, nil
+}
+
+// openai.agent.session.subagent
+
+type mqlOpenaiAgentSessionSubagentInternal struct {
+	cacheParentAgentID string
+}
+
+// subagentArgs maps a subagent without the instructions it was started with,
+// which carry the task content. Usage is sent as null when the API has no
+// subtotal for the subagent, so the token fields are read only when it is
+// valid: a 0 there would claim the subagent used no tokens.
+func subagentArgs(sessionID string, s openai.Subagent) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":                  llx.StringData(sessionID + "/subagent/" + s.ID),
+		"id":                    llx.StringData(s.ID),
+		"name":                  llx.StringDataPtr(emptyToNil(s.Name)),
+		"status":                llx.StringDataPtr(emptyToNil(string(s.Status))),
+		"openedAt":              llx.TimeDataPtr(unixToNullableTime(s.OpenedAt)),
+		"closedAt":              llx.TimeDataPtr(unixToNullableTime(s.ClosedAt)),
+		"inputTokens":           llx.NilData,
+		"cachedInputTokens":     llx.NilData,
+		"outputTokens":          llx.NilData,
+		"reasoningOutputTokens": llx.NilData,
+		"totalTokens":           llx.NilData,
+	}
+	if s.JSON.Usage.Valid() {
+		args["inputTokens"] = llx.IntData(s.Usage.InputTokens)
+		args["cachedInputTokens"] = llx.IntData(s.Usage.InputTokensDetails.CachedTokens)
+		args["outputTokens"] = llx.IntData(s.Usage.OutputTokens)
+		args["reasoningOutputTokens"] = llx.IntData(s.Usage.OutputTokensDetails.ReasoningTokens)
+		args["totalTokens"] = llx.IntData(s.Usage.TotalTokens)
+	}
+	return args
+}
+
+func (r *mqlOpenaiAgentSession) subagents() ([]any, error) {
+	client, err := dataPlaneClient(openaiConn(r.MqlRuntime), "openai.agent.session.subagents")
+	if err != nil {
+		return nil, err
+	}
+	if client == nil {
+		return []any{}, nil
+	}
+
+	res := []any{}
+	err = walkPages(
+		client.Beta.Agents.Sessions.Subagents.ListAutoPaging(context.Background(), r.Id.Data,
+			openai.BetaAgentSessionSubagentListParams{Limit: openai.Int(100)}),
+		func(s openai.Subagent) string { return s.ID },
+		func(s openai.Subagent) error {
+			mqlSubagent, err := CreateResource(r.MqlRuntime, "openai.agent.session.subagent", subagentArgs(r.Id.Data, s))
+			if err != nil {
+				return err
+			}
+			mqlSubagent.(*mqlOpenaiAgentSessionSubagent).cacheParentAgentID = s.ParentAgentID
+			res = append(res, mqlSubagent)
+			return nil
+		})
+	if err != nil {
+		return nil, classifyReportError(err, "subagents of agent session "+r.Id.Data)
+	}
+	return res, nil
+}
+
+func (r *mqlOpenaiAgentSessionSubagent) parentAgent() (*mqlOpenaiAgent, error) {
+	a, err := resolveAgent(r.MqlRuntime, r.cacheParentAgentID)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		r.ParentAgent.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a, nil
 }

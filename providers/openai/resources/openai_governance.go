@@ -11,8 +11,9 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -47,6 +48,264 @@ type mqlOpenaiInternal struct {
 	spendLimitFetched atomic.Bool
 	spendLimitLock    sync.Mutex
 	spendLimit        *openai.OrganizationSpendLimit
+
+	profile          fetchOnce[openai.OrganizationProfile]
+	apiKeySettings   fetchOnce[openai.OrganizationAPIKeySettings]
+	textWatermarking fetchOnce[openai.OrganizationTextWatermarking]
+}
+
+// fetchOnce runs a single read of an object that several fields derive from
+// and hands every caller the same answer. A failed read is not remembered, so
+// the next field asking tries again.
+type fetchOnce[T any] struct {
+	done atomic.Bool
+	lock sync.Mutex
+	val  *T
+}
+
+func (f *fetchOnce[T]) get(fetch func() (*T, error)) (*T, error) {
+	if f.done.Load() {
+		return f.val, nil
+	}
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.done.Load() {
+		return f.val, nil
+	}
+	v, err := fetch()
+	if err != nil {
+		return nil, err
+	}
+	f.val = v
+	f.done.Store(true)
+	return v, nil
+}
+
+// isTextWatermarkingUnavailable reports the refusal the text watermarking
+// endpoints give an organization that is not enabled for the feature: a 403
+// with the code text_watermarking_unavailable, sent even to a valid admin key.
+// That is a feature outside the organization's plan, not a missing permission.
+func isTextWatermarkingUnavailable(err error) bool {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
+		return apiErr.StatusCode == 403 && apiErr.Code == "text_watermarking_unavailable"
+	}
+	return false
+}
+
+// classifyTextWatermarkingError gives a failed text watermarking read its
+// ADR 046 kind: NotApplicable for an organization without the feature, and
+// the usual refusal kinds otherwise.
+func classifyTextWatermarkingError(err error, what string) error {
+	wrapped := fmt.Errorf("failed to read the %s: %w", what, err)
+	if isTextWatermarkingUnavailable(err) {
+		return llx.NotApplicable(wrapped)
+	}
+	return classifyError(wrapped)
+}
+
+// fetchProfile reads the organization profile once and shares it across the
+// fields derived from it. A nil result with a nil error means no admin key is
+// configured.
+func (r *mqlOpenai) fetchProfile() (*openai.OrganizationProfile, error) {
+	return r.profile.get(func() (*openai.OrganizationProfile, error) {
+		client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.organizationProfile")
+		if err != nil || client == nil {
+			return nil, err
+		}
+		profile, err := client.Admin.Organization.Get(context.Background())
+		if err != nil {
+			return nil, classifyReportError(err, "organization profile")
+		}
+		return profile, nil
+	})
+}
+
+// profileString resolves one string field of the organization profile,
+// marking it null when no profile could be read.
+func (r *mqlOpenai) profileString(field *plugin.TValue[string], pick func(*openai.OrganizationProfile) string) (string, error) {
+	profile, err := r.fetchProfile()
+	if err != nil {
+		return "", err
+	}
+	if profile == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return pick(profile), nil
+}
+
+func (r *mqlOpenai) organizationName() (string, error) {
+	return r.profileString(&r.OrganizationName, func(p *openai.OrganizationProfile) string { return p.Name })
+}
+
+func (r *mqlOpenai) organizationTitle() (string, error) {
+	return r.profileString(&r.OrganizationTitle, func(p *openai.OrganizationProfile) string { return p.Title })
+}
+
+func (r *mqlOpenai) organizationDescription() (string, error) {
+	return r.profileString(&r.OrganizationDescription, func(p *openai.OrganizationProfile) string { return p.Description })
+}
+
+func (r *mqlOpenai) personalOrganization() (bool, error) {
+	profile, err := r.fetchProfile()
+	if err != nil {
+		return false, err
+	}
+	if profile == nil || !profile.JSON.Personal.Valid() {
+		r.PersonalOrganization.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return profile.Personal, nil
+}
+
+func (r *mqlOpenai) organizationCreatedAt() (*time.Time, error) {
+	profile, err := r.fetchProfile()
+	if err != nil {
+		return nil, err
+	}
+	var ts *time.Time
+	if profile != nil {
+		ts = unixToNullableTime(profile.CreatedAt)
+	}
+	if ts == nil {
+		r.OrganizationCreatedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return ts, nil
+}
+
+// fetchAPIKeySettings reads the organization API key settings once and shares
+// them across the key creation fields.
+func (r *mqlOpenai) fetchAPIKeySettings() (*openai.OrganizationAPIKeySettings, error) {
+	return r.apiKeySettings.get(func() (*openai.OrganizationAPIKeySettings, error) {
+		client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.apiKeySettings")
+		if err != nil || client == nil {
+			return nil, err
+		}
+		settings, err := client.Admin.Organization.GetAPIKeySettings(context.Background())
+		if err != nil {
+			return nil, classifyReportError(err, "organization API key settings")
+		}
+		return settings, nil
+	})
+}
+
+// apiKeyCreationAllowed reads one key creation flag. The API sends creation
+// as null when the organization has no API key governance, and a flag read
+// out of that null would claim creation is refused, so the field is null.
+func apiKeyCreationAllowed(settings *openai.OrganizationAPIKeySettings, pick func(openai.OrganizationAPIKeySettingsCreation) (bool, bool)) (bool, bool) {
+	if settings == nil || !settings.JSON.Creation.Valid() {
+		return false, false
+	}
+	return pick(settings.Creation)
+}
+
+func (r *mqlOpenai) apiKeyCreationUserOwnedProjectKeysAllowed() (bool, error) {
+	settings, err := r.fetchAPIKeySettings()
+	if err != nil {
+		return false, err
+	}
+	allowed, ok := apiKeyCreationAllowed(settings, func(c openai.OrganizationAPIKeySettingsCreation) (bool, bool) {
+		return c.UserOwnedProjectKeys.Allowed, c.UserOwnedProjectKeys.JSON.Allowed.Valid()
+	})
+	if !ok {
+		r.ApiKeyCreationUserOwnedProjectKeysAllowed.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return allowed, nil
+}
+
+func (r *mqlOpenai) apiKeyCreationServiceAccountKeysAllowed() (bool, error) {
+	settings, err := r.fetchAPIKeySettings()
+	if err != nil {
+		return false, err
+	}
+	allowed, ok := apiKeyCreationAllowed(settings, func(c openai.OrganizationAPIKeySettingsCreation) (bool, bool) {
+		return c.ServiceAccountKeys.Allowed, c.ServiceAccountKeys.JSON.Allowed.Valid()
+	})
+	if !ok {
+		r.ApiKeyCreationServiceAccountKeysAllowed.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return allowed, nil
+}
+
+func (r *mqlOpenai) enabledServiceTiers() ([]any, error) {
+	client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.enabledServiceTiers")
+	if err != nil {
+		return nil, err
+	}
+	if client == nil {
+		r.EnabledServiceTiers.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	settings, err := client.Admin.Organization.GetServiceTierSettings(context.Background())
+	if err != nil {
+		return nil, classifyReportError(err, "organization service tier settings")
+	}
+	tiers, ok, err := enabledServiceTierValues(settings.EnabledTiers.RawJSON())
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the enabled service tiers of the organization: %w", err)
+	}
+	if !ok {
+		r.EnabledServiceTiers.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return tiers, nil
+}
+
+// fetchTextWatermarking reads the organization text watermarking selection
+// once and shares it across the identifier and model fields.
+func (r *mqlOpenai) fetchTextWatermarking() (*openai.OrganizationTextWatermarking, error) {
+	return r.textWatermarking.get(func() (*openai.OrganizationTextWatermarking, error) {
+		client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.textWatermarking")
+		if err != nil || client == nil {
+			return nil, err
+		}
+		tw, err := client.Admin.Organization.TextWatermarking.Get(context.Background())
+		if err != nil {
+			return nil, classifyTextWatermarkingError(err, "organization text watermarking")
+		}
+		return tw, nil
+	})
+}
+
+func (r *mqlOpenai) textWatermarkingModelIds() ([]any, error) {
+	tw, err := r.fetchTextWatermarking()
+	if err != nil {
+		return nil, err
+	}
+	if tw == nil {
+		r.TextWatermarkingModelIds.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convertStringSlice(tw.EnabledModelIDs), nil
+}
+
+func (r *mqlOpenai) textWatermarkingModels() ([]any, error) {
+	tw, err := r.fetchTextWatermarking()
+	if err != nil {
+		return nil, err
+	}
+	if tw == nil {
+		r.TextWatermarkingModels.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return modelsNamed(r.MqlRuntime, tw.EnabledModelIDs)
+}
+
+// modelsNamed resolves model identifiers against the account model list. An
+// empty selection does not read the list, so a connection without a project
+// key still answers it.
+func modelsNamed(runtime *plugin.Runtime, ids []string) ([]any, error) {
+	if len(ids) == 0 {
+		return []any{}, nil
+	}
+	models, err := openaiModelList(runtime)
+	if err != nil {
+		return nil, err
+	}
+	return modelsWithIds(models, ids), nil
 }
 
 // fetchSpendLimit reads the organization hard spend limit once and shares it
@@ -219,6 +478,60 @@ type mqlOpenaiProjectInternal struct {
 	serviceTiersFetched atomic.Bool
 	serviceTiersLock    sync.Mutex
 	serviceTiers        *openai.ProjectServiceTierSettings
+
+	textWatermarking fetchOnce[openai.ProjectTextWatermarking]
+}
+
+// fetchTextWatermarking reads the project text watermarking selection once
+// and shares it across the identifier, model, and source fields.
+func (r *mqlOpenaiProject) fetchTextWatermarking() (*openai.ProjectTextWatermarking, error) {
+	return r.textWatermarking.get(func() (*openai.ProjectTextWatermarking, error) {
+		client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.project.textWatermarking")
+		if err != nil || client == nil {
+			return nil, err
+		}
+		tw, err := client.Admin.Organization.Projects.TextWatermarking.Get(context.Background(), r.Id.Data)
+		if err != nil {
+			return nil, classifyTextWatermarkingError(err, "text watermarking of project "+r.Id.Data)
+		}
+		return tw, nil
+	})
+}
+
+func (r *mqlOpenaiProject) textWatermarkingModelIds() ([]any, error) {
+	tw, err := r.fetchTextWatermarking()
+	if err != nil {
+		return nil, err
+	}
+	if tw == nil {
+		r.TextWatermarkingModelIds.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convertStringSlice(tw.EnabledModelIDs), nil
+}
+
+func (r *mqlOpenaiProject) textWatermarkingModels() ([]any, error) {
+	tw, err := r.fetchTextWatermarking()
+	if err != nil {
+		return nil, err
+	}
+	if tw == nil {
+		r.TextWatermarkingModels.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return modelsNamed(r.MqlRuntime, tw.EnabledModelIDs)
+}
+
+func (r *mqlOpenaiProject) textWatermarkingSource() (string, error) {
+	tw, err := r.fetchTextWatermarking()
+	if err != nil {
+		return "", err
+	}
+	if tw == nil || tw.Source == "" {
+		r.TextWatermarkingSource.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(tw.Source), nil
 }
 
 // fetchServiceTierSettings reads the project service tier settings once and

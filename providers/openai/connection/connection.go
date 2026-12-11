@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -120,6 +120,12 @@ func NewOpenaiConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	}
 	if baseURL != "" {
 		sharedOpts = append(sharedOpts, option.WithBaseURL(baseURL))
+		// The SDK refuses authenticated requests over plain HTTP. With this
+		// option it still refuses them, except to a loopback address, so a
+		// local proxy or development endpoint keeps working.
+		if strings.HasPrefix(strings.ToLower(baseURL), "http://") {
+			sharedOpts = append(sharedOpts, option.WithUnsafeAllowHTTP())
+		}
 	}
 
 	// An API key is long-lived, so a hash of it identifies the account

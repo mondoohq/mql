@@ -6,12 +6,12 @@ package resources
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 )
 
 // No organization with external storage was available, so the fixtures are
-// Synthetic: built from the JSON tags of openai-go v3.109.0
+// Synthetic: built from the JSON tags of openai-go v3.109.0 and v4.6.0
 // (adminorganizationexternalstorage.go).
 
 // Synthetic: an AWS bucket whose role trust policy checks an external id.
@@ -43,7 +43,8 @@ func TestExternalStorageArgsAWS(t *testing.T) {
 	assert.Equal(t, "111122223333", args["accountId"].Value)
 	assert.Equal(t, "arn:aws:iam::111122223333:role/openai-storage", args["roleArn"].Value)
 	assertAbsent(t, args, "sentinel-external-id")
-	assertNullFields(t, args, "accountName", "container", "tenantId", "audience", "tenancyOcid")
+	assertNullFields(t, args, "accountName", "container", "tenantId", "audience", "tenancyOcid",
+		"endpointUrl", "signingSecretHint")
 }
 
 // Synthetic: an Azure storage account.
@@ -72,4 +73,30 @@ func TestExternalStorageArgsAzure(t *testing.T) {
 	assert.Equal(t, "westeurope", args["region"].Value)
 	assert.Equal(t, "rg-openai", args["resourceGroup"].Value)
 	assertNullFields(t, args, "bucket", "accountId", "roleArn", "workloadIdentityPoolId")
+}
+
+// Synthetic: a custom endpoint whose signing secret is echoed back; only the
+// hint may reach the schema.
+func TestExternalStorageArgsCustomEndpoint(t *testing.T) {
+	c := decodeJSON[openai.ExternalStorageConfiguration](t, `{
+		"id": "extstor_3",
+		"object": "organization.external_storage",
+		"created_at": 1764720000,
+		"geography": "us",
+		"project_id": "proj_abc",
+		"status": "validated",
+		"provider": {
+			"type": "custom_endpoint",
+			"endpoint_url": "https://storage.example.com/openai",
+			"signing_secret_hint": "...f00d",
+			"signing_secret": "sentinel-signing-secret"
+		}
+	}`)
+
+	args := externalStorageArgs(c)
+	assert.Equal(t, "custom_endpoint", args["provider"].Value)
+	assert.Equal(t, "https://storage.example.com/openai", args["endpointUrl"].Value)
+	assert.Equal(t, "...f00d", args["signingSecretHint"].Value)
+	assertAbsent(t, args, "sentinel-signing-secret")
+	assertNullFields(t, args, "bucket", "region", "accountId", "roleArn", "tenancyOcid")
 }
