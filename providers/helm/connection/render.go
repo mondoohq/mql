@@ -5,7 +5,7 @@ package connection
 
 import (
 	"encoding/json"
-	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -171,34 +171,65 @@ func valuePaths(m map[string]any, prefix string) []string {
 
 // RedactLocation returns a path or URL safe to report: a URL loses its user
 // name, password, query string and fragment (any of which can carry a
-// credential, such as a signed download token). Anything that is not a URL
-// with a scheme and a host is returned unchanged.
+// credential, such as a signed download token). A string without "://" is a
+// path and is returned unchanged.
+//
+// The URL is not run through url.Parse: a password holding '/' or '@'
+// (`https://user:pa/ss@host/x`) can parse with the credential in Host or
+// Path. Instead the query and fragment are cut first, and everything up to
+// the last '@' after the scheme is treated as user info and dropped. A
+// trailing OCI digest (`@sha256:<hex>`) is kept. When the shape is still
+// unclear (an invalid scheme, nothing left for a host) the location is
+// replaced with a placeholder.
 func RedactLocation(s string) string {
-	u, err := url.Parse(s)
-	if err != nil {
-		// An unparsable URL may still carry user:password@ before the host.
-		scheme, rest, ok := strings.Cut(s, "://")
-		if !ok {
-			return s
-		}
-		host, path, _ := strings.Cut(rest, "/")
-		if _, after, found := strings.CutLast(host, "@"); found {
-			host = after
-		}
-		path, _, _ = strings.Cut(path, "?")
-		path, _, _ = strings.Cut(path, "#")
-		if path == "" {
-			return scheme + "://" + host
-		}
-		return scheme + "://" + host + "/" + path
-	}
-	if u.Scheme == "" || u.Host == "" {
+	scheme, rest, ok := strings.Cut(s, "://")
+	if !ok {
 		return s
 	}
-	u.User = nil
-	u.RawQuery = ""
-	u.ForceQuery = false
-	u.Fragment = ""
-	u.RawFragment = ""
-	return u.String()
+	if !validScheme(scheme) {
+		return redactedLocation
+	}
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i]
+	}
+
+	// Keep a digest pin on a reference with a repository path, so
+	// oci://registry/repo@sha256:... survives. Credentials that come before
+	// the path are still removed below.
+	digest := ""
+	if m := ociDigestSuffix.FindStringIndex(rest); m != nil && strings.Contains(rest[:m[0]], "/") {
+		digest = rest[m[0]:]
+		rest = rest[:m[0]]
+	}
+
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	if host == "" || strings.ContainsAny(host, " \\") {
+		return scheme + "://" + redactedLocation
+	}
+	return scheme + "://" + rest + digest
+}
+
+const redactedLocation = "<redacted>"
+
+// ociDigestSuffix matches a trailing content digest such as @sha256:<hex>.
+var ociDigestSuffix = regexp.MustCompile(`@[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-fA-F0-9]{32,}$`)
+
+// validScheme reports whether s is a URL scheme per RFC 3986:
+// ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ).
+func validScheme(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case i > 0 && (r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.'):
+		default:
+			return false
+		}
+	}
+	return true
 }
