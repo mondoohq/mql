@@ -2178,6 +2178,11 @@ private gitlab.project.issue @defaults("internalId title state") {
   labels []string
   // Issue milestone
   milestone() gitlab.project.milestone
+  // Version counter of the issue
+  //
+  // Incremented on every change to the issue. Null on GitLab versions
+  // before 19.7, which do not report it.
+  lockVersion() int
 }
 
 // GitLab project release

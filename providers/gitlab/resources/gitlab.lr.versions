@@ -676,6 +676,7 @@ gitlab.project.issue.dueDate 11.1.129
 gitlab.project.issue.id 11.1.129
 gitlab.project.issue.internalId 11.1.129
 gitlab.project.issue.labels 11.1.129
+gitlab.project.issue.lockVersion 14.5.3
 gitlab.project.issue.milestone 11.1.129
 gitlab.project.issue.state 11.1.129
 gitlab.project.issue.title 11.1.129

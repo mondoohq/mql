@@ -2534,6 +2534,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.project.issue.milestone": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectIssue).GetMilestone()).ToDataRes(types.Resource("gitlab.project.milestone"))
 	},
+	"gitlab.project.issue.lockVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectIssue).GetLockVersion()).ToDataRes(types.Int)
+	},
 	"gitlab.project.release.tagName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectRelease).GetTagName()).ToDataRes(types.String)
 	},
@@ -7106,6 +7109,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.project.issue.milestone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProjectIssue).Milestone, ok = plugin.RawToTValue[*mqlGitlabProjectMilestone](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.issue.lockVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectIssue).LockVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"gitlab.project.release.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15765,6 +15772,7 @@ type mqlGitlabProjectIssue struct {
 	WebURL       plugin.TValue[string]
 	Labels       plugin.TValue[[]any]
 	Milestone    plugin.TValue[*mqlGitlabProjectMilestone]
+	LockVersion  plugin.TValue[int64]
 }
 
 // createGitlabProjectIssue creates a new instance of this resource
@@ -15885,6 +15893,12 @@ func (c *mqlGitlabProjectIssue) GetMilestone() *plugin.TValue[*mqlGitlabProjectM
 		}
 
 		return c.milestone()
+	})
+}
+
+func (c *mqlGitlabProjectIssue) GetLockVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.LockVersion, func() (int64, error) {
+		return c.lockVersion()
 	})
 }
 

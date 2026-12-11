@@ -331,3 +331,34 @@ func TestProjectGatedReadsClassifyRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestGetIssueLockVersion(t *testing.T) {
+	// Synthetic: GET /projects/:id/issues/:iid on GitLab 19.7+, which carries
+	// lock_version; no target showed this value.
+	client, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v4/projects/12/issues/3", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id": 901, "iid": 3, "project_id": 12, "lock_version": 7}`)
+	}))
+	v, err := getIssueLockVersion(client, 12, 3)
+	require.NoError(t, err)
+	require.NotNil(t, v)
+	assert.Equal(t, int64(7), *v)
+
+	// Synthetic: GitLab before 19.7 omits lock_version, which reads as null.
+	older, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id": 901, "iid": 3, "project_id": 12}`)
+	}))
+	v, err = getIssueLockVersion(older, 12, 3)
+	require.NoError(t, err)
+	assert.Nil(t, v)
+
+	// Synthetic: a token without access to the issue is a refusal.
+	denied, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"message": "403 Forbidden"}`)
+	}))
+	_, err = getIssueLockVersion(denied, 12, 3)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
