@@ -4766,12 +4766,12 @@ func (c *mqlDns) GetSpf() *plugin.TValue[[]any] {
 			}
 		}
 
-		vargParams := c.GetParams()
-		if vargParams.Error != nil {
-			return nil, vargParams.Error
+		vargFqdn := c.GetFqdn()
+		if vargFqdn.Error != nil {
+			return nil, vargFqdn.Error
 		}
 
-		return c.spf(vargParams.Data)
+		return c.spf(vargFqdn.Data)
 	})
 }
 

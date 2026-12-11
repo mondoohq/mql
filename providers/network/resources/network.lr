@@ -762,7 +762,11 @@ dns @defaults("fqdn") @global {
   // instantiate per element of a list.
   dnssecValidation(fqdn) dns.dnssecValidationResult
   // Parsed SPF (Sender Policy Framework) records
-  spf(params) []dns.spfRecord
+  //
+  // Depends on fqdn rather than params, so it issues a single TXT query
+  // instead of a full record-type sweep, which keeps it affordable to
+  // instantiate per element of a list, such as every domain of a tenant.
+  spf(fqdn) []dns.spfRecord
   // Encrypted Client Hello (ECH) configurations published for the domain
   //
   // Parsed from the `ech` parameter of the domain's HTTPS and SVCB records.

@@ -136,7 +136,7 @@ func TestSpfAndDkimReportAFailedTXTLookup(t *testing.T) {
 	}
 
 	for failure, params := range failures {
-		for name, read := range map[string]func(any) ([]any, error){"spf": d.spf, "dkim": d.dkim} {
+		for name, read := range map[string]func(any) ([]any, error){"spf": d.spfFromParams, "dkim": d.dkim} {
 			t.Run(name+" "+failure+" structured errors", func(t *testing.T) {
 				withStructuredErrors(t, true)
 				_, err := read(params)
