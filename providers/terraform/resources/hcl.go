@@ -1280,8 +1280,10 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 // JSON strings stay literal: "state/${var.env}.tfstate" is returned as
 // written.
 func getNonNativeCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
-	if val, diags := expr.Value(ctx); !diags.HasErrors() && val.IsWhollyKnown() {
-		return ctyValueToGo(val)
+	if ctx != nil {
+		if val, diags := expr.Value(ctx); !diags.HasErrors() && val.IsWhollyKnown() {
+			return ctyValueToGo(val)
+		}
 	}
 	if val, diags := expr.Value(nil); !diags.HasErrors() && val.IsWhollyKnown() {
 		return ctyValueToGo(val)
