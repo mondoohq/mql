@@ -23086,7 +23086,8 @@ private gcp.project.cloudBuildService.bitbucketServerConfig @defaults("hostUri u
 // The `disabled` flag reports whether the trigger is active, while
 // `serviceAccount` and the resolved `iamServiceAccount` identify the
 // identity builds run under. Exactly one event source fires the trigger:
-// `github`, `pubsubConfig`, `webhookConfig`, or `repositoryEventConfig`.
+// `github`, `bitbucketServer`, `developerConnect`, `pubsubConfig`,
+// `webhookConfig`, or `repositoryEventConfig`.
 private gcp.project.cloudBuildService.trigger @defaults("name description disabled") {
   // Project ID
   projectId string
@@ -23127,6 +23128,109 @@ private gcp.project.cloudBuildService.trigger @defaults("name description disabl
   includeBuildLogs string
   // Kind of event that fires the trigger (REPO, WEBHOOK, PUBSUB, MANUAL, or EVENT_TYPE_UNSPECIFIED)
   eventType string
+  // Bitbucket Server event configuration
+  bitbucketServer gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig
+  // Developer Connect event configuration
+  developerConnect gcp.project.cloudBuildService.trigger.developerConnectEventConfig
+}
+
+// Google Cloud (GCP) Cloud Build trigger Bitbucket Server events configuration
+//
+// Bitbucket Server event configuration for a Cloud Build trigger, covering
+// the repository (`projectKey` and `repoSlug`), the host connection it is
+// reached through (`bitbucketServerConfig`), and the event that fires a
+// build. A push trigger sets `pushBranch` or `pushTag` and `pushInvertRegex`;
+// a pull-request trigger sets `pullRequestBranch`, `pullRequestInvertRegex`,
+// and `pullRequestCommentControl`, which decides whether pull requests from
+// external contributors run builds without review.
+private gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig @defaults("projectKey repoSlug") {
+  // Key of the Bitbucket Server project that holds the repository, for example `TEST`
+  projectKey string
+  // Slug of the repository, for example `test-repo`
+  repoSlug string
+  // Bitbucket Server host connection the trigger uses
+  bitbucketServerConfig() gcp.project.cloudBuildService.bitbucketServerConfig
+  // Branch regex matched on push events
+  //
+  // Null when the trigger fires on pull requests or on tags.
+  pushBranch string
+  // Tag regex matched on push events
+  //
+  // Null when the trigger fires on pull requests or on branches.
+  pushTag string
+  // Whether push events fire on refs that do not match the regex
+  //
+  // Null when the trigger fires on pull requests.
+  pushInvertRegex bool
+  // Target branch regex matched on pull requests
+  //
+  // Null when the trigger fires on push events.
+  pullRequestBranch string
+  // Who can start builds from pull requests
+  //
+  // COMMENTS_DISABLED builds every pull request automatically, including
+  // pull requests from external contributors, so anyone who can open a pull
+  // request runs a build. COMMENTS_ENABLED builds a pull request only after a
+  // user with write access comments `/gcbrun`.
+  // COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY requires that comment
+  // only for pull requests from external contributors. Null when the trigger
+  // fires on push events.
+  pullRequestCommentControl string
+  // Whether pull requests fire on target branches that do not match the regex
+  //
+  // Null when the trigger fires on push events.
+  pullRequestInvertRegex bool
+}
+
+// Google Cloud (GCP) Cloud Build trigger Developer Connect event configuration
+//
+// Developer Connect event configuration for a Cloud Build trigger. The
+// `gitRepositoryLink` is the Developer Connect repository link the trigger
+// watches and `gitRepositoryLinkType` its hosting platform. A push trigger
+// sets `pushBranch` or `pushTag` and `pushInvertRegex`; a pull-request
+// trigger sets `pullRequestBranch`, `pullRequestInvertRegex`, and
+// `pullRequestCommentControl`, which decides whether pull requests from
+// external contributors run builds without review.
+private gcp.project.cloudBuildService.trigger.developerConnectEventConfig @defaults("gitRepositoryLink") {
+  // Developer Connect Git repository link resource name
+  //
+  // Formatted as `projects/{project}/locations/{location}/connections/{connection}/gitRepositoryLinks/{link}`.
+  gitRepositoryLink string
+  // Hosting platform of the repository link
+  //
+  // For example GITHUB, GITHUB_ENTERPRISE, GITLAB, GITLAB_ENTERPRISE,
+  // BITBUCKET_DATA_CENTER, or BITBUCKET_CLOUD.
+  gitRepositoryLinkType string
+  // Branch regex matched on push events
+  //
+  // Null when the trigger fires on pull requests or on tags.
+  pushBranch string
+  // Tag regex matched on push events
+  //
+  // Null when the trigger fires on pull requests or on branches.
+  pushTag string
+  // Whether push events fire on refs that do not match the regex
+  //
+  // Null when the trigger fires on pull requests.
+  pushInvertRegex bool
+  // Target branch regex matched on pull requests
+  //
+  // Null when the trigger fires on push events.
+  pullRequestBranch string
+  // Who can start builds from pull requests
+  //
+  // COMMENTS_DISABLED builds every pull request automatically, including
+  // pull requests from external contributors, so anyone who can open a pull
+  // request runs a build. COMMENTS_ENABLED builds a pull request only after a
+  // user with write access comments `/gcbrun`.
+  // COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY requires that comment
+  // only for pull requests from external contributors. Null when the trigger
+  // fires on push events.
+  pullRequestCommentControl string
+  // Whether pull requests fire on target branches that do not match the regex
+  //
+  // Null when the trigger fires on push events.
+  pullRequestInvertRegex bool
 }
 
 // Google Cloud (GCP) Cloud Build trigger GitHub events configuration
@@ -23353,6 +23457,44 @@ private gcp.project.cloudBuildService.build @defaults("buildId status createTime
   substitutions map[string]string
   // Tags for annotating and filtering builds
   tags []string
+  // Artifacts the build pushed
+  //
+  // Container images and the generic, Python, Maven, Go module, and npm
+  // artifacts uploaded to Artifact Registry, each with the digest of what was
+  // pushed.
+  pushedArtifacts() []gcp.project.cloudBuildService.build.artifact
+}
+
+// Google Cloud (GCP) Cloud Build pushed artifact
+//
+// Artifact a Cloud Build build pushed. `kind` is the artifact type, `uri`
+// where it was pushed, `digest` the hash of the pushed content, and
+// `artifactRegistryPackage` the Artifact Registry package that holds it.
+// For container images `ociMediaType` tells an image manifest from an image
+// index.
+private gcp.project.cloudBuildService.build.artifact @defaults("kind uri digest") {
+  // Artifact type
+  //
+  // One of CONTAINER_IMAGE, GENERIC, PYTHON_PACKAGE, MAVEN_ARTIFACT,
+  // GO_MODULE, or NPM_PACKAGE.
+  kind string
+  // Location the artifact was pushed to
+  //
+  // For a container image, the name as given to `docker push`, for example
+  // `us-docker.pkg.dev/my-project/repo/app:v1`. For other artifacts, the
+  // Artifact Registry URI of the version.
+  uri string
+  // Digest of the pushed content, for example `sha256:4f3c...`
+  //
+  // Null when the build reported no SHA-256 or SHA-512 hash for the artifact.
+  digest string
+  // Artifact Registry package path of the artifact
+  artifactRegistryPackage string
+  // OCI media type of a container image
+  //
+  // IMAGE_MANIFEST, IMAGE_INDEX, or OCI_MEDIA_TYPE_UNSPECIFIED for a non-OCI
+  // image such as a Docker image. Null for other kinds.
+  ociMediaType string
 }
 
 // ============================================================

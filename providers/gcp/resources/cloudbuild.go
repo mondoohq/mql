@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"sync"
@@ -197,6 +198,15 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 			return nil, err
 		}
 
+		bitbucketServer, err := buildTriggerBitbucketServerConfig(g.MqlRuntime, trigger.Id, projectId, trigger.GetBitbucketServerTriggerConfig())
+		if err != nil {
+			return nil, err
+		}
+		developerConnect, err := buildTriggerDeveloperConnectConfig(g.MqlRuntime, trigger.Id, trigger.GetDeveloperConnectEventConfig())
+		if err != nil {
+			return nil, err
+		}
+
 		// Build Pub/Sub config sub-resource
 		pubsubConfig, err := buildTriggerPubsubConfig(g.MqlRuntime, trigger.Id, projectId, trigger.GetPubsubConfig())
 		if err != nil {
@@ -232,6 +242,12 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		if github != nil {
 			args["github"] = llx.ResourceData(github, "gcp.project.cloudBuildService.trigger.githubEventsConfig")
 		}
+		if bitbucketServer != nil {
+			args["bitbucketServer"] = llx.ResourceData(bitbucketServer, "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig")
+		}
+		if developerConnect != nil {
+			args["developerConnect"] = llx.ResourceData(developerConnect, "gcp.project.cloudBuildService.trigger.developerConnectEventConfig")
+		}
 		if pubsubConfig != nil {
 			args["pubsubConfig"] = llx.ResourceData(pubsubConfig, "gcp.project.cloudBuildService.trigger.pubsubConfig")
 		}
@@ -252,6 +268,12 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		t.cacheServiceAccount = trigger.ServiceAccount
 		if github == nil {
 			t.Github.State = plugin.StateIsNull | plugin.StateIsSet
+		}
+		if bitbucketServer == nil {
+			t.BitbucketServer.State = plugin.StateIsNull | plugin.StateIsSet
+		}
+		if developerConnect == nil {
+			t.DeveloperConnect.State = plugin.StateIsNull | plugin.StateIsSet
 		}
 		if pubsubConfig == nil {
 			t.PubsubConfig.State = plugin.StateIsNull | plugin.StateIsSet
@@ -349,6 +371,109 @@ func (g *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) id() (string, 
 		return "", g.Id.Error
 	}
 	return g.Id.Data, nil
+}
+
+// cloudBuildEventFilter is the push or pull-request filter of a trigger
+// event source, flattened. Fields of the event kind that is not set stay nil
+// and read as null.
+type cloudBuildEventFilter struct {
+	pushBranch                *string
+	pushTag                   *string
+	pushInvertRegex           *bool
+	pullRequestBranch         *string
+	pullRequestCommentControl *string
+	pullRequestInvertRegex    *bool
+}
+
+// flattenCloudBuildEventFilter flattens the event oneof of a Bitbucket Server
+// or Developer Connect trigger. At most one of push and pullRequest is set.
+func flattenCloudBuildEventFilter(push *cloudbuildpb.PushFilter, pullRequest *cloudbuildpb.PullRequestFilter) cloudBuildEventFilter {
+	var f cloudBuildEventFilter
+	if push != nil {
+		invert := push.GetInvertRegex()
+		f.pushInvertRegex = &invert
+		switch ref := push.GetGitRef().(type) {
+		case *cloudbuildpb.PushFilter_Branch:
+			b := ref.Branch
+			f.pushBranch = &b
+		case *cloudbuildpb.PushFilter_Tag:
+			t := ref.Tag
+			f.pushTag = &t
+		}
+	}
+	if pullRequest != nil {
+		invert := pullRequest.GetInvertRegex()
+		f.pullRequestInvertRegex = &invert
+		cc := pullRequest.GetCommentControl().String()
+		f.pullRequestCommentControl = &cc
+		if ref, ok := pullRequest.GetGitRef().(*cloudbuildpb.PullRequestFilter_Branch); ok {
+			b := ref.Branch
+			f.pullRequestBranch = &b
+		}
+	}
+	return f
+}
+
+// addTo sets the filter fields on the arguments of a trigger event source.
+func (f cloudBuildEventFilter) addTo(args map[string]*llx.RawData) {
+	args["pushBranch"] = llx.StringDataPtr(f.pushBranch)
+	args["pushTag"] = llx.StringDataPtr(f.pushTag)
+	args["pushInvertRegex"] = llx.BoolDataPtr(f.pushInvertRegex)
+	args["pullRequestBranch"] = llx.StringDataPtr(f.pullRequestBranch)
+	args["pullRequestCommentControl"] = llx.StringDataPtr(f.pullRequestCommentControl)
+	args["pullRequestInvertRegex"] = llx.BoolDataPtr(f.pullRequestInvertRegex)
+}
+
+// bitbucketServerTriggerConfigName returns the host connection a Bitbucket
+// Server trigger names, falling back to the name of the connection the API
+// embeds in the response.
+func bitbucketServerTriggerConfigName(cfg *cloudbuildpb.BitbucketServerTriggerConfig) string {
+	if name := cfg.GetBitbucketServerConfigResource(); name != "" {
+		return name
+	}
+	return cfg.GetBitbucketServerConfig().GetName()
+}
+
+func buildTriggerBitbucketServerConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.BitbucketServerTriggerConfig) (*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	args := map[string]*llx.RawData{
+		"__id":       llx.StringData(parentName + "/bitbucketServer"),
+		"projectKey": llx.StringData(cfg.GetProjectKey()),
+		"repoSlug":   llx.StringData(cfg.GetRepoSlug()),
+	}
+	flattenCloudBuildEventFilter(cfg.GetPush(), cfg.GetPullRequest()).addTo(args)
+	res, err := CreateResource(runtime, "gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig", args)
+	if err != nil {
+		return nil, err
+	}
+	bc := res.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig)
+	bc.cacheProjectId = projectId
+	bc.cacheConfigName = bitbucketServerTriggerConfigName(cfg)
+	return bc, nil
+}
+
+type mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfigInternal struct {
+	cacheProjectId  string
+	cacheConfigName string
+}
+
+func buildTriggerDeveloperConnectConfig(runtime *plugin.Runtime, parentName string, cfg *cloudbuildpb.DeveloperConnectEventConfig) (*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	args := map[string]*llx.RawData{
+		"__id":                  llx.StringData(parentName + "/developerConnect"),
+		"gitRepositoryLink":     llx.StringData(cfg.GetGitRepositoryLink()),
+		"gitRepositoryLinkType": llx.StringData(cfg.GetGitRepositoryLinkType().String()),
+	}
+	flattenCloudBuildEventFilter(cfg.GetPush(), cfg.GetPullRequest()).addTo(args)
+	res, err := CreateResource(runtime, "gcp.project.cloudBuildService.trigger.developerConnectEventConfig", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig), nil
 }
 
 func buildTriggerPubsubConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.PubsubConfig) (*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig, error) {
@@ -786,6 +911,7 @@ func newCloudBuild(runtime *plugin.Runtime, projectId string, b *cloudbuildpb.Bu
 	mqlBuild.cacheProjectId = projectId
 	mqlBuild.cacheBuildTriggerId = b.BuildTriggerId
 	mqlBuild.cacheServiceAccount = b.ServiceAccount
+	mqlBuild.cacheResults = b.GetResults()
 	return mqlBuild, nil
 }
 
@@ -803,6 +929,131 @@ type mqlGcpProjectCloudBuildServiceBuildInternal struct {
 	cacheProjectId      string
 	cacheBuildTriggerId string
 	cacheServiceAccount string
+	cacheResults        *cloudbuildpb.Results
+}
+
+func (g *mqlGcpProjectCloudBuildServiceBuild) pushedArtifacts() ([]any, error) {
+	id, err := g.id()
+	if err != nil {
+		return nil, err
+	}
+	artifacts := cloudBuildPushedArtifacts(g.cacheResults)
+	res := make([]any, 0, len(artifacts))
+	for i, a := range artifacts {
+		r, err := CreateResource(g.MqlRuntime, "gcp.project.cloudBuildService.build.artifact", map[string]*llx.RawData{
+			"__id":                    llx.StringData(fmt.Sprintf("%s/pushedArtifacts/%d", id, i)),
+			"kind":                    llx.StringData(a.kind),
+			"uri":                     llx.StringData(a.uri),
+			"digest":                  llx.StringDataPtr(a.digest),
+			"artifactRegistryPackage": llx.StringData(a.artifactRegistryPackage),
+			"ociMediaType":            llx.StringDataPtr(a.ociMediaType),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// cloudBuildArtifact is one artifact a build pushed.
+type cloudBuildArtifact struct {
+	kind                    string
+	uri                     string
+	digest                  *string
+	artifactRegistryPackage string
+	ociMediaType            *string
+}
+
+// cloudBuildPushedArtifacts lists the artifacts in a build's results:
+// container images first, then generic, Python, Maven, Go module, and npm
+// artifacts, each in the order the API reports them. Nil entries are skipped.
+func cloudBuildPushedArtifacts(r *cloudbuildpb.Results) []cloudBuildArtifact {
+	res := []cloudBuildArtifact{}
+	if r == nil {
+		return res
+	}
+	for _, img := range r.GetImages() {
+		if img == nil {
+			continue
+		}
+		var digest *string
+		if d := img.GetDigest(); d != "" {
+			digest = &d
+		}
+		mediaType := img.GetOciMediaType().String()
+		res = append(res, cloudBuildArtifact{
+			kind:                    "CONTAINER_IMAGE",
+			uri:                     img.GetName(),
+			digest:                  digest,
+			artifactRegistryPackage: img.GetArtifactRegistryPackage(),
+			ociMediaType:            &mediaType,
+		})
+	}
+	for _, a := range r.GetGenericArtifacts() {
+		if a == nil {
+			continue
+		}
+		res = append(res, cloudBuildArtifact{
+			kind:                    "GENERIC",
+			uri:                     a.GetUri(),
+			digest:                  cloudBuildDigest(a.GetArtifactFingerprint()),
+			artifactRegistryPackage: a.GetArtifactRegistryPackage(),
+		})
+	}
+	appendUploaded := func(kind string, uri string, hashes *cloudbuildpb.FileHashes, pkg string) {
+		res = append(res, cloudBuildArtifact{
+			kind:                    kind,
+			uri:                     uri,
+			digest:                  cloudBuildDigest(hashes),
+			artifactRegistryPackage: pkg,
+		})
+	}
+	for _, a := range r.GetPythonPackages() {
+		if a != nil {
+			appendUploaded("PYTHON_PACKAGE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetMavenArtifacts() {
+		if a != nil {
+			appendUploaded("MAVEN_ARTIFACT", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetGoModules() {
+		if a != nil {
+			appendUploaded("GO_MODULE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	for _, a := range r.GetNpmPackages() {
+		if a != nil {
+			appendUploaded("NPM_PACKAGE", a.GetUri(), a.GetFileHashes(), a.GetArtifactRegistryPackage())
+		}
+	}
+	return res
+}
+
+// cloudBuildDigest formats the SHA-256 hash of an artifact as sha256:<hex>,
+// or its SHA-512 hash as sha512:<hex> when there is no SHA-256 one. Other
+// hash types (MD5, Go module h1, directory sums) do not identify the pushed
+// content the way a registry digest does and yield nil.
+func cloudBuildDigest(h *cloudbuildpb.FileHashes) *string {
+	var sha512 *string
+	for _, fh := range h.GetFileHash() {
+		if len(fh.GetValue()) == 0 {
+			continue
+		}
+		switch fh.GetType() {
+		case cloudbuildpb.Hash_SHA256:
+			d := "sha256:" + hex.EncodeToString(fh.GetValue())
+			return &d
+		case cloudbuildpb.Hash_SHA512:
+			if sha512 == nil {
+				d := "sha512:" + hex.EncodeToString(fh.GetValue())
+				sha512 = &d
+			}
+		}
+	}
+	return sha512
 }
 
 func (g *mqlGcpProjectCloudBuildServiceBuild) trigger() (*mqlGcpProjectCloudBuildServiceTrigger, error) {
