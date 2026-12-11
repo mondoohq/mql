@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	aci "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v3"
+	aci "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerinstance/armcontainerinstance/v4"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -147,6 +147,35 @@ func redactedVolumes(volumes []*aci.Volume) []*aci.Volume {
 	return out
 }
 
+// Volume keys for the client id of the managed identity that reaches an Azure
+// File share. Azure corrected the property name in API version 2026-07-01 from
+// userAssignedIdentityClientId to userManagedIdentityClientId, and the SDK
+// followed. Queries written against the old key keep reading the same value.
+const (
+	azureFileIdentityClientIdKey       = "userManagedIdentityClientId"
+	legacyAzureFileIdentityClientIdKey = "userAssignedIdentityClientId"
+)
+
+// withLegacyAzureFileIdentityKey copies each volume's azureFile
+// userManagedIdentityClientId to userAssignedIdentityClientId, so both keys
+// carry the value. A volume without the new key is left unchanged.
+func withLegacyAzureFileIdentityKey(volumes []any) []any {
+	for _, v := range volumes {
+		vol, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		file, ok := vol["azureFile"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, ok := file[azureFileIdentityClientIdKey]; ok {
+			file[legacyAzureFileIdentityClientIdKey] = id
+		}
+	}
+	return volumes
+}
+
 // redactedEnvironmentVariables copies a container's environment with the secure
 // values removed.
 //
@@ -279,7 +308,7 @@ func aciContainerGroupToMQL(runtime *plugin.Runtime, entry *aci.ContainerGroup) 
 			if err != nil {
 				return nil, err
 			}
-			volumes = d
+			volumes = withLegacyAzureFileIdentityKey(d)
 			for _, v := range props.Volumes {
 				if v != nil && v.Secret != nil {
 					hasSecretVolume = true

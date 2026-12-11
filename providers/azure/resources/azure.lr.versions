@@ -654,8 +654,16 @@ azure.subscription.batchService.account.pool.securityEncryptionType 13.1.8
 azure.subscription.batchService.account.pool.securityType 13.33.3
 azure.subscription.batchService.account.pool.systemMetadata 13.22.1
 azure.subscription.batchService.account.pool.type 11.4.0
+azure.subscription.batchService.account.pool.vCPUsAvailable 14.23.1
+azure.subscription.batchService.account.pool.vCPUsPerCore 14.23.1
 azure.subscription.batchService.account.pool.virtualMachineConfiguration 11.4.0
 azure.subscription.batchService.account.pool.vmSize 11.4.0
+azure.subscription.batchService.account.pool.vmSkuAllocationStrategy 14.23.1
+azure.subscription.batchService.account.pool.vmSkus 14.23.1
+azure.subscription.batchService.account.pool.zoneMaxCount 14.23.1
+azure.subscription.batchService.account.pool.zoneMaxInstancePercent 14.23.1
+azure.subscription.batchService.account.pool.zoneMaxInstancePercentEnabled 14.23.1
+azure.subscription.batchService.account.pool.zonePlacementPolicy 14.23.1
 azure.subscription.batchService.account.poolAllocationMode 11.4.0
 azure.subscription.batchService.account.poolQuota 11.4.0
 azure.subscription.batchService.account.pools 11.4.0
@@ -3682,6 +3690,7 @@ azure.subscription.keyVaultService.certificate.policy.keyProperties.exportable 1
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keySize 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.keyType 11.4.26
 azure.subscription.keyVaultService.certificate.policy.keyProperties.reuseKey 11.4.26
+azure.subscription.keyVaultService.certificate.policy.platformManagedUsage 14.23.1
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties 11.4.26
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.ekus 11.4.26
 azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.keyUsage 11.4.26

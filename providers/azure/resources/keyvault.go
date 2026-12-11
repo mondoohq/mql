@@ -1692,7 +1692,8 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) policy() (*mqlAzureSubs
 
 	x509Args, keyArgs, issuerArgs := keyVaultCertificatePolicyArgs(id, policyResp.CertificatePolicy)
 	policyArgs := map[string]*llx.RawData{
-		"__id": llx.StringData(id + "/policy"),
+		"__id":                 llx.StringData(id + "/policy"),
+		"platformManagedUsage": keyVaultCertificatePlatformManagedUsage(policyResp.CertificatePolicy),
 	}
 
 	// A section the policy does not carry stays unset, so its accessor
@@ -1783,6 +1784,17 @@ func keyVaultCertificatePolicyArgs(id string, p azcertificates.CertificatePolicy
 		}
 	}
 	return x509Args, keyArgs, issuerArgs
+}
+
+// keyVaultCertificatePlatformManagedUsage returns the usage of a
+// platform-managed certificate policy, null when the policy carries no
+// platformManaged section. The section's metadata has no defined schema, so it
+// is not exposed.
+func keyVaultCertificatePlatformManagedUsage(p azcertificates.CertificatePolicy) *llx.RawData {
+	if p.PlatformManaged == nil {
+		return llx.NilData
+	}
+	return llx.StringDataPtr(p.PlatformManaged.CertificateUsage)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) x509CertificateProperties() (*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties, error) {

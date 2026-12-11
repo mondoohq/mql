@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
-	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v4"
+	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBatchAccountDataConversion(t *testing.T) {
@@ -240,6 +242,141 @@ func TestBatchNetworkAccessFields(t *testing.T) {
 		assert.Equal(t, []any{"203.0.113.0/24", "198.51.100.7"}, got.accountIPRules)
 		assert.Nil(t, got.nodeManagementDefaultAction)
 		assert.Equal(t, []any{}, got.nodeManagementIPRules)
+	})
+}
+
+func TestExtractBatchPoolScaleProfile(t *testing.T) {
+	t.Run("fully populated pool decoded from JSON", func(t *testing.T) {
+		// Synthetic: every setting present, in the ARM wire shape; no target
+		// showed this. Decoding through the SDK makes a wrong JSON path fail.
+		body := `{
+		  "id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Batch/batchAccounts/a/pools/p",
+		  "name": "p",
+		  "properties": {
+		    "vmSize": "Mix",
+		    "deploymentConfiguration": {
+		      "virtualMachineConfiguration": {
+		        "nodeAgentSkuId": "batch.node.ubuntu 22.04",
+		        "resiliencyPolicy": {
+		          "zoneAllocationPolicy": {
+		            "maxZoneCount": 2,
+		            "maxInstancePercentPerZonePolicy": {"enabled": true, "value": 60}
+		          }
+		        },
+		        "placement": {"zonePlacementPolicy": "Auto"},
+		        "hardwareProfile": {"vmSizeProperties": {"vCPUsPerCore": 1, "vCPUsAvailable": 4}}
+		      }
+		    },
+		    "vmSkuProfile": {
+		      "allocationStrategy": "Prioritized",
+		      "vmSizes": [
+		        {"name": "Standard_D8s_v5", "rank": 2},
+		        {"name": "Standard_E8s_v5", "rank": 0},
+		        {"name": "Standard_F8s_v2", "rank": 1}
+		      ]
+		    }
+		  }
+		}`
+		var pool armbatch.Pool
+		require.NoError(t, json.Unmarshal([]byte(body), &pool))
+
+		got := extractBatchPoolScaleProfile(pool.Properties)
+		require.NotNil(t, got.zoneMaxCount)
+		assert.Equal(t, int32(2), *got.zoneMaxCount)
+		require.NotNil(t, got.zoneMaxInstancePercentEnabled)
+		assert.True(t, *got.zoneMaxInstancePercentEnabled)
+		require.NotNil(t, got.zoneMaxInstancePercent)
+		assert.Equal(t, int32(60), *got.zoneMaxInstancePercent)
+		require.NotNil(t, got.zonePlacementPolicy)
+		assert.Equal(t, "Auto", *got.zonePlacementPolicy)
+		require.NotNil(t, got.vCPUsPerCore)
+		assert.Equal(t, int32(1), *got.vCPUsPerCore)
+		require.NotNil(t, got.vCPUsAvailable)
+		assert.Equal(t, int32(4), *got.vCPUsAvailable)
+		require.NotNil(t, got.vmSkuAllocationStrategy)
+		assert.Equal(t, "Prioritized", *got.vmSkuAllocationStrategy)
+		assert.Equal(t, []any{"Standard_E8s_v5", "Standard_F8s_v2", "Standard_D8s_v5"}, got.vmSkus)
+
+		// The same values reach the resource arguments.
+		raw, err := createBatchPoolRawData(azureTestRuntime(), &pool)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), raw["zoneMaxCount"].Value)
+		assert.Equal(t, true, raw["zoneMaxInstancePercentEnabled"].Value)
+		assert.Equal(t, int64(60), raw["zoneMaxInstancePercent"].Value)
+		assert.Equal(t, "Auto", raw["zonePlacementPolicy"].Value)
+		assert.Equal(t, int64(1), raw["vCPUsPerCore"].Value)
+		assert.Equal(t, int64(4), raw["vCPUsAvailable"].Value)
+		assert.Equal(t, "Prioritized", raw["vmSkuAllocationStrategy"].Value)
+		assert.Equal(t, []any{"Standard_E8s_v5", "Standard_F8s_v2", "Standard_D8s_v5"}, raw["vmSkus"].Value)
+	})
+
+	t.Run("pool without properties", func(t *testing.T) {
+		// Synthetic: a pool body with no properties; no target showed this.
+		raw, err := createBatchPoolRawData(azureTestRuntime(), &armbatch.Pool{Name: new("p")})
+		require.NoError(t, err)
+		for _, k := range []string{"zoneMaxCount", "zoneMaxInstancePercentEnabled", "zoneMaxInstancePercent",
+			"zonePlacementPolicy", "vCPUsPerCore", "vCPUsAvailable", "vmSkuAllocationStrategy"} {
+			assert.Nil(t, raw[k].Value, k)
+		}
+		assert.Equal(t, []any{}, raw["vmSkus"].Value)
+	})
+
+	t.Run("pool with no deploymentConfiguration", func(t *testing.T) {
+		// Synthetic: a pool created before these features; no target showed this.
+		got := extractBatchPoolScaleProfile(&armbatch.PoolProperties{VMSize: new("Standard_D2s_v3")})
+		assert.Nil(t, got.zoneMaxCount)
+		assert.Nil(t, got.zoneMaxInstancePercentEnabled)
+		assert.Nil(t, got.zoneMaxInstancePercent)
+		assert.Nil(t, got.zonePlacementPolicy)
+		assert.Nil(t, got.vCPUsPerCore)
+		assert.Nil(t, got.vCPUsAvailable)
+		assert.Nil(t, got.vmSkuAllocationStrategy)
+		assert.Equal(t, []any{}, got.vmSkus)
+	})
+
+	t.Run("partial nesting", func(t *testing.T) {
+		// Synthetic: zone count set without a per-zone cap, empty hardware
+		// profile, VM SKU profile without a strategy; no target showed this.
+		got := extractBatchPoolScaleProfile(&armbatch.PoolProperties{
+			DeploymentConfiguration: &armbatch.DeploymentConfiguration{
+				VirtualMachineConfiguration: &armbatch.VirtualMachineConfiguration{
+					ResiliencyPolicy: &armbatch.ResiliencyPolicy{
+						ZoneAllocationPolicy: &armbatch.ZoneAllocationPolicy{MaxZoneCount: new(int32(3))},
+					},
+					Placement:       &armbatch.Placement{},
+					HardwareProfile: &armbatch.HardwareProfile{},
+				},
+			},
+			VMSKUProfile: &armbatch.VirtualMachineSKUProfile{
+				VMSizes: []*armbatch.VirtualMachineSKUProfileVMSize{nil, {Rank: new(int32(0))}, {Name: new("Standard_D4s_v5")}},
+			},
+		})
+		require.NotNil(t, got.zoneMaxCount)
+		assert.Equal(t, int32(3), *got.zoneMaxCount)
+		assert.Nil(t, got.zoneMaxInstancePercentEnabled)
+		assert.Nil(t, got.zoneMaxInstancePercent)
+		assert.Nil(t, got.zonePlacementPolicy)
+		assert.Nil(t, got.vCPUsPerCore)
+		assert.Nil(t, got.vCPUsAvailable)
+		assert.Nil(t, got.vmSkuAllocationStrategy)
+		assert.Equal(t, []any{"Standard_D4s_v5"}, got.vmSkus)
+	})
+
+	t.Run("unranked sizes keep API order", func(t *testing.T) {
+		// Synthetic: LowestPrice profile, where ranks are omitted; no target showed this.
+		got := extractBatchPoolScaleProfile(&armbatch.PoolProperties{
+			VMSKUProfile: &armbatch.VirtualMachineSKUProfile{
+				AllocationStrategy: ptr(armbatch.VirtualMachineSKUAllocationStrategyLowestPrice),
+				VMSizes: []*armbatch.VirtualMachineSKUProfileVMSize{
+					{Name: new("Standard_F8s_v2")},
+					{Name: new("Standard_D8s_v5")},
+					{Name: new("Standard_E8s_v5")},
+				},
+			},
+		})
+		require.NotNil(t, got.vmSkuAllocationStrategy)
+		assert.Equal(t, "LowestPrice", *got.vmSkuAllocationStrategy)
+		assert.Equal(t, []any{"Standard_F8s_v2", "Standard_D8s_v5", "Standard_E8s_v5"}, got.vmSkus)
 	})
 }
 

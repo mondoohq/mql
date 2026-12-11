@@ -5644,6 +5644,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.batchService.account.pool.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
+	"azure.subscription.batchService.account.pool.zoneMaxCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetZoneMaxCount()).ToDataRes(types.Int)
+	},
+	"azure.subscription.batchService.account.pool.zoneMaxInstancePercentEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetZoneMaxInstancePercentEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.batchService.account.pool.zoneMaxInstancePercent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetZoneMaxInstancePercent()).ToDataRes(types.Int)
+	},
+	"azure.subscription.batchService.account.pool.zonePlacementPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetZonePlacementPolicy()).ToDataRes(types.String)
+	},
+	"azure.subscription.batchService.account.pool.vCPUsPerCore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetVCPUsPerCore()).ToDataRes(types.Int)
+	},
+	"azure.subscription.batchService.account.pool.vCPUsAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetVCPUsAvailable()).ToDataRes(types.Int)
+	},
+	"azure.subscription.batchService.account.pool.vmSkuAllocationStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetVmSkuAllocationStrategy()).ToDataRes(types.String)
+	},
+	"azure.subscription.batchService.account.pool.vmSkus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionBatchServiceAccountPool).GetVmSkus()).ToDataRes(types.Array(types.String))
+	},
 	"azure.subscription.databricksService.subscriptionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksService).GetSubscriptionId()).ToDataRes(types.String)
 	},
@@ -15012,6 +15036,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetIssuerParameters()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificate.policy.issuerParameters"))
+	},
+	"azure.subscription.keyVaultService.certificate.policy.platformManagedUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetPlatformManagedUsage()).ToDataRes(types.String)
 	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.curve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties).GetCurve()).ToDataRes(types.String)
@@ -30368,6 +30395,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionBatchServiceAccountPool).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.batchService.account.pool.zoneMaxCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).ZoneMaxCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.zoneMaxInstancePercentEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).ZoneMaxInstancePercentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.zoneMaxInstancePercent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).ZoneMaxInstancePercent, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.zonePlacementPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).ZonePlacementPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.vCPUsPerCore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).VCPUsPerCore, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.vCPUsAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).VCPUsAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.vmSkuAllocationStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).VmSkuAllocationStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.batchService.account.pool.vmSkus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionBatchServiceAccountPool).VmSkus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.databricksService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDatabricksService).__id, ok = v.Value.(string)
 		return
@@ -43862,6 +43921,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).IssuerParameters, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.platformManagedUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).PlatformManagedUsage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68849,6 +68912,14 @@ type mqlAzureSubscriptionBatchServiceAccountPool struct {
 	SecurityType                  plugin.TValue[string]
 	CreationTime                  plugin.TValue[*time.Time]
 	SystemMetadata                plugin.TValue[*mqlAzureSubscriptionSystemData]
+	ZoneMaxCount                  plugin.TValue[int64]
+	ZoneMaxInstancePercentEnabled plugin.TValue[bool]
+	ZoneMaxInstancePercent        plugin.TValue[int64]
+	ZonePlacementPolicy           plugin.TValue[string]
+	VCPUsPerCore                  plugin.TValue[int64]
+	VCPUsAvailable                plugin.TValue[int64]
+	VmSkuAllocationStrategy       plugin.TValue[string]
+	VmSkus                        plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionBatchServiceAccountPool creates a new instance of this resource
@@ -68974,6 +69045,38 @@ func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetSystemMetadata() *plugi
 
 		return c.systemMetadata()
 	})
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetZoneMaxCount() *plugin.TValue[int64] {
+	return &c.ZoneMaxCount
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetZoneMaxInstancePercentEnabled() *plugin.TValue[bool] {
+	return &c.ZoneMaxInstancePercentEnabled
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetZoneMaxInstancePercent() *plugin.TValue[int64] {
+	return &c.ZoneMaxInstancePercent
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetZonePlacementPolicy() *plugin.TValue[string] {
+	return &c.ZonePlacementPolicy
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetVCPUsPerCore() *plugin.TValue[int64] {
+	return &c.VCPUsPerCore
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetVCPUsAvailable() *plugin.TValue[int64] {
+	return &c.VCPUsAvailable
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetVmSkuAllocationStrategy() *plugin.TValue[string] {
+	return &c.VmSkuAllocationStrategy
+}
+
+func (c *mqlAzureSubscriptionBatchServiceAccountPool) GetVmSkus() *plugin.TValue[[]any] {
+	return &c.VmSkus
 }
 
 // mqlAzureSubscriptionDatabricksService for the azure.subscription.databricksService resource
@@ -101439,6 +101542,7 @@ type mqlAzureSubscriptionKeyVaultServiceCertificatePolicy struct {
 	X509CertificateProperties plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties]
 	KeyProperties             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties]
 	IssuerParameters          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters]
+	PlatformManagedUsage      plugin.TValue[string]
 }
 
 // createAzureSubscriptionKeyVaultServiceCertificatePolicy creates a new instance of this resource
@@ -101524,6 +101628,10 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetIssuerParamete
 
 		return c.issuerParameters()
 	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetPlatformManagedUsage() *plugin.TValue[string] {
+	return &c.PlatformManagedUsage
 }
 
 // mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties for the azure.subscription.keyVaultService.certificate.policy.keyProperties resource
