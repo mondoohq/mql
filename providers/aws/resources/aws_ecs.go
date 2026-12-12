@@ -602,10 +602,12 @@ func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	ctx := context.Background()
 
 	clusters := []string{}
+	searching := false
 	if c := ecsContainerInstanceCluster(*parsedARN); c != "" {
 		clusters = append(clusters, c)
 	} else {
 		// old-format ARNs do not name the cluster; look in each one
+		searching = true
 		paginator := ecsservice.NewListClustersPaginator(svc, &ecsservice.ListClustersInput{})
 		for paginator.HasMorePages() {
 			page, err := paginator.NextPage(ctx)
@@ -616,25 +618,51 @@ func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		}
 	}
 
+	ci, err := findEcsContainerInstance(ctx, svc, clusters, a, searching)
+	if err != nil {
+		return nil, nil, err
+	}
+	instArgs, err := ecsContainerInstanceArgs(runtime, *ci, region, parsedARN.AccountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return instArgs, nil, nil
+}
+
+type ecsContainerInstanceDescriber interface {
+	DescribeContainerInstances(ctx context.Context, params *ecsservice.DescribeContainerInstancesInput, optFns ...func(*ecsservice.Options)) (*ecsservice.DescribeContainerInstancesOutput, error)
+}
+
+// findEcsContainerInstance describes the container instance in each cluster
+// until one has it. When searching every cluster of the region (an old-format
+// ARN names none), a cluster that fails is skipped so the instance can still be
+// found in a later one; the error is returned only if no cluster had it.
+func findEcsContainerInstance(ctx context.Context, svc ecsContainerInstanceDescriber, clusters []string, arn string, searching bool) (*ecstypes.ContainerInstance, error) {
+	var firstErr error
 	for i := range clusters {
 		out, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{
 			Cluster:            &clusters[i],
-			ContainerInstances: []string{a},
+			ContainerInstances: []string{arn},
 			Include:            []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags},
 		})
 		if err != nil {
-			return nil, nil, err
-		}
-		if len(out.ContainerInstances) != 1 {
+			if !searching {
+				return nil, err
+			}
+			log.Warn().Err(err).Str("cluster", clusters[i]).Msg("skipping cluster while looking up an ecs container instance")
+			if firstErr == nil {
+				firstErr = err
+			}
 			continue
 		}
-		instArgs, err := ecsContainerInstanceArgs(runtime, out.ContainerInstances[0], region, parsedARN.AccountID)
-		if err != nil {
-			return nil, nil, err
+		if len(out.ContainerInstances) == 1 {
+			return &out.ContainerInstances[0], nil
 		}
-		return instArgs, nil, nil
 	}
-	return nil, nil, errors.Newf("ecs container instance %q not found", a)
+	if firstErr != nil {
+		return nil, errors.Wrapf(firstErr, "ecs container instance %q not found in the clusters that could be read", arn)
+	}
+	return nil, errors.Newf("ecs container instance %q not found", arn)
 }
 
 func (s *mqlAwsEcsInstance) id() (string, error) {
