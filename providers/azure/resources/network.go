@@ -7809,16 +7809,33 @@ func securityRuleAsRuleMap(p *network.SecurityRulePropertiesFormat) map[string]a
 	if p.SourceAddressPrefix != nil {
 		m["sourceAddressPrefix"] = *p.SourceAddressPrefix
 	}
-	m["sourceAddressPrefixes"] = strList(p.SourceAddressPrefixes)
+	m["sourceAddressPrefixes"] = append(strList(p.SourceAddressPrefixes), asgIDs(p.SourceApplicationSecurityGroups)...)
 	if p.DestinationAddressPrefix != nil {
 		m["destinationAddressPrefix"] = *p.DestinationAddressPrefix
 	}
-	m["destinationAddressPrefixes"] = strList(p.DestinationAddressPrefixes)
+	m["destinationAddressPrefixes"] = append(strList(p.DestinationAddressPrefixes), asgIDs(p.DestinationApplicationSecurityGroups)...)
 	if p.DestinationPortRange != nil {
 		m["destinationPortRange"] = *p.DestinationPortRange
 	}
 	m["destinationPortRanges"] = strList(p.DestinationPortRanges)
 	return m
+}
+
+// asgIDs returns the ARM IDs of a rule's application security groups. A rule
+// names its sources or destinations either as address prefixes or as
+// application security groups, so the IDs go into the prefix lists: a
+// destination naming groups is then never read as "*", and a Deny aimed at
+// groups shadows only an Allow aimed at the same groups. As sources the IDs
+// parse as no address, so they admit no internet address and a Deny from them
+// denies none.
+func asgIDs(groups []*network.ApplicationSecurityGroup) []any {
+	out := []any{}
+	for _, g := range groups {
+		if g != nil && g.ID != nil && *g.ID != "" {
+			out = append(out, *g.ID)
+		}
+	}
+	return out
 }
 
 // internetIngress judges the group's custom and default rules together and

@@ -669,6 +669,46 @@ func TestSecurityRuleAsRuleMapOnGroupRules(t *testing.T) {
 		)
 		assert.False(t, open)
 	})
+	asg := func(id string) []*network.ApplicationSecurityGroup {
+		return []*network.ApplicationSecurityGroup{{ID: ptr(id)}}
+	}
+	webASG := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/applicationSecurityGroups/web"
+	dbASG := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/applicationSecurityGroups/db"
+	t.Run("a deny to an application security group does not shadow an allow to every destination", func(t *testing.T) {
+		deny := rule(100, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolAsterisk, "*", "*")
+		deny.DestinationAddressPrefix = nil
+		deny.DestinationApplicationSecurityGroups = asg(dbASG)
+		open, n := judge(deny, rule(200, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22"))
+		assert.True(t, open)
+		assert.Equal(t, 1, n)
+	})
+	t.Run("a deny from an application security group denies no internet source", func(t *testing.T) {
+		deny := rule(100, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolAsterisk, "", "*")
+		deny.SourceAddressPrefix = nil
+		deny.SourceApplicationSecurityGroups = asg(webASG)
+		open, _ := judge(deny, rule(200, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22"))
+		assert.True(t, open)
+	})
+	t.Run("a deny to the same application security group shadows the allow", func(t *testing.T) {
+		deny := rule(100, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolAsterisk, "*", "*")
+		deny.DestinationAddressPrefix = nil
+		deny.DestinationApplicationSecurityGroups = asg(webASG)
+		allow := rule(200, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22")
+		allow.DestinationAddressPrefix = nil
+		allow.DestinationApplicationSecurityGroups = asg(webASG)
+		open, _ := judge(deny, allow)
+		assert.False(t, open)
+	})
+	t.Run("a deny to one group does not shadow an allow to another", func(t *testing.T) {
+		deny := rule(100, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolAsterisk, "*", "*")
+		deny.DestinationAddressPrefix = nil
+		deny.DestinationApplicationSecurityGroups = asg(dbASG)
+		allow := rule(200, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22")
+		allow.DestinationAddressPrefix = nil
+		allow.DestinationApplicationSecurityGroups = asg(webASG)
+		open, _ := judge(deny, allow)
+		assert.True(t, open)
+	})
 	t.Run("list-form sources that split the internet open the group", func(t *testing.T) {
 		p := rule(100, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "", "443")
 		p.SourceAddressPrefix = nil
