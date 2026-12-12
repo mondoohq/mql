@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:      "azure",
 	ID:        "go.mondoo.com/mql/providers/azure",
-	Version:   "14.23.0",
+	Version:   "14.24.0",
 	Platforms: resources.Platforms,
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).
