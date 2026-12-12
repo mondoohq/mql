@@ -632,3 +632,15 @@ func TestParseHTTPCheckDefaultsAndSend(t *testing.T) {
 	assert.Equal(t, "", hc.Method)
 	assert.Equal(t, "", hc.URI)
 }
+
+func TestParse_IncludeIsAnError(t *testing.T) {
+	// Measured: haproxy 2.4 and 3.2 (Docker, 2026-12-11) refuse this
+	// configuration: "unknown keyword '!include' in 'global' section".
+	cfg, err := Parse("/usr/local/etc/haproxy/haproxy.cfg", strings.NewReader("global\n    maxconn 100\n!include /usr/local/etc/haproxy/other.cfg\n"))
+	require.Error(t, err)
+	require.Len(t, cfg.Errors, 1)
+	assert.Equal(t, 3, cfg.Errors[0].Line)
+	assert.Contains(t, cfg.Errors[0].Msg, "unknown keyword '!include'")
+	require.Len(t, cfg.Sections, 1)
+	assert.Equal(t, "100", FindLast(cfg.Sections[0].Directives, "maxconn"))
+}

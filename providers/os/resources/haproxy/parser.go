@@ -251,6 +251,10 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 			continue
 		case ".diag", ".notice", ".warning":
 			continue
+		case "!include", "!includeglob":
+			// haproxy has no include directive: it rejects the line as an
+			// unknown keyword and does not start. Files are added with -f.
+			p.errorf(filename, ln.line, "unknown keyword '%s': haproxy does not start with this configuration", head)
 		}
 
 		if knownSections[head] {
@@ -536,7 +540,6 @@ func splitLine(s string, ctx *lineContext) (args []string, unresolved bool, perr
 				}
 			case varUnset:
 				i += width
-				inArg = true
 				if i < n && s[i] == '"' {
 					i++
 					for i < n && isSpace(s[i]) {
