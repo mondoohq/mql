@@ -287,6 +287,13 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // Nested child resources declared inside this resource
   resources() []bicep.resource
   // The resource's `properties: { ... }` sub-block as a dict
+  //
+  // A `[for ...]` loop value becomes a one-element list holding a dict that
+  // describes the loop: `for` (the item variable), `in` (the collection
+  // expression), `body` (the per-iteration value, parsed like any other
+  // value), and, when present, `index` (the index variable) and `if` (the
+  // filter condition). For example `subnets: [for s in items: { name: s.name }]`
+  // reads as `[{"for": "s", "in": "items", "body": {"name": "s.name"}}]`.
   properties dict
   // The full resource body as a dict
   //
@@ -311,10 +318,11 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // parsed `expression` tree with full symbol resolution. Use it to ask, for
   // any property at any depth, whether a value hardcodes a literal, reads a
   // `@secure` parameter, references another resource, or calls a Bicep
-  // function — without manually digging through the nested `properties` dict.
+  // function, without manually digging through the nested `properties` dict.
   // Nested objects and arrays are descended into rather than emitted; every
-  // leaf (string, number, or boolean) becomes one entry. See
-  // `bicep.propertyExpression`.
+  // leaf (string, number, or boolean) becomes one entry. The leaves of a
+  // `[for ...]` loop's per-iteration value are emitted under `<path>[*]`
+  // (for example `subnets[*].name`). See `bicep.propertyExpression`.
   propertyExpressions() []bicep.propertyExpression
   // Resource tags
   //
@@ -376,7 +384,8 @@ bicep.module @defaults("name source") @context("bicep.context") {
   //
   // Dict keyed by the module's parameter names, each value the raw argument
   // passed in (literals, nested objects, and arrays preserved as they appear
-  // in the `params: { ... }` block). For a structured, per-leaf view with
+  // in the `params: { ... }` block). A `[for ...]` loop value reads the same
+  // way as in `bicep.resource.properties`. For a structured, per-leaf view with
   // parsed expression trees and symbol resolution, see `paramExpressions`.
   params dict
   // Flattened expression trees of every scalar param leaf
@@ -388,7 +397,8 @@ bicep.module @defaults("name source") @context("bicep.context") {
   // forwards a `@secure` parameter, references another resource, or calls a
   // Bicep function — without manually digging through the nested `params`
   // dict. Nested objects and arrays are descended into rather than emitted;
-  // every leaf (string, number, or boolean) becomes one entry. See
+  // every leaf (string, number, or boolean) becomes one entry; the leaves of a
+  // `[for ...]` loop's per-iteration value are emitted under `<path>[*]`. See
   // `bicep.propertyExpression`.
   paramExpressions() []bicep.propertyExpression
   // Condition expression

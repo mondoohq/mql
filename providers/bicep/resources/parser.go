@@ -2047,6 +2047,9 @@ func parseBicepValueDepth(v string, depth int) any {
 		}
 		return v
 	case '[':
+		if loop := detectLoop(v); loop.isLoop {
+			return []any{parseBicepLoopValue(loop, depth+1)}
+		}
 		if inner := stripOuter(v, '[', ']'); len(inner) < len(v) {
 			return parseBicepArrayDepth(inner, depth+1)
 		}
@@ -2076,6 +2079,49 @@ func parseBicepValueDepth(v string, depth int) any {
 		return n
 	}
 	return v
+}
+
+// parseBicepLoopValue describes a `[for ...]` value inside an object as the
+// single element of the array it builds, since the elements themselves are
+// only known at deployment:
+//
+//	{"for": "s", "in": "subnets", "body": {"name": "s.name"}}
+//
+// `index` holds the index variable of the `(item, index)` form and `if` the
+// filter condition of `[for s in xs: if (cond) {...}]`; both are left out
+// when absent. `body` is the per-iteration value, parsed like any other value.
+func parseBicepLoopValue(loop loopInfo, depth int) map[string]any {
+	out := map[string]any{
+		"for": loop.iterator,
+		"in":  loop.expression,
+	}
+	if loop.indexVar != "" {
+		out["index"] = loop.indexVar
+	}
+	body := loopBodyValue(loop)
+	if cond := declCondition(loop.body, loopInfo{}); cond != "" {
+		out["if"] = cond
+	}
+	out["body"] = parseBicepValueDepth(body, depth)
+	return out
+}
+
+// loopBodyValue returns a loop's per-iteration value with any leading
+// `if (...)` filter removed.
+func loopBodyValue(loop loopInfo) string {
+	body := strings.TrimSpace(loop.body)
+	if !strings.HasPrefix(body, "if") || len(body) < 3 || isIdentPart(body[2]) {
+		return body
+	}
+	rest := strings.TrimSpace(body[2:])
+	if !strings.HasPrefix(rest, "(") {
+		return body
+	}
+	closeIdx := matchingParenIndex(rest, 0)
+	if closeIdx <= 0 {
+		return body
+	}
+	return strings.TrimSpace(rest[closeIdx+1:])
 }
 
 // parseBicepNumber parses a bare integer or float literal into a float64 (the
