@@ -233,6 +233,12 @@ func CreateResource(runtime *plugin.Runtime, name string, args map[string]*llx.R
 }
 
 var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
+	"nutanix.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanix).GetEndpoint()).ToDataRes(types.String)
+	},
+	"nutanix.prismCentral": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanix).GetPrismCentral()).ToDataRes(types.Resource("nutanix.cluster"))
+	},
 	"nutanix.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanix).GetClusters()).ToDataRes(types.Array(types.Resource("nutanix.cluster")))
 	},
@@ -344,6 +350,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nutanix.cluster.pulseEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixCluster).GetPulseEnabled()).ToDataRes(types.Bool)
 	},
+	"nutanix.cluster.pulsePiiScrubbingLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetPulsePiiScrubbingLevel()).ToDataRes(types.String)
+	},
 	"nutanix.cluster.incarnationId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixCluster).GetIncarnationId()).ToDataRes(types.Int)
 	},
@@ -373,6 +382,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nutanix.cluster.storageContainers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixCluster).GetStorageContainers()).ToDataRes(types.Array(types.Resource("nutanix.storage.container")))
+	},
+	"nutanix.cluster.prismCentral": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetPrismCentral()).ToDataRes(types.Resource("nutanix.cluster"))
+	},
+	"nutanix.cluster.snmpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetSnmpEnabled()).ToDataRes(types.Bool)
+	},
+	"nutanix.cluster.snmpTransports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetSnmpTransports()).ToDataRes(types.Array(types.Dict))
+	},
+	"nutanix.cluster.snmpUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetSnmpUsers()).ToDataRes(types.Array(types.Dict))
 	},
 	"nutanix.cluster.networkConfig.externalAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixClusterNetworkConfig).GetExternalAddress()).ToDataRes(types.String)
@@ -415,6 +436,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nutanix.cluster.networkConfig.httpProxies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixClusterNetworkConfig).GetHttpProxies()).ToDataRes(types.Array(types.Dict))
+	},
+	"nutanix.cluster.networkConfig.httpProxyExemptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetHttpProxyExemptions()).ToDataRes(types.Array(types.Dict))
+	},
+	"nutanix.cluster.networkConfig.smtpServerAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetSmtpServerAddress()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.networkConfig.smtpServerPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetSmtpServerPort()).ToDataRes(types.Int)
+	},
+	"nutanix.cluster.networkConfig.backplaneSegmentationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetBackplaneSegmentationEnabled()).ToDataRes(types.Bool)
+	},
+	"nutanix.cluster.networkConfig.backplaneSubnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetBackplaneSubnet()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.networkConfig.backplaneNetmask": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetBackplaneNetmask()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.networkConfig.backplaneVlanTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetBackplaneVlanTag()).ToDataRes(types.Int)
+	},
+	"nutanix.cluster.networkConfig.managementServerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetManagementServerType()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.networkConfig.managementServerAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetManagementServerAddress()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.networkConfig.managementServerRegistered": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterNetworkConfig).GetManagementServerRegistered()).ToDataRes(types.Bool)
 	},
 	"nutanix.cluster.faultToleranceState.currentClusterFaultTolerance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixClusterFaultToleranceState).GetCurrentClusterFaultTolerance()).ToDataRes(types.String)
@@ -571,6 +622,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nutanix.host.disks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixHost).GetDisks()).ToDataRes(types.Array(types.Resource("nutanix.host.disk")))
+	},
+	"nutanix.host.prismCentral": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixHost).GetPrismCentral()).ToDataRes(types.Resource("nutanix.cluster"))
 	},
 	"nutanix.host.controllerVmInfo.externalAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixHostControllerVmInfo).GetExternalAddress()).ToDataRes(types.String)
@@ -1422,6 +1476,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNutanix).__id, ok = v.Value.(string)
 		return
 	},
+	"nutanix.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanix).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.prismCentral": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanix).PrismCentral, ok = plugin.RawToTValue[*mqlNutanixCluster](v.Value, v.Error)
+		return
+	},
 	"nutanix.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanix).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1574,6 +1636,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNutanixCluster).PulseEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"nutanix.cluster.pulsePiiScrubbingLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).PulsePiiScrubbingLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"nutanix.cluster.incarnationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixCluster).IncarnationId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -1612,6 +1678,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nutanix.cluster.storageContainers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixCluster).StorageContainers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.prismCentral": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).PrismCentral, ok = plugin.RawToTValue[*mqlNutanixCluster](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.snmpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).SnmpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.snmpTransports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).SnmpTransports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.snmpUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).SnmpUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"nutanix.cluster.networkConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1672,6 +1754,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nutanix.cluster.networkConfig.httpProxies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixClusterNetworkConfig).HttpProxies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.httpProxyExemptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).HttpProxyExemptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.smtpServerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).SmtpServerAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.smtpServerPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).SmtpServerPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.backplaneSegmentationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).BackplaneSegmentationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.backplaneSubnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).BackplaneSubnet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.backplaneNetmask": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).BackplaneNetmask, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.backplaneVlanTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).BackplaneVlanTag, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.managementServerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).ManagementServerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.managementServerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).ManagementServerAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.networkConfig.managementServerRegistered": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterNetworkConfig).ManagementServerRegistered, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nutanix.cluster.faultToleranceState.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1892,6 +2014,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nutanix.host.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixHost).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.host.prismCentral": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixHost).PrismCentral, ok = plugin.RawToTValue[*mqlNutanixCluster](v.Value, v.Error)
 		return
 	},
 	"nutanix.host.controllerVmInfo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3122,7 +3248,9 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlNutanix struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNutanixInternal it will be used here
+	mqlNutanixInternal
+	Endpoint              plugin.TValue[string]
+	PrismCentral          plugin.TValue[*mqlNutanixCluster]
 	Clusters              plugin.TValue[[]any]
 	Hosts                 plugin.TValue[[]any]
 	Vms                   plugin.TValue[[]any]
@@ -3170,6 +3298,28 @@ func (c *mqlNutanix) MqlName() string {
 
 func (c *mqlNutanix) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlNutanix) GetEndpoint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Endpoint, func() (string, error) {
+		return c.endpoint()
+	})
+}
+
+func (c *mqlNutanix) GetPrismCentral() *plugin.TValue[*mqlNutanixCluster] {
+	return plugin.GetOrCompute[*mqlNutanixCluster](&c.PrismCentral, func() (*mqlNutanixCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nutanix", c.__id, "prismCentral")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNutanixCluster), nil
+			}
+		}
+
+		return c.prismCentral()
+	})
 }
 
 func (c *mqlNutanix) GetClusters() *plugin.TValue[[]any] {
@@ -3439,6 +3589,7 @@ type mqlNutanixCluster struct {
 	IsPasswordRemoteLoginEnabled plugin.TValue[bool]
 	IsRemoteSupportEnabled       plugin.TValue[bool]
 	PulseEnabled                 plugin.TValue[bool]
+	PulsePiiScrubbingLevel       plugin.TValue[string]
 	IncarnationId                plugin.TValue[int64]
 	BackupEligibilityScore       plugin.TValue[int64]
 	Timezone                     plugin.TValue[string]
@@ -3449,6 +3600,10 @@ type mqlNutanixCluster struct {
 	FaultTolerance               plugin.TValue[*mqlNutanixClusterFaultToleranceState]
 	Nodes                        plugin.TValue[[]any]
 	StorageContainers            plugin.TValue[[]any]
+	PrismCentral                 plugin.TValue[*mqlNutanixCluster]
+	SnmpEnabled                  plugin.TValue[bool]
+	SnmpTransports               plugin.TValue[[]any]
+	SnmpUsers                    plugin.TValue[[]any]
 }
 
 // createNutanixCluster creates a new instance of this resource
@@ -3571,6 +3726,10 @@ func (c *mqlNutanixCluster) GetPulseEnabled() *plugin.TValue[bool] {
 	return &c.PulseEnabled
 }
 
+func (c *mqlNutanixCluster) GetPulsePiiScrubbingLevel() *plugin.TValue[string] {
+	return &c.PulsePiiScrubbingLevel
+}
+
 func (c *mqlNutanixCluster) GetIncarnationId() *plugin.TValue[int64] {
 	return &c.IncarnationId
 }
@@ -3659,25 +3818,69 @@ func (c *mqlNutanixCluster) GetStorageContainers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlNutanixCluster) GetPrismCentral() *plugin.TValue[*mqlNutanixCluster] {
+	return plugin.GetOrCompute[*mqlNutanixCluster](&c.PrismCentral, func() (*mqlNutanixCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nutanix.cluster", c.__id, "prismCentral")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNutanixCluster), nil
+			}
+		}
+
+		return c.prismCentral()
+	})
+}
+
+func (c *mqlNutanixCluster) GetSnmpEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SnmpEnabled, func() (bool, error) {
+		return c.snmpEnabled()
+	})
+}
+
+func (c *mqlNutanixCluster) GetSnmpTransports() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SnmpTransports, func() ([]any, error) {
+		return c.snmpTransports()
+	})
+}
+
+func (c *mqlNutanixCluster) GetSnmpUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SnmpUsers, func() ([]any, error) {
+		return c.snmpUsers()
+	})
+}
+
 // mqlNutanixClusterNetworkConfig for the nutanix.cluster.networkConfig resource
 type mqlNutanixClusterNetworkConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlNutanixClusterNetworkConfigInternal it will be used here
-	ExternalAddress         plugin.TValue[string]
-	ExternalDataServiceIp   plugin.TValue[string]
-	ExternalSubnet          plugin.TValue[string]
-	InternalSubnet          plugin.TValue[string]
-	Fqdn                    plugin.TValue[string]
-	MasqueradingIp          plugin.TValue[string]
-	MasqueradingPort        plugin.TValue[int64]
-	NameServers             plugin.TValue[[]any]
-	NtpServers              plugin.TValue[[]any]
-	NfsSubnetWhitelist      plugin.TValue[[]any]
-	KeyManagementServerType plugin.TValue[string]
-	SmtpEmailAddress        plugin.TValue[string]
-	SmtpType                plugin.TValue[string]
-	HttpProxies             plugin.TValue[[]any]
+	ExternalAddress              plugin.TValue[string]
+	ExternalDataServiceIp        plugin.TValue[string]
+	ExternalSubnet               plugin.TValue[string]
+	InternalSubnet               plugin.TValue[string]
+	Fqdn                         plugin.TValue[string]
+	MasqueradingIp               plugin.TValue[string]
+	MasqueradingPort             plugin.TValue[int64]
+	NameServers                  plugin.TValue[[]any]
+	NtpServers                   plugin.TValue[[]any]
+	NfsSubnetWhitelist           plugin.TValue[[]any]
+	KeyManagementServerType      plugin.TValue[string]
+	SmtpEmailAddress             plugin.TValue[string]
+	SmtpType                     plugin.TValue[string]
+	HttpProxies                  plugin.TValue[[]any]
+	HttpProxyExemptions          plugin.TValue[[]any]
+	SmtpServerAddress            plugin.TValue[string]
+	SmtpServerPort               plugin.TValue[int64]
+	BackplaneSegmentationEnabled plugin.TValue[bool]
+	BackplaneSubnet              plugin.TValue[string]
+	BackplaneNetmask             plugin.TValue[string]
+	BackplaneVlanTag             plugin.TValue[int64]
+	ManagementServerType         plugin.TValue[string]
+	ManagementServerAddress      plugin.TValue[string]
+	ManagementServerRegistered   plugin.TValue[bool]
 }
 
 // createNutanixClusterNetworkConfig creates a new instance of this resource
@@ -3766,6 +3969,46 @@ func (c *mqlNutanixClusterNetworkConfig) GetSmtpType() *plugin.TValue[string] {
 
 func (c *mqlNutanixClusterNetworkConfig) GetHttpProxies() *plugin.TValue[[]any] {
 	return &c.HttpProxies
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetHttpProxyExemptions() *plugin.TValue[[]any] {
+	return &c.HttpProxyExemptions
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetSmtpServerAddress() *plugin.TValue[string] {
+	return &c.SmtpServerAddress
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetSmtpServerPort() *plugin.TValue[int64] {
+	return &c.SmtpServerPort
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetBackplaneSegmentationEnabled() *plugin.TValue[bool] {
+	return &c.BackplaneSegmentationEnabled
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetBackplaneSubnet() *plugin.TValue[string] {
+	return &c.BackplaneSubnet
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetBackplaneNetmask() *plugin.TValue[string] {
+	return &c.BackplaneNetmask
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetBackplaneVlanTag() *plugin.TValue[int64] {
+	return &c.BackplaneVlanTag
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetManagementServerType() *plugin.TValue[string] {
+	return &c.ManagementServerType
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetManagementServerAddress() *plugin.TValue[string] {
+	return &c.ManagementServerAddress
+}
+
+func (c *mqlNutanixClusterNetworkConfig) GetManagementServerRegistered() *plugin.TValue[bool] {
+	return &c.ManagementServerRegistered
 }
 
 // mqlNutanixClusterFaultToleranceState for the nutanix.cluster.faultToleranceState resource
@@ -3959,6 +4202,7 @@ type mqlNutanixHost struct {
 	ControllerVm                       plugin.TValue[*mqlNutanixHostControllerVmInfo]
 	Ipmi                               plugin.TValue[*mqlNutanixHostIpmiInfo]
 	Disks                              plugin.TValue[[]any]
+	PrismCentral                       plugin.TValue[*mqlNutanixCluster]
 }
 
 // createNutanixHost creates a new instance of this resource
@@ -4226,6 +4470,22 @@ func (c *mqlNutanixHost) GetDisks() *plugin.TValue[[]any] {
 		}
 
 		return c.disks()
+	})
+}
+
+func (c *mqlNutanixHost) GetPrismCentral() *plugin.TValue[*mqlNutanixCluster] {
+	return plugin.GetOrCompute[*mqlNutanixCluster](&c.PrismCentral, func() (*mqlNutanixCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nutanix.host", c.__id, "prismCentral")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNutanixCluster), nil
+			}
+		}
+
+		return c.prismCentral()
 	})
 }
 

@@ -218,3 +218,201 @@ func TestNewMqlHostFlagValues(t *testing.T) {
 	assertBoolValue(t, "host.isSecureBooted", host.IsSecureBooted, false)
 	assertBoolValue(t, "host.isDegraded", host.IsDegraded, true)
 }
+
+// decodeCluster decodes a cluster record the way the clustermgmt client does,
+// so the tests cover the SDK's JSON tags and its enum decoding.
+func decodeCluster(t *testing.T, body string) clustermgmtconfig.Cluster {
+	t.Helper()
+	c := clustermgmtconfig.Cluster{}
+	require.NoError(t, json.Unmarshal([]byte(body), &c))
+	return c
+}
+
+// Synthetic: a Prism Central cluster list shaped after the v4.0 ListClusters
+// schema, where Prism Central lists itself with the PRISM_CENTRAL function; no
+// target showed this.
+const (
+	aosClusterJSON = `{"extId":"aos-1","name":"prod","config":{"clusterFunction":["AOS"]}}`
+	pcClusterJSON  = `{"extId":"pc-1","name":"pc","config":{"clusterFunction":["PRISM_CENTRAL"]}}`
+)
+
+func TestFindPrismCentral(t *testing.T) {
+	aos := decodeCluster(t, aosClusterJSON)
+	pc := decodeCluster(t, pcClusterJSON)
+	// Synthetic: a PRISM_CENTRAL record without an extId cannot back a resource.
+	pcNoID := decodeCluster(t, `{"name":"pc","config":{"clusterFunction":["PRISM_CENTRAL"]}}`)
+
+	assert.True(t, isPrismCentralCluster(&pc))
+	assert.False(t, isPrismCentralCluster(&aos))
+	assert.False(t, isPrismCentralCluster(&clustermgmtconfig.Cluster{ExtId: new("no-config")}))
+	assert.False(t, isPrismCentralCluster(nil))
+
+	got := findPrismCentral([]clustermgmtconfig.Cluster{aos, pcNoID, pc})
+	require.NotNil(t, got)
+	assert.Equal(t, "pc-1", *got.ExtId)
+
+	assert.Nil(t, findPrismCentral([]clustermgmtconfig.Cluster{aos, pcNoID}))
+	assert.Nil(t, findPrismCentral(nil))
+}
+
+// seedClusters primes the root resource's cluster list so prismCentral
+// resolves without a connection.
+func seedClusters(t *testing.T, runtime *plugin.Runtime, clusters ...clustermgmtconfig.Cluster) {
+	t.Helper()
+	root, err := getMqlNutanix(runtime)
+	require.NoError(t, err)
+	root.cacheClusters = clusters
+	root.clustersFetched = true
+}
+
+func TestPrismCentralReferences(t *testing.T) {
+	runtime := newTestRuntime()
+	aos := decodeCluster(t, aosClusterJSON)
+	pc := decodeCluster(t, pcClusterJSON)
+	seedClusters(t, runtime, aos, pc)
+
+	mqlAos, err := newMqlCluster(runtime, &aos)
+	require.NoError(t, err)
+	got, err := mqlAos.prismCentral()
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, "pc-1", got.Id.Data)
+
+	// The Prism Central record does not point at itself.
+	mqlPc, err := newMqlCluster(runtime, &pc)
+	require.NoError(t, err)
+	self, err := mqlPc.prismCentral()
+	require.NoError(t, err)
+	assert.Nil(t, self)
+	assertNullState(t, "cluster.prismCentral", mqlPc.PrismCentral.State)
+
+	host, err := newMqlHost(runtime, &clustermgmtconfig.Host{ExtId: new("host-1"), Cluster: &clustermgmtconfig.ClusterReference{Uuid: new("aos-1")}})
+	require.NoError(t, err)
+	hostPc, err := host.prismCentral()
+	require.NoError(t, err)
+	require.NotNil(t, hostPc)
+	assert.Equal(t, "pc-1", hostPc.Id.Data)
+}
+
+func TestPrismCentralAbsentIsNull(t *testing.T) {
+	runtime := newTestRuntime()
+	aos := decodeCluster(t, aosClusterJSON)
+	seedClusters(t, runtime, aos)
+
+	root, err := getMqlNutanix(runtime)
+	require.NoError(t, err)
+	pc, err := root.prismCentral()
+	require.NoError(t, err)
+	assert.Nil(t, pc)
+	assertNullState(t, "nutanix.prismCentral", root.PrismCentral.State)
+
+	host, err := newMqlHost(runtime, &clustermgmtconfig.Host{ExtId: new("host-2")})
+	require.NoError(t, err)
+	hostPc, err := host.prismCentral()
+	require.NoError(t, err)
+	assert.Nil(t, hostPc)
+	assertNullState(t, "host.prismCentral", host.PrismCentral.State)
+}
+
+// Synthetic: Pulse with full PII scrubbing; no target showed this.
+func TestNewMqlClusterPulsePiiScrubbingLevel(t *testing.T) {
+	runtime := newTestRuntime()
+	c := decodeCluster(t, `{"extId":"aos-pulse","config":{"pulseStatus":{"isEnabled":true,"piiScrubbingLevel":"ALL"}}}`)
+	mqlCluster, err := newMqlCluster(runtime, &c)
+	require.NoError(t, err)
+	assert.Equal(t, "ALL", mqlCluster.PulsePiiScrubbingLevel.Data)
+
+	bare := decodeCluster(t, `{"extId":"aos-no-pulse"}`)
+	mqlBare, err := newMqlCluster(runtime, &bare)
+	require.NoError(t, err)
+	assert.Equal(t, "", mqlBare.PulsePiiScrubbingLevel.Data)
+}
+
+// Synthetic: cluster network block with backplane segmentation, a vCenter
+// registration, an SMTP server and a proxy allowlist, shaped after the v4.0
+// ClusterNetworkReference schema; no target showed this.
+func TestClusterNetworkExposureFields(t *testing.T) {
+	runtime := newTestRuntime()
+	c := decodeCluster(t, `{"extId":"aos-net","network":{`+
+		`"backplane":{"isSegmentationEnabled":true,"subnet":{"value":"192.168.5.0"},"netmask":{"value":"255.255.255.0"},"vlanTag":42},`+
+		`"managementServer":{"type":"VCENTER","ip":{"ipv4":{"value":"10.1.1.10"}},"isRegistered":false},`+
+		`"smtpServer":{"emailAddress":"alerts@example.com","type":"STARTTLS","server":{"ipAddress":{"fqdn":{"value":"smtp.example.com"}},"port":587,"password":"not-a-real-value"}},`+
+		`"httpProxyWhiteList":[{"target":"10.0.0.0/255.0.0.0","targetType":"IPV4_NETWORK_MASK"},{"target":".example.com","targetType":"DOMAIN_NAME_SUFFIX"}]}}`)
+	mqlCluster, err := newMqlCluster(runtime, &c)
+	require.NoError(t, err)
+	n, err := mqlCluster.network()
+	require.NoError(t, err)
+
+	assertBoolValue(t, "network.backplaneSegmentationEnabled", n.BackplaneSegmentationEnabled, true)
+	assert.Equal(t, "192.168.5.0", n.BackplaneSubnet.Data)
+	assert.Equal(t, "255.255.255.0", n.BackplaneNetmask.Data)
+	assert.Equal(t, int64(42), n.BackplaneVlanTag.Data)
+	assert.Equal(t, "VCENTER", n.ManagementServerType.Data)
+	assert.Equal(t, "10.1.1.10", n.ManagementServerAddress.Data)
+	assertBoolValue(t, "network.managementServerRegistered", n.ManagementServerRegistered, false)
+	assert.Equal(t, "smtp.example.com", n.SmtpServerAddress.Data)
+	assert.Equal(t, int64(587), n.SmtpServerPort.Data)
+	assert.Equal(t, []any{
+		map[string]any{"target": "10.0.0.0/255.0.0.0", "targetType": "IPV4_NETWORK_MASK"},
+		map[string]any{"target": ".example.com", "targetType": "DOMAIN_NAME_SUFFIX"},
+	}, n.HttpProxyExemptions.Data)
+}
+
+// Synthetic: a network block without backplane, management server or SMTP
+// server; no target showed this. Absent flags and ports read as null.
+func TestClusterNetworkExposureFieldsAbsent(t *testing.T) {
+	runtime := newTestRuntime()
+	c := decodeCluster(t, `{"extId":"aos-net-bare","network":{"fqdn":"prod.example.com"}}`)
+	mqlCluster, err := newMqlCluster(runtime, &c)
+	require.NoError(t, err)
+	n, err := mqlCluster.network()
+	require.NoError(t, err)
+
+	assertNullState(t, "network.backplaneSegmentationEnabled", n.BackplaneSegmentationEnabled.State)
+	assertNullState(t, "network.backplaneVlanTag", n.BackplaneVlanTag.State)
+	assertNullState(t, "network.managementServerRegistered", n.ManagementServerRegistered.State)
+	assertNullState(t, "network.smtpServerPort", n.SmtpServerPort.State)
+	assert.Equal(t, "", n.ManagementServerType.Data)
+	assert.Empty(t, n.HttpProxyExemptions.Data)
+}
+
+// Synthetic: SNMP configuration shaped after the v4.0 SnmpConfig schema, with
+// one user carrying both keys; no target showed this.
+func TestSnmpDicts(t *testing.T) {
+	cfg := &clustermgmtconfig.SnmpConfig{}
+	require.NoError(t, json.Unmarshal([]byte(`{"isEnabled":true,`+
+		`"transports":[{"protocol":"UDP","port":161},{"protocol":"TCP6","port":1161}],`+
+		`"users":[{"username":"monitor","authType":"SHA","authKey":"auth-secret","privType":"AES","privKey":"priv-secret"},{"username":"legacy","authType":"MD5"}]}`), cfg))
+
+	assert.Equal(t, []any{
+		map[string]any{"protocol": "UDP", "port": int64(161)},
+		map[string]any{"protocol": "TCP6", "port": int64(1161)},
+	}, snmpTransportDicts(cfg))
+	// The keys are secrets: only username, authType and privType are copied.
+	assert.Equal(t, []any{
+		map[string]any{"username": "monitor", "authType": "SHA", "privType": "AES"},
+		map[string]any{"username": "legacy", "authType": "MD5"},
+	}, snmpUserDicts(cfg))
+
+	assert.Empty(t, snmpTransportDicts(nil))
+	assert.Empty(t, snmpUserDicts(nil))
+}
+
+// Synthetic: the API returned no SNMP configuration; snmpEnabled is null, not
+// false. A returned configuration passes its flag through.
+func TestClusterSnmpEnabledAbsentIsNull(t *testing.T) {
+	runtime := newTestRuntime()
+	c := decodeCluster(t, `{"extId":"aos-snmp-absent"}`)
+	mqlCluster, err := newMqlCluster(runtime, &c)
+	require.NoError(t, err)
+	mqlCluster.snmpFetched = true
+
+	_, err = mqlCluster.snmpEnabled()
+	require.NoError(t, err)
+	assertNullState(t, "cluster.snmpEnabled", mqlCluster.SnmpEnabled.State)
+
+	mqlCluster.cacheSnmp = &clustermgmtconfig.SnmpConfig{IsEnabled: new(true)}
+	enabled, err := mqlCluster.snmpEnabled()
+	require.NoError(t, err)
+	assert.True(t, enabled)
+}

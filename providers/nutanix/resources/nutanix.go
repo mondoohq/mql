@@ -115,6 +115,13 @@ func vmIPv4ToString(ip *vmcommon.IPv4Address) string {
 	return *ip.Value
 }
 
+func clusterIPv4ToString(ip *clustercommon.IPv4Address) string {
+	if ip == nil || ip.Value == nil {
+		return ""
+	}
+	return *ip.Value
+}
+
 func clusterIPOrFqdnToString(a *clustercommon.IPAddressOrFQDN) string {
 	if a == nil {
 		return ""
@@ -135,9 +142,101 @@ func clusterIPOrFqdnToString(a *clustercommon.IPAddressOrFQDN) string {
 // root accessors
 // ---------------------------------------------------------------------------
 
+type mqlNutanixInternal struct {
+	clustersLock    sync.Mutex
+	clustersFetched bool
+	cacheClusters   []clustermgmtconfig.Cluster
+}
+
+// allClusters lists every cluster registered with Prism Central once per scan,
+// regardless of the connection's scope, so clusters and prismCentral share a
+// single ListClusters walk.
+func (a *mqlNutanix) allClusters() ([]clustermgmtconfig.Cluster, error) {
+	a.clustersLock.Lock()
+	defer a.clustersLock.Unlock()
+	if a.clustersFetched {
+		return a.cacheClusters, nil
+	}
+	clusters, err := listClusters(a.conn())
+	if err != nil {
+		return nil, err
+	}
+	a.cacheClusters = clusters
+	a.clustersFetched = true
+	return clusters, nil
+}
+
+func (a *mqlNutanix) endpoint() (string, error) {
+	return a.conn().Endpoint(), nil
+}
+
+func (a *mqlNutanix) prismCentral() (*mqlNutanixCluster, error) {
+	clusters, err := a.allClusters()
+	if err != nil {
+		return nil, err
+	}
+	pc := findPrismCentral(clusters)
+	if pc == nil {
+		a.PrismCentral.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := newMqlCluster(a.MqlRuntime, pc)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.PrismCentral.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+// isPrismCentralCluster reports whether a cluster record is the Prism Central
+// instance itself: ListClusters on Prism Central returns Prism Central as a
+// cluster whose functions include PRISM_CENTRAL.
+func isPrismCentralCluster(c *clustermgmtconfig.Cluster) bool {
+	if c == nil || c.Config == nil {
+		return false
+	}
+	for _, fn := range c.Config.ClusterFunction {
+		if fn.GetName() == "PRISM_CENTRAL" {
+			return true
+		}
+	}
+	return false
+}
+
+// findPrismCentral returns the Prism Central record from a cluster list, or
+// nil when the list carries none with an ExtId.
+func findPrismCentral(clusters []clustermgmtconfig.Cluster) *clustermgmtconfig.Cluster {
+	for i := range clusters {
+		if clusters[i].ExtId != nil && isPrismCentralCluster(&clusters[i]) {
+			return &clusters[i]
+		}
+	}
+	return nil
+}
+
+// prismCentralOf resolves the Prism Central cluster through the root resource
+// so every cluster and host shares one ListClusters walk. It returns nil when
+// there is none or when it is the entity identified by selfID.
+func prismCentralOf(runtime *plugin.Runtime, selfID string) (*mqlNutanixCluster, error) {
+	root, err := getMqlNutanix(runtime)
+	if err != nil {
+		return nil, err
+	}
+	pc := root.GetPrismCentral()
+	if pc.Error != nil {
+		return nil, pc.Error
+	}
+	if pc.Data == nil || (selfID != "" && pc.Data.Id.Data == selfID) {
+		return nil, nil
+	}
+	return pc.Data, nil
+}
+
 func (a *mqlNutanix) clusters() ([]any, error) {
 	conn := a.conn()
-	clusters, err := listClusters(conn)
+	clusters, err := a.allClusters()
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +434,7 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 	isPasswordRemoteLoginEnabled := false
 	isRemoteSupportEnabled := false
 	pulseEnabled := false
+	pulsePiiScrubbingLevel := ""
 	timezone := ""
 
 	if c.Config != nil {
@@ -401,8 +501,13 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 		if cfg.IsRemoteSupportEnabled != nil {
 			isRemoteSupportEnabled = *cfg.IsRemoteSupportEnabled
 		}
-		if cfg.PulseStatus != nil && cfg.PulseStatus.IsEnabled != nil {
-			pulseEnabled = *cfg.PulseStatus.IsEnabled
+		if cfg.PulseStatus != nil {
+			if cfg.PulseStatus.IsEnabled != nil {
+				pulseEnabled = *cfg.PulseStatus.IsEnabled
+			}
+			if cfg.PulseStatus.PiiScrubbingLevel != nil {
+				pulsePiiScrubbingLevel = cfg.PulseStatus.PiiScrubbingLevel.GetName()
+			}
 		}
 		if cfg.Timezone != nil {
 			timezone = *cfg.Timezone
@@ -448,6 +553,7 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 		"isPasswordRemoteLoginEnabled": llx.BoolData(isPasswordRemoteLoginEnabled),
 		"isRemoteSupportEnabled":       llx.BoolData(isRemoteSupportEnabled),
 		"pulseEnabled":                 llx.BoolData(pulseEnabled),
+		"pulsePiiScrubbingLevel":       llx.StringData(pulsePiiScrubbingLevel),
 		"incarnationId":                llx.IntData(incarnationId),
 		"backupEligibilityScore":       llx.IntData(derefInt64(c.BackupEligibilityScore)),
 		"timezone":                     llx.StringData(timezone),
@@ -477,6 +583,136 @@ type mqlNutanixClusterInternal struct {
 	cacheNetwork        *clustermgmtconfig.ClusterNetworkReference
 	cacheFaultTolerance *clustermgmtconfig.FaultToleranceState
 	cacheNodeList       []clustermgmtconfig.NodeListItemReference
+	snmpLock            sync.Mutex
+	snmpFetched         bool
+	cacheSnmp           *clustermgmtconfig.SnmpConfig
+}
+
+func (a *mqlNutanixCluster) prismCentral() (*mqlNutanixCluster, error) {
+	res, err := prismCentralOf(a.MqlRuntime, a.clusterId)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.PrismCentral.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+// snmpConfig fetches the cluster's SNMP configuration once and feeds the
+// snmpEnabled, snmpTransports and snmpUsers fields from it.
+func (a *mqlNutanixCluster) snmpConfig() (*clustermgmtconfig.SnmpConfig, error) {
+	a.snmpLock.Lock()
+	defer a.snmpLock.Unlock()
+	if a.snmpFetched {
+		return a.cacheSnmp, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.NutanixConnection)
+	id := a.clusterId
+	resp, err := guard(conn.CmgMu(), func() (*clustermgmtconfig.GetSnmpConfigByClusterIdApiResponse, error) {
+		return conn.ClustersApi().GetSnmpConfigByClusterId(&id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	switch data := resp.GetData().(type) {
+	case nil:
+	case clustermgmtconfig.SnmpConfig:
+		a.cacheSnmp = &data
+	default:
+		return nil, fmt.Errorf("nutanix: unexpected response type %T from GetSnmpConfigByClusterId", data)
+	}
+	a.snmpFetched = true
+	return a.cacheSnmp, nil
+}
+
+func (a *mqlNutanixCluster) snmpEnabled() (bool, error) {
+	cfg, err := a.snmpConfig()
+	if err != nil {
+		return false, err
+	}
+	if cfg == nil || cfg.IsEnabled == nil {
+		a.SnmpEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *cfg.IsEnabled, nil
+}
+
+func (a *mqlNutanixCluster) snmpTransports() ([]any, error) {
+	cfg, err := a.snmpConfig()
+	if err != nil {
+		return nil, err
+	}
+	return snmpTransportDicts(cfg), nil
+}
+
+func (a *mqlNutanixCluster) snmpUsers() ([]any, error) {
+	cfg, err := a.snmpConfig()
+	if err != nil {
+		return nil, err
+	}
+	return snmpUserDicts(cfg), nil
+}
+
+// snmpTransportDicts converts the SNMP agent transports to dicts carrying
+// protocol and port.
+func snmpTransportDicts(cfg *clustermgmtconfig.SnmpConfig) []any {
+	res := []any{}
+	if cfg == nil {
+		return res
+	}
+	for _, t := range cfg.Transports {
+		entry := map[string]any{}
+		if t.Protocol != nil {
+			entry["protocol"] = t.Protocol.GetName()
+		}
+		if t.Port != nil {
+			entry["port"] = int64(*t.Port)
+		}
+		res = append(res, entry)
+	}
+	return res
+}
+
+// snmpUserDicts converts the SNMPv3 users to dicts carrying username, authType
+// and privType. The authentication and privacy keys are secrets and are never
+// copied.
+func snmpUserDicts(cfg *clustermgmtconfig.SnmpConfig) []any {
+	res := []any{}
+	if cfg == nil {
+		return res
+	}
+	for _, u := range cfg.Users {
+		entry := map[string]any{}
+		if u.Username != nil {
+			entry["username"] = *u.Username
+		}
+		if u.AuthType != nil {
+			entry["authType"] = u.AuthType.GetName()
+		}
+		if u.PrivType != nil {
+			entry["privType"] = u.PrivType.GetName()
+		}
+		res = append(res, entry)
+	}
+	return res
+}
+
+// httpProxyExemptionDicts converts the HTTP proxy allowlist (targets that
+// bypass the proxy) to dicts carrying target and targetType.
+func httpProxyExemptionDicts(list []clustermgmtconfig.HttpProxyWhiteListConfig) []any {
+	res := []any{}
+	for _, w := range list {
+		entry := map[string]any{}
+		if w.Target != nil {
+			entry["target"] = *w.Target
+		}
+		if w.TargetType != nil {
+			entry["targetType"] = w.TargetType.GetName()
+		}
+		res = append(res, entry)
+	}
+	return res
 }
 
 func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
@@ -538,6 +774,8 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 	}
 	smtpEmail := ""
 	smtpType := ""
+	smtpServerAddress := ""
+	var smtpServerPort *int
 	if n.SmtpServer != nil {
 		if n.SmtpServer.EmailAddress != nil {
 			smtpEmail = *n.SmtpServer.EmailAddress
@@ -545,6 +783,33 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 		if n.SmtpServer.Type != nil {
 			smtpType = n.SmtpServer.Type.GetName()
 		}
+		// The server block also carries the SMTP password; it is never read.
+		if n.SmtpServer.Server != nil {
+			smtpServerAddress = clusterIPOrFqdnToString(n.SmtpServer.Server.IpAddress)
+			smtpServerPort = n.SmtpServer.Server.Port
+		}
+	}
+
+	var backplaneSegmentationEnabled *bool
+	var backplaneVlanTag *int64
+	backplaneSubnet := ""
+	backplaneNetmask := ""
+	if n.Backplane != nil {
+		backplaneSegmentationEnabled = n.Backplane.IsSegmentationEnabled
+		backplaneVlanTag = n.Backplane.VlanTag
+		backplaneSubnet = clusterIPv4ToString(n.Backplane.Subnet)
+		backplaneNetmask = clusterIPv4ToString(n.Backplane.Netmask)
+	}
+
+	managementServerType := ""
+	managementServerAddress := ""
+	var managementServerRegistered *bool
+	if n.ManagementServer != nil {
+		if n.ManagementServer.Type != nil {
+			managementServerType = n.ManagementServer.Type.GetName()
+		}
+		managementServerAddress = clusterIPToString(n.ManagementServer.Ip)
+		managementServerRegistered = n.ManagementServer.IsRegistered
 	}
 
 	res, err := CreateResource(a.MqlRuntime, "nutanix.cluster.networkConfig", map[string]*llx.RawData{
@@ -563,6 +828,17 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 		"smtpEmailAddress":        llx.StringData(smtpEmail),
 		"smtpType":                llx.StringData(smtpType),
 		"httpProxies":             llx.ArrayData(httpProxies, types.Dict),
+		"httpProxyExemptions":     llx.ArrayData(httpProxyExemptionDicts(n.HttpProxyWhiteList), types.Dict),
+		"smtpServerAddress":       llx.StringData(smtpServerAddress),
+		"smtpServerPort":          llx.IntDataPtr(smtpServerPort),
+
+		"backplaneSegmentationEnabled": llx.BoolDataPtr(backplaneSegmentationEnabled),
+		"backplaneSubnet":              llx.StringData(backplaneSubnet),
+		"backplaneNetmask":             llx.StringData(backplaneNetmask),
+		"backplaneVlanTag":             llx.IntDataPtr(backplaneVlanTag),
+		"managementServerType":         llx.StringData(managementServerType),
+		"managementServerAddress":      llx.StringData(managementServerAddress),
+		"managementServerRegistered":   llx.BoolDataPtr(managementServerRegistered),
 	})
 	if err != nil {
 		return nil, err
@@ -1389,6 +1665,17 @@ func (a *mqlNutanixHost) defaultVhdContainer() (*mqlNutanixStorageContainer, err
 	}
 	if res == nil {
 		a.DefaultVhdContainer.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlNutanixHost) prismCentral() (*mqlNutanixCluster, error) {
+	res, err := prismCentralOf(a.MqlRuntime, "")
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.PrismCentral.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return res, nil
 }
