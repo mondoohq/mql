@@ -1014,8 +1014,9 @@ func spdxPackageFileName(pkg *Package) string {
 }
 
 // spdxPackageComment states what SPDX has no field for: how a binary's
-// identity was concluded and its code signature, one statement per line, in
-// the property names the CycloneDX rendering uses. Empty when there is none.
+// identity was concluded, the network services it was observed on and its code
+// signature, one statement per line, in the property names the CycloneDX
+// rendering uses. Empty when there is none.
 func spdxPackageComment(pkg *Package) string {
 	var lines []string
 	for _, e := range pkg.GetIdentityEvidence() {
@@ -1024,6 +1025,9 @@ func spdxPackageComment(pkg *Package) string {
 		}
 		lines = append(lines, fmt.Sprintf("mondoo:identity:%s: %s by %s from %s (confidence %g)",
 			e.GetField(), e.GetConcludedValue(), e.GetTechnique(), e.GetValue(), e.GetConfidence()))
+	}
+	for _, p := range networkEvidenceProperties(pkg) {
+		lines = append(lines, p.Name+": "+p.Value)
 	}
 	if sig := pkg.GetSignature(); sig != nil {
 		for _, p := range [][2]string{
