@@ -173,7 +173,7 @@ func (p *exprParser) findTopLevelWithin(target byte, from, end int) int {
 	st := scanState{}
 	for i := from; i < end; {
 		if st.inStr == 0 && !st.inMulti && st.totalDepth() == 0 && p.src[i] == target &&
-			!(target == '?' && isNullSafeMark(p.src, i)) {
+			(target != '?' || !isNullSafeMark(p.src, i)) {
 			return i
 		}
 		i = st.stepAt(p.src, i)
