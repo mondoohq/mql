@@ -540,6 +540,18 @@ func (a *mqlAwsSagemakerEndpoint) fetchDetails() (*sagemaker.DescribeEndpointOut
 	return resp, nil
 }
 
+func (a *mqlAwsSagemakerEndpoint) failureReason() (string, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return "", err
+	}
+	if resp.FailureReason == nil {
+		a.FailureReason.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", nil
+	}
+	return *resp.FailureReason, nil
+}
+
 func (a *mqlAwsSagemakerEndpoint) endpointConfigName() (string, error) {
 	resp, err := a.fetchDetails()
 	if err != nil {
@@ -1143,6 +1155,13 @@ func (a *mqlAwsSagemakerModel) vpc() (*mqlAwsVpc, error) {
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
 }
 
+func (a *mqlAwsSagemakerModel) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
 // ---- Training Jobs ----
 
 func (a *mqlAwsSagemaker) trainingJobs() ([]any, error) {
@@ -1241,6 +1260,7 @@ type mqlAwsSagemakerTrainingjobInternal struct {
 	cacheBillableTime                int64
 	cacheVpcConfig                   any
 	cacheVpcSubnetIds                []string
+	cacheVpcSecurityGroupIds         []string
 	cacheOutputDataConfig            any
 	cacheOutputS3Uri                 string
 	cacheOutputKmsKeyId              string
@@ -1302,6 +1322,7 @@ func (a *mqlAwsSagemakerTrainingjob) fetchDetails() error {
 	a.cacheVpcConfig, _ = convert.JsonToDict(resp.VpcConfig)
 	if resp.VpcConfig != nil {
 		a.cacheVpcSubnetIds = resp.VpcConfig.Subnets
+		a.cacheVpcSecurityGroupIds = resp.VpcConfig.SecurityGroupIds
 	}
 	a.cacheOutputDataConfig, _ = convert.JsonToDict(resp.OutputDataConfig)
 	if resp.OutputDataConfig != nil {
@@ -1560,6 +1581,20 @@ func (a *mqlAwsSagemakerTrainingjob) vpc() (*mqlAwsVpc, error) {
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
 }
 
+func (a *mqlAwsSagemakerTrainingjob) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) securityGroups() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSecurityGroups(a.MqlRuntime, a.Region.Data, a.cacheVpcSecurityGroupIds)
+}
+
 func (a *mqlAwsSagemakerTrainingjob) outputDataConfig() (map[string]any, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
@@ -1704,6 +1739,7 @@ type mqlAwsSagemakerProcessingjobInternal struct {
 	cacheEnableInterContainerEncrypt bool
 	cacheVpcConfig                   any
 	cacheVpcSubnetIds                []string
+	cacheVpcSecurityGroupIds         []string
 	cacheProcessingResources         any
 	cacheEnvironment                 map[string]string
 	cacheProcessingInputs            []any
@@ -1753,6 +1789,7 @@ func (a *mqlAwsSagemakerProcessingjob) fetchDetails() error {
 		a.cacheVpcConfig, _ = convert.JsonToDict(resp.NetworkConfig.VpcConfig)
 		if resp.NetworkConfig.VpcConfig != nil {
 			a.cacheVpcSubnetIds = resp.NetworkConfig.VpcConfig.Subnets
+			a.cacheVpcSecurityGroupIds = resp.NetworkConfig.VpcConfig.SecurityGroupIds
 		}
 	}
 	a.cacheProcessingResources, _ = convert.JsonToDict(resp.ProcessingResources)
@@ -1865,6 +1902,20 @@ func (a *mqlAwsSagemakerProcessingjob) vpc() (*mqlAwsVpc, error) {
 		return nil, err
 	}
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
+func (a *mqlAwsSagemakerProcessingjob) securityGroups() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSecurityGroups(a.MqlRuntime, a.Region.Data, a.cacheVpcSecurityGroupIds)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) processingResources() (map[string]any, error) {
@@ -4510,6 +4561,13 @@ func sagemakerResolveVpc(runtime *plugin.Runtime, region string, subnetIds []str
 // IDs. Shared by the model, domain, and endpoint-config accessors.
 func sagemakerSecurityGroups(runtime *plugin.Runtime, region string, sgIds []string) ([]any, error) {
 	return awsSecurityGroupRefs(runtime, region, sgIds)
+}
+
+// sagemakerSubnets resolves a list of subnet IDs to typed aws.vpc.subnet
+// resources. Shared by the model, training-job and processing-job accessors.
+func sagemakerSubnets(runtime *plugin.Runtime, region string, subnetIds []string) []any {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	return resolveSubnetRefs(runtime, region, conn.AccountId(), subnetIds)
 }
 
 // sagemakerIamRole resolves a role ARN to a typed aws.iam.role, marking the

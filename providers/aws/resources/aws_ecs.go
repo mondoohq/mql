@@ -2007,6 +2007,28 @@ func (a *mqlAwsEcsTaskDefinition) registeredAt() (*time.Time, error) {
 	return a.RegisteredAt.Data, nil
 }
 
+func (a *mqlAwsEcsTaskDefinition) deregisteredAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeregisteredAt == nil {
+		a.DeregisteredAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeregisteredAt, nil
+}
+
+func (a *mqlAwsEcsTaskDefinition) deleteRequestedAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeleteRequestedAt == nil {
+		a.DeleteRequestedAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeleteRequestedAt, nil
+}
+
 func (a *mqlAwsEcsTaskDefinition) tags() (map[string]any, error) {
 	if a.tagsFetched {
 		return a.cacheTags, nil

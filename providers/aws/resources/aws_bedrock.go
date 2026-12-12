@@ -212,7 +212,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 
 				for _, cm := range page.ModelSummaries {
 					mqlCM, err := CreateResource(a.MqlRuntime, "aws.bedrock.customModel",
-						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType))
+						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType, cm.CreationTime, cm.ModelStatus))
 					if err != nil {
 						return nil, err
 					}
@@ -279,7 +279,7 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.customModel",
-		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType))
+		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType, resp.CreationTime, resp.ModelStatus))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -309,14 +309,28 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 // SetAllData fails the whole resource on an unknown one, so the base model,
 // which the schema exposes through the typed baseModel accessor, is seeded on
 // the internal cache instead of passed here.
-func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType) map[string]*llx.RawData {
+func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType, createdAt *time.Time, status bedrocktypes.ModelStatus) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":              llx.StringDataPtr(modelArn),
 		"modelArn":          llx.StringDataPtr(modelArn),
 		"modelName":         llx.StringDataPtr(modelName),
 		"region":            llx.StringData(region),
 		"customizationType": llx.StringData(string(customizationType)),
+		"createdAt":         llx.TimeDataPtr(createdAt),
+		"status":            llx.StringData(string(status)),
 	}
+}
+
+func (a *mqlAwsBedrockCustomModel) failureMessage() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.FailureMessage == nil {
+		a.FailureMessage.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", nil
+	}
+	return *resp.FailureMessage, nil
 }
 
 func (a *mqlAwsBedrockCustomModel) id() (string, error) {
@@ -496,21 +510,30 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 
 func newMqlBedrockGuardrail(runtime *plugin.Runtime, g bedrocktypes.GuardrailSummary, region string) (*mqlAwsBedrockGuardrail, error) {
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(g.Arn),
-			"arn":     llx.StringDataPtr(g.Arn),
-			"id":      llx.StringDataPtr(g.Id),
-			"name":    llx.StringDataPtr(g.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(g.Status)),
-			"version": llx.StringDataPtr(g.Version),
-		})
+		bedrockGuardrailArgs(g.Arn, g.Id, g.Name, region, g.Status, g.Version, g.Description, g.CreatedAt, g.UpdatedAt))
 	if err != nil {
 		return nil, err
 	}
 	mqlG := res.(*mqlAwsBedrockGuardrail)
 	mqlG.cacheRegion = region
 	return mqlG, nil
+}
+
+// bedrockGuardrailArgs maps a guardrail, from the ListGuardrails summary or
+// the GetGuardrail response, onto the fields aws.bedrock.guardrail declares.
+func bedrockGuardrailArgs(guardrailArn, id, name *string, region string, status bedrocktypes.GuardrailStatus, version, description *string, createdAt, updatedAt *time.Time) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringDataPtr(guardrailArn),
+		"arn":         llx.StringDataPtr(guardrailArn),
+		"id":          llx.StringDataPtr(id),
+		"name":        llx.StringDataPtr(name),
+		"region":      llx.StringData(region),
+		"status":      llx.StringData(string(status)),
+		"version":     llx.StringDataPtr(version),
+		"description": llx.StringDataPtr(description),
+		"createdAt":   llx.TimeDataPtr(createdAt),
+		"updatedAt":   llx.TimeDataPtr(updatedAt),
+	}
 }
 
 type mqlAwsBedrockGuardrailInternal struct {
@@ -571,15 +594,7 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(resp.GuardrailArn),
-			"arn":     llx.StringDataPtr(resp.GuardrailArn),
-			"id":      llx.StringDataPtr(resp.GuardrailId),
-			"name":    llx.StringDataPtr(resp.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(resp.Status)),
-			"version": llx.StringDataPtr(resp.Version),
-		})
+		bedrockGuardrailArgs(resp.GuardrailArn, resp.GuardrailId, resp.Name, region, resp.Status, resp.Version, resp.Description, resp.CreatedAt, resp.UpdatedAt))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -643,6 +658,22 @@ func (a *mqlAwsBedrockGuardrail) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) statusReasons() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.StatusReasons), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) failureRecommendations() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.FailureRecommendations), nil
 }
 
 func (a *mqlAwsBedrockGuardrail) contentPolicy() (any, error) {

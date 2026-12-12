@@ -10302,6 +10302,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.endpoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.sagemaker.endpoint.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpoint).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.sagemaker.endpoint.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpoint).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.endpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpoint).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -10310,6 +10316,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.endpoint.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpoint).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.endpoint.failureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpoint).GetFailureReason()).ToDataRes(types.String)
 	},
 	"aws.sagemaker.endpoint.endpointConfigName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpoint).GetEndpointConfigName()).ToDataRes(types.String)
@@ -10413,6 +10422,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.model.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.sagemaker.model.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModel).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.sagemaker.model.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModel).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.model.enableNetworkIsolation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModel).GetEnableNetworkIsolation()).ToDataRes(types.Bool)
 	},
@@ -10424,6 +10439,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.model.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModel).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.sagemaker.model.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModel).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
 	},
 	"aws.sagemaker.model.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModel).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
@@ -10514,6 +10532,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.trainingjob.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.sagemaker.trainingjob.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.sagemaker.trainingjob.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
 	},
 	"aws.sagemaker.trainingjob.inputDataConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetInputDataConfig()).ToDataRes(types.Array(types.Resource("aws.sagemaker.trainingjob.channel")))
@@ -10659,6 +10683,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.processingjob.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
 	},
+	"aws.sagemaker.processingjob.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.sagemaker.processingjob.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
 	"aws.sagemaker.processingjob.processingResources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetProcessingResources()).ToDataRes(types.Dict)
 	},
@@ -10748,6 +10778,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.domain.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerDomain).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.sagemaker.domain.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerDomain).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.sagemaker.domain.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerDomain).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.sagemaker.domain.authMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerDomain).GetAuthMode()).ToDataRes(types.String)
@@ -13059,6 +13095,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sns.topic.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.sns.topic.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.sns.topic.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.sns.topic.signatureVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetSignatureVersion()).ToDataRes(types.String)
 	},
@@ -14807,6 +14849,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.codebuild.project.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.codebuild.project.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.codebuild.project.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.codebuild.project.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetCreatedAt()).ToDataRes(types.Time)
@@ -16974,6 +17022,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecs.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.ecs.cluster.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCluster).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.ecs.cluster.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCluster).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.ecs.cluster.runningTasksCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsCluster).GetRunningTasksCount()).ToDataRes(types.Int)
 	},
@@ -17337,6 +17391,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecs.taskDefinition.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinition).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.ecs.taskDefinition.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinition).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.ecs.taskDefinition.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinition).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.ecs.taskDefinition.cpu": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinition).GetCpu()).ToDataRes(types.String)
 	},
@@ -17348,6 +17408,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ecs.taskDefinition.registeredBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinition).GetRegisteredBy()).ToDataRes(types.String)
+	},
+	"aws.ecs.taskDefinition.deregisteredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinition).GetDeregisteredAt()).ToDataRes(types.Time)
+	},
+	"aws.ecs.taskDefinition.deleteRequestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinition).GetDeleteRequestedAt()).ToDataRes(types.Time)
 	},
 	"aws.ecs.taskDefinition.requiresCompatibilities": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinition).GetRequiresCompatibilities()).ToDataRes(types.Array(types.String))
@@ -22077,6 +22143,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sqs.queue.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.sqs.queue.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.sqs.queue.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.sqs.queue.contentBasedDeduplication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetContentBasedDeduplication()).ToDataRes(types.Bool)
 	},
@@ -22697,6 +22769,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.subnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.rds.dbinstance.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
 	},
 	"aws.rds.dbinstance.engineLifecycleSupport": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetEngineLifecycleSupport()).ToDataRes(types.String)
@@ -25943,6 +26018,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.apigatewayv2.api.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2Api).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.apigatewayv2.api.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2Api).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.apigatewayv2.api.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2Api).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.apigatewayv2.api.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2Api).GetCreatedAt()).ToDataRes(types.Time)
@@ -31170,6 +31251,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cognito.userPool.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.cognito.userPool.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.cognito.userPool.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.cognito.userPool.clients": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetClients()).ToDataRes(types.Array(types.Resource("aws.cognito.userPoolClient")))
 	},
@@ -31718,6 +31805,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.documentdb.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDocumentdbInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.documentdb.instance.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDocumentdbInstance).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.documentdb.instance.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDocumentdbInstance).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.documentdb.snapshot.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDocumentdbSnapshot).GetArn()).ToDataRes(types.String)
@@ -32459,6 +32552,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.appstream.fleet.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamFleet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.appstream.fleet.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAppstreamFleet).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.appstream.fleet.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAppstreamFleet).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.appstream.fleet.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamFleet).GetRegion()).ToDataRes(types.String)
@@ -33258,6 +33357,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.athena.workgroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.athena.workgroup.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.athena.workgroup.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.athena.dataCatalog.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaDataCatalog).GetName()).ToDataRes(types.String)
 	},
@@ -33467,6 +33572,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.directoryservice.directory.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceDirectory).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.directoryservice.directory.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.directoryservice.directory.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.directoryservice.directory.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceDirectory).GetRegion()).ToDataRes(types.String)
@@ -35369,6 +35480,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.memorydb.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydbCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.memorydb.cluster.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.memorydb.cluster.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.memorydb.cluster.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydbCluster).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
@@ -37835,6 +37952,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.batch.jobDefinition.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBatchJobDefinition).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.batch.jobDefinition.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinition).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.batch.jobDefinition.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinition).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.batch.jobDefinition.containerProperties.image": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetImage()).ToDataRes(types.String)
@@ -40308,6 +40431,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.endpointType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetEndpointType()).ToDataRes(types.String)
 	},
+	"aws.transfer.server.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetIsPublic()).ToDataRes(types.Bool)
+	},
 	"aws.transfer.server.identityProviderType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetIdentityProviderType()).ToDataRes(types.String)
 	},
@@ -40343,6 +40469,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.transfer.server.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transfer.server.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.transfer.server.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.transfer.server.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
@@ -42525,6 +42657,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.gateway.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.bedrock.agentCore.gateway.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.agentCore.gateway.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.bedrock.agentCore.gatewayRateLimit.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGatewayRateLimit).GetId()).ToDataRes(types.String)
 	},
@@ -43011,6 +43149,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.runtime.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.bedrock.agentCore.runtime.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.agentCore.runtime.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.bedrock.agentCore.runtimeEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetId()).ToDataRes(types.String)
 	},
@@ -43437,6 +43581,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.customModel.customizationType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetCustomizationType()).ToDataRes(types.String)
 	},
+	"aws.bedrock.customModel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.customModel.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.bedrock.customModel.failureMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetFailureMessage()).ToDataRes(types.String)
+	},
 	"aws.bedrock.customModel.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
@@ -43467,6 +43620,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.customModel.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.bedrock.customModel.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.customModel.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetManagedBy()).ToDataRes(types.String)
+	},
 	"aws.bedrock.guardrail.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetArn()).ToDataRes(types.String)
 	},
@@ -43484,6 +43643,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.guardrail.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrail.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrail.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.guardrail.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.guardrail.statusReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetStatusReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.guardrail.failureRecommendations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetFailureRecommendations()).ToDataRes(types.Array(types.String))
 	},
 	"aws.bedrock.guardrail.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
@@ -43511,6 +43685,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.guardrail.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.guardrail.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetBlockedInputMessaging()).ToDataRes(types.String)
@@ -43676,6 +43856,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agent.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgent).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.agent.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgent).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.agent.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgent).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.bedrock.agent.actionGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentActionGroup).GetId()).ToDataRes(types.String)
@@ -43850,6 +44036,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.knowledgeBase.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockKnowledgeBase).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.knowledgeBase.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockKnowledgeBase).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.knowledgeBase.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockKnowledgeBase).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.bedrock.knowledgeBase.vpcConfiguration.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockKnowledgeBaseVpcConfiguration).GetId()).ToDataRes(types.String)
@@ -45170,6 +45362,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.importedModel.cloudformationStack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetCloudformationStack()).ToDataRes(types.Resource("aws.cloudformation.stack"))
+	},
+	"aws.bedrock.importedModel.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetManagedBy()).ToDataRes(types.String)
 	},
 	"aws.bedrock.prompt.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockPrompt).GetArn()).ToDataRes(types.String)
@@ -55263,6 +55461,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerEndpoint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.endpoint.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpoint).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpoint.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpoint).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.endpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -55273,6 +55479,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.endpoint.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpoint).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpoint.failureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpoint).FailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.endpoint.endpointConfigName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55427,6 +55637,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.model.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModel).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.model.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModel).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.model.enableNetworkIsolation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerModel).EnableNetworkIsolation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -55441,6 +55659,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.model.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerModel).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.model.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModel).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.model.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55569,6 +55791,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.trainingjob.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerTrainingjob).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.trainingjob.inputDataConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55779,6 +56009,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerProcessingjob).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.processingjob.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.processingjob.processingResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerProcessingjob).ProcessingResources, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -55905,6 +56143,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.domain.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerDomain).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.domain.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerDomain).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.domain.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerDomain).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.domain.authMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59311,6 +59557,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSnsTopic).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.sns.topic.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sns.topic.signatureVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSnsTopic).SignatureVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -61789,6 +62043,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.codebuild.project.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodebuildProject).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.codebuild.project.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64975,6 +65237,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcsCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.ecs.cluster.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCluster).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.cluster.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCluster).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.ecs.cluster.runningTasksCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsCluster).RunningTasksCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -65487,6 +65757,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcsTaskDefinition).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.ecs.taskDefinition.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinition).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinition).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.ecs.taskDefinition.cpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsTaskDefinition).Cpu, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -65501,6 +65779,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ecs.taskDefinition.registeredBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsTaskDefinition).RegisteredBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.deregisteredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinition).DeregisteredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.deleteRequestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinition).DeleteRequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.ecs.taskDefinition.requiresCompatibilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -72507,6 +72793,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSqsQueue).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.sqs.queue.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.sqs.queue.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sqs.queue.contentBasedDeduplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSqsQueue).ContentBasedDeduplication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -73365,6 +73659,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.engineLifecycleSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -78017,6 +78315,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigatewayv2.api.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayv2Api).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.api.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2Api).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.api.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2Api).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.apigatewayv2.api.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -85579,6 +85885,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCognitoUserPool).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.cognito.userPool.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.cognito.userPool.clients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCognitoUserPool).Clients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -86341,6 +86655,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.documentdb.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDocumentdbInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.documentdb.instance.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDocumentdbInstance).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.documentdb.instance.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDocumentdbInstance).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.documentdb.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87413,6 +87735,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.appstream.fleet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAppstreamFleet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.appstream.fleet.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAppstreamFleet).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.appstream.fleet.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAppstreamFleet).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.appstream.fleet.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -88571,6 +88901,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsAthenaWorkgroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.athena.workgroup.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.athena.dataCatalog.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAthenaDataCatalog).__id, ok = v.Value.(string)
 		return
@@ -88877,6 +89215,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.directoryservice.directory.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDirectoryserviceDirectory).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.directoryservice.directory.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91649,6 +91995,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.memorydb.cluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMemorydbCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.memorydb.cluster.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -95231,6 +95585,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBatchJobDefinition).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.batch.jobDefinition.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinition).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinition).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.batch.jobDefinition.containerProperties.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBatchJobDefinitionContainerProperties).__id, ok = v.Value.(string)
 		return
@@ -98811,6 +99173,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).EndpointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.identityProviderType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).IdentityProviderType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -98857,6 +99223,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.transfer.server.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.transfer.server.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -102031,6 +102405,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreGateway).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.gateway.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.gatewayRateLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGatewayRateLimit).__id, ok = v.Value.(string)
 		return
@@ -102711,6 +103093,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreRuntime).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.runtime.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtime.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.runtimeEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).__id, ok = v.Value.(string)
 		return
@@ -103343,6 +103733,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockCustomModel).CustomizationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.customModel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.customModel.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.customModel.failureMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).FailureMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.customModel.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockCustomModel).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
@@ -103383,6 +103785,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockCustomModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.customModel.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.customModel.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.guardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).__id, ok = v.Value.(string)
 		return
@@ -103409,6 +103819,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.guardrail.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.statusReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).StatusReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.failureRecommendations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).FailureRecommendations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.guardrail.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103445,6 +103875,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103677,6 +104115,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agent.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgent).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agent.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgent).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agent.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgent).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agent.actionGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103925,6 +104371,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.knowledgeBase.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockKnowledgeBase).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.knowledgeBase.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockKnowledgeBase).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.knowledgeBase.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockKnowledgeBase).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.knowledgeBase.vpcConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -105801,6 +106255,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockImportedModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.cloudformationStack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).CloudformationStack, ok = plugin.RawToTValue[*mqlAwsCloudformationStack](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.prompt.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -127995,9 +128457,12 @@ type mqlAwsSagemakerEndpoint struct {
 	EndpointConfig                                plugin.TValue[*mqlAwsSagemakerEndpointConfig]
 	Region                                        plugin.TValue[string]
 	Tags                                          plugin.TValue[map[string]any]
+	CloudformationStack                           plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                                     plugin.TValue[string]
 	CreatedAt                                     plugin.TValue[*time.Time]
 	LastModifiedAt                                plugin.TValue[*time.Time]
 	Status                                        plugin.TValue[string]
+	FailureReason                                 plugin.TValue[string]
 	EndpointConfigName                            plugin.TValue[string]
 	ProductionVariants                            plugin.TValue[[]any]
 	ShadowProductionVariants                      plugin.TValue[[]any]
@@ -128079,6 +128544,28 @@ func (c *mqlAwsSagemakerEndpoint) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlAwsSagemakerEndpoint) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.endpoint", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpoint) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
+}
+
 func (c *mqlAwsSagemakerEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -128089,6 +128576,12 @@ func (c *mqlAwsSagemakerEndpoint) GetLastModifiedAt() *plugin.TValue[*time.Time]
 
 func (c *mqlAwsSagemakerEndpoint) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlAwsSagemakerEndpoint) GetFailureReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.FailureReason, func() (string, error) {
+		return c.failureReason()
+	})
 }
 
 func (c *mqlAwsSagemakerEndpoint) GetEndpointConfigName() *plugin.TValue[string] {
@@ -128452,10 +128945,13 @@ type mqlAwsSagemakerModel struct {
 	Region                   plugin.TValue[string]
 	CreatedAt                plugin.TValue[*time.Time]
 	Tags                     plugin.TValue[map[string]any]
+	CloudformationStack      plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                plugin.TValue[string]
 	EnableNetworkIsolation   plugin.TValue[bool]
 	IamRole                  plugin.TValue[*mqlAwsIamRole]
 	PrimaryContainerRef      plugin.TValue[*mqlAwsSagemakerModelContainer]
 	Vpc                      plugin.TValue[*mqlAwsVpc]
+	Subnets                  plugin.TValue[[]any]
 	SecurityGroups           plugin.TValue[[]any]
 	Containers               plugin.TValue[[]any]
 	InferenceExecutionConfig plugin.TValue[any]
@@ -128520,6 +129016,28 @@ func (c *mqlAwsSagemakerModel) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlAwsSagemakerModel) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.model", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsSagemakerModel) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
+}
+
 func (c *mqlAwsSagemakerModel) GetEnableNetworkIsolation() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.EnableNetworkIsolation, func() (bool, error) {
 		return c.enableNetworkIsolation()
@@ -128571,6 +129089,22 @@ func (c *mqlAwsSagemakerModel) GetVpc() *plugin.TValue[*mqlAwsVpc] {
 		}
 
 		return c.vpc()
+	})
+}
+
+func (c *mqlAwsSagemakerModel) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.model", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
 	})
 }
 
@@ -128752,6 +129286,8 @@ type mqlAwsSagemakerTrainingjob struct {
 	FailureReason                         plugin.TValue[string]
 	BillableTimeInSeconds                 plugin.TValue[int64]
 	Vpc                                   plugin.TValue[*mqlAwsVpc]
+	Subnets                               plugin.TValue[[]any]
+	SecurityGroups                        plugin.TValue[[]any]
 	InputDataConfig                       plugin.TValue[[]any]
 	OutputDataBucket                      plugin.TValue[*mqlAwsS3Bucket]
 	OutputKmsKey                          plugin.TValue[*mqlAwsKmsKey]
@@ -128927,6 +129463,38 @@ func (c *mqlAwsSagemakerTrainingjob) GetVpc() *plugin.TValue[*mqlAwsVpc] {
 		}
 
 		return c.vpc()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.trainingjob", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.trainingjob", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
 	})
 }
 
@@ -129315,6 +129883,8 @@ type mqlAwsSagemakerProcessingjob struct {
 	EnableNetworkIsolation                plugin.TValue[bool]
 	EnableInterContainerTrafficEncryption plugin.TValue[bool]
 	Vpc                                   plugin.TValue[*mqlAwsVpc]
+	Subnets                               plugin.TValue[[]any]
+	SecurityGroups                        plugin.TValue[[]any]
 	ProcessingResources                   plugin.TValue[any]
 	Environment                           plugin.TValue[map[string]any]
 	ProcessingInputs                      plugin.TValue[[]any]
@@ -129467,6 +130037,38 @@ func (c *mqlAwsSagemakerProcessingjob) GetVpc() *plugin.TValue[*mqlAwsVpc] {
 		}
 
 		return c.vpc()
+	})
+}
+
+func (c *mqlAwsSagemakerProcessingjob) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.processingjob", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsSagemakerProcessingjob) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.processingjob", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
 	})
 }
 
@@ -129671,6 +130273,8 @@ type mqlAwsSagemakerDomain struct {
 	CreatedAt                       plugin.TValue[*time.Time]
 	LastModifiedAt                  plugin.TValue[*time.Time]
 	Tags                            plugin.TValue[map[string]any]
+	CloudformationStack             plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                       plugin.TValue[string]
 	AuthMode                        plugin.TValue[string]
 	AppNetworkAccessType            plugin.TValue[string]
 	Vpc                             plugin.TValue[*mqlAwsVpc]
@@ -129772,6 +130376,28 @@ func (c *mqlAwsSagemakerDomain) GetLastModifiedAt() *plugin.TValue[*time.Time] {
 func (c *mqlAwsSagemakerDomain) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsSagemakerDomain) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.domain", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsSagemakerDomain) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -139049,6 +139675,8 @@ type mqlAwsSnsTopic struct {
 	Subscriptions             plugin.TValue[[]any]
 	Attributes                plugin.TValue[any]
 	Tags                      plugin.TValue[map[string]any]
+	CloudformationStack       plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                 plugin.TValue[string]
 	SignatureVersion          plugin.TValue[string]
 	Owner                     plugin.TValue[string]
 	KmsMasterKey              plugin.TValue[*mqlAwsKmsKey]
@@ -139135,6 +139763,28 @@ func (c *mqlAwsSnsTopic) GetAttributes() *plugin.TValue[any] {
 func (c *mqlAwsSnsTopic) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sns.topic", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -144910,6 +145560,8 @@ type mqlAwsCodebuildProject struct {
 	Region                              plugin.TValue[string]
 	Source                              plugin.TValue[any]
 	Tags                                plugin.TValue[map[string]any]
+	CloudformationStack                 plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                           plugin.TValue[string]
 	CreatedAt                           plugin.TValue[*time.Time]
 	ModifiedAt                          plugin.TValue[*time.Time]
 	PrivilegedMode                      plugin.TValue[bool]
@@ -145047,6 +145699,28 @@ func (c *mqlAwsCodebuildProject) GetSource() *plugin.TValue[any] {
 
 func (c *mqlAwsCodebuildProject) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsCodebuildProject) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.codebuild.project", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsCodebuildProject) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
 }
 
 func (c *mqlAwsCodebuildProject) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -153237,6 +153911,8 @@ type mqlAwsEcsCluster struct {
 	Arn                               plugin.TValue[string]
 	Name                              plugin.TValue[string]
 	Tags                              plugin.TValue[map[string]any]
+	CloudformationStack               plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                         plugin.TValue[string]
 	RunningTasksCount                 plugin.TValue[int64]
 	PendingTasksCount                 plugin.TValue[int64]
 	RegisteredContainerInstancesCount plugin.TValue[int64]
@@ -153305,6 +153981,28 @@ func (c *mqlAwsEcsCluster) GetName() *plugin.TValue[string] {
 
 func (c *mqlAwsEcsCluster) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsEcsCluster) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecs.cluster", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsEcsCluster) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
 }
 
 func (c *mqlAwsEcsCluster) GetRunningTasksCount() *plugin.TValue[int64] {
@@ -154349,10 +155047,14 @@ type mqlAwsEcsTaskDefinition struct {
 	Volumes                        plugin.TValue[[]any]
 	EphemeralStorage               plugin.TValue[*mqlAwsEcsTaskDefinitionEphemeralStorage]
 	Tags                           plugin.TValue[map[string]any]
+	CloudformationStack            plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                      plugin.TValue[string]
 	Cpu                            plugin.TValue[string]
 	Memory                         plugin.TValue[string]
 	RegisteredAt                   plugin.TValue[*time.Time]
 	RegisteredBy                   plugin.TValue[string]
+	DeregisteredAt                 plugin.TValue[*time.Time]
+	DeleteRequestedAt              plugin.TValue[*time.Time]
 	RequiresCompatibilities        plugin.TValue[[]any]
 	RuntimePlatformCpuArchitecture plugin.TValue[string]
 	RuntimePlatformOsFamily        plugin.TValue[string]
@@ -154541,6 +155243,28 @@ func (c *mqlAwsEcsTaskDefinition) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlAwsEcsTaskDefinition) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecs.taskDefinition", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsEcsTaskDefinition) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
+}
+
 func (c *mqlAwsEcsTaskDefinition) GetCpu() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Cpu, func() (string, error) {
 		return c.cpu()
@@ -154562,6 +155286,18 @@ func (c *mqlAwsEcsTaskDefinition) GetRegisteredAt() *plugin.TValue[*time.Time] {
 func (c *mqlAwsEcsTaskDefinition) GetRegisteredBy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.RegisteredBy, func() (string, error) {
 		return c.registeredBy()
+	})
+}
+
+func (c *mqlAwsEcsTaskDefinition) GetDeregisteredAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.DeregisteredAt, func() (*time.Time, error) {
+		return c.deregisteredAt()
+	})
+}
+
+func (c *mqlAwsEcsTaskDefinition) GetDeleteRequestedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.DeleteRequestedAt, func() (*time.Time, error) {
+		return c.deleteRequestedAt()
 	})
 }
 
@@ -173783,6 +174519,8 @@ type mqlAwsSqsQueue struct {
 	IsPublic                      plugin.TValue[bool]
 	HasWildcardPolicy             plugin.TValue[bool]
 	Tags                          plugin.TValue[map[string]any]
+	CloudformationStack           plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                     plugin.TValue[string]
 	ContentBasedDeduplication     plugin.TValue[bool]
 	RedriveAllowPolicy            plugin.TValue[any]
 }
@@ -173979,6 +174717,28 @@ func (c *mqlAwsSqsQueue) GetHasWildcardPolicy() *plugin.TValue[bool] {
 func (c *mqlAwsSqsQueue) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sqs.queue", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -175575,6 +176335,7 @@ type mqlAwsRdsDbinstance struct {
 	LatestRestorableTime               plugin.TValue[*time.Time]
 	BackupSettings                     plugin.TValue[[]any]
 	Subnets                            plugin.TValue[[]any]
+	Vpc                                plugin.TValue[*mqlAwsVpc]
 	EngineLifecycleSupport             plugin.TValue[string]
 	CertificateExpiresAt               plugin.TValue[*time.Time]
 	CertificateAuthority               plugin.TValue[string]
@@ -175886,6 +176647,22 @@ func (c *mqlAwsRdsDbinstance) GetSubnets() *plugin.TValue[[]any] {
 		}
 
 		return c.subnets()
+	})
+}
+
+func (c *mqlAwsRdsDbinstance) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbinstance", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
 	})
 }
 
@@ -186979,6 +187756,8 @@ type mqlAwsApigatewayv2Api struct {
 	Routes                    plugin.TValue[[]any]
 	Authorizers               plugin.TValue[[]any]
 	Tags                      plugin.TValue[map[string]any]
+	CloudformationStack       plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                 plugin.TValue[string]
 	CreatedAt                 plugin.TValue[*time.Time]
 }
 
@@ -187129,6 +187908,28 @@ func (c *mqlAwsApigatewayv2Api) GetAuthorizers() *plugin.TValue[[]any] {
 
 func (c *mqlAwsApigatewayv2Api) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsApigatewayv2Api) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigatewayv2.api", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsApigatewayv2Api) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
 }
 
 func (c *mqlAwsApigatewayv2Api) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -205610,6 +206411,8 @@ type mqlAwsCognitoUserPool struct {
 	PasswordRequirements        plugin.TValue[*mqlAwsCognitoUserPoolPasswordRequirements]
 	AdvancedSecurityMode        plugin.TValue[string]
 	Tags                        plugin.TValue[map[string]any]
+	CloudformationStack         plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                   plugin.TValue[string]
 	Clients                     plugin.TValue[[]any]
 	Domain                      plugin.TValue[*mqlAwsCognitoUserPoolDomain]
 	IdentityProviders           plugin.TValue[[]any]
@@ -205726,6 +206529,28 @@ func (c *mqlAwsCognitoUserPool) GetAdvancedSecurityMode() *plugin.TValue[string]
 func (c *mqlAwsCognitoUserPool) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cognito.userPool", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -207209,6 +208034,8 @@ type mqlAwsDocumentdbInstance struct {
 	PendingMaintenanceActions        plugin.TValue[[]any]
 	PendingModifiedValues            plugin.TValue[map[string]any]
 	Tags                             plugin.TValue[map[string]any]
+	CloudformationStack              plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                        plugin.TValue[string]
 }
 
 // createAwsDocumentdbInstance creates a new instance of this resource
@@ -207464,6 +208291,28 @@ func (c *mqlAwsDocumentdbInstance) GetPendingModifiedValues() *plugin.TValue[map
 func (c *mqlAwsDocumentdbInstance) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsDocumentdbInstance) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.documentdb.instance", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsDocumentdbInstance) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -209948,6 +210797,8 @@ type mqlAwsAppstreamFleet struct {
 	AssociatedStacks               plugin.TValue[[]any]
 	Sessions                       plugin.TValue[[]any]
 	Tags                           plugin.TValue[map[string]any]
+	CloudformationStack            plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                      plugin.TValue[string]
 	Region                         plugin.TValue[string]
 }
 
@@ -210215,6 +211066,28 @@ func (c *mqlAwsAppstreamFleet) GetSessions() *plugin.TValue[[]any] {
 func (c *mqlAwsAppstreamFleet) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsAppstreamFleet) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.appstream.fleet", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsAppstreamFleet) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -212908,6 +213781,8 @@ type mqlAwsAthenaWorkgroup struct {
 	AdditionalConfiguration         plugin.TValue[string]
 	Region                          plugin.TValue[string]
 	Tags                            plugin.TValue[map[string]any]
+	CloudformationStack             plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                       plugin.TValue[string]
 }
 
 // createAwsAthenaWorkgroup creates a new instance of this resource
@@ -213105,6 +213980,28 @@ func (c *mqlAwsAthenaWorkgroup) GetRegion() *plugin.TValue[string] {
 func (c *mqlAwsAthenaWorkgroup) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.athena.workgroup", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -213660,6 +214557,8 @@ type mqlAwsDirectoryserviceDirectory struct {
 	ShareNotes                       plugin.TValue[string]
 	SharedDirectories                plugin.TValue[[]any]
 	Tags                             plugin.TValue[map[string]any]
+	CloudformationStack              plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                        plugin.TValue[string]
 	Region                           plugin.TValue[string]
 }
 
@@ -213861,6 +214760,28 @@ func (c *mqlAwsDirectoryserviceDirectory) GetSharedDirectories() *plugin.TValue[
 func (c *mqlAwsDirectoryserviceDirectory) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -221094,6 +222015,8 @@ type mqlAwsMemorydbCluster struct {
 	AutoMinorVersionUpgrade plugin.TValue[bool]
 	Region                  plugin.TValue[string]
 	Tags                    plugin.TValue[map[string]any]
+	CloudformationStack     plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy               plugin.TValue[string]
 	SecurityGroups          plugin.TValue[[]any]
 	Exposure                plugin.TValue[*mqlAwsNetworkExposure]
 	Acl                     plugin.TValue[*mqlAwsMemorydbAcl]
@@ -221242,6 +222165,28 @@ func (c *mqlAwsMemorydbCluster) GetRegion() *plugin.TValue[string] {
 func (c *mqlAwsMemorydbCluster) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsMemorydbCluster) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.cluster", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsMemorydbCluster) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -230170,6 +231115,8 @@ type mqlAwsBatchJobDefinition struct {
 	Retry                plugin.TValue[*mqlAwsBatchJobDefinitionRetryStrategy]
 	JobTimeout           plugin.TValue[*mqlAwsBatchJobDefinitionTimeout]
 	Tags                 plugin.TValue[map[string]any]
+	CloudformationStack  plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy            plugin.TValue[string]
 }
 
 // createAwsBatchJobDefinition creates a new instance of this resource
@@ -230358,6 +231305,28 @@ func (c *mqlAwsBatchJobDefinition) GetJobTimeout() *plugin.TValue[*mqlAwsBatchJo
 
 func (c *mqlAwsBatchJobDefinition) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsBatchJobDefinition) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.batch.jobDefinition", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinition) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
 }
 
 // mqlAwsBatchJobDefinitionContainerProperties for the aws.batch.jobDefinition.containerProperties resource
@@ -238847,6 +239816,7 @@ type mqlAwsTransferServer struct {
 	Region                        plugin.TValue[string]
 	Domain                        plugin.TValue[string]
 	EndpointType                  plugin.TValue[string]
+	IsPublic                      plugin.TValue[bool]
 	IdentityProviderType          plugin.TValue[string]
 	LoggingRole                   plugin.TValue[*mqlAwsIamRole]
 	Protocols                     plugin.TValue[[]any]
@@ -238859,6 +239829,8 @@ type mqlAwsTransferServer struct {
 	Certificate                   plugin.TValue[*mqlAwsAcmCertificate]
 	StructuredLogDestinations     plugin.TValue[[]any]
 	Tags                          plugin.TValue[map[string]any]
+	CloudformationStack           plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                     plugin.TValue[string]
 	Vpc                           plugin.TValue[*mqlAwsVpc]
 	Subnets                       plugin.TValue[[]any]
 	SecurityGroups                plugin.TValue[[]any]
@@ -238934,6 +239906,12 @@ func (c *mqlAwsTransferServer) GetDomain() *plugin.TValue[string] {
 
 func (c *mqlAwsTransferServer) GetEndpointType() *plugin.TValue[string] {
 	return &c.EndpointType
+}
+
+func (c *mqlAwsTransferServer) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
+	})
 }
 
 func (c *mqlAwsTransferServer) GetIdentityProviderType() *plugin.TValue[string] {
@@ -239031,6 +240009,28 @@ func (c *mqlAwsTransferServer) GetStructuredLogDestinations() *plugin.TValue[[]a
 func (c *mqlAwsTransferServer) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsTransferServer) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsTransferServer) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -247232,6 +248232,8 @@ type mqlAwsBedrockAgentCoreGateway struct {
 	IsPublic                 plugin.TValue[bool]
 	HasWildcardPolicy        plugin.TValue[bool]
 	Tags                     plugin.TValue[map[string]any]
+	CloudformationStack      plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                plugin.TValue[string]
 }
 
 // createAwsBedrockAgentCoreGateway creates a new instance of this resource
@@ -247556,6 +248558,28 @@ func (c *mqlAwsBedrockAgentCoreGateway) GetHasWildcardPolicy() *plugin.TValue[bo
 func (c *mqlAwsBedrockAgentCoreGateway) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.gateway", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -248842,6 +249866,8 @@ type mqlAwsBedrockAgentCoreRuntime struct {
 	IsPublic                 plugin.TValue[bool]
 	HasWildcardPolicy        plugin.TValue[bool]
 	Tags                     plugin.TValue[map[string]any]
+	CloudformationStack      plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                plugin.TValue[string]
 }
 
 // createAwsBedrockAgentCoreRuntime creates a new instance of this resource
@@ -249260,6 +250286,28 @@ func (c *mqlAwsBedrockAgentCoreRuntime) GetHasWildcardPolicy() *plugin.TValue[bo
 func (c *mqlAwsBedrockAgentCoreRuntime) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntime) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.runtime", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntime) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -250905,21 +251953,26 @@ type mqlAwsBedrockCustomModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockCustomModelInternal
-	ModelArn           plugin.TValue[string]
-	ModelName          plugin.TValue[string]
-	Region             plugin.TValue[string]
-	BaseModel          plugin.TValue[*mqlAwsBedrockFoundationModel]
-	CustomizationType  plugin.TValue[string]
-	KmsKey             plugin.TValue[*mqlAwsKmsKey]
-	TrainingDataConfig plugin.TValue[any]
-	TrainingDataBucket plugin.TValue[*mqlAwsS3Bucket]
-	OutputDataConfig   plugin.TValue[any]
-	OutputDataBucket   plugin.TValue[*mqlAwsS3Bucket]
-	ResourcePolicy     plugin.TValue[string]
-	PolicyStatements   plugin.TValue[[]any]
-	IsPublic           plugin.TValue[bool]
-	HasWildcardPolicy  plugin.TValue[bool]
-	Tags               plugin.TValue[map[string]any]
+	ModelArn            plugin.TValue[string]
+	ModelName           plugin.TValue[string]
+	Region              plugin.TValue[string]
+	BaseModel           plugin.TValue[*mqlAwsBedrockFoundationModel]
+	CustomizationType   plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	Status              plugin.TValue[string]
+	FailureMessage      plugin.TValue[string]
+	KmsKey              plugin.TValue[*mqlAwsKmsKey]
+	TrainingDataConfig  plugin.TValue[any]
+	TrainingDataBucket  plugin.TValue[*mqlAwsS3Bucket]
+	OutputDataConfig    plugin.TValue[any]
+	OutputDataBucket    plugin.TValue[*mqlAwsS3Bucket]
+	ResourcePolicy      plugin.TValue[string]
+	PolicyStatements    plugin.TValue[[]any]
+	IsPublic            plugin.TValue[bool]
+	HasWildcardPolicy   plugin.TValue[bool]
+	Tags                plugin.TValue[map[string]any]
+	CloudformationStack plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy           plugin.TValue[string]
 }
 
 // createAwsBedrockCustomModel creates a new instance of this resource
@@ -250989,6 +252042,20 @@ func (c *mqlAwsBedrockCustomModel) GetBaseModel() *plugin.TValue[*mqlAwsBedrockF
 
 func (c *mqlAwsBedrockCustomModel) GetCustomizationType() *plugin.TValue[string] {
 	return &c.CustomizationType
+}
+
+func (c *mqlAwsBedrockCustomModel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockCustomModel) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsBedrockCustomModel) GetFailureMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.FailureMessage, func() (string, error) {
+		return c.failureMessage()
+	})
 }
 
 func (c *mqlAwsBedrockCustomModel) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
@@ -251091,6 +252158,28 @@ func (c *mqlAwsBedrockCustomModel) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlAwsBedrockCustomModel) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.customModel", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockCustomModel) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
+}
+
 // mqlAwsBedrockGuardrail for the aws.bedrock.guardrail resource
 type mqlAwsBedrockGuardrail struct {
 	MqlRuntime *plugin.Runtime
@@ -251102,6 +252191,11 @@ type mqlAwsBedrockGuardrail struct {
 	Region                     plugin.TValue[string]
 	Status                     plugin.TValue[string]
 	Version                    plugin.TValue[string]
+	Description                plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	StatusReasons              plugin.TValue[[]any]
+	FailureRecommendations     plugin.TValue[[]any]
 	KmsKey                     plugin.TValue[*mqlAwsKmsKey]
 	ContentPolicy              plugin.TValue[any]
 	SensitiveInformationPolicy plugin.TValue[any]
@@ -251111,6 +252205,8 @@ type mqlAwsBedrockGuardrail struct {
 	AutomatedReasoningPolicy   plugin.TValue[any]
 	CrossRegionProfileArn      plugin.TValue[string]
 	Tags                       plugin.TValue[map[string]any]
+	CloudformationStack        plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                  plugin.TValue[string]
 	BlockedInputMessaging      plugin.TValue[string]
 	BlockedOutputsMessaging    plugin.TValue[string]
 }
@@ -251176,6 +252272,30 @@ func (c *mqlAwsBedrockGuardrail) GetVersion() *plugin.TValue[string] {
 	return &c.Version
 }
 
+func (c *mqlAwsBedrockGuardrail) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsBedrockGuardrail) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockGuardrail) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsBedrockGuardrail) GetStatusReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StatusReasons, func() ([]any, error) {
+		return c.statusReasons()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetFailureRecommendations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FailureRecommendations, func() ([]any, error) {
+		return c.failureRecommendations()
+	})
+}
+
 func (c *mqlAwsBedrockGuardrail) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
 	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
 		if c.MqlRuntime.HasRecording {
@@ -251237,6 +252357,28 @@ func (c *mqlAwsBedrockGuardrail) GetCrossRegionProfileArn() *plugin.TValue[strin
 func (c *mqlAwsBedrockGuardrail) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.guardrail", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -251554,6 +252696,8 @@ type mqlAwsBedrockAgent struct {
 	PromptOverrideLambda      plugin.TValue[*mqlAwsLambdaFunction]
 	Aliases                   plugin.TValue[[]any]
 	Tags                      plugin.TValue[map[string]any]
+	CloudformationStack       plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                 plugin.TValue[string]
 }
 
 // createAwsBedrockAgent creates a new instance of this resource
@@ -251864,6 +253008,28 @@ func (c *mqlAwsBedrockAgent) GetAliases() *plugin.TValue[[]any] {
 func (c *mqlAwsBedrockAgent) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockAgent) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agent", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockAgent) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -252228,6 +253394,8 @@ type mqlAwsBedrockKnowledgeBase struct {
 	TrustedIdentityStoreArns    plugin.TValue[[]any]
 	LogDeliveries               plugin.TValue[[]any]
 	Tags                        plugin.TValue[map[string]any]
+	CloudformationStack         plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                   plugin.TValue[string]
 }
 
 // createAwsBedrockKnowledgeBase creates a new instance of this resource
@@ -252454,6 +253622,28 @@ func (c *mqlAwsBedrockKnowledgeBase) GetLogDeliveries() *plugin.TValue[[]any] {
 func (c *mqlAwsBedrockKnowledgeBase) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockKnowledgeBase) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.knowledgeBase", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockKnowledgeBase) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 
@@ -256894,18 +258084,20 @@ type mqlAwsBedrockImportedModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockImportedModelInternal
-	Arn               plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Region            plugin.TValue[string]
-	ModelArchitecture plugin.TValue[string]
-	InstructSupported plugin.TValue[bool]
-	CreatedAt         plugin.TValue[*time.Time]
-	KmsKey            plugin.TValue[*mqlAwsKmsKey]
-	ResourcePolicy    plugin.TValue[string]
-	PolicyStatements  plugin.TValue[[]any]
-	IsPublic          plugin.TValue[bool]
-	HasWildcardPolicy plugin.TValue[bool]
-	Tags              plugin.TValue[map[string]any]
+	Arn                 plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	ModelArchitecture   plugin.TValue[string]
+	InstructSupported   plugin.TValue[bool]
+	CreatedAt           plugin.TValue[*time.Time]
+	KmsKey              plugin.TValue[*mqlAwsKmsKey]
+	ResourcePolicy      plugin.TValue[string]
+	PolicyStatements    plugin.TValue[[]any]
+	IsPublic            plugin.TValue[bool]
+	HasWildcardPolicy   plugin.TValue[bool]
+	Tags                plugin.TValue[map[string]any]
+	CloudformationStack plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy           plugin.TValue[string]
 }
 
 // createAwsBedrockImportedModel creates a new instance of this resource
@@ -257022,6 +258214,28 @@ func (c *mqlAwsBedrockImportedModel) GetHasWildcardPolicy() *plugin.TValue[bool]
 func (c *mqlAwsBedrockImportedModel) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetCloudformationStack() *plugin.TValue[*mqlAwsCloudformationStack] {
+	return plugin.GetOrCompute[*mqlAwsCloudformationStack](&c.CloudformationStack, func() (*mqlAwsCloudformationStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.importedModel", c.__id, "cloudformationStack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudformationStack), nil
+			}
+		}
+
+		return c.cloudformationStack()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
 	})
 }
 

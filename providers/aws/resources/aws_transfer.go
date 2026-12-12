@@ -903,6 +903,30 @@ func (a *mqlAwsTransferServer) protocolDetails() (*transfertypes.ProtocolDetails
 	return resp.Server.ProtocolDetails, nil
 }
 
+func (a *mqlAwsTransferServer) isPublic() (bool, error) {
+	ed, err := a.endpointDetails()
+	if err != nil {
+		return false, err
+	}
+	return transferServerIsPublic(a.EndpointType.Data, ed), nil
+}
+
+// transferServerIsPublic reports whether a Transfer Family server endpoint is
+// reachable from the internet. A PUBLIC endpoint always is. A VPC endpoint is
+// internet-facing only when Elastic IPs are attached to it (AddressAllocationIds);
+// without them, and for the legacy VPC_ENDPOINT type, it is reachable only from
+// inside the VPC.
+func transferServerIsPublic(endpointType string, ed *transfertypes.EndpointDetails) bool {
+	switch transfertypes.EndpointType(endpointType) {
+	case transfertypes.EndpointTypePublic:
+		return true
+	case transfertypes.EndpointTypeVpc:
+		return ed != nil && len(ed.AddressAllocationIds) > 0
+	default:
+		return false
+	}
+}
+
 func (a *mqlAwsTransferServer) vpc() (*mqlAwsVpc, error) {
 	ed, err := a.endpointDetails()
 	if err != nil {

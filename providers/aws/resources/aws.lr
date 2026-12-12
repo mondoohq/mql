@@ -4521,12 +4521,20 @@ private aws.sagemaker.endpoint @defaults("arn name") {
   region string
   // Tags for the endpoint
   tags() map[string]string
+  // CloudFormation stack that manages this endpoint, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this endpoint
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the endpoint is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Time when the endpoint was created
   createdAt time
   // Time when the endpoint was last modified
   lastModifiedAt time
   // Status of the endpoint: OutOfService, Creating, Updating, SystemUpdating, RollingBack, InService, Deleting, Failed, or UpdateRollbackFailed
   status string
+  // Reason the endpoint failed, set only when status is Failed
+  failureReason() string
   // Name of the endpoint configuration
   endpointConfigName() string
   // Production variants deployed on this endpoint
@@ -4621,6 +4629,12 @@ private aws.sagemaker.model @defaults("arn name") {
   createdAt time
   // Tags for the model
   tags() map[string]string
+  // CloudFormation stack that manages this model, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this model
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the model is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Whether network isolation is enabled for the model
   enableNetworkIsolation() bool
   // IAM execution role for the model
@@ -4629,6 +4643,8 @@ private aws.sagemaker.model @defaults("arn name") {
   primaryContainerRef() aws.sagemaker.model.container
   // VPC associated with this model
   vpc() aws.vpc
+  // VPC subnets the model containers run in
+  subnets() []aws.vpc.subnet
   // Security groups attached to the model's VPC configuration
   securityGroups() []aws.ec2.securitygroup
   // Additional containers in the inference pipeline
@@ -4702,6 +4718,10 @@ private aws.sagemaker.trainingjob @defaults("arn name status") {
   billableTimeInSeconds() int
   // VPC associated with this training job
   vpc() aws.vpc
+  // VPC subnets the job runs in
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the job's network interfaces
+  securityGroups() []aws.ec2.securitygroup
   // Input data channels the training job consumed
   inputDataConfig() []aws.sagemaker.trainingjob.channel
   // S3 bucket the job wrote its model artifacts to
@@ -4823,6 +4843,10 @@ private aws.sagemaker.processingjob @defaults("arn name status") {
   enableInterContainerTrafficEncryption() bool
   // VPC associated with this processing job
   vpc() aws.vpc
+  // VPC subnets the job runs in
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the job's network interfaces
+  securityGroups() []aws.ec2.securitygroup
   // Processing resources configuration
   processingResources() dict
   // Environment variables
@@ -4891,6 +4915,12 @@ private aws.sagemaker.domain @defaults("arn name status") {
   lastModifiedAt time
   // Tags for the domain
   tags() map[string]string
+  // CloudFormation stack that manages this domain, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this domain
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the domain is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Authentication mode: SSO or IAM
   authMode() string
   // App network access type: PublicInternetOnly or VpcOnly
@@ -6868,6 +6898,12 @@ private aws.sns.topic @defaults("arn") {
   attributes() @maturity("deprecated") dict
   // Tags for the topic
   tags() map[string]string
+  // CloudFormation stack that manages this topic, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this topic
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the topic is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Signature version used for Amazon SNS message signing
   //
   // Either 1 (SHA1 signatures) or 2 (SHA256 signatures). SNS omits the
@@ -8883,6 +8919,12 @@ private aws.codebuild.project @defaults("arn name") {
   source @maturity("deprecated") dict
   // Tags for the project
   tags map[string]string
+  // CloudFormation stack that manages this project, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this project
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the project is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Date the project was created
   createdAt time
   // Date the project was last modified
@@ -11258,6 +11300,12 @@ private aws.ecs.cluster @defaults("name region status runningTasksCount pendingT
   name string
   // Tags of the ECS cluster
   tags map[string]string
+  // CloudFormation stack that manages this cluster, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this cluster
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the cluster is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Count of running tasks in the cluster
   runningTasksCount int
   // Count of pending tasks in the cluster
@@ -11633,6 +11681,12 @@ private aws.ecs.taskDefinition @defaults("arn family revision") {
   ephemeralStorage() aws.ecs.taskDefinition.ephemeralStorage
   // Tags associated with the task definition
   tags() map[string]string
+  // CloudFormation stack that manages this task definition, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this task definition
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the task definition is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Total CPU units for the task (e.g., "256", "1024")
   cpu() string
   // Total memory in MiB for the task (e.g., "512", "2048")
@@ -11641,6 +11695,10 @@ private aws.ecs.taskDefinition @defaults("arn family revision") {
   registeredAt() time
   // ARN of the principal that registered this task definition revision
   registeredBy() string
+  // Time the task definition was deregistered, or null while it is active
+  deregisteredAt() time
+  // Time deletion of the task definition was requested, or null when no deletion is pending
+  deleteRequestedAt() time
   // Launch types the task definition is compatible with (EC2, FARGATE, EXTERNAL, MANAGED_INSTANCES)
   requiresCompatibilities() []string
   // CPU architecture the task runs on (X86_64, ARM64)
@@ -16758,6 +16816,12 @@ private aws.sqs.queue {
   hasWildcardPolicy() bool
   // Resource tags for the queue
   tags() map[string]string
+  // CloudFormation stack that manages this queue, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this queue
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the queue is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Whether content-based deduplication is enabled (FIFO queues only)
   contentBasedDeduplication() bool
   // Redrive allow policy
@@ -17348,6 +17412,8 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   backupSettings() []aws.rds.backupsetting
   // Subnet for the RDS instance
   subnets() []aws.vpc.subnet
+  // VPC the instance runs in, from its DB subnet group
+  vpc() aws.vpc
   // Life cycle type for the database engine
   //
   // By default, this value is set to `open-source-rds-extended-support`, which enrolls your DB engine into Amazon RDS Extended Support. At the end of standard support, you can avoid charges for Extended Support by setting the value to `open-source-rds-extended-support-disabled`. In this case, creating the DB engine will fail if the DB major version is past its end of standard support date.
@@ -20770,6 +20836,12 @@ private aws.apigatewayv2.api @defaults("apiId name protocolType") {
   authorizers() []aws.apigatewayv2.authorizer
   // Tags on the API
   tags map[string]string
+  // CloudFormation stack that manages this API, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this API
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the API is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Date the API was created
   createdAt time
 }
@@ -26290,6 +26362,12 @@ private aws.cognito.userPool @defaults("arn name") {
   advancedSecurityMode() string
   // User pool tags
   tags() map[string]string
+  // CloudFormation stack that manages this user pool, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this user pool
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the user pool is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // App clients registered with the user pool
   clients() []aws.cognito.userPoolClient
   // Hosted UI domain for the user pool, or null if no domain is configured
@@ -26820,6 +26898,12 @@ private aws.documentdb.instance @defaults("arn name status") {
   pendingModifiedValues map[string]string
   // Tags for the instance
   tags() map[string]string
+  // CloudFormation stack that manages this instance, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this instance
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the instance is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon DocumentDB cluster snapshot
@@ -27559,6 +27643,12 @@ private aws.appstream.fleet @defaults("name state fleetType region") {
   sessions() []aws.appstream.session
   // Tags associated with the fleet
   tags() map[string]string
+  // CloudFormation stack that manages this fleet, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this fleet
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the fleet is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Region where the fleet exists
   region string
 }
@@ -28387,6 +28477,12 @@ private aws.athena.workgroup @defaults("name state region") {
   region string
   // Tags for the workgroup
   tags() map[string]string
+  // CloudFormation stack that manages this workgroup, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this workgroup
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the workgroup is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Athena data catalog
@@ -28577,6 +28673,12 @@ private aws.directoryservice.directory @defaults("directoryId name type stage re
   sharedDirectories() []aws.directoryservice.directory.sharedDirectory
   // Tags associated with the directory
   tags() map[string]string
+  // CloudFormation stack that manages this directory, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this directory
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the directory is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Region where the directory exists
   region string
 }
@@ -30537,6 +30639,12 @@ private aws.memorydb.cluster @defaults("name status nodeType region") {
   region string
   // Tags for the cluster
   tags() map[string]string
+  // CloudFormation stack that manages this cluster, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this cluster
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the cluster is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Security groups associated with the cluster
   securityGroups() []aws.ec2.securitygroup
   // Security group ingress exposure breakdown (VPC-only service without a public endpoint, so it is not internet-reachable)
@@ -32989,6 +33097,12 @@ private aws.batch.jobDefinition @defaults("arn name type status") {
   jobTimeout() aws.batch.jobDefinition.timeout
   // Tags for the job definition
   tags map[string]string
+  // CloudFormation stack that manages this job definition, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this job definition
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the job definition is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // AWS Batch job definition container properties
@@ -35540,6 +35654,10 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   domain() string
   // Type of endpoint: PUBLIC, VPC, or VPC_ENDPOINT
   endpointType string
+  // Whether the server endpoint is reachable from the internet
+  //
+  // True for a PUBLIC endpoint, and for a VPC endpoint with Elastic IP addresses attached (an internet-facing VPC endpoint). False for a VPC endpoint without Elastic IPs and for the legacy VPC_ENDPOINT type.
+  isPublic() bool
   // Identity provider type: SERVICE_MANAGED, API_GATEWAY, AWS_DIRECTORY_SERVICE, AWS_LAMBDA
   identityProviderType() string
   // IAM role used for logging
@@ -35571,6 +35689,12 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   structuredLogDestinations() []string
   // Tags for the server
   tags() map[string]string
+  // CloudFormation stack that manages this server, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this server
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the server is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // VPC the server endpoint is placed in (null when the server does not report one)
   vpc() aws.vpc
   // Subnets the server endpoint is placed in (empty for PUBLIC endpoints)
@@ -37963,6 +38087,12 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   hasWildcardPolicy() bool
   // Tags assigned to the gateway
   tags() map[string]string
+  // CloudFormation stack that manages this gateway, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this gateway
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the gateway is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Bedrock AgentCore gateway rate limit
@@ -38537,6 +38667,12 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   hasWildcardPolicy() bool
   // Tags assigned to the agent runtime
   tags() map[string]string
+  // CloudFormation stack that manages this runtime, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this runtime
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the runtime is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Bedrock AgentCore runtime endpoint
@@ -39039,6 +39175,12 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   baseModel() aws.bedrock.foundationModel
   // Customization type: FINE_TUNING, CONTINUED_PRE_TRAINING, DISTILLATION, REINFORCEMENT_FINE_TUNING, or IMPORTED
   customizationType string
+  // Time the custom model was created
+  createdAt time
+  // Model status: Active, Creating, or Failed
+  status string
+  // Reason the model customization failed, set only when status is Failed
+  failureMessage() string
   // KMS key used for model encryption
   kmsKey() aws.kms.key
   // Training data configuration
@@ -39066,6 +39208,12 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   hasWildcardPolicy() bool
   // Tags assigned to the custom model
   tags() map[string]string
+  // CloudFormation stack that manages this custom model, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this custom model
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the custom model is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Bedrock guardrail
@@ -39082,6 +39230,20 @@ private aws.bedrock.guardrail @defaults("id name status") {
   status string
   // Version of the guardrail
   version string
+  // Description of the guardrail
+  description string
+  // Time the guardrail was created
+  createdAt time
+  // Time the guardrail was last updated
+  updatedAt time
+  // Reasons the guardrail failed to be created, updated, versioned, or deleted
+  //
+  // Set only when status is FAILED.
+  statusReasons() []string
+  // Recommendations to carry out before retrying a failed guardrail request
+  //
+  // Set only when status is FAILED.
+  failureRecommendations() []string
   // KMS key used for encryption
   kmsKey() aws.kms.key
   // Content filtering policy configuration
@@ -39123,6 +39285,12 @@ private aws.bedrock.guardrail @defaults("id name status") {
   crossRegionProfileArn() string
   // Tags assigned to the guardrail
   tags() map[string]string
+  // CloudFormation stack that manages this guardrail, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this guardrail
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the guardrail is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
   // Message returned to the user when the guardrail blocks a prompt
   blockedInputMessaging() string
   // Message returned to the user when the guardrail blocks a model response
@@ -39306,6 +39474,12 @@ private aws.bedrock.agent @defaults("name status foundationModel") {
   aliases() []aws.bedrock.agent.alias
   // Tags assigned to the agent
   tags() map[string]string
+  // CloudFormation stack that manages this agent, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this agent
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the agent is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Bedrock agent action group
@@ -39529,6 +39703,12 @@ private aws.bedrock.knowledgeBase @defaults("name status") {
   logDeliveries() []aws.cloudwatch.logDelivery
   // Tags assigned to the knowledge base
   tags() map[string]string
+  // CloudFormation stack that manages this knowledge base, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this knowledge base
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the knowledge base is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // VPC configuration of an Amazon Bedrock knowledge base
@@ -40972,6 +41152,12 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   hasWildcardPolicy() @maturity("deprecated") bool
   // Tags assigned to the imported model
   tags() map[string]string
+  // CloudFormation stack that manages this imported model, if any
+  cloudformationStack() aws.cloudformation.stack
+  // Infrastructure-management system that owns this imported model
+  //
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the imported model is unmanaged or managed by a tool that leaves no recognizable tag.
+  managedBy() string
 }
 
 // Amazon Bedrock prompt
