@@ -24,6 +24,11 @@ alicloud @root {
   accountId() string
   // Region IDs enabled on the account, for example cn-hangzhou
   regions() []string
+  // Account alias
+  //
+  // The name RAM users sign in with in place of the account ID, for example in
+  // the console login URL.
+  accountAlias() string
 }
 
 // Alibaba Cloud Resource Access Management
@@ -2919,6 +2924,13 @@ alicloud.oss.bucket {
   resourceGroupId string
   // Resource group that contains the bucket
   resourceGroup() alicloud.resourceManager.resourceGroup
+  // ID of the account that owns the bucket
+  //
+  // The bucket owner as GetBucketInfo reports it. This is the owning account,
+  // not the identity that created the bucket.
+  ownerId() string
+  // Description of the bucket
+  comment() string
   // Access control list grant
   //
   // The canned ACL applied to the bucket. One of private, public-read, or
@@ -3784,6 +3796,11 @@ alicloud.rds.instance {
   // a VPC or the classic network. Endpoints of the database proxy are not
   // counted.
   publicNetworkAccess() bool
+  // Internet-facing connection strings of the instance
+  //
+  // The host names of the endpoints whose IP type is Public. Empty when every
+  // endpoint is internal to a VPC or the classic network.
+  publicConnectionStrings() []string
   // Whether the instance accepts connections from the internet
   //
   // True when publicNetworkAccess is true and the IP address whitelist admits
@@ -4038,6 +4055,10 @@ alicloud.redis.instance {
   zoneId string
   // Secondary zone ID for a zone-redundant instance
   secondaryZoneId string
+  // ID of the global distributed instance the instance belongs to
+  //
+  // Empty when the instance is not a child of a global distributed instance.
+  globalInstanceId string
   // VPC the instance belongs to
   vpc() alicloud.vpc.network
   // vSwitch the instance is attached to
@@ -4105,6 +4126,27 @@ alicloud.redis.instance {
   // space, or ::/0. An empty whitelist reports false, and an entry that cannot
   // be parsed is not counted as open.
   whitelistAllowsAllAddresses() bool
+  // Internet-facing connection strings of the instance
+  //
+  // The host names of the endpoints whose IP type is Public. Empty when the
+  // instance answers only on its VPC or classic network endpoints.
+  publicConnectionStrings() []string
+  // Whether the instance has a public endpoint
+  //
+  // True when the instance has an internet-facing connection string, an
+  // endpoint whose IP type is Public. False when every endpoint is internal to
+  // a VPC or the classic network.
+  publicNetworkAccess() bool
+  // Whether the instance accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the IP address whitelist admits
+  // the internet: an entry admitting every address (as in
+  // whitelistAllowsAllAddresses), or entries whose union covers a large part
+  // of the public IPv4 or IPv6 space, such as 0.0.0.0/1 with 128.0.0.0/1. A
+  // whitelist holding only 127.0.0.1, or an empty one, admits no client. ECS
+  // security groups attached to the instance admit only their member
+  // instances and are not counted.
+  internetReachable() bool
   // ECS security groups associated with the instance
   //
   // The groups whose rules govern which sources may reach the instance.
@@ -4269,6 +4311,29 @@ alicloud.mongodb.instance {
   // space, or ::/0. An empty whitelist reports false, and an entry that cannot
   // be parsed is not counted as open.
   whitelistAllowsAllAddresses() bool
+  // Internet-facing connection strings of the instance
+  //
+  // The host names of the endpoints whose network type is Public: the node
+  // endpoints of a replica set or standalone instance, the mongos endpoints of
+  // a sharded cluster. Empty when the instance answers only on its VPC or
+  // classic network endpoints.
+  publicConnectionStrings() []string
+  // Whether the instance has a public endpoint
+  //
+  // True when the instance has an internet-facing connection string, an
+  // endpoint whose network type is Public. False when every endpoint is internal to
+  // a VPC or the classic network.
+  publicNetworkAccess() bool
+  // Whether the instance accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the IP address whitelist admits
+  // the internet: an entry admitting every address (as in
+  // whitelistAllowsAllAddresses), or entries whose union covers a large part
+  // of the public IPv4 or IPv6 space, such as 0.0.0.0/1 with 128.0.0.0/1. A
+  // whitelist holding only 127.0.0.1, or an empty one, admits no client. ECS
+  // security groups attached to the instance admit only their member
+  // instances and are not counted.
+  internetReachable() bool
   // ECS security groups bound to the instance
   //
   // The groups whose rules govern which sources may reach the instance.
@@ -6694,6 +6759,13 @@ alicloud.alb.loadBalancer {
   securityGroups() []alicloud.ecs.securitygroup
   // vSwitches the load balancer attaches to across its zones
   vswitches() []alicloud.vpc.vswitch
+  // Zones the load balancer serves from, for example cn-hangzhou-h
+  zoneIds() []string
+  // Public IPv4 addresses the load balancer answers on
+  //
+  // One address per zone on an internet-facing load balancer. Empty on an
+  // internal one.
+  publicIpv4Addresses() []string
   // Log Service project that receives access logs, null when access logging is disabled
   accessLogProject() alicloud.log.project
   // Log Service logstore that receives access logs, null when access logging is disabled
@@ -6985,6 +7057,13 @@ alicloud.nlb.loadBalancer {
   securityGroups() []alicloud.ecs.securitygroup
   // vSwitches the load balancer attaches to across its zones
   vswitches() []alicloud.vpc.vswitch
+  // Zones the load balancer serves from, for example cn-hangzhou-h
+  zoneIds []string
+  // Public IPv4 addresses the load balancer answers on
+  //
+  // One address per zone on an internet-facing load balancer. Empty on an
+  // internal one.
+  publicIpv4Addresses []string
   // Listeners configured on the load balancer
   listeners() []alicloud.nlb.listener
 }
@@ -7782,6 +7861,23 @@ alicloud.cloudFirewall {
   //
   // Null when the API does not report it.
   agenticEnabled() bool
+  // ID of the purchased Cloud Firewall instance
+  //
+  // For example vipcloudfw-cn-xxxxx. Empty for a trial edition and when the
+  // service is not provisioned.
+  instanceId() string
+  // Lifecycle state of the Cloud Firewall instance
+  //
+  // One of normal, init, deleting, abnormal, or free (no valid instance).
+  instanceStatus() string
+  // Time the Cloud Firewall instance was activated
+  //
+  // Null when the service is not provisioned.
+  startTime() time
+  // Time the Cloud Firewall subscription expires
+  //
+  // Null for the pay-as-you-go edition and when the service is not provisioned.
+  expireTime() time
   // Internet-boundary control policies in both the inbound and outbound directions
   controlPolicies() []alicloud.cloudFirewall.controlPolicy
   // Whether Cloud Firewall delivers its traffic logs to Log Service
@@ -9759,6 +9855,14 @@ alicloud.acr.instance @defaults("instanceName instanceSpecification instanceStat
   internetEndpointAclEntries() []string
   // Public domains the instance answers on
   internetEndpointDomains() []string
+  // Whether the registry accepts connections from the internet
+  //
+  // True when the internet endpoint is enabled and either no address list
+  // gates it (internetEndpointAclEnabled is false) or internetEndpointAclEntries
+  // admits the internet: an entry admitting every address such as 0.0.0.0/0,
+  // or entries whose union covers a large part of the public IPv4 or IPv6
+  // space. Repository visibility and credentials are not counted.
+  internetReachable() bool
   // Namespaces defined in the instance
   namespaces() []alicloud.acr.namespace
   // Repositories held in the instance

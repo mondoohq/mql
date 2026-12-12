@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	cloudfwclient "github.com/alibabacloud-go/cloudfw-20171207/v12/client"
 	tea "github.com/alibabacloud-go/tea/tea"
@@ -100,6 +101,64 @@ func (r *mqlAlicloudCloudFirewall) agenticEnabled() (bool, error) {
 		return false, nil
 	}
 	return *enabled, nil
+}
+
+func (r *mqlAlicloudCloudFirewall) instanceId() (string, error) {
+	_, v, err := r.buyVersion()
+	if err != nil || v == nil {
+		return "", err
+	}
+	return tea.StringValue(v.InstanceId), nil
+}
+
+func (r *mqlAlicloudCloudFirewall) instanceStatus() (string, error) {
+	_, v, err := r.buyVersion()
+	if err != nil || v == nil {
+		return "", err
+	}
+	return tea.StringValue(v.InstanceStatus), nil
+}
+
+func (r *mqlAlicloudCloudFirewall) startTime() (*time.Time, error) {
+	_, v, err := r.buyVersion()
+	if err != nil {
+		return nil, err
+	}
+	t := cloudfwStartTime(v)
+	if t == nil {
+		r.StartTime.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+func (r *mqlAlicloudCloudFirewall) expireTime() (*time.Time, error) {
+	_, v, err := r.buyVersion()
+	if err != nil {
+		return nil, err
+	}
+	t := cloudfwExpireTime(v)
+	if t == nil {
+		r.ExpireTime.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+// cloudfwStartTime reads the activation time, which the API reports as epoch
+// milliseconds. Nil when the response carries none.
+func cloudfwStartTime(v *cloudfwclient.DescribeUserBuyVersionResponseBody) *time.Time {
+	if v == nil {
+		return nil
+	}
+	return epochAuto(v.StartTime)
+}
+
+// cloudfwExpireTime reads the subscription expiry, which the API reports as
+// epoch milliseconds and omits for the pay-as-you-go edition.
+func cloudfwExpireTime(v *cloudfwclient.DescribeUserBuyVersionResponseBody) *time.Time {
+	if v == nil {
+		return nil
+	}
+	return epochAuto(v.Expire)
 }
 
 // cloudfwAgenticEnabled reads the Agentic 2.0 flag, which the API reports as 1

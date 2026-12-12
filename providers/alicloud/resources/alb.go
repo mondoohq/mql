@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -297,6 +298,60 @@ func (r *mqlAlicloudAlbLoadBalancer) vswitches() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// albZoneAddresses reads the zones an ALB spans and the public IPv4 addresses
+// it answers on from its zone mappings, each in the order the API lists them
+// and without duplicates. Address holds the public address only on an
+// internet-facing ALB; on an internal one it is the private address, so no
+// public address is reported.
+func albZoneAddresses(addressType string, mappings []*albclient.GetLoadBalancerAttributeResponseBodyZoneMappings) (zoneIds, publicIPs []string) {
+	zoneIds, publicIPs = []string{}, []string{}
+	internet := isInternetFacing(addressType)
+	for _, zm := range mappings {
+		if zm == nil {
+			continue
+		}
+		if z := tea.StringValue(zm.ZoneId); z != "" && !slices.Contains(zoneIds, z) {
+			zoneIds = append(zoneIds, z)
+		}
+		if !internet {
+			continue
+		}
+		for _, a := range zm.LoadBalancerAddresses {
+			if a == nil {
+				continue
+			}
+			if ip := tea.StringValue(a.Address); ip != "" && !slices.Contains(publicIPs, ip) {
+				publicIPs = append(publicIPs, ip)
+			}
+		}
+	}
+	return zoneIds, publicIPs
+}
+
+func (r *mqlAlicloudAlbLoadBalancer) zoneIds() ([]any, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return nil, err
+	}
+	if attr == nil {
+		return []any{}, nil
+	}
+	zones, _ := albZoneAddresses(r.AddressType.Data, attr.ZoneMappings)
+	return stringsToAny(zones), nil
+}
+
+func (r *mqlAlicloudAlbLoadBalancer) publicIpv4Addresses() ([]any, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return nil, err
+	}
+	if attr == nil {
+		return []any{}, nil
+	}
+	_, ips := albZoneAddresses(r.AddressType.Data, attr.ZoneMappings)
+	return stringsToAny(ips), nil
 }
 
 func (r *mqlAlicloudAlbLoadBalancer) listeners() ([]any, error) {

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	nlbclient "github.com/alibabacloud-go/nlb-20220430/v4/client"
@@ -89,6 +90,30 @@ type mqlAlicloudNlbLoadBalancerInternal struct {
 	cacheVswitchIds       []string
 }
 
+// nlbZoneAddresses reads the zones an NLB spans and the public IPv4 addresses
+// it answers on from its zone mappings, each in the order the API lists them
+// and without duplicates. A zone of an internal NLB carries no public address.
+func nlbZoneAddresses(mappings []*nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappings) (zoneIds, publicIPs []string) {
+	zoneIds, publicIPs = []string{}, []string{}
+	for _, zm := range mappings {
+		if zm == nil {
+			continue
+		}
+		if z := tea.StringValue(zm.ZoneId); z != "" && !slices.Contains(zoneIds, z) {
+			zoneIds = append(zoneIds, z)
+		}
+		for _, a := range zm.LoadBalancerAddresses {
+			if a == nil {
+				continue
+			}
+			if ip := tea.StringValue(a.PublicIPv4Address); ip != "" && !slices.Contains(publicIPs, ip) {
+				publicIPs = append(publicIPs, ip)
+			}
+		}
+	}
+	return zoneIds, publicIPs
+}
+
 func newNlbLoadBalancer(runtime *plugin.Runtime, region string, lb *nlbclient.ListLoadBalancersResponseBodyLoadBalancers) (*mqlAlicloudNlbLoadBalancer, error) {
 	lbID := tea.StringValue(lb.LoadBalancerId)
 
@@ -110,6 +135,8 @@ func newNlbLoadBalancer(runtime *plugin.Runtime, region string, lb *nlbclient.Li
 		seen[*zm.VSwitchId] = struct{}{}
 		vswitchIds = append(vswitchIds, *zm.VSwitchId)
 	}
+
+	zoneIds, publicIPs := nlbZoneAddresses(lb.ZoneMappings)
 
 	tags := map[string]any{}
 	for _, t := range lb.Tags {
@@ -135,6 +162,8 @@ func newNlbLoadBalancer(runtime *plugin.Runtime, region string, lb *nlbclient.Li
 		"createTime":                   llx.TimeDataPtr(alicloudParseTime(lb.CreateTime)),
 		"bandwidthPackageId":           llx.StringDataPtr(lb.BandwidthPackageId),
 		"crossZoneEnabled":             llx.BoolDataPtr(lb.CrossZoneEnabled),
+		"zoneIds":                      llx.ArrayData(stringsToAny(zoneIds), types.String),
+		"publicIpv4Addresses":          llx.ArrayData(stringsToAny(publicIPs), types.String),
 		"deletionProtectionEnabled":    llx.BoolData(deletionProtection),
 		"modificationProtectionStatus": llx.StringData(modificationProtection),
 		"tags":                         llx.MapData(tags, types.String),

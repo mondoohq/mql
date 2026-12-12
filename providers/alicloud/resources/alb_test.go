@@ -108,3 +108,34 @@ func TestAlbListenerPresentsCertificates(t *testing.T) {
 	assert.False(t, albListenerPresentsCertificates("HTTP"))
 	assert.False(t, albListenerPresentsCertificates(""))
 }
+
+// TestAlbZoneAddresses covers the zone and public address reader behind
+// zoneIds and publicIpv4Addresses.
+func TestAlbZoneAddresses(t *testing.T) {
+	// Synthetic: zone mappings shaped like the GetLoadBalancerAttribute
+	// reference; no target showed this.
+	zm := func(zone string, addrs ...string) *albclient.GetLoadBalancerAttributeResponseBodyZoneMappings {
+		m := &albclient.GetLoadBalancerAttributeResponseBodyZoneMappings{ZoneId: tea.String(zone)}
+		for _, a := range addrs {
+			m.LoadBalancerAddresses = append(m.LoadBalancerAddresses, &albclient.GetLoadBalancerAttributeResponseBodyZoneMappingsLoadBalancerAddresses{
+				Address: tea.String(a), IntranetAddress: tea.String("192.168.0.10"),
+			})
+		}
+		return m
+	}
+	mappings := []*albclient.GetLoadBalancerAttributeResponseBodyZoneMappings{
+		zm("cn-hangzhou-h", "203.0.113.10"), nil, zm("cn-hangzhou-i", "203.0.113.11"), zm("cn-hangzhou-i"),
+	}
+
+	zones, ips := albZoneAddresses("Internet", mappings)
+	assert.Equal(t, []string{"cn-hangzhou-h", "cn-hangzhou-i"}, zones)
+	assert.Equal(t, []string{"203.0.113.10", "203.0.113.11"}, ips)
+
+	zones, ips = albZoneAddresses("Intranet", mappings)
+	assert.Equal(t, []string{"cn-hangzhou-h", "cn-hangzhou-i"}, zones)
+	assert.Empty(t, ips, "an internal ALB's Address is private and is not reported as public")
+
+	zones, ips = albZoneAddresses("Internet", nil)
+	assert.Empty(t, zones)
+	assert.Empty(t, ips)
+}

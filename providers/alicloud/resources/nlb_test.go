@@ -103,3 +103,29 @@ func TestNlbIsRefusal(t *testing.T) {
 	assert.False(t, nlbIsRefusal(llx.TooManyRequests(base)))
 	assert.False(t, nlbIsRefusal(base))
 }
+
+// TestNlbZoneAddresses covers the zone and public address reader behind
+// zoneIds and publicIpv4Addresses.
+func TestNlbZoneAddresses(t *testing.T) {
+	// Synthetic: zone mappings shaped like the ListLoadBalancers reference; no
+	// target showed this.
+	addr := func(public string) *nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappingsLoadBalancerAddresses {
+		a := &nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappingsLoadBalancerAddresses{PrivateIPv4Address: tea.String("10.0.0.5")}
+		if public != "" {
+			a.PublicIPv4Address = tea.String(public)
+		}
+		return a
+	}
+	mappings := []*nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappings{
+		{ZoneId: tea.String("cn-beijing-a"), LoadBalancerAddresses: []*nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappingsLoadBalancerAddresses{addr("198.51.100.7"), nil}},
+		nil,
+		{ZoneId: tea.String("cn-beijing-b"), LoadBalancerAddresses: []*nlbclient.ListLoadBalancersResponseBodyLoadBalancersZoneMappingsLoadBalancerAddresses{addr("")}},
+	}
+	zones, ips := nlbZoneAddresses(mappings)
+	assert.Equal(t, []string{"cn-beijing-a", "cn-beijing-b"}, zones)
+	assert.Equal(t, []string{"198.51.100.7"}, ips, "a zone with only a private address contributes no public one")
+
+	zones, ips = nlbZoneAddresses(nil)
+	assert.Empty(t, zones)
+	assert.Empty(t, ips)
+}
