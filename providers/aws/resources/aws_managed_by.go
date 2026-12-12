@@ -398,12 +398,67 @@ func (a *mqlAwsSnsTopic) managedBy() (string, error) {
 func (a *mqlAwsSnsTopic) cloudformationStack() (*mqlAwsCloudformationStack, error) {
 	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
 }
+
+// Amazon SQS does not carry the aws:cloudformation:* tags on queues that a
+// CloudFormation stack creates, so the queue's stack is looked up by its
+// physical id (the queue URL) when the tags name none.
 func (a *mqlAwsSqsQueue) managedBy() (string, error) {
-	return managedByFromResourceTags(a.GetTags())
+	owner, err := managedByFromResourceTags(a.GetTags())
+	if err != nil || owner != "" {
+		return owner, err
+	}
+	stackId, err := a.cloudformationStackId()
+	if err != nil {
+		return "", err
+	}
+	if stackId != "" {
+		return "cloudformation", nil
+	}
+	return "", nil
 }
 
 func (a *mqlAwsSqsQueue) cloudformationStack() (*mqlAwsCloudformationStack, error) {
-	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+	tags := a.GetTags()
+	if tags.Error != nil {
+		return nil, tags.Error
+	}
+	if _, ok := tags.Data["aws:cloudformation:stack-name"]; ok {
+		return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, tags, &a.CloudformationStack)
+	}
+	stackId, err := a.cloudformationStackId()
+	if err != nil {
+		return nil, err
+	}
+	var stack *mqlAwsCloudformationStack
+	if stackId != "" {
+		stack, err = cloudformationStackByName(a.MqlRuntime, a.Region.Data, stackId)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if stack == nil {
+		a.CloudformationStack.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return stack, nil
+}
+
+// cloudformationStackId returns the id of the stack that created the queue,
+// looked up once by the queue URL and cached for managedBy and
+// cloudformationStack.
+func (a *mqlAwsSqsQueue) cloudformationStackId() (string, error) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.cfnStackLookedUp {
+		return a.cfnStackId, nil
+	}
+	id, err := cloudformationStackIdForPhysicalId(a.MqlRuntime, a.Region.Data, a.Url.Data)
+	if err != nil {
+		return "", err
+	}
+	a.cfnStackId = id
+	a.cfnStackLookedUp = true
+	return id, nil
 }
 func (a *mqlAwsCognitoUserPool) managedBy() (string, error) {
 	return managedByFromResourceTags(a.GetTags())
