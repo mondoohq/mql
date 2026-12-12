@@ -70,9 +70,9 @@ type skuOption func(map[string]*llx.RawData)
 // armsearch.SKU, armcdn.SKU, armappconfiguration.SKU and the armnetwork
 // bastion SKU carry Name alone. A member the caller does not pass is set to
 // null, not to an empty string that would read as "the tier is blank", and not
-// left unset, which the runtime reports as a field the provider never answered. A service that reported no SKU at all leaves
-// every member null, and skuData itself is then null rather than a resource
-// full of nulls.
+// left unset, which the runtime reports as a field the provider never answered.
+// A service that reported no SKU at all leaves every member null, and skuData
+// itself is then null rather than a resource full of nulls.
 func setSkuData(runtime *plugin.Runtime, args map[string]*llx.RawData, opts ...skuOption) error {
 	data, err := skuDataFor(runtime, subResourceParentKey(args), opts...)
 	if err != nil {

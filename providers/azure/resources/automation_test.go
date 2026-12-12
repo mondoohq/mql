@@ -6,6 +6,9 @@ package resources
 import (
 	"testing"
 
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,5 +65,47 @@ func TestDecodeAutomationAccountDetail(t *testing.T) {
 		// Synthetic.
 		_, err := decodeAutomationAccountDetail([]byte(`{"properties":`))
 		assert.Error(t, err)
+	})
+}
+
+// automationAccountWithDetail is an account whose GET has already been read,
+// so its detail fields resolve without an API call.
+func automationAccountWithDetail(t *testing.T, body string) *mqlAzureSubscriptionAutomationServiceAccount {
+	t.Helper()
+	runtime := azureTestRuntime()
+	res, err := CreateResource(runtime, "azure.subscription.automationService.account", map[string]*llx.RawData{
+		"id": llx.StringData("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Automation/automationAccounts/aa"),
+	})
+	require.NoError(t, err)
+	acct := res.(*mqlAzureSubscriptionAutomationServiceAccount)
+	d, err := decodeAutomationAccountDetail([]byte(body))
+	require.NoError(t, err)
+	acct.detailOnce.Do(func() { acct.detail = d })
+	return acct
+}
+
+func TestAutomationAccountSkuData(t *testing.T) {
+	t.Run("the GET's sku becomes skuData", func(t *testing.T) {
+		// Measured: GET automationAccounts/aa-keep?api-version=2023-11-01,
+		// centralus, 2026-12-12.
+		acct := automationAccountWithDetail(t, `{"properties":{"sku":{"capacity":null,"family":null,"name":"Basic"},"state":"Ok"}}`)
+
+		sku := acct.GetSkuData()
+		require.NoError(t, sku.Error)
+		require.NotNil(t, sku.Data)
+		assert.Equal(t, "Basic", sku.Data.GetName().Data)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, sku.Data.Family.State)
+	})
+
+	// The getter keeps the null state skuData sets before returning nil, so
+	// the field reads null rather than unset.
+	t.Run("no sku reads null", func(t *testing.T) {
+		// Synthetic: a body without a sku block; no target showed this.
+		acct := automationAccountWithDetail(t, `{"properties":{"state":"Ok"}}`)
+
+		sku := acct.GetSkuData()
+		require.NoError(t, sku.Error)
+		assert.Nil(t, sku.Data)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, sku.State)
 	})
 }
