@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -275,7 +276,10 @@ type armParameter struct {
 func (t *mqlBicepTemplate) newMqlBicepTemplateParameter(name string, raw json.RawMessage) (*mqlBicepTemplateParameter, error) {
 	var p armParameter
 	if err := json.Unmarshal(raw, &p); err != nil {
-		log.Warn().Err(err).Str("name", name).Msg("failed to unmarshal ARM template parameter")
+		// ARM rejects a template whose parameter is not a declaration object.
+		// A half-decoded entry would report wrong facts (an empty type, not
+		// secure), so the template's parameters are reported as unreadable.
+		return nil, llx.MalformedData(fmt.Errorf("%s: parameter %q: %w", t.cachePath, name, err))
 	}
 
 	var defaultValue any
@@ -293,7 +297,9 @@ func (t *mqlBicepTemplate) newMqlBicepTemplateParameter(name string, raw json.Ra
 		metadata = rawMessageToDict(p.Metadata)
 	}
 
-	secure := p.Type == "securestring" || p.Type == "secureObject"
+	// ARM type names are case-insensitive: `secureString`, `securestring`
+	// and `SecureString` all declare a secure parameter.
+	secure := strings.EqualFold(p.Type, "securestring") || strings.EqualFold(p.Type, "secureobject")
 
 	id := t.cachePath + "/parameters/" + name
 	res, err := CreateResource(t.MqlRuntime, "bicep.template.parameter", map[string]*llx.RawData{
@@ -333,7 +339,7 @@ type armOutput struct {
 func (t *mqlBicepTemplate) newMqlBicepTemplateOutput(name string, raw json.RawMessage) (*mqlBicepTemplateOutput, error) {
 	var o armOutput
 	if err := json.Unmarshal(raw, &o); err != nil {
-		log.Warn().Err(err).Str("name", name).Msg("failed to unmarshal ARM template output")
+		return nil, llx.MalformedData(fmt.Errorf("%s: output %q: %w", t.cachePath, name, err))
 	}
 
 	var value any
@@ -365,18 +371,23 @@ func (t *mqlBicepTemplate) resources() ([]any, error) {
 	list := tmpl.ResourceList()
 	mqlResources := make([]any, 0, len(list))
 	for i, entry := range list {
-		var obj map[string]any
-		if err := json.Unmarshal(entry.Raw, &obj); err != nil {
-			log.Warn().Err(err).Int("index", i).Msg("failed to unmarshal ARM template resource")
-			continue
-		}
 		// A symbolic-name (languageVersion 2.0) template names each resource,
 		// so the key is its identity; the classic array form has only position.
 		key := entry.SymbolicName
 		if key == "" {
 			key = strconv.Itoa(i)
 		}
-		mqlR, err := newMqlBicepTemplateResource(t.MqlRuntime, t.cachePath, key, obj)
+		var obj map[string]any
+		if err := json.Unmarshal(entry.Raw, &obj); err != nil || obj == nil {
+			// ARM rejects a template with a resource entry that is not an
+			// object. Skipping it would report a template with one resource
+			// fewer than it declares.
+			if err == nil {
+				err = errors.New("not an object")
+			}
+			return nil, llx.MalformedData(fmt.Errorf("%s: resource %s: %w", t.cachePath, key, err))
+		}
+		mqlR, err := newMqlBicepTemplateResource(t.MqlRuntime, t.cachePath, key, obj, "")
 		if err != nil {
 			log.Warn().Err(err).Int("index", i).Msg("failed to create ARM template resource")
 			continue
@@ -410,8 +421,14 @@ type mqlBicepTemplateResourceInternal struct {
 // identifies the resource within its parent collection: the symbolic name for
 // a languageVersion 2.0 template, the positional index for the classic array
 // form, and `<parentKey>/<index>` for a nested child.
-func newMqlBicepTemplateResource(runtime *plugin.Runtime, templatePath string, key string, obj map[string]any) (*mqlBicepTemplateResource, error) {
+//
+// parentType is the full type of the resource whose `resources` array holds
+// this one, or "" for a top-level resource. A child's type is written relative
+// to its parent (`firewallRules` under `Microsoft.Sql/servers`) and reported in
+// full.
+func newMqlBicepTemplateResource(runtime *plugin.Runtime, templatePath string, key string, obj map[string]any, parentType string) (*mqlBicepTemplateResource, error) {
 	typ, _ := obj["type"].(string)
+	typ = qualifyChildType(parentType, typ)
 	apiVersion, _ := obj["apiVersion"].(string)
 	name, _ := obj["name"].(string)
 	location, _ := obj["location"].(string)
@@ -424,8 +441,17 @@ func newMqlBicepTemplateResource(runtime *plugin.Runtime, templatePath string, k
 		}
 	}
 
-	tags := map[string]any{}
-	if raw, ok := obj["tags"].(map[string]any); ok {
+	// An absent `tags` is no tags. A `tags` that is not an object is an ARM
+	// expression (`"[parameters('tags')]"`) whose value is only known at
+	// deployment, so it is null rather than an empty map that reads as
+	// "untagged".
+	var tags map[string]any
+	rawTags, hasTags := obj["tags"]
+	if !hasTags || rawTags == nil {
+		tags = map[string]any{}
+	}
+	if raw, ok := rawTags.(map[string]any); ok {
+		tags = make(map[string]any, len(raw))
 		for k, v := range raw {
 			if sv, ok := v.(string); ok {
 				tags[k] = sv
@@ -486,7 +512,8 @@ func newMqlBicepTemplateResource(runtime *plugin.Runtime, templatePath string, k
 		"copyMode":      llx.StringData(copyMode),
 		"copyBatchSize": llx.IntDataPtr(copyBatchSize),
 		"properties":    llx.DictData(properties),
-		"tags":          llx.MapData(tags, types.String),
+		"tags":          armTagsData(tags),
+		"existing":      llx.BoolData(armExisting(obj["existing"])),
 		"dependsOn":     llx.ArrayData(dependsOn, types.String),
 		"manifest":      llx.DictData(manifest),
 	})
@@ -507,6 +534,23 @@ func newMqlBicepTemplateResource(runtime *plugin.Runtime, templatePath string, k
 		mqlRes.templatePath = templatePath
 	})
 	return mqlRes, nil
+}
+
+// armTagsData returns tags as a map, or a null map when the tags could not be
+// read statically.
+func armTagsData(tags map[string]any) *llx.RawData {
+	if tags == nil {
+		return llx.NilData
+	}
+	return llx.MapData(tags, types.String)
+}
+
+// armExisting reports whether a languageVersion 2.0 resource is a reference to
+// a resource deployed elsewhere (`"existing": true`) rather than one the
+// template deploys.
+func armExisting(v any) bool {
+	b, _ := v.(bool)
+	return b
 }
 
 // armCondition renders an ARM `condition`. The field is boolean-valued and is
@@ -556,10 +600,9 @@ func (a *mqlBicepTemplateResource) resources() ([]any, error) {
 	for i, child := range a.nestedRaw {
 		obj, ok := child.(map[string]any)
 		if !ok {
-			log.Warn().Int("index", i).Str("parent", a.Name.Data).Msg("nested ARM resource is not an object")
-			continue
+			return nil, llx.MalformedData(fmt.Errorf("%s: nested resource %d of %q is not an object", a.templatePath, i, a.Name.Data))
 		}
-		mqlChild, err := newMqlBicepTemplateResource(a.MqlRuntime, a.templatePath, a.childKey(i), obj)
+		mqlChild, err := newMqlBicepTemplateResource(a.MqlRuntime, a.templatePath, a.childKey(i), obj, a.Type.Data)
 		if err != nil {
 			log.Warn().Err(err).Int("index", i).Str("parent", a.Name.Data).Msg("failed to create nested ARM template resource")
 			continue

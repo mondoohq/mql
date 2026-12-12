@@ -5,11 +5,13 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/bicep/connection"
@@ -150,4 +152,89 @@ func TestARMFunctionNamespaces(t *testing.T) {
 			assert.Equal(t, tc.want, armFunctionNamespaces(json.RawMessage(tc.functions)))
 		})
 	}
+}
+
+func TestARMSecureParameterTypeIsCaseInsensitive(t *testing.T) {
+	// Synthetic: ARM type names in the casings templates use; no target showed this.
+	runtime := armFixtureRuntime(t, map[string]string{"azuredeploy.json": `{
+  ` + armHeader + `
+  "parameters": {
+    "a": { "type": "secureString" },
+    "b": { "type": "SecureObject" },
+    "c": { "type": "securestring" },
+    "d": { "type": "secureobject" },
+    "e": { "type": "string" }
+  },
+  "resources": []
+}`})
+	params, err := firstTemplate(t, runtime).parameters()
+	require.NoError(t, err)
+	secure := map[string]bool{}
+	for _, p := range params {
+		mp := p.(*mqlBicepTemplateParameter)
+		secure[mp.Name.Data] = mp.Secure.Data
+	}
+	assert.Equal(t, map[string]bool{"a": true, "b": true, "c": true, "d": true, "e": false}, secure)
+}
+
+func TestARMResourceExistingAndExpressionTags(t *testing.T) {
+	// Synthetic: a languageVersion 2.0 existing reference and expression tags;
+	// no target showed this.
+	runtime := armFixtureRuntime(t, map[string]string{"azuredeploy.json": `{
+  ` + armHeader + `
+  "languageVersion": "2.0",
+  "resources": {
+    "ref": {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-01-01",
+      "name": "stexisting",
+      "existing": true
+    },
+    "deployed": {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-01-01",
+      "name": "stnew",
+      "tags": "[parameters('tags')]"
+    }
+  }
+}`})
+	byName := map[string]*mqlBicepTemplateResource{}
+	for _, r := range templateResources(t, runtime) {
+		byName[r.Name.Data] = r
+	}
+	require.Len(t, byName, 2)
+	assert.True(t, byName["stexisting"].Existing.Data)
+	assert.False(t, byName["stnew"].Existing.Data)
+	assert.Nil(t, byName["stnew"].Tags.Data, "expression tags are unknown, not empty")
+	assert.Equal(t, map[string]any{}, byName["stexisting"].Tags.Data)
+}
+
+func TestARMMalformedEntriesAreErrors(t *testing.T) {
+	// Synthetic: entries ARM itself rejects; no target showed this.
+	runtime := armFixtureRuntime(t, map[string]string{"azuredeploy.json": `{
+  ` + armHeader + `
+  "parameters": { "p": "not an object" },
+  "outputs": { "o": 5 },
+  "resources": [
+    { "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-01-01", "name": "ok",
+      "resources": [ "not an object" ] },
+    "not an object"
+  ]
+}`})
+	tmpl := firstTemplate(t, runtime)
+	_, err := tmpl.parameters()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "parameters: %v", err)
+	_, err = tmpl.outputs()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "outputs: %v", err)
+	_, err = tmpl.resources()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "resources: %v", err)
+
+	obj := map[string]any{
+		"type": "Microsoft.Storage/storageAccounts", "name": "ok",
+		"resources": []any{"not an object"},
+	}
+	r, err := newMqlBicepTemplateResource(runtime, "azuredeploy.json", "0", obj, "")
+	require.NoError(t, err)
+	_, err = r.resources()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "nested resources: %v", err)
 }

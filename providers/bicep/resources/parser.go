@@ -345,6 +345,7 @@ func parseBicep(content string) *parsedBicepFile {
 			result.variables = append(result.variables, v)
 		case "resource":
 			if res, _ := parseResourceDecl(stmtLines, 0, stmt.decorators); res != nil {
+				qualifyNestedResources(res)
 				res.startLine, res.endLine = startLine, endLine
 				result.resources = append(result.resources, *res)
 			}
@@ -777,7 +778,17 @@ func splitDeclAtEquals(s string) (before, after string, ok bool) {
 	return "", "", false
 }
 
+// maxNestedResourceDepth bounds how deep child resources declared inside a
+// resource body are parsed. Azure resource types nest a handful of levels; the
+// cap keeps an adversarial file from driving one recursion level, and one
+// copy of the remaining body, per nesting level.
+const maxNestedResourceDepth = 64
+
 func parseResourceDecl(lines []string, startIdx int, decorators []string) (*parsedResource, int) {
+	return parseResourceDeclDepth(lines, startIdx, decorators, 0)
+}
+
+func parseResourceDeclDepth(lines []string, startIdx int, decorators []string, depth int) (*parsedResource, int) {
 	line := strings.TrimSpace(lines[startIdx])
 	m := resourceRe.FindStringSubmatch(line)
 	if len(m) < 4 {
@@ -799,7 +810,6 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	}
 
 	r.existing = len(m) > 4 && strings.TrimSpace(m[4]) == "existing"
-	r.condition = extractCondition(joinDeclHeader(lines, startIdx))
 
 	// endIdx is where the next statement begins; with the tokenizer feeding a
 	// single complete statement it is the end of the slice.
@@ -808,7 +818,9 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	// When deployed via a `for`-loop the body object lives inside
 	// `[for <hdr>: { ... }]`. Detect the loop and parse the per-iteration
 	// object body the same way a plain resource body is parsed.
-	r.loop = detectLoop(declValueAfterEquals(lines, startIdx))
+	value := declValueAfterEquals(lines, startIdx)
+	r.loop = detectLoop(value)
+	r.condition = declCondition(value, r.loop)
 	bodyLines := lines
 	bodyStart := startIdx
 	if r.loop.isLoop {
@@ -830,9 +842,44 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	// A resource may declare child resources inside its body. Each nested
 	// declaration is parsed with the same logic as a top-level resource and
 	// has its `parent` set to this resource's symbolic name.
-	r.nested = extractNestedResources(body, r.symbolicName)
+	if depth < maxNestedResourceDepth {
+		r.nested = extractNestedResources(body, r.symbolicName, depth+1)
+	}
 
 	return r, endIdx
+}
+
+// qualifyNestedResources rewrites the type of every child resource declared
+// inside r's body to its full form and fills in an omitted API version, the
+// way Bicep reads them: `resource blob 'blobServices' = {...}` inside a
+// `Microsoft.Storage/storageAccounts@2023-01-01` is a
+// `Microsoft.Storage/storageAccounts/blobServices` at `2023-01-01`. It runs once
+// on a top-level resource, after its whole tree is parsed, so each level is
+// qualified against its parent's already-qualified type.
+func qualifyNestedResources(r *parsedResource) {
+	for i := range r.nested {
+		child := &r.nested[i]
+		child.typ = qualifyChildType(r.typ, child.typ)
+		if child.apiVersion == "" {
+			child.apiVersion = r.apiVersion
+		}
+		qualifyNestedResources(child)
+	}
+}
+
+// qualifyChildType returns the full resource type of a child declared inside
+// a parent of parentType. A child type is relative (`blobServices`) unless its
+// first segment is a resource provider namespace, which always holds a dot
+// (`Microsoft.Storage/storageAccounts/blobServices`).
+func qualifyChildType(parentType, childType string) string {
+	if parentType == "" || childType == "" {
+		return childType
+	}
+	ns, _, _ := strings.Cut(childType, "/")
+	if strings.Contains(ns, ".") {
+		return childType
+	}
+	return parentType + "/" + childType
 }
 
 // extractNestedResources finds `resource <sym> '<type>'( existing)? =`
@@ -842,7 +889,7 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 // passed in is the parent's full `{ ... }` block including its outer braces,
 // so child declarations live at brace depth 1. The parent's symbolic name is
 // recorded on each child's `parent` field.
-func extractNestedResources(body, parentSymbolic string) []parsedResource {
+func extractNestedResources(body, parentSymbolic string, depth int) []parsedResource {
 	var nested []parsedResource
 	st := scanState{}
 	for i := 0; i < len(body); {
@@ -857,7 +904,7 @@ func extractNestedResources(body, parentSymbolic string) []parsedResource {
 			stmtEnd := scanStatementEnd(body[i:]) + i
 			stmt := body[i:stmtEnd]
 			stmtLines := strings.Split(stmt, "\n")
-			if child, _ := parseResourceDecl(stmtLines, 0, nil); child != nil {
+			if child, _ := parseResourceDeclDepth(stmtLines, 0, nil, depth); child != nil {
 				child.parent = parentSymbolic
 				nested = append(nested, *child)
 			}
@@ -959,13 +1006,14 @@ func parseModuleDecl(lines []string, startIdx int, decorators []string) (*parsed
 		decorators:     decorators,
 	}
 
-	mod.condition = extractCondition(joinDeclHeader(lines, startIdx))
 	_, endIdx := extractBlock(lines, startIdx)
 
 	// As with resources, a looped module wraps its body object in
 	// `[for <hdr>: { ... }]`; feed the loop body to the body parser so
 	// `name`/`scope`/`params` extraction still works.
-	mod.loop = detectLoop(declValueAfterEquals(lines, startIdx))
+	value := declValueAfterEquals(lines, startIdx)
+	mod.loop = detectLoop(value)
+	mod.condition = declCondition(value, mod.loop)
 	bodyLines := lines
 	bodyStart := startIdx
 	if mod.loop.isLoop {
@@ -1618,48 +1666,45 @@ func extractFieldValue(body string, fieldName string) string {
 	return topLevelFieldValue(body, fieldName)
 }
 
-// joinDeclHeader reassembles the declaration header — everything from
-// startIdx up to but not including the body's opening `{` — into a
-// single line. This lets extractCondition see the whole `if (...)`
-// clause even when it spans several source lines, e.g.:
-//
-//	resource foo 'Type@ver' = if (
-//	  expr1 &&
-//	  expr2
-//	) { ... }
-//
-// The `{` is only counted as the body opener when paren/bracket depth
-// is zero and the cursor isn't inside a string literal.
-func joinDeclHeader(lines []string, startIdx int) string {
-	var parts []string
-	st := scanState{}
-	for i := startIdx; i < len(lines); i++ {
-		line := lines[i]
-		end := st.scanForBodyBrace(line)
-		if end >= 0 {
-			parts = append(parts, line[:end])
-			break
-		}
-		parts = append(parts, line)
+// declCondition returns the `if (...)` condition of a resource or module
+// declaration from the text after its `=`: either the value itself
+// (`= if (cond) {...}`) or, for a loop, the per-iteration body
+// (`= [for x in xs: if (x.enabled) {...}]`). Only the start of the value is
+// read, so the condition of a child resource declared inside the body is
+// never taken for the declaration's own.
+func declCondition(value string, loop loopInfo) string {
+	if loop.isLoop {
+		value = loop.body
 	}
-	return strings.Join(parts, " ")
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "if") || len(value) < 3 || isIdentPart(value[2]) {
+		return ""
+	}
+	rest := strings.TrimSpace(value[2:])
+	if !strings.HasPrefix(rest, "(") {
+		return ""
+	}
+	closeIdx := matchingParenIndex(rest, 0)
+	if closeIdx <= 0 {
+		return ""
+	}
+	// A condition split over several lines reads as one, with each line's
+	// indentation and inline comment dropped.
+	lines := strings.Split(stripLineComments(rest[1:closeIdx]), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(l)
+	}
+	return strings.TrimSpace(strings.Join(lines, " "))
 }
 
-func extractCondition(line string) string {
-	// condition is expressed as: resource foo 'Type@ver' = if (expr) { ... }
-	if _, after, ok := strings.Cut(line, "= if"); ok {
-		rest := strings.TrimSpace(after)
-		// Extract the condition expression in parens
-		// matchingParenIndex shares the string-aware lexer, so a `)` inside a
-		// quoted value (`if (tag == 'a)b')`) no longer closes the condition
-		// early and truncate the expression.
-		if strings.HasPrefix(rest, "(") {
-			if closeIdx := matchingParenIndex(rest, 0); closeIdx > 0 {
-				return rest[1:closeIdx]
-			}
-		}
+// extractCondition returns the `if (...)` condition of a whole resource or
+// module declaration, or "" when it has none.
+func extractCondition(decl string) string {
+	_, after, ok := splitDeclAtEquals(decl)
+	if !ok {
+		return ""
 	}
-	return ""
+	return declCondition(after, detectLoop(after))
 }
 
 // extractFieldBlock extracts the brace-delimited block for a top-level field
@@ -1924,21 +1969,6 @@ func stripBlockComments(content string) string {
 		i = next
 	}
 	return string(out)
-}
-
-// scanForBodyBrace advances the state through one line and returns the
-// byte index of the first `{` that lands outside any string and at
-// paren/bracket depth 0 — i.e., the opener of a resource/module body.
-// Returns -1 if no such brace is on the line. The state still tracks
-// every other character so subsequent calls keep their depth context.
-func (s *scanState) scanForBodyBrace(line string) int {
-	for i := 0; i < len(line); {
-		if s.inStr == 0 && !s.inMulti && !s.inCmt && !s.inInterp() && line[i] == '{' && s.paren == 0 && s.bracket == 0 {
-			return i
-		}
-		i = s.stepAt(line, i)
-	}
-	return -1
 }
 
 // parseBicepObject takes the body of a Bicep object (text between the

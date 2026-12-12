@@ -5,6 +5,7 @@ package resources
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1404,9 +1405,10 @@ func TestParseBicepNestedResources(t *testing.T) {
 		require.Len(t, sa.nested, 1)
 		blob := sa.nested[0]
 		assert.Equal(t, "blob", blob.symbolicName)
-		assert.Equal(t, "blobServices", blob.typ)
-		// relative child type inherits no apiVersion when omitted
-		assert.Equal(t, "", blob.apiVersion)
+		// A relative child type is qualified with the parent's type, and an
+		// omitted apiVersion is inherited from the parent.
+		assert.Equal(t, "Microsoft.Storage/storageAccounts/blobServices", blob.typ)
+		assert.Equal(t, "2023-01-01", blob.apiVersion)
 		assert.Equal(t, "'default'", blob.name)
 		assert.Equal(t, "sa", blob.parent)
 	})
@@ -1416,7 +1418,7 @@ func TestParseBicepNestedResources(t *testing.T) {
 		require.Len(t, blob.nested, 1)
 		container := blob.nested[0]
 		assert.Equal(t, "container", container.symbolicName)
-		assert.Equal(t, "containers", container.typ)
+		assert.Equal(t, "Microsoft.Storage/storageAccounts/blobServices/containers", container.typ)
 		assert.Equal(t, "2023-01-01", container.apiVersion)
 		assert.Equal(t, "'data'", container.name)
 		assert.Equal(t, "blob", container.parent)
@@ -1711,4 +1713,80 @@ resource r 'Microsoft.Storage/storageAccounts@2023-01-01' = {
 	require.Len(t, result.resources, 1)
 	assert.Equal(t, "O'Brien", result.resources[0].tags["owner"])
 	assert.Equal(t, `${env}\'s`, result.resources[0].tags["env"])
+}
+
+func TestParseBicep_LoopAndNestedConditions(t *testing.T) {
+	// Synthetic: a loop filter, and a looped parent whose child is
+	// conditional; no target showed this.
+	src := `resource subnets 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' = [for s in items: if (s.enabled) {
+  name: s.name
+}]
+
+resource sites 'Microsoft.Web/sites@2023-01-01' = [for n in names: {
+  name: n
+  resource cfg 'config' = if (enableLogs) {
+    name: 'logs'
+  }
+}]
+
+resource plain 'Microsoft.Web/sites@2023-01-01' = {
+  name: 'p'
+  resource cfg 'config@2022-09-01' = if (enableLogs) {
+    name: 'logs'
+  }
+}
+
+module m './m.bicep' = [for n in names: if (n != 'skip') {
+  name: n
+}]
+`
+	result := parseBicep(src)
+	require.Len(t, result.resources, 3)
+	assert.Equal(t, "s.enabled", result.resources[0].condition)
+	assert.True(t, result.resources[0].loop.isLoop)
+	assert.Equal(t, "s.name", result.resources[0].name)
+
+	sites := result.resources[1]
+	assert.Equal(t, "", sites.condition)
+	require.Len(t, sites.nested, 1)
+	assert.Equal(t, "enableLogs", sites.nested[0].condition)
+	assert.Equal(t, "Microsoft.Web/sites/config", sites.nested[0].typ)
+	assert.Equal(t, "2023-01-01", sites.nested[0].apiVersion)
+
+	plain := result.resources[2]
+	assert.Equal(t, "", plain.condition)
+	require.Len(t, plain.nested, 1)
+	assert.Equal(t, "enableLogs", plain.nested[0].condition)
+	assert.Equal(t, "2022-09-01", plain.nested[0].apiVersion)
+
+	require.Len(t, result.modules, 1)
+	assert.Equal(t, "n != 'skip'", result.modules[0].condition)
+}
+
+func TestQualifyChildType(t *testing.T) {
+	// Synthetic: relative and fully qualified child types; no target showed this.
+	assert.Equal(t, "Microsoft.Sql/servers/firewallRules", qualifyChildType("Microsoft.Sql/servers", "firewallRules"))
+	assert.Equal(t, "Microsoft.Sql/servers/firewallRules", qualifyChildType("Microsoft.Sql/servers", "Microsoft.Sql/servers/firewallRules"))
+	assert.Equal(t, "firewallRules", qualifyChildType("", "firewallRules"))
+	assert.Equal(t, "", qualifyChildType("Microsoft.Sql/servers", ""))
+}
+
+func TestParseBicep_NestedResourceDepthIsBounded(t *testing.T) {
+	// Synthetic: child resources nested far deeper than any Azure type.
+	const levels = maxNestedResourceDepth + 20
+	var b strings.Builder
+	b.WriteString("resource r0 'Microsoft.Test/a@2020-01-01' = {\n")
+	for i := 1; i < levels; i++ {
+		b.WriteString("resource r" + strconv.Itoa(i) + " 'c' = {\n")
+	}
+	for i := 0; i < levels; i++ {
+		b.WriteString("}\n")
+	}
+	result := parseBicep(b.String())
+	require.Len(t, result.resources, 1)
+	depth := 0
+	for r := &result.resources[0]; len(r.nested) > 0; r = &r.nested[0] {
+		depth++
+	}
+	assert.Equal(t, maxNestedResourceDepth, depth)
 }
