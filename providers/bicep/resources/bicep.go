@@ -125,6 +125,15 @@ type mqlBicepFileInternal struct {
 }
 
 func newMqlBicepFile(runtime *plugin.Runtime, f *connection.BicepFile) (*mqlBicepFile, error) {
+	id := "bicep.file:" + f.Path
+	// The same file is reached from bicep.files, bicep.resources, and every
+	// module or import that targets it. Parsing is the expensive part, so a
+	// file already in the runtime cache is returned without parsing it again.
+	if cached, ok := runtime.Resources.Get("bicep.file\x00" + id); ok {
+		if mqlF, ok := cached.(*mqlBicepFile); ok {
+			return mqlF, nil
+		}
+	}
 	parsed := parseBicep(f.Content)
 
 	metadata := make(map[string]any, len(parsed.metadata))
@@ -133,7 +142,7 @@ func newMqlBicepFile(runtime *plugin.Runtime, f *connection.BicepFile) (*mqlBice
 	}
 
 	res, err := CreateResource(runtime, "bicep.file", map[string]*llx.RawData{
-		"__id":        llx.StringData("bicep.file:" + f.Path),
+		"__id":        llx.StringData(id),
 		"path":        llx.StringData(f.Path),
 		"targetScope": llx.StringData(parsed.targetScope),
 		"metadata":    llx.MapData(metadata, types.String),

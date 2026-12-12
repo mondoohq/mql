@@ -5,11 +5,14 @@ package resources
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/bicep/connection"
 )
 
 func TestBicepResourcesUnterminatedFile(t *testing.T) {
@@ -40,4 +43,26 @@ func TestBicepResourcesUnterminatedFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, "c", all[0].(*mqlBicepResource).SymbolicName.Data)
+}
+
+func TestNewMqlBicepFileCachedDoesNotReparse(t *testing.T) {
+	// Synthetic: a file reached a second time is not parsed again.
+	var src strings.Builder
+	for i := 0; i < 200; i++ {
+		src.WriteString("resource r" + strconv.Itoa(i) + " 'Microsoft.Web/sites@2023-01-01' = {\n  name: 'n'\n  properties: { a: 1 }\n}\n")
+	}
+	runtime := armFixtureRuntime(t, map[string]string{"main.bicep": src.String()})
+	conn := runtime.Connection.(*connection.BicepConnection)
+	f := conn.BicepFiles()[0]
+
+	first, err := newMqlBicepFile(runtime, f)
+	require.NoError(t, err)
+	allocs := testing.AllocsPerRun(5, func() {
+		again, err := newMqlBicepFile(runtime, f)
+		require.NoError(t, err)
+		require.Same(t, first, again)
+	})
+	// Parsing this file allocates thousands of times; a cache hit only builds
+	// the lookup key.
+	assert.Less(t, allocs, float64(20))
 }
