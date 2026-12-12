@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -208,17 +209,17 @@ func NewBicepConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 			}
 			conn.armTemplates = []*ARMTemplateFile{{Path: name, Template: tmpl}}
 		case strings.HasSuffix(bicepPath, ".bicepparam"):
-			content, err := os.ReadFile(bicepPath)
+			content, err := readSourceFile(bicepPath)
 			if err != nil {
 				return nil, err
 			}
-			conn.bicepParamFiles = []*BicepParamFile{{Path: name, Content: string(content)}}
+			conn.bicepParamFiles = []*BicepParamFile{{Path: name, Content: content}}
 		default:
-			content, err := os.ReadFile(bicepPath)
+			content, err := readSourceFile(bicepPath)
 			if err != nil {
 				return nil, err
 			}
-			conn.bicepFiles = []*BicepFile{{Path: name, Content: string(content)}}
+			conn.bicepFiles = []*BicepFile{{Path: name, Content: content}}
 		}
 	}
 
@@ -336,6 +337,13 @@ func walkDir(root string) ([]*BicepFile, []*BicepParamFile, []*ARMTemplateFile) 
 		templates  []*ARMTemplateFile
 	)
 
+	// filepath.Walk does not descend into a root that is itself a symlink, so
+	// a scan pointed at a linked directory would find nothing. Resolve it once;
+	// the paths reported stay relative to the resolved root.
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			// An unreadable entry must not abort the whole scan. info is nil
@@ -353,22 +361,29 @@ func walkDir(root string) ([]*BicepFile, []*BicepParamFile, []*ARMTemplateFile) 
 			}
 			return nil
 		}
+		// A symlinked file is read only when it resolves to a regular file
+		// inside the scanned tree. Following it anywhere else would report a
+		// file outside what the scan was pointed at as part of the project.
+		if info.Mode()&os.ModeSymlink != 0 && !symlinkWithin(root, path) {
+			log.Debug().Str("path", path).Msg("skipping symlink that leaves the scanned directory")
+			return nil
+		}
 
 		switch {
 		case strings.HasSuffix(path, ".bicep"):
-			content, err := os.ReadFile(path)
+			content, err := readSourceFile(path)
 			if err != nil {
 				log.Warn().Err(err).Str("path", path).Msg("failed to read bicep file")
 				return nil
 			}
-			files = append(files, &BicepFile{Path: relPath(root, path), Content: string(content)})
+			files = append(files, &BicepFile{Path: relPath(root, path), Content: content})
 		case strings.HasSuffix(path, ".bicepparam"):
-			content, err := os.ReadFile(path)
+			content, err := readSourceFile(path)
 			if err != nil {
 				log.Warn().Err(err).Str("path", path).Msg("failed to read bicepparam file")
 				return nil
 			}
-			paramFiles = append(paramFiles, &BicepParamFile{Path: relPath(root, path), Content: string(content)})
+			paramFiles = append(paramFiles, &BicepParamFile{Path: relPath(root, path), Content: content})
 		case strings.HasSuffix(path, ".json"):
 			tmpl, err := loadARMTemplate(path)
 			if err != nil {
@@ -390,6 +405,24 @@ func walkDir(root string) ([]*BicepFile, []*BicepParamFile, []*ARMTemplateFile) 
 	return files, paramFiles, templates
 }
 
+// symlinkWithin reports whether the symlink at path resolves to a regular file
+// under root. root must already be free of symlinks.
+func symlinkWithin(root, path string) bool {
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	fi, err := os.Stat(target)
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
 // relPath returns path relative to root with forward slashes, or path itself
 // when no relative form exists.
 func relPath(root, path string) string {
@@ -406,8 +439,10 @@ func loadARMTemplate(path string) (*ARMTemplate, error) {
 		return nil, err
 	}
 
+	// ARM templates may carry `//` and `/* */` comments and a byte order
+	// mark; both are blanked so encoding/json accepts the file.
 	var tmpl ARMTemplate
-	if err := json.Unmarshal(data, &tmpl); err != nil {
+	if err := json.Unmarshal(StripJSONComments(data), &tmpl); err != nil {
 		return nil, err
 	}
 
@@ -427,4 +462,68 @@ func loadARMTemplate(path string) (*ARMTemplate, error) {
 // template schema at any deployment scope.
 func isDeploymentTemplateSchema(schema string) bool {
 	return strings.Contains(strings.ToLower(schema), "deploymenttemplate.json")
+}
+
+// utf8BOM is the byte order mark some editors write at the start of a UTF-8
+// file. It is not part of the source: left in place, a first-line
+// `@secure()`, `param`, `targetScope` or `using` no longer starts the line.
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// readSourceFile reads a .bicep or .bicepparam file without its byte order
+// mark.
+func readSourceFile(path string) (string, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes.TrimPrefix(content, utf8BOM)), nil
+}
+
+// StripJSONComments returns data with every `//` line comment and `/* */`
+// block comment replaced by spaces, and a leading UTF-8 byte order mark
+// blanked the same way. Bicep and ARM both read their JSON files with
+// comments, and editors on Windows often save them with a BOM; encoding/json
+// rejects both. Comment markers inside JSON strings are left alone, and so is
+// an unterminated block comment. Newlines and byte offsets are kept, so a JSON
+// syntax error still reports the line it is on.
+func StripJSONComments(data []byte) []byte {
+	out := make([]byte, len(data))
+	copy(out, data)
+	if bytes.HasPrefix(out, utf8BOM) {
+		copy(out, "   ")
+	}
+	inStr := false
+	for i := 0; i < len(out); i++ {
+		c := out[i]
+		switch {
+		case inStr:
+			switch c {
+			case '\\':
+				i++
+			case '"':
+				inStr = false
+			}
+		case c == '"':
+			inStr = true
+		case c == '/' && i+1 < len(out) && out[i+1] == '/':
+			for ; i < len(out) && out[i] != '\n'; i++ {
+				out[i] = ' '
+			}
+		case c == '/' && i+1 < len(out) && out[i+1] == '*':
+			end := bytes.Index(out[i+2:], []byte("*/"))
+			if end < 0 {
+				// Unterminated: left in place, so the JSON decode fails on
+				// it the way Bicep does.
+				return out
+			}
+			stop := i + 2 + end + 2
+			for j := i; j < stop; j++ {
+				if out[j] != '\n' {
+					out[j] = ' '
+				}
+			}
+			i = stop - 1
+		}
+	}
+	return out
 }

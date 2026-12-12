@@ -6,6 +6,7 @@ package connection
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -394,4 +395,99 @@ func TestLoadBicepConfigAbsentOrNotRegular(t *testing.T) {
 	conn, err = newTestConnection(t, dir)
 	require.NoError(t, err)
 	assert.Nil(t, conn.BicepConfig())
+}
+
+func TestStripJSONComments(t *testing.T) {
+	// Synthetic: comment markers in and out of strings, escaped quotes, and an
+	// unterminated block comment.
+	cases := []struct{ in, want string }{
+		{"{\"a\": 1} // c\n", "{\"a\": 1}     \n"},
+		{"{/* x\ny */\"a\": 1}", "{    \n    \"a\": 1}"},
+		{`{"a": "//not", "b": "/*not*/"}`, `{"a": "//not", "b": "/*not*/"}`},
+		{`{"a": "q\"//"} //c`, `{"a": "q\"//"}    `},
+		{"1 /* open", "1 /* open"},
+		// Synthetic: a leading byte order mark is blanked, one elsewhere is not.
+		{"\xEF\xBB\xBF{\"a\": 1}", "   {\"a\": 1}"},
+		{"{\"a\": \"\xEF\xBB\xBF\"}", "{\"a\": \"\xEF\xBB\xBF\"}"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, string(StripJSONComments([]byte(tc.in))), tc.in)
+	}
+}
+
+func TestSourceFilesDropByteOrderMark(t *testing.T) {
+	// Synthetic: files saved with a UTF-8 byte order mark; no target showed this.
+	bom := "\xEF\xBB\xBF"
+	dir := t.TempDir()
+	writeFile(t, dir, "main.bicep", bom+"@secure()\nparam pw string\n")
+	writeFile(t, dir, "prod.bicepparam", bom+"using './main.bicep'\n")
+	writeFile(t, dir, "azuredeploy.json", bom+insecureStorageTemplate)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.True(t, strings.HasPrefix(conn.BicepFiles()[0].Content, "@secure()"))
+	require.Len(t, conn.BicepParamFiles(), 1)
+	assert.True(t, strings.HasPrefix(conn.BicepParamFiles()[0].Content, "using"))
+	require.Len(t, conn.ARMTemplates(), 1)
+
+	single, err := newTestConnection(t, filepath.Join(dir, "main.bicep"))
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(single.BicepFiles()[0].Content, "@secure()"))
+
+	singleJSON, err := newTestConnection(t, filepath.Join(dir, "azuredeploy.json"))
+	require.NoError(t, err)
+	require.NotNil(t, singleJSON.ARMTemplate())
+}
+
+func TestARMTemplateWithComments(t *testing.T) {
+	// Synthetic: ARM templates allow `//` and `/* */` comments; no target showed this.
+	dir := t.TempDir()
+	writeFile(t, dir, "deploy.json", `// storage for the app
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  /* version */
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts", // the account
+      "apiVersion": "2023-01-01",
+      "name": "st//name"
+    }
+  ]
+}`)
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.ARMTemplates(), 1)
+	res := conn.ARMTemplate().ResourceList()
+	require.Len(t, res, 1)
+	assert.Contains(t, string(res[0].Raw), `"st//name"`)
+}
+
+func TestWalkSymlinks(t *testing.T) {
+	// Synthetic: symlinks in and out of the scanned tree; no target showed this.
+	outsideDir := t.TempDir()
+	outside := writeFile(t, outsideDir, "secret.bicep", "param leaked string\n")
+
+	dir := t.TempDir()
+	inside := writeFile(t, dir, "real/main.bicep", "param kept string\n")
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "escape.bicep")))
+	require.NoError(t, os.Symlink(inside, filepath.Join(dir, "alias.bicep")))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	var paths []string
+	for _, f := range conn.BicepFiles() {
+		paths = append(paths, f.Path)
+		assert.NotContains(t, f.Content, "leaked")
+	}
+	assert.ElementsMatch(t, []string{"alias.bicep", "real/main.bicep"}, paths)
+
+	// A scan root that is itself a symlink to a directory is followed.
+	link := filepath.Join(t.TempDir(), "linked")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "real"), link))
+	conn, err = newTestConnection(t, link)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.Equal(t, "main.bicep", conn.BicepFiles()[0].Path)
 }
