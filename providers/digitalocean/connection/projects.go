@@ -182,7 +182,9 @@ func collectURNs(ctx context.Context, projectIDs map[string]struct{}, listURNs f
 // listAllPages follows godo's page links to the end. It refuses a cursor that
 // does not move forward, which would otherwise loop forever.
 func listAllPages[T any](ctx context.Context, list func(context.Context, *godo.ListOptions) ([]T, *godo.Response, error)) ([]T, error) {
-	opt := &godo.ListOptions{PerPage: 200}
+	// godo pages are 1-indexed; starting at 1 keeps the guard below meaningful
+	// from the first response.
+	opt := &godo.ListOptions{Page: 1, PerPage: 200}
 	var all []T
 	for {
 		page, resp, err := list(ctx, opt)
