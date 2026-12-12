@@ -670,6 +670,10 @@ func (r *mqlDigitaloceanReservedIp) id() (string, error) {
 func (r *mqlDigitalocean) apps() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	apps, err := paginate(context.Background(), client.Apps.List)
 	if err != nil {
@@ -678,7 +682,7 @@ func (r *mqlDigitalocean) apps() ([]any, error) {
 
 	all := make([]any, 0, len(apps))
 	for _, app := range apps {
-		if app == nil || skipApp(conn.Filters.General, app) {
+		if app == nil || filter.skipApp(app) {
 			continue
 		}
 		res, err := newMqlApp(r.MqlRuntime, app)

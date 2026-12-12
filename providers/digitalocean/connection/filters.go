@@ -24,11 +24,18 @@ type DiscoveryFilters struct {
 //
 // DigitalOcean tags are flat labels rather than key/value pairs, so the tag
 // filters take a list of tag names and match a resource carrying any of them.
+//
+// Projects and ExcludeProjects take project IDs or names. Unlike regions and
+// tags they cannot be decided from the object alone, because droplets,
+// Kubernetes clusters and Spaces buckets report no project of their own; see
+// ProjectScope for how they are resolved.
 type GeneralDiscoveryFilters struct {
-	Regions        []string
-	ExcludeRegions []string
-	Tags           []string
-	ExcludeTags    []string
+	Regions         []string
+	ExcludeRegions  []string
+	Tags            []string
+	ExcludeTags     []string
+	Projects        []string
+	ExcludeProjects []string
 }
 
 // DiscoveryFiltersFromOpts reads the filter set out of the connection options
@@ -36,10 +43,12 @@ type GeneralDiscoveryFilters struct {
 func DiscoveryFiltersFromOpts(opts map[string]string) DiscoveryFilters {
 	return DiscoveryFilters{
 		General: GeneralDiscoveryFilters{
-			Regions:        filteropts.ParseCsvSliceOpt(opts, "regions"),
-			ExcludeRegions: filteropts.ParseCsvSliceOpt(opts, "exclude:regions"),
-			Tags:           filteropts.ParseCsvSliceOpt(opts, "tags"),
-			ExcludeTags:    filteropts.ParseCsvSliceOpt(opts, "exclude:tags"),
+			Regions:         filteropts.ParseCsvSliceOpt(opts, "regions"),
+			ExcludeRegions:  filteropts.ParseCsvSliceOpt(opts, "exclude:regions"),
+			Tags:            filteropts.ParseCsvSliceOpt(opts, "tags"),
+			ExcludeTags:     filteropts.ParseCsvSliceOpt(opts, "exclude:tags"),
+			Projects:        filteropts.ParseCsvSliceOpt(opts, "projects"),
+			ExcludeProjects: filteropts.ParseCsvSliceOpt(opts, "exclude:projects"),
 		},
 	}
 }
@@ -48,7 +57,13 @@ func DiscoveryFiltersFromOpts(opts map[string]string) DiscoveryFilters {
 // on this so an unfiltered scan does not pay for data nobody asked for.
 func (f GeneralDiscoveryFilters) HasFilters() bool {
 	return len(f.Regions) > 0 || len(f.ExcludeRegions) > 0 ||
-		len(f.Tags) > 0 || len(f.ExcludeTags) > 0
+		len(f.Tags) > 0 || len(f.ExcludeTags) > 0 || f.HasProjects()
+}
+
+// HasProjects reports whether a project filter was set, so an unfiltered scan
+// never pays for listing projects and their assignments.
+func (f GeneralDiscoveryFilters) HasProjects() bool {
+	return len(f.Projects) > 0 || len(f.ExcludeProjects) > 0
 }
 
 // IsFilteredOut reports whether a resource in the given region and carrying the

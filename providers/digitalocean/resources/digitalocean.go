@@ -292,6 +292,10 @@ func (r *mqlDigitaloceanDroplet) id() (string, error) {
 func (r *mqlDigitalocean) firewalls() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	firewalls, err := paginate(context.Background(), client.Firewalls.List)
 	if err != nil {
@@ -300,7 +304,7 @@ func (r *mqlDigitalocean) firewalls() ([]any, error) {
 
 	all := make([]any, 0, len(firewalls))
 	for _, fw := range firewalls {
-		if skipFirewall(conn.Filters.General, &fw) {
+		if filter.skipFirewall(&fw) {
 			continue
 		}
 		res, err := newMqlFirewall(r.MqlRuntime, &fw)
@@ -319,6 +323,10 @@ func (r *mqlDigitaloceanFirewall) id() (string, error) {
 func (r *mqlDigitalocean) databases() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	dbs, err := paginate(context.Background(), client.Databases.List)
 	if err != nil {
@@ -327,7 +335,7 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 	all := make([]any, 0, len(dbs))
 	for _, db := range dbs {
-		if skipDatabase(conn.Filters.General, &db) {
+		if filter.skipDatabase(&db) {
 			continue
 		}
 		res, err := newMqlDatabase(r.MqlRuntime, &db)
@@ -484,6 +492,10 @@ func (r *mqlDigitaloceanVolume) id() (string, error) {
 func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	lbs, err := paginate(context.Background(), client.LoadBalancers.List)
 	if err != nil {
@@ -492,7 +504,7 @@ func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 
 	all := make([]any, 0, len(lbs))
 	for _, lb := range lbs {
-		if skipLoadBalancer(conn.Filters.General, &lb) {
+		if filter.skipLoadBalancer(&lb) {
 			continue
 		}
 		res, err := newMqlLoadBalancer(r.MqlRuntime, &lb)
@@ -572,6 +584,10 @@ func (r *mqlDigitaloceanVpc) id() (string, error) {
 func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	clusters, err := paginate(context.Background(), client.Kubernetes.List)
 	if err != nil {
@@ -580,7 +596,7 @@ func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 
 	all := make([]any, 0, len(clusters))
 	for _, c := range clusters {
-		if skipKubernetesCluster(conn.Filters.General, c) {
+		if filter.skipKubernetesCluster(c) {
 			continue
 		}
 		res, err := newMqlKubernetesCluster(r.MqlRuntime, c)

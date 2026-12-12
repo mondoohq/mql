@@ -71,6 +71,8 @@ resources.
 | `exclude:regions=ams3` | Drops resources in the listed regions |
 | `tags=production,web` | Only resources carrying at least one of the listed tags |
 | `exclude:tags=temporary` | Drops resources carrying any of the listed tags |
+| `projects=web,<project-id>` | Only resources assigned to the listed projects, by name or ID |
+| `exclude:projects=sandbox` | Drops resources assigned to the listed projects |
 
 ```bash
 cnspec scan digitalocean --discover all --filters tags=production --filters exclude:regions=ams3
@@ -83,6 +85,17 @@ take a list of tag names. Two consequences are worth knowing:
   never drops them — a global firewall applies in every selected region.
 - **Spaces buckets cannot be tagged**, so an include-tag filter (`tags=...`)
   excludes every bucket.
+
+Project filters match a project's name or ID, ignoring case. An exclusion beats
+an inclusion, as it does for regions and tags. Two things are worth knowing:
+
+- **Cloud firewalls and functions namespaces cannot be assigned to a project**,
+  so an include-project filter (`projects=...`) excludes them. An exclude filter
+  leaves them alone.
+- **A project filter costs a few API calls**: one listing of the account's
+  projects, and one listing of the assigned resources for each project the
+  filter names. A scan without a project filter makes none of them. A value that
+  matches no project is logged as a warning.
 
 ## Examples
 

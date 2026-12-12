@@ -146,6 +146,10 @@ type mqlDigitaloceanGradientaiAgentInternal struct {
 func (r *mqlDigitaloceanGradientai) agents() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	agents, err := paginate(context.Background(), client.AgentPlatform.ListAgents)
 	if err != nil {
@@ -154,7 +158,7 @@ func (r *mqlDigitaloceanGradientai) agents() ([]any, error) {
 
 	all := make([]any, 0, len(agents))
 	for _, a := range agents {
-		if a != nil && skipGradientaiAgent(conn.Filters.General, a) {
+		if a != nil && filter.skipGradientaiAgent(a) {
 			continue
 		}
 		res, err := newMqlGradientaiAgent(r.MqlRuntime, a)

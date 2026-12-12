@@ -129,6 +129,10 @@ func (r *mqlDigitaloceanSnapshot) id() (string, error) {
 func (r *mqlDigitalocean) functionNamespaces() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	namespaces, _, err := client.Functions.ListNamespaces(context.Background())
 	if err != nil {
@@ -138,7 +142,7 @@ func (r *mqlDigitalocean) functionNamespaces() ([]any, error) {
 	var all []any
 	for i := range namespaces {
 		ns := &namespaces[i]
-		if skipFunctionNamespace(conn.Filters.General, ns) {
+		if filter.skipFunctionNamespace(ns) {
 			continue
 		}
 		res, err := newMqlFunctionNamespace(r.MqlRuntime, ns)

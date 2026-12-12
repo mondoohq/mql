@@ -27,6 +27,10 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	targets := resolveDiscoveryTargets(conf.Discover.Targets)
 	client := conn.Client()
 	ctx := context.Background()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	// The owning account UUID anchors every child platform id so they
 	// stay stable and unique across scans. It is cached on the
@@ -57,7 +61,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, db := range dbs {
-				if skipDatabase(conn.Filters.General, &db) {
+				if filter.skipDatabase(&db) {
 					continue
 				}
 				assets = append(assets, childAsset(
@@ -86,7 +90,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, c := range clusters {
-				if skipKubernetesCluster(conn.Filters.General, c) {
+				if filter.skipKubernetesCluster(c) {
 					continue
 				}
 				assets = append(assets, childAsset(
@@ -115,7 +119,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, lb := range lbs {
-				if skipLoadBalancer(conn.Filters.General, &lb) {
+				if filter.skipLoadBalancer(&lb) {
 					continue
 				}
 				assets = append(assets, childAsset(
@@ -144,7 +148,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, fw := range firewalls {
-				if skipFirewall(conn.Filters.General, &fw) {
+				if filter.skipFirewall(&fw) {
 					continue
 				}
 				assets = append(assets, childAsset(
@@ -204,7 +208,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, a := range agents {
-				if a == nil || skipGradientaiAgent(conn.Filters.General, a) {
+				if a == nil || filter.skipGradientaiAgent(a) {
 					continue
 				}
 				assets = append(assets, childAsset(
@@ -231,7 +235,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			return nil, err
 		}
 		for _, app := range apps {
-			if app == nil || skipApp(conn.Filters.General, app) {
+			if app == nil || filter.skipApp(app) {
 				continue
 			}
 			name := app.ID
@@ -254,7 +258,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		}
 		for i := range namespaces {
 			ns := &namespaces[i]
-			if skipFunctionNamespace(conn.Filters.General, ns) {
+			if filter.skipFunctionNamespace(ns) {
 				continue
 			}
 			name := ns.Label

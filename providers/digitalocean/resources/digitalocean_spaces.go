@@ -146,6 +146,10 @@ func (r *mqlDigitalocean) spacesBuckets() ([]any, error) {
 // returns only that region's buckets), so the refs are disjoint.
 func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []string) ([]bucketRef, error) {
 	ctx := context.Background()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 	var (
 		mu   sync.Mutex
 		refs []bucketRef
@@ -155,7 +159,7 @@ func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []str
 		// Filtering here rather than per bucket skips the ListBuckets call for
 		// regions nothing can match. Buckets carry no tags, so an include-tag
 		// filter rules out every region.
-		if skipSpacesBucket(conn.Filters.General, region) {
+		if filter.skipSpacesBucketRegion(region) {
 			continue
 		}
 		jobs = append(jobs, jobpool.NewJob(func() (jobpool.JobResult, error) {
@@ -169,6 +173,11 @@ func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []str
 			}
 			local := make([]bucketRef, 0, len(out.Buckets))
 			for _, b := range out.Buckets {
+				// Spaces buckets report no project, so they are matched on
+				// their URN in the project assignments, one bucket at a time.
+				if filter.skipSpacesBucket(aws.ToString(b.Name)) {
+					continue
+				}
 				local = append(local, bucketRef{region: region, client: client, b: b})
 			}
 			mu.Lock()
