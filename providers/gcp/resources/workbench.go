@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	iampb "cloud.google.com/go/iam/apiv1/iampb"
 	"github.com/rs/zerolog/log"
@@ -139,6 +140,7 @@ func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *noteb
 	res, err := CreateResource(runtime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
 		"projectId":                llx.StringData(projectId),
 		"name":                     llx.StringData(i.Name),
+		"location":                 llx.StringData(locationFromResourceName(i.Name)),
 		"state":                    llx.StringData(i.State),
 		"healthState":              llx.StringData(i.HealthState),
 		"proxyUri":                 llx.StringData(i.ProxyUri),
@@ -156,7 +158,88 @@ func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *noteb
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectWorkbenchServiceInstance), nil
+	mqlInst := res.(*mqlGcpProjectWorkbenchServiceInstance)
+	mqlInst.cacheServiceAccounts, mqlInst.cacheNetworks, mqlInst.cacheSubnetworks = workbenchGceRefs(i.GceSetup)
+	return mqlInst, nil
+}
+
+type mqlGcpProjectWorkbenchServiceInstanceInternal struct {
+	cacheServiceAccounts []string
+	cacheNetworks        []string
+	cacheSubnetworks     []string
+}
+
+// workbenchGceRefs returns the service account emails and the network and
+// subnetwork names that a Workbench instance's VM uses, each without
+// duplicates and in the order the API lists them.
+func workbenchGceRefs(setup *notebooksv2.GceSetup) (serviceAccounts, networks, subnetworks []string) {
+	if setup == nil {
+		return nil, nil, nil
+	}
+	appendNew := func(list []string, v string) []string {
+		if v == "" || slices.Contains(list, v) {
+			return list
+		}
+		return append(list, v)
+	}
+	for _, sa := range setup.ServiceAccounts {
+		if sa != nil {
+			serviceAccounts = appendNew(serviceAccounts, sa.Email)
+		}
+	}
+	for _, nic := range setup.NetworkInterfaces {
+		if nic == nil {
+			continue
+		}
+		networks = appendNew(networks, nic.Network)
+		subnetworks = appendNew(subnetworks, nic.Subnet)
+	}
+	return serviceAccounts, networks, subnetworks
+}
+
+func (g *mqlGcpProjectWorkbenchServiceInstance) serviceAccounts() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	res := make([]any, 0, len(g.cacheServiceAccounts))
+	for _, email := range g.cacheServiceAccounts {
+		sa, err := resolveServiceAccountRef(g.MqlRuntime, email, g.ProjectId.Data)
+		if err != nil {
+			return nil, err
+		}
+		if sa != nil {
+			res = append(res, sa)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectWorkbenchServiceInstance) networks() ([]any, error) {
+	res := make([]any, 0, len(g.cacheNetworks))
+	for _, url := range g.cacheNetworks {
+		network, err := getNetworkByUrl(url, g.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if network != nil {
+			res = append(res, network)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectWorkbenchServiceInstance) subnetworks() ([]any, error) {
+	res := make([]any, 0, len(g.cacheSubnetworks))
+	for _, url := range g.cacheSubnetworks {
+		subnet, err := getSubnetworkByUrl(url, g.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if subnet != nil {
+			res = append(res, subnet)
+		}
+	}
+	return res, nil
 }
 
 // initGcpProjectWorkbenchServiceInstance resolves a single Workbench instance,

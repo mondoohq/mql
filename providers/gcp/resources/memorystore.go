@@ -67,6 +67,46 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) id() (string, error) {
 type mqlGcpProjectMemorystoreServiceInstanceInternal struct {
 	cacheKmsKey           string
 	cacheBackupCollection string
+	cacheNetworks         []string
+}
+
+// memorystoreEndpointNetworks returns the distinct consumer networks of the
+// Private Service Connect connections on an instance's endpoints, in the order
+// first seen. Both automatically and user-created connections name a network.
+func memorystoreEndpointNetworks(inst *memorystorepb.Instance) []string {
+	seen := map[string]struct{}{}
+	var res []string
+	for _, ep := range inst.GetEndpoints() {
+		for _, c := range ep.GetConnections() {
+			network := c.GetPscAutoConnection().GetNetwork()
+			if network == "" {
+				network = c.GetPscConnection().GetNetwork()
+			}
+			if network == "" {
+				continue
+			}
+			if _, ok := seen[network]; ok {
+				continue
+			}
+			seen[network] = struct{}{}
+			res = append(res, network)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectMemorystoreServiceInstance) networks() ([]any, error) {
+	res := make([]any, 0, len(g.cacheNetworks))
+	for _, url := range g.cacheNetworks {
+		network, err := getNetworkByUrl(url, g.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if network != nil {
+			res = append(res, network)
+		}
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectMemorystoreServiceInstance) managedBy() (string, error) {
@@ -233,6 +273,7 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 	res, err := CreateResource(runtime, "gcp.project.memorystoreService.instance", map[string]*llx.RawData{
 		"projectId":                      llx.StringData(projectId),
 		"name":                           llx.StringData(inst.Name),
+		"location":                       llx.StringData(locationFromResourceName(inst.Name)),
 		"uid":                            llx.StringData(inst.Uid),
 		"labels":                         llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
 		"state":                          llx.StringData(inst.State.String()),
@@ -272,6 +313,7 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 	mqlInst := res.(*mqlGcpProjectMemorystoreServiceInstance)
 	mqlInst.cacheKmsKey = kmsKey
 	mqlInst.cacheBackupCollection = backupCollection
+	mqlInst.cacheNetworks = memorystoreEndpointNetworks(inst)
 	return mqlInst, nil
 }
 

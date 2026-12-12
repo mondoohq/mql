@@ -3759,6 +3759,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.redisService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.redisService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.redisService.instance.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceInstance).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -3900,8 +3903,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.redisService.cluster.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetName()).ToDataRes(types.String)
 	},
+	"gcp.project.redisService.cluster.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetLocation()).ToDataRes(types.String)
+	},
 	"gcp.project.redisService.cluster.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.redisService.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.redisService.cluster.uid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetUid()).ToDataRes(types.String)
@@ -4280,6 +4289,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetUpdateTime()).ToDataRes(types.Time)
 	},
 	"gcp.project.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetLabels()).ToDataRes(types.Map(types.String, types.String))
@@ -5325,6 +5337,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.computeService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.computeService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstance).GetName()).ToDataRes(types.String)
 	},
@@ -6039,6 +6054,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.image.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceImage).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.computeService.image.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.computeService.image.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceImage).GetName()).ToDataRes(types.String)
 	},
@@ -6195,6 +6213,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.firewall.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceFirewall).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.computeService.firewall.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewall).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.computeService.firewall.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceFirewall).GetName()).ToDataRes(types.String)
 	},
@@ -6279,6 +6300,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.network.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceNetwork).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.computeService.network.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceNetwork).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.computeService.network.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceNetwork).GetName()).ToDataRes(types.String)
 	},
@@ -6347,6 +6371,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.subnetwork.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.subnetwork.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.computeService.subnetwork.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetName()).ToDataRes(types.String)
@@ -6753,6 +6780,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.storageService.bucket.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectStorageServiceBucket).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.storageService.bucket.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectStorageServiceBucket).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.storageService.bucket.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectStorageServiceBucket).GetName()).ToDataRes(types.String)
 	},
@@ -7010,6 +7040,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.sqlService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.sqlService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.sqlService.instance.availableMaintenanceVersions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetAvailableMaintenanceVersions()).ToDataRes(types.Array(types.String))
@@ -7679,6 +7712,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.bigqueryService.dataset.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceDataset).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.dataset.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceDataset).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.bigqueryService.dataset.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceDataset).GetName()).ToDataRes(types.String)
@@ -8385,6 +8421,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.dnsService.managedzone.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDnsServiceManagedzone).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.dnsService.managedzone.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDnsServiceManagedzone).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.dnsService.managedzone.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDnsServiceManagedzone).GetName()).ToDataRes(types.String)
 	},
@@ -8564,6 +8603,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.gkeService.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.gkeService.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetId()).ToDataRes(types.String)
@@ -9573,6 +9615,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.pubsubService.topic.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceTopic).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.pubsubService.topic.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectPubsubServiceTopic).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.pubsubService.topic.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceTopic).GetName()).ToDataRes(types.String)
 	},
@@ -9650,6 +9695,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.pubsubService.subscription.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceSubscription).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.pubsubService.subscription.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectPubsubServiceSubscription).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.pubsubService.subscription.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceSubscription).GetName()).ToDataRes(types.String)
@@ -9761,6 +9809,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.pubsubService.snapshot.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceSnapshot).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.pubsubService.snapshot.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectPubsubServiceSnapshot).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.pubsubService.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceSnapshot).GetName()).ToDataRes(types.String)
@@ -10271,6 +10322,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.loggingservice.bucket.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectLoggingserviceBucket).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.loggingservice.bucket.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectLoggingserviceBucket).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.loggingservice.bucket.location": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectLoggingserviceBucket).GetLocation()).ToDataRes(types.String)
@@ -10908,6 +10962,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudFunction.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunction).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudFunction.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudFunction).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.cloudFunction.location": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunction).GetLocation()).ToDataRes(types.String)
 	},
@@ -11490,6 +11547,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.dataprocService.cluster.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceCluster).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.dataprocService.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDataprocServiceCluster).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.dataprocService.cluster.location": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceCluster).GetLocation()).ToDataRes(types.String)
 	},
@@ -11519,6 +11579,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.dataprocService.cluster.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceCluster).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.dataprocService.cluster.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDataprocServiceCluster).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.dataprocService.cluster.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceCluster).GetManagedBy()).ToDataRes(types.String)
@@ -11865,6 +11928,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudRunService.service.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceService).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudRunService.service.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceService).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.cloudRunService.service.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceService).GetRegion()).ToDataRes(types.String)
 	},
@@ -12209,6 +12275,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudRunService.job.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudRunService.job.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJob).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.cloudRunService.job.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetRegion()).ToDataRes(types.String)
@@ -12660,6 +12729,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.secretmanagerService.secret.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.secretmanagerService.secret.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.secretmanagerService.secret.resourcePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetResourcePath()).ToDataRes(types.String)
 	},
@@ -12828,6 +12900,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.firestoreService.database.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.firestoreService.database.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.firestoreService.database.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetName()).ToDataRes(types.String)
 	},
@@ -12990,6 +13065,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.spannerService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSpannerServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.spannerService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpannerServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.spannerService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSpannerServiceInstance).GetName()).ToDataRes(types.String)
 	},
@@ -13043,6 +13121,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.spannerService.instance.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSpannerServiceInstance).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.spannerService.instance.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpannerServiceInstance).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.spannerService.instance.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSpannerServiceInstance).GetDatabases()).ToDataRes(types.Array(types.Resource("gcp.project.spannerService.instance.database")))
@@ -13305,6 +13386,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigtableService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.bigtableService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigtableServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.bigtableService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetName()).ToDataRes(types.String)
 	},
@@ -13340,6 +13424,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.bigtableService.instance.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.bigtableService.instance.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigtableServiceInstance).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.bigtableService.instance.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetManagedBy()).ToDataRes(types.String)
@@ -13487,6 +13574,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.alloydbService.cluster.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetProject()).ToDataRes(types.Resource("gcp.project"))
 	},
 	"gcp.project.alloydbService.cluster.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetName()).ToDataRes(types.String)
@@ -15681,8 +15771,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.workbenchService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.workbenchService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.workbenchService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.workbenchService.instance.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetState()).ToDataRes(types.String)
@@ -15716,6 +15812,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.workbenchService.instance.disablePublicIp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetDisablePublicIp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.serviceAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetServiceAccounts()).ToDataRes(types.Array(types.Resource("gcp.project.iamService.serviceAccount")))
+	},
+	"gcp.project.workbenchService.instance.networks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetNetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.network")))
+	},
+	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetSubnetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.subnetwork")))
 	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetCreateTime()).ToDataRes(types.Time)
@@ -16938,6 +17043,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.artifactRegistryService.repository.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectArtifactRegistryServiceRepository).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.artifactRegistryService.repository.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectArtifactRegistryServiceRepository).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.artifactRegistryService.repository.resourcePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectArtifactRegistryServiceRepository).GetResourcePath()).ToDataRes(types.String)
 	},
@@ -17616,6 +17724,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.endpoint.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetName()).ToDataRes(types.String)
 	},
+	"gcp.project.vertexaiService.endpoint.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetLocation()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.endpoint.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -17735,6 +17846,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.pipelineJob.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.vertexaiService.pipelineJob.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetDisplayName()).ToDataRes(types.String)
@@ -18012,6 +18126,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.customJob.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceCustomJob).GetName()).ToDataRes(types.String)
 	},
+	"gcp.project.vertexaiService.customJob.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceCustomJob).GetLocation()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.customJob.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceCustomJob).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -18099,6 +18216,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.indexEndpoint.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).GetName()).ToDataRes(types.String)
 	},
+	"gcp.project.vertexaiService.indexEndpoint.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).GetLocation()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.indexEndpoint.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -18146,6 +18266,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.notebookRuntime.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.notebookRuntime.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.vertexaiService.notebookRuntime.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetDisplayName()).ToDataRes(types.String)
@@ -18236,6 +18359,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.notebookRuntimeTemplate.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.notebookRuntimeTemplate.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.vertexaiService.notebookRuntimeTemplate.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).GetDisplayName()).ToDataRes(types.String)
@@ -18365,6 +18491,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.reasoningEngine.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.vertexaiService.reasoningEngine.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetDisplayName()).ToDataRes(types.String)
@@ -20370,6 +20499,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.modelArmorService.template.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.modelArmorService.template.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.modelArmorService.template.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -20616,6 +20748,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.discoveryEngineService.dataStore.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetName()).ToDataRes(types.String)
 	},
+	"gcp.project.discoveryEngineService.dataStore.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetLocation()).ToDataRes(types.String)
+	},
 	"gcp.project.discoveryEngineService.dataStore.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -20711,6 +20846,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.discoveryEngineService.engine.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.discoveryEngineService.engine.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetDisplayName()).ToDataRes(types.String)
@@ -24129,8 +24267,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.memcacheService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemcacheServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.memcacheService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemcacheServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.memcacheService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemcacheServiceInstance).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.memcacheService.instance.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemcacheServiceInstance).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.memcacheService.instance.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemcacheServiceInstance).GetDisplayName()).ToDataRes(types.String)
@@ -24324,8 +24468,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.datastreamService.connectionProfile.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDatastreamServiceConnectionProfile).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.datastreamService.connectionProfile.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDatastreamServiceConnectionProfile).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.datastreamService.connectionProfile.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDatastreamServiceConnectionProfile).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.datastreamService.connectionProfile.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDatastreamServiceConnectionProfile).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.datastreamService.connectionProfile.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDatastreamServiceConnectionProfile).GetDisplayName()).ToDataRes(types.String)
@@ -24435,8 +24585,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.memorystoreService.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetProjectId()).ToDataRes(types.String)
 	},
+	"gcp.project.memorystoreService.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
 	"gcp.project.memorystoreService.instance.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.memorystoreService.instance.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetLocation()).ToDataRes(types.String)
 	},
 	"gcp.project.memorystoreService.instance.uid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetUid()).ToDataRes(types.String)
@@ -24542,6 +24698,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.memorystoreService.instance.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.memorystoreService.instance.networks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetNetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.network")))
 	},
 	"gcp.project.memorystoreService.instance.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetCreateTime()).ToDataRes(types.Time)
@@ -25865,6 +26024,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectRedisServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.redisService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.redisService.instance.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectRedisServiceInstance).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -26065,8 +26228,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectRedisServiceCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.redisService.cluster.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.redisService.cluster.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectRedisServiceCluster).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.redisService.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.redisService.cluster.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26611,6 +26782,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.project.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28077,6 +28252,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -29089,6 +29268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceImage).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.image.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.image.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceImage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -29305,6 +29488,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceFirewall).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.firewall.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewall).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.firewall.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceFirewall).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -29421,6 +29608,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceNetwork).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.network.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceNetwork).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.network.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceNetwork).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -29515,6 +29706,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.subnetwork.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceSubnetwork).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.subnetwork.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceSubnetwork).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.subnetwork.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30089,6 +30284,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectStorageServiceBucket).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.storageService.bucket.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectStorageServiceBucket).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.storageService.bucket.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectStorageServiceBucket).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -30463,6 +30662,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.sqlService.instance.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSqlServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.sqlService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.sqlService.instance.availableMaintenanceVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31419,6 +31622,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.bigqueryService.dataset.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceDataset).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.dataset.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceDataset).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.bigqueryService.dataset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -32421,6 +32628,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDnsServiceManagedzone).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.dnsService.managedzone.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDnsServiceManagedzone).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.dnsService.managedzone.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDnsServiceManagedzone).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -32683,6 +32894,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceCluster).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34197,6 +34412,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectPubsubServiceTopic).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.pubsubService.topic.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectPubsubServiceTopic).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.pubsubService.topic.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectPubsubServiceTopic).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -34315,6 +34534,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.pubsubService.subscription.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectPubsubServiceSubscription).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.pubsubService.subscription.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectPubsubServiceSubscription).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.pubsubService.subscription.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34475,6 +34698,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.pubsubService.snapshot.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectPubsubServiceSnapshot).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.pubsubService.snapshot.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectPubsubServiceSnapshot).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.pubsubService.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35247,6 +35474,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.loggingservice.bucket.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectLoggingserviceBucket).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.loggingservice.bucket.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectLoggingserviceBucket).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.loggingservice.bucket.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36165,6 +36396,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudFunction).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudFunction.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudFunction).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudFunction.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudFunction).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -36997,6 +37232,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDataprocServiceCluster).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.dataprocService.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDataprocServiceCluster).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.dataprocService.cluster.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDataprocServiceCluster).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -37035,6 +37274,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.dataprocService.cluster.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDataprocServiceCluster).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dataprocService.cluster.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDataprocServiceCluster).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.dataprocService.cluster.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37557,6 +37800,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudRunServiceService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudRunService.service.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceService).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudRunService.service.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceService).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -38043,6 +38290,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudRunService.job.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceJob).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJob).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudRunService.job.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -38717,6 +38968,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSecretmanagerServiceSecret).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.secretmanagerService.secret.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceSecret).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.secretmanagerService.secret.resourcePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSecretmanagerServiceSecret).ResourcePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -38955,6 +39210,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.firestoreService.database.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectFirestoreServiceDatabase).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.firestoreService.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39201,6 +39460,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSpannerServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.spannerService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpannerServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.spannerService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSpannerServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -39271,6 +39534,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.spannerService.instance.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSpannerServiceInstance).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.spannerService.instance.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpannerServiceInstance).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.spannerService.instance.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39653,6 +39920,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigtableServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigtableService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigtableServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigtableService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigtableServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -39699,6 +39970,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.bigtableService.instance.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigtableServiceInstance).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigtableService.instance.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigtableServiceInstance).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.bigtableService.instance.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39923,6 +40198,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.alloydbService.cluster.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceCluster).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
 		return
 	},
 	"gcp.project.alloydbService.cluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43117,8 +43396,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectWorkbenchServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.workbenchService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.workbenchService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.workbenchService.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43163,6 +43450,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.workbenchService.instance.disablePublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).DisablePublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.serviceAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ServiceAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -44937,6 +45236,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectArtifactRegistryServiceRepository).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.artifactRegistryService.repository.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectArtifactRegistryServiceRepository).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.artifactRegistryService.repository.resourcePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectArtifactRegistryServiceRepository).ResourcePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -45925,6 +46228,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.endpoint.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceEndpoint).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.endpoint.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceEndpoint).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -46091,6 +46398,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.pipelineJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServicePipelineJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJob).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.pipelineJob.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46485,6 +46796,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceCustomJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.customJob.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceCustomJob).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.customJob.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceCustomJob).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -46609,6 +46924,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.indexEndpoint.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.indexEndpoint.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -46675,6 +46994,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.notebookRuntime.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.notebookRuntime.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.notebookRuntime.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46799,6 +47122,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.notebookRuntimeTemplate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.notebookRuntimeTemplate.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.notebookRuntimeTemplate.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46979,6 +47306,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.reasoningEngine.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.reasoningEngine.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -49897,6 +50228,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectModelArmorServiceTemplate).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.modelArmorService.template.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.modelArmorService.template.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectModelArmorServiceTemplate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -50253,6 +50588,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.discoveryEngineService.dataStore.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.discoveryEngineService.dataStore.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -50383,6 +50722,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.discoveryEngineService.engine.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.discoveryEngineService.engine.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55409,8 +55752,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectMemcacheServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.memcacheService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemcacheServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.memcacheService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemcacheServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memcacheService.instance.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemcacheServiceInstance).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memcacheService.instance.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55697,8 +56048,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDatastreamServiceConnectionProfile).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.datastreamService.connectionProfile.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDatastreamServiceConnectionProfile).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.datastreamService.connectionProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDatastreamServiceConnectionProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.datastreamService.connectionProfile.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDatastreamServiceConnectionProfile).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.datastreamService.connectionProfile.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55861,8 +56220,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectMemorystoreServiceInstance).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.memorystoreService.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
 	"gcp.project.memorystoreService.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memorystoreService.instance.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memorystoreService.instance.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56003,6 +56370,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.memorystoreService.instance.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memorystoreService.instance.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memorystoreService.instance.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58865,6 +59236,7 @@ type mqlGcpProjectRedisServiceInstance struct {
 	mqlGcpProjectRedisServiceInstanceInternal
 	Name                         plugin.TValue[string]
 	ProjectId                    plugin.TValue[string]
+	Project                      plugin.TValue[*mqlGcpProject]
 	DisplayName                  plugin.TValue[string]
 	Labels                       plugin.TValue[map[string]any]
 	LocationId                   plugin.TValue[string]
@@ -58946,6 +59318,22 @@ func (c *mqlGcpProjectRedisServiceInstance) GetName() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectRedisServiceInstance) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectRedisServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.redisService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectRedisServiceInstance) GetDisplayName() *plugin.TValue[string] {
@@ -59286,7 +59674,9 @@ type mqlGcpProjectRedisServiceCluster struct {
 	__id       string
 	mqlGcpProjectRedisServiceClusterInternal
 	Name                                 plugin.TValue[string]
+	Location                             plugin.TValue[string]
 	ProjectId                            plugin.TValue[string]
+	Project                              plugin.TValue[*mqlGcpProject]
 	Uid                                  plugin.TValue[string]
 	CreateTime                           plugin.TValue[*time.Time]
 	State                                plugin.TValue[string]
@@ -59366,8 +59756,28 @@ func (c *mqlGcpProjectRedisServiceCluster) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
+func (c *mqlGcpProjectRedisServiceCluster) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
 func (c *mqlGcpProjectRedisServiceCluster) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.redisService.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectRedisServiceCluster) GetUid() *plugin.TValue[string] {
@@ -60637,6 +61047,7 @@ type mqlGcpProject struct {
 	ParentOrganization                      plugin.TValue[*mqlGcpOrganization]
 	State                                   plugin.TValue[string]
 	CreateTime                              plugin.TValue[*time.Time]
+	UpdateTime                              plugin.TValue[*time.Time]
 	Labels                                  plugin.TValue[map[string]any]
 	DeleteTime                              plugin.TValue[*time.Time]
 	Number                                  plugin.TValue[string]
@@ -60834,6 +61245,12 @@ func (c *mqlGcpProject) GetState() *plugin.TValue[string] {
 func (c *mqlGcpProject) GetCreateTime() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.CreateTime, func() (*time.Time, error) {
 		return c.createTime()
+	})
+}
+
+func (c *mqlGcpProject) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdateTime, func() (*time.Time, error) {
+		return c.updateTime()
 	})
 }
 
@@ -65141,6 +65558,7 @@ type mqlGcpProjectComputeServiceInstance struct {
 	mqlGcpProjectComputeServiceInstanceInternal
 	Id                                plugin.TValue[string]
 	ProjectId                         plugin.TValue[string]
+	Project                           plugin.TValue[*mqlGcpProject]
 	Name                              plugin.TValue[string]
 	Description                       plugin.TValue[string]
 	ConfidentialCompute               plugin.TValue[*mqlGcpProjectComputeServiceInstanceConfidentialCompute]
@@ -65260,6 +65678,22 @@ func (c *mqlGcpProjectComputeServiceInstance) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectComputeServiceInstance) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceInstance) GetName() *plugin.TValue[string] {
@@ -67256,6 +67690,7 @@ type mqlGcpProjectComputeServiceImage struct {
 	mqlGcpProjectComputeServiceImageInternal
 	Id                           plugin.TValue[string]
 	ProjectId                    plugin.TValue[string]
+	Project                      plugin.TValue[*mqlGcpProject]
 	Name                         plugin.TValue[string]
 	Description                  plugin.TValue[string]
 	Architecture                 plugin.TValue[string]
@@ -67332,6 +67767,22 @@ func (c *mqlGcpProjectComputeServiceImage) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectComputeServiceImage) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.image", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceImage) GetName() *plugin.TValue[string] {
@@ -67720,6 +68171,7 @@ type mqlGcpProjectComputeServiceFirewall struct {
 	mqlGcpProjectComputeServiceFirewallInternal
 	Id                       plugin.TValue[string]
 	ProjectId                plugin.TValue[string]
+	Project                  plugin.TValue[*mqlGcpProject]
 	Name                     plugin.TValue[string]
 	Description              plugin.TValue[string]
 	Priority                 plugin.TValue[int64]
@@ -67790,6 +68242,22 @@ func (c *mqlGcpProjectComputeServiceFirewall) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectComputeServiceFirewall) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectComputeServiceFirewall) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.firewall", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceFirewall) GetName() *plugin.TValue[string] {
@@ -67942,6 +68410,7 @@ type mqlGcpProjectComputeServiceNetwork struct {
 	Legacy                                plugin.TValue[bool]
 	Id                                    plugin.TValue[string]
 	ProjectId                             plugin.TValue[string]
+	Project                               plugin.TValue[*mqlGcpProject]
 	Name                                  plugin.TValue[string]
 	Description                           plugin.TValue[string]
 	AutoCreateSubnetworks                 plugin.TValue[bool]
@@ -68014,6 +68483,22 @@ func (c *mqlGcpProjectComputeServiceNetwork) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectComputeServiceNetwork) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectComputeServiceNetwork) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.network", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceNetwork) GetName() *plugin.TValue[string] {
@@ -68179,6 +68664,7 @@ type mqlGcpProjectComputeServiceSubnetwork struct {
 	mqlGcpProjectComputeServiceSubnetworkInternal
 	Id                               plugin.TValue[string]
 	ProjectId                        plugin.TValue[string]
+	Project                          plugin.TValue[*mqlGcpProject]
 	Name                             plugin.TValue[string]
 	Description                      plugin.TValue[string]
 	EnableFlowLogs                   plugin.TValue[bool]
@@ -68254,6 +68740,22 @@ func (c *mqlGcpProjectComputeServiceSubnetwork) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectComputeServiceSubnetwork) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectComputeServiceSubnetwork) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.subnetwork", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceSubnetwork) GetName() *plugin.TValue[string] {
@@ -69404,6 +69906,7 @@ type mqlGcpProjectStorageServiceBucket struct {
 	mqlGcpProjectStorageServiceBucketInternal
 	Id                              plugin.TValue[string]
 	ProjectId                       plugin.TValue[string]
+	Project                         plugin.TValue[*mqlGcpProject]
 	Name                            plugin.TValue[string]
 	Labels                          plugin.TValue[map[string]any]
 	Tags                            plugin.TValue[map[string]any]
@@ -69502,6 +70005,22 @@ func (c *mqlGcpProjectStorageServiceBucket) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectStorageServiceBucket) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectStorageServiceBucket) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.storageService.bucket", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectStorageServiceBucket) GetName() *plugin.TValue[string] {
@@ -70272,6 +70791,7 @@ type mqlGcpProjectSqlServiceInstance struct {
 	__id       string
 	mqlGcpProjectSqlServiceInstanceInternal
 	ProjectId                                  plugin.TValue[string]
+	Project                                    plugin.TValue[*mqlGcpProject]
 	AvailableMaintenanceVersions               plugin.TValue[[]any]
 	BackendType                                plugin.TValue[string]
 	ConnectionName                             plugin.TValue[string]
@@ -70379,6 +70899,22 @@ func (c *mqlGcpProjectSqlServiceInstance) MqlID() string {
 
 func (c *mqlGcpProjectSqlServiceInstance) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectSqlServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.sqlService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectSqlServiceInstance) GetAvailableMaintenanceVersions() *plugin.TValue[[]any] {
@@ -72387,6 +72923,7 @@ type mqlGcpProjectBigqueryServiceDataset struct {
 	mqlGcpProjectBigqueryServiceDatasetInternal
 	Id                           plugin.TValue[string]
 	ProjectId                    plugin.TValue[string]
+	Project                      plugin.TValue[*mqlGcpProject]
 	Name                         plugin.TValue[string]
 	Description                  plugin.TValue[string]
 	Location                     plugin.TValue[string]
@@ -72453,6 +72990,22 @@ func (c *mqlGcpProjectBigqueryServiceDataset) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectBigqueryServiceDataset) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectBigqueryServiceDataset) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.dataset", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectBigqueryServiceDataset) GetName() *plugin.TValue[string] {
@@ -74587,6 +75140,7 @@ type mqlGcpProjectDnsServiceManagedzone struct {
 	mqlGcpProjectDnsServiceManagedzoneInternal
 	Id                           plugin.TValue[string]
 	ProjectId                    plugin.TValue[string]
+	Project                      plugin.TValue[*mqlGcpProject]
 	Name                         plugin.TValue[string]
 	Description                  plugin.TValue[string]
 	DnssecConfig                 plugin.TValue[any]
@@ -74656,6 +75210,22 @@ func (c *mqlGcpProjectDnsServiceManagedzone) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectDnsServiceManagedzone) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dnsService.managedzone", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetName() *plugin.TValue[string] {
@@ -75250,6 +75820,7 @@ type mqlGcpProjectGkeServiceCluster struct {
 	__id       string
 	mqlGcpProjectGkeServiceClusterInternal
 	ProjectId                                plugin.TValue[string]
+	Project                                  plugin.TValue[*mqlGcpProject]
 	Id                                       plugin.TValue[string]
 	Name                                     plugin.TValue[string]
 	Description                              plugin.TValue[string]
@@ -75404,6 +75975,22 @@ func (c *mqlGcpProjectGkeServiceCluster) MqlID() string {
 
 func (c *mqlGcpProjectGkeServiceCluster) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectGkeServiceCluster) GetId() *plugin.TValue[string] {
@@ -78978,6 +79565,7 @@ type mqlGcpProjectPubsubServiceTopic struct {
 	__id       string
 	// optional: if you define mqlGcpProjectPubsubServiceTopicInternal it will be used here
 	ProjectId plugin.TValue[string]
+	Project   plugin.TValue[*mqlGcpProject]
 	Name      plugin.TValue[string]
 	Config    plugin.TValue[*mqlGcpProjectPubsubServiceTopicConfig]
 	IamPolicy plugin.TValue[[]any]
@@ -79023,6 +79611,22 @@ func (c *mqlGcpProjectPubsubServiceTopic) MqlID() string {
 
 func (c *mqlGcpProjectPubsubServiceTopic) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectPubsubServiceTopic) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.pubsubService.topic", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectPubsubServiceTopic) GetName() *plugin.TValue[string] {
@@ -79336,6 +79940,7 @@ type mqlGcpProjectPubsubServiceSubscription struct {
 	__id       string
 	// optional: if you define mqlGcpProjectPubsubServiceSubscriptionInternal it will be used here
 	ProjectId plugin.TValue[string]
+	Project   plugin.TValue[*mqlGcpProject]
 	Name      plugin.TValue[string]
 	Config    plugin.TValue[*mqlGcpProjectPubsubServiceSubscriptionConfig]
 	IamPolicy plugin.TValue[[]any]
@@ -79381,6 +79986,22 @@ func (c *mqlGcpProjectPubsubServiceSubscription) MqlID() string {
 
 func (c *mqlGcpProjectPubsubServiceSubscription) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectPubsubServiceSubscription) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.pubsubService.subscription", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectPubsubServiceSubscription) GetName() *plugin.TValue[string] {
@@ -79741,6 +80362,7 @@ type mqlGcpProjectPubsubServiceSnapshot struct {
 	__id       string
 	// optional: if you define mqlGcpProjectPubsubServiceSnapshotInternal it will be used here
 	ProjectId  plugin.TValue[string]
+	Project    plugin.TValue[*mqlGcpProject]
 	Name       plugin.TValue[string]
 	Topic      plugin.TValue[*mqlGcpProjectPubsubServiceTopic]
 	Expiration plugin.TValue[*time.Time]
@@ -79787,6 +80409,22 @@ func (c *mqlGcpProjectPubsubServiceSnapshot) MqlID() string {
 
 func (c *mqlGcpProjectPubsubServiceSnapshot) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectPubsubServiceSnapshot) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.pubsubService.snapshot", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectPubsubServiceSnapshot) GetName() *plugin.TValue[string] {
@@ -81845,6 +82483,7 @@ type mqlGcpProjectLoggingserviceBucket struct {
 	__id       string
 	mqlGcpProjectLoggingserviceBucketInternal
 	ProjectId            plugin.TValue[string]
+	Project              plugin.TValue[*mqlGcpProject]
 	Location             plugin.TValue[string]
 	KmsKey               plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	CmekServiceAccountId plugin.TValue[string]
@@ -81901,6 +82540,22 @@ func (c *mqlGcpProjectLoggingserviceBucket) MqlID() string {
 
 func (c *mqlGcpProjectLoggingserviceBucket) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectLoggingserviceBucket) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.loggingservice.bucket", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectLoggingserviceBucket) GetLocation() *plugin.TValue[string] {
@@ -84023,6 +84678,7 @@ type mqlGcpProjectCloudFunction struct {
 	__id       string
 	mqlGcpProjectCloudFunctionInternal
 	ProjectId             plugin.TValue[string]
+	Project               plugin.TValue[*mqlGcpProject]
 	Location              plugin.TValue[string]
 	Name                  plugin.TValue[string]
 	Description           plugin.TValue[string]
@@ -84107,6 +84763,22 @@ func (c *mqlGcpProjectCloudFunction) MqlID() string {
 
 func (c *mqlGcpProjectCloudFunction) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCloudFunction) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudFunction", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectCloudFunction) GetLocation() *plugin.TValue[string] {
@@ -85925,6 +86597,7 @@ type mqlGcpProjectDataprocServiceCluster struct {
 	__id       string
 	// optional: if you define mqlGcpProjectDataprocServiceClusterInternal it will be used here
 	ProjectId            plugin.TValue[string]
+	Project              plugin.TValue[*mqlGcpProject]
 	Location             plugin.TValue[string]
 	Name                 plugin.TValue[string]
 	Uuid                 plugin.TValue[string]
@@ -85935,6 +86608,7 @@ type mqlGcpProjectDataprocServiceCluster struct {
 	StatusHistory        plugin.TValue[[]any]
 	VirtualClusterConfig plugin.TValue[*mqlGcpProjectDataprocServiceClusterVirtualClusterConfig]
 	IamPolicy            plugin.TValue[[]any]
+	Public               plugin.TValue[bool]
 	ManagedBy            plugin.TValue[string]
 }
 
@@ -85977,6 +86651,22 @@ func (c *mqlGcpProjectDataprocServiceCluster) MqlID() string {
 
 func (c *mqlGcpProjectDataprocServiceCluster) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectDataprocServiceCluster) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dataprocService.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectDataprocServiceCluster) GetLocation() *plugin.TValue[string] {
@@ -86028,6 +86718,12 @@ func (c *mqlGcpProjectDataprocServiceCluster) GetIamPolicy() *plugin.TValue[[]an
 		}
 
 		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDataprocServiceCluster) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
 	})
 }
 
@@ -87368,6 +88064,7 @@ type mqlGcpProjectCloudRunServiceService struct {
 	mqlGcpProjectCloudRunServiceServiceInternal
 	Id                                         plugin.TValue[string]
 	ProjectId                                  plugin.TValue[string]
+	Project                                    plugin.TValue[*mqlGcpProject]
 	Region                                     plugin.TValue[string]
 	Name                                       plugin.TValue[string]
 	Description                                plugin.TValue[string]
@@ -87461,6 +88158,22 @@ func (c *mqlGcpProjectCloudRunServiceService) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectCloudRunServiceService) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCloudRunServiceService) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudRunService.service", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectCloudRunServiceService) GetRegion() *plugin.TValue[string] {
@@ -88305,6 +89018,7 @@ type mqlGcpProjectCloudRunServiceJob struct {
 	mqlGcpProjectCloudRunServiceJobInternal
 	Id                 plugin.TValue[string]
 	ProjectId          plugin.TValue[string]
+	Project            plugin.TValue[*mqlGcpProject]
 	Region             plugin.TValue[string]
 	Name               plugin.TValue[string]
 	Generation         plugin.TValue[int64]
@@ -88376,6 +89090,22 @@ func (c *mqlGcpProjectCloudRunServiceJob) GetId() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectCloudRunServiceJob) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCloudRunServiceJob) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudRunService.job", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectCloudRunServiceJob) GetRegion() *plugin.TValue[string] {
@@ -90001,6 +90731,7 @@ type mqlGcpProjectSecretmanagerServiceSecret struct {
 	__id       string
 	mqlGcpProjectSecretmanagerServiceSecretInternal
 	ProjectId                        plugin.TValue[string]
+	Project                          plugin.TValue[*mqlGcpProject]
 	ResourcePath                     plugin.TValue[string]
 	Location                         plugin.TValue[string]
 	Name                             plugin.TValue[string]
@@ -90072,6 +90803,22 @@ func (c *mqlGcpProjectSecretmanagerServiceSecret) MqlID() string {
 
 func (c *mqlGcpProjectSecretmanagerServiceSecret) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceSecret) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.secretmanagerService.secret", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectSecretmanagerServiceSecret) GetResourcePath() *plugin.TValue[string] {
@@ -90537,6 +91284,7 @@ type mqlGcpProjectFirestoreServiceDatabase struct {
 	__id       string
 	mqlGcpProjectFirestoreServiceDatabaseInternal
 	ProjectId                       plugin.TValue[string]
+	Project                         plugin.TValue[*mqlGcpProject]
 	Name                            plugin.TValue[string]
 	Uid                             plugin.TValue[string]
 	LocationId                      plugin.TValue[string]
@@ -90603,6 +91351,22 @@ func (c *mqlGcpProjectFirestoreServiceDatabase) MqlID() string {
 
 func (c *mqlGcpProjectFirestoreServiceDatabase) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.firestoreService.database", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectFirestoreServiceDatabase) GetName() *plugin.TValue[string] {
@@ -91239,6 +92003,7 @@ type mqlGcpProjectSpannerServiceInstance struct {
 	__id       string
 	// optional: if you define mqlGcpProjectSpannerServiceInstanceInternal it will be used here
 	ProjectId                 plugin.TValue[string]
+	Project                   plugin.TValue[*mqlGcpProject]
 	Name                      plugin.TValue[string]
 	DisplayName               plugin.TValue[string]
 	Config                    plugin.TValue[string]
@@ -91257,6 +92022,7 @@ type mqlGcpProjectSpannerServiceInstance struct {
 	FreeInstanceMetadata      plugin.TValue[any]
 	ReplicaComputeCapacity    plugin.TValue[[]any]
 	IamPolicy                 plugin.TValue[[]any]
+	Public                    plugin.TValue[bool]
 	Databases                 plugin.TValue[[]any]
 	Backups                   plugin.TValue[[]any]
 	BackupSchedules           plugin.TValue[[]any]
@@ -91303,6 +92069,22 @@ func (c *mqlGcpProjectSpannerServiceInstance) MqlID() string {
 
 func (c *mqlGcpProjectSpannerServiceInstance) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectSpannerServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.spannerService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectSpannerServiceInstance) GetName() *plugin.TValue[string] {
@@ -91398,6 +92180,12 @@ func (c *mqlGcpProjectSpannerServiceInstance) GetIamPolicy() *plugin.TValue[[]an
 		}
 
 		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectSpannerServiceInstance) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
 	})
 }
 
@@ -92264,6 +93052,7 @@ type mqlGcpProjectBigtableServiceInstance struct {
 	__id       string
 	// optional: if you define mqlGcpProjectBigtableServiceInstanceInternal it will be used here
 	ProjectId    plugin.TValue[string]
+	Project      plugin.TValue[*mqlGcpProject]
 	Name         plugin.TValue[string]
 	DisplayName  plugin.TValue[string]
 	State        plugin.TValue[string]
@@ -92276,6 +93065,7 @@ type mqlGcpProjectBigtableServiceInstance struct {
 	Tables       plugin.TValue[[]any]
 	Backups      plugin.TValue[[]any]
 	IamPolicy    plugin.TValue[[]any]
+	Public       plugin.TValue[bool]
 	ManagedBy    plugin.TValue[string]
 }
 
@@ -92318,6 +93108,22 @@ func (c *mqlGcpProjectBigtableServiceInstance) MqlID() string {
 
 func (c *mqlGcpProjectBigtableServiceInstance) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectBigtableServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigtableService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectBigtableServiceInstance) GetName() *plugin.TValue[string] {
@@ -92425,6 +93231,12 @@ func (c *mqlGcpProjectBigtableServiceInstance) GetIamPolicy() *plugin.TValue[[]a
 		}
 
 		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectBigtableServiceInstance) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
 	})
 }
 
@@ -92982,6 +93794,7 @@ type mqlGcpProjectAlloydbServiceCluster struct {
 	__id       string
 	mqlGcpProjectAlloydbServiceClusterInternal
 	ProjectId                       plugin.TValue[string]
+	Project                         plugin.TValue[*mqlGcpProject]
 	Name                            plugin.TValue[string]
 	DisplayName                     plugin.TValue[string]
 	Uid                             plugin.TValue[string]
@@ -93071,6 +93884,22 @@ func (c *mqlGcpProjectAlloydbServiceCluster) MqlID() string {
 
 func (c *mqlGcpProjectAlloydbServiceCluster) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.alloydbService.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectAlloydbServiceCluster) GetName() *plugin.TValue[string] {
@@ -100545,9 +101374,11 @@ func (c *mqlGcpProjectWorkbenchService) GetInstances() *plugin.TValue[[]any] {
 type mqlGcpProjectWorkbenchServiceInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectWorkbenchServiceInstanceInternal it will be used here
+	mqlGcpProjectWorkbenchServiceInstanceInternal
 	ProjectId                plugin.TValue[string]
+	Project                  plugin.TValue[*mqlGcpProject]
 	Name                     plugin.TValue[string]
+	Location                 plugin.TValue[string]
 	State                    plugin.TValue[string]
 	HealthState              plugin.TValue[string]
 	ProxyUri                 plugin.TValue[string]
@@ -100559,6 +101390,9 @@ type mqlGcpProjectWorkbenchServiceInstance struct {
 	Labels                   plugin.TValue[map[string]any]
 	GceSetup                 plugin.TValue[any]
 	DisablePublicIp          plugin.TValue[bool]
+	ServiceAccounts          plugin.TValue[[]any]
+	Networks                 plugin.TValue[[]any]
+	Subnetworks              plugin.TValue[[]any]
 	CreateTime               plugin.TValue[*time.Time]
 	UpdateTime               plugin.TValue[*time.Time]
 	IamPolicy                plugin.TValue[[]any]
@@ -100606,8 +101440,28 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetProjectId() *plugin.TValue[st
 	return &c.ProjectId
 }
 
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetState() *plugin.TValue[string] {
@@ -100652,6 +101506,54 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetGceSetup() *plugin.TValue[any
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetDisablePublicIp() *plugin.TValue[bool] {
 	return &c.DisablePublicIp
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetServiceAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "serviceAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccounts()
+	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Networks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "networks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networks()
+	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetSubnetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "subnetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnetworks()
+	})
 }
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetCreateTime() *plugin.TValue[*time.Time] {
@@ -104879,6 +105781,7 @@ type mqlGcpProjectArtifactRegistryServiceRepository struct {
 	__id       string
 	mqlGcpProjectArtifactRegistryServiceRepositoryInternal
 	ProjectId                   plugin.TValue[string]
+	Project                     plugin.TValue[*mqlGcpProject]
 	ResourcePath                plugin.TValue[string]
 	Name                        plugin.TValue[string]
 	Location                    plugin.TValue[string]
@@ -104943,6 +105846,22 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepository) MqlID() string {
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.artifactRegistryService.repository", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetResourcePath() *plugin.TValue[string] {
@@ -107491,6 +108410,7 @@ type mqlGcpProjectVertexaiServiceEndpoint struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceEndpointInternal
 	Name                                 plugin.TValue[string]
+	Location                             plugin.TValue[string]
 	DisplayName                          plugin.TValue[string]
 	Description                          plugin.TValue[string]
 	Deployments                          plugin.TValue[[]any]
@@ -107558,6 +108478,10 @@ func (c *mqlGcpProjectVertexaiServiceEndpoint) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceEndpoint) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceEndpoint) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceEndpoint) GetDisplayName() *plugin.TValue[string] {
@@ -107838,6 +108762,7 @@ type mqlGcpProjectVertexaiServicePipelineJob struct {
 	__id       string
 	mqlGcpProjectVertexaiServicePipelineJobInternal
 	Name              plugin.TValue[string]
+	Location          plugin.TValue[string]
 	DisplayName       plugin.TValue[string]
 	State             plugin.TValue[string]
 	PipelineSpec      plugin.TValue[any]
@@ -107898,6 +108823,10 @@ func (c *mqlGcpProjectVertexaiServicePipelineJob) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServicePipelineJob) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJob) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServicePipelineJob) GetDisplayName() *plugin.TValue[string] {
@@ -108748,6 +109677,7 @@ type mqlGcpProjectVertexaiServiceCustomJob struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceCustomJobInternal
 	Name              plugin.TValue[string]
+	Location          plugin.TValue[string]
 	DisplayName       plugin.TValue[string]
 	State             plugin.TValue[string]
 	JobSpec           plugin.TValue[any]
@@ -108804,6 +109734,10 @@ func (c *mqlGcpProjectVertexaiServiceCustomJob) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceCustomJob) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceCustomJob) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceCustomJob) GetDisplayName() *plugin.TValue[string] {
@@ -109031,6 +109965,7 @@ type mqlGcpProjectVertexaiServiceIndexEndpoint struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceIndexEndpointInternal
 	Name                        plugin.TValue[string]
+	Location                    plugin.TValue[string]
 	DisplayName                 plugin.TValue[string]
 	Description                 plugin.TValue[string]
 	DeployedIndexes             plugin.TValue[[]any]
@@ -109087,6 +110022,10 @@ func (c *mqlGcpProjectVertexaiServiceIndexEndpoint) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceIndexEndpoint) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceIndexEndpoint) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceIndexEndpoint) GetDisplayName() *plugin.TValue[string] {
@@ -109179,6 +110118,7 @@ type mqlGcpProjectVertexaiServiceNotebookRuntime struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceNotebookRuntimeInternal
 	Name                 plugin.TValue[string]
+	Location             plugin.TValue[string]
 	DisplayName          plugin.TValue[string]
 	Description          plugin.TValue[string]
 	RuntimeUser          plugin.TValue[string]
@@ -109249,6 +110189,10 @@ func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetDisplayName() *plugin.TValue[string] {
@@ -109421,6 +110365,7 @@ type mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceNotebookRuntimeTemplateInternal
 	Name                 plugin.TValue[string]
+	Location             plugin.TValue[string]
 	DisplayName          plugin.TValue[string]
 	Description          plugin.TValue[string]
 	IsDefault            plugin.TValue[bool]
@@ -109489,6 +110434,10 @@ func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) GetDisplayName() *plugin.TValue[string] {
@@ -109838,6 +110787,7 @@ type mqlGcpProjectVertexaiServiceReasoningEngine struct {
 	__id       string
 	mqlGcpProjectVertexaiServiceReasoningEngineInternal
 	Name                plugin.TValue[string]
+	Location            plugin.TValue[string]
 	DisplayName         plugin.TValue[string]
 	Description         plugin.TValue[string]
 	ServiceAccountEmail plugin.TValue[string]
@@ -109905,6 +110855,10 @@ func (c *mqlGcpProjectVertexaiServiceReasoningEngine) MqlID() string {
 
 func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetDisplayName() *plugin.TValue[string] {
@@ -116994,6 +117948,7 @@ type mqlGcpProjectModelArmorServiceTemplate struct {
 	mqlGcpProjectModelArmorServiceTemplateInternal
 	Name                          plugin.TValue[string]
 	ProjectId                     plugin.TValue[string]
+	Project                       plugin.TValue[*mqlGcpProject]
 	CreatedAt                     plugin.TValue[*time.Time]
 	UpdatedAt                     plugin.TValue[*time.Time]
 	Labels                        plugin.TValue[map[string]any]
@@ -117056,6 +118011,22 @@ func (c *mqlGcpProjectModelArmorServiceTemplate) GetName() *plugin.TValue[string
 
 func (c *mqlGcpProjectModelArmorServiceTemplate) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.modelArmorService.template", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlGcpProjectModelArmorServiceTemplate) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -117862,6 +118833,7 @@ type mqlGcpProjectDiscoveryEngineServiceDataStore struct {
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceDataStoreInternal
 	Name                                       plugin.TValue[string]
+	Location                                   plugin.TValue[string]
 	DisplayName                                plugin.TValue[string]
 	IndustryVertical                           plugin.TValue[string]
 	SolutionTypes                              plugin.TValue[[]any]
@@ -117934,6 +118906,10 @@ func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) MqlID() string {
 
 func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetDisplayName() *plugin.TValue[string] {
@@ -118200,6 +119176,7 @@ type mqlGcpProjectDiscoveryEngineServiceEngine struct {
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceEngineInternal
 	Name                         plugin.TValue[string]
+	Location                     plugin.TValue[string]
 	DisplayName                  plugin.TValue[string]
 	SolutionType                 plugin.TValue[string]
 	IndustryVertical             plugin.TValue[string]
@@ -118274,6 +119251,10 @@ func (c *mqlGcpProjectDiscoveryEngineServiceEngine) MqlID() string {
 
 func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetDisplayName() *plugin.TValue[string] {
@@ -130959,7 +131940,9 @@ type mqlGcpProjectMemcacheServiceInstance struct {
 	__id       string
 	mqlGcpProjectMemcacheServiceInstanceInternal
 	ProjectId           plugin.TValue[string]
+	Project             plugin.TValue[*mqlGcpProject]
 	Name                plugin.TValue[string]
+	Location            plugin.TValue[string]
 	DisplayName         plugin.TValue[string]
 	Labels              plugin.TValue[map[string]any]
 	Network             plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
@@ -131022,8 +132005,28 @@ func (c *mqlGcpProjectMemcacheServiceInstance) GetProjectId() *plugin.TValue[str
 	return &c.ProjectId
 }
 
+func (c *mqlGcpProjectMemcacheServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.memcacheService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 func (c *mqlGcpProjectMemcacheServiceInstance) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectMemcacheServiceInstance) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectMemcacheServiceInstance) GetDisplayName() *plugin.TValue[string] {
@@ -131678,7 +132681,9 @@ type mqlGcpProjectDatastreamServiceConnectionProfile struct {
 	__id       string
 	mqlGcpProjectDatastreamServiceConnectionProfileInternal
 	ProjectId         plugin.TValue[string]
+	Project           plugin.TValue[*mqlGcpProject]
 	Name              plugin.TValue[string]
+	Location          plugin.TValue[string]
 	DisplayName       plugin.TValue[string]
 	Labels            plugin.TValue[map[string]any]
 	ProfileType       plugin.TValue[string]
@@ -131734,8 +132739,28 @@ func (c *mqlGcpProjectDatastreamServiceConnectionProfile) GetProjectId() *plugin
 	return &c.ProjectId
 }
 
+func (c *mqlGcpProjectDatastreamServiceConnectionProfile) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.datastreamService.connectionProfile", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 func (c *mqlGcpProjectDatastreamServiceConnectionProfile) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectDatastreamServiceConnectionProfile) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectDatastreamServiceConnectionProfile) GetDisplayName() *plugin.TValue[string] {
@@ -132111,7 +133136,9 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	__id       string
 	mqlGcpProjectMemorystoreServiceInstanceInternal
 	ProjectId                      plugin.TValue[string]
+	Project                        plugin.TValue[*mqlGcpProject]
 	Name                           plugin.TValue[string]
+	Location                       plugin.TValue[string]
 	Uid                            plugin.TValue[string]
 	Labels                         plugin.TValue[map[string]any]
 	State                          plugin.TValue[string]
@@ -132147,6 +133174,7 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	SatisfiesPzs                   plugin.TValue[bool]
 	PscAttachmentDetails           plugin.TValue[[]any]
 	Endpoints                      plugin.TValue[[]any]
+	Networks                       plugin.TValue[[]any]
 	CreateTime                     plugin.TValue[*time.Time]
 	UpdateTime                     plugin.TValue[*time.Time]
 	ManagedBy                      plugin.TValue[string]
@@ -132193,8 +133221,28 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetProjectId() *plugin.TValue[
 	return &c.ProjectId
 }
 
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.memorystoreService.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetUid() *plugin.TValue[string] {
@@ -132395,6 +133443,22 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetPscAttachmentDetails() *plu
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetEndpoints() *plugin.TValue[[]any] {
 	return &c.Endpoints
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Networks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.memorystoreService.instance", c.__id, "networks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networks()
+	})
 }
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetCreateTime() *plugin.TValue[*time.Time] {

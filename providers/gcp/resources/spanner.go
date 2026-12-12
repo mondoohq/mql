@@ -1153,3 +1153,7 @@ func (g *mqlGcpProjectSpannerServiceInstanceInstancePartition) id() (string, err
 	}
 	return fmt.Sprintf("gcp.project/%s/spannerService/instancePartition/%s", g.ProjectId.Data, g.Name.Data), nil
 }
+
+func (g *mqlGcpProjectSpannerServiceInstance) public() (bool, error) {
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
+}

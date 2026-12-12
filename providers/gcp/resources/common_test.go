@@ -567,3 +567,18 @@ func TestSamlSigningCertificatePems(t *testing.T) {
 	_, _, err = samlSigningCertificatePems(`<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"><md:IDPSSODescriptor>`)
 	assert.Error(t, err)
 }
+
+func TestLocationFromResourceName(t *testing.T) {
+	// Synthetic: resource name shapes from the API references; no target showed these.
+	cases := map[string]string{
+		"projects/p/locations/us-central1/instances/i":                            "us-central1",
+		"projects/123/locations/us-central1-a/instances/nb":                       "us-central1-a",
+		"projects/p/locations/global/collections/default_collection/dataStores/d": "global",
+		"projects/p/global/networks/default":                                      "",
+		"projects/p/locations":                                                    "",
+		"":                                                                        "",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, locationFromResourceName(in), "locationFromResourceName(%q)", in)
+	}
+}

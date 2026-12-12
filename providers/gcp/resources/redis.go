@@ -710,6 +710,7 @@ func (g *mqlGcpProjectRedisService) clusters() ([]any, error) {
 		mqlCluster, err := CreateResource(g.MqlRuntime, "gcp.project.redisService.cluster", map[string]*llx.RawData{
 			"projectId":                     llx.StringData(projectId),
 			"name":                          llx.StringData(cluster.Name),
+			"location":                      llx.StringData(locationFromResourceName(cluster.Name)),
 			"uid":                           llx.StringData(cluster.Uid),
 			"state":                         llx.StringData(cluster.State.String()),
 			"stateInfo":                     llx.DictData(stateInfo),

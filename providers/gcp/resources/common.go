@@ -375,6 +375,20 @@ func parseLocationFromPath(fullPath string) string {
 	return "global"
 }
 
+// locationFromResourceName returns the segment after "locations" in a resource
+// name of the form projects/{project}/locations/{location}/.... Unlike
+// parseLocationFromPath it returns "" when the name has no location segment,
+// so a malformed name reads as an empty location instead of "global".
+func locationFromResourceName(name string) string {
+	parts := strings.Split(name, "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "locations" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
 type assetIdentifier struct {
 	name    string
 	region  string

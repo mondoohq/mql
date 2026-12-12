@@ -604,6 +604,7 @@ func newMqlVertexaiEndpoint(runtime *plugin.Runtime, projectId string, ep *aipla
 
 	mqlEndpoint, err := CreateResource(runtime, "gcp.project.vertexaiService.endpoint", map[string]*llx.RawData{
 		"name":                                 llx.StringData(ep.Name),
+		"location":                             llx.StringData(locationFromResourceName(ep.Name)),
 		"displayName":                          llx.StringData(ep.DisplayName),
 		"description":                          llx.StringData(ep.Description),
 		"deployments":                          llx.ArrayData(deployments, types.Resource("gcp.project.vertexaiService.endpoint.deployment")),
@@ -888,6 +889,7 @@ func newMqlVertexaiPipelineJob(runtime *plugin.Runtime, job *aiplatformpb.Pipeli
 
 	mqlJob, err := CreateResource(runtime, "gcp.project.vertexaiService.pipelineJob", map[string]*llx.RawData{
 		"name":             llx.StringData(job.Name),
+		"location":         llx.StringData(locationFromResourceName(job.Name)),
 		"displayName":      llx.StringData(job.DisplayName),
 		"state":            llx.StringData(job.State.String()),
 		"pipelineSpec":     llx.DictData(pipelineSpec),
@@ -1758,6 +1760,7 @@ func mqlVertexAICustomJobFromProto(runtime *plugin.Runtime, job *aiplatformpb.Cu
 
 	res, err := CreateResource(runtime, "gcp.project.vertexaiService.customJob", map[string]*llx.RawData{
 		"name":            llx.StringData(job.Name),
+		"location":        llx.StringData(locationFromResourceName(job.Name)),
 		"displayName":     llx.StringData(job.DisplayName),
 		"state":           llx.StringData(job.State.String()),
 		"jobSpec":         llx.DictData(jobSpec),
@@ -2050,6 +2053,7 @@ func newMqlVertexaiIndexEndpoint(runtime *plugin.Runtime, ep *aiplatformpb.Index
 
 	mqlEP, err := CreateResource(runtime, "gcp.project.vertexaiService.indexEndpoint", map[string]*llx.RawData{
 		"name":                        llx.StringData(ep.Name),
+		"location":                    llx.StringData(locationFromResourceName(ep.Name)),
 		"displayName":                 llx.StringData(ep.DisplayName),
 		"description":                 llx.StringData(ep.Description),
 		"deployedIndexes":             llx.ArrayData(deployedIndexes, types.Dict),
@@ -2266,6 +2270,7 @@ func newMqlVertexaiNotebookRuntime(runtime *plugin.Runtime, projectId string, rt
 
 	res, err := CreateResource(runtime, "gcp.project.vertexaiService.notebookRuntime", map[string]*llx.RawData{
 		"name":                 llx.StringData(rt.Name),
+		"location":             llx.StringData(locationFromResourceName(rt.Name)),
 		"displayName":          llx.StringData(rt.DisplayName),
 		"description":          llx.StringData(rt.Description),
 		"runtimeUser":          llx.StringData(rt.RuntimeUser),
@@ -2408,6 +2413,7 @@ func newMqlVertexaiNotebookRuntimeTemplate(runtime *plugin.Runtime, tmpl *aiplat
 
 	mqlTmpl, err := CreateResource(runtime, "gcp.project.vertexaiService.notebookRuntimeTemplate", map[string]*llx.RawData{
 		"name":                 llx.StringData(tmpl.Name),
+		"location":             llx.StringData(locationFromResourceName(tmpl.Name)),
 		"displayName":          llx.StringData(tmpl.DisplayName),
 		"description":          llx.StringData(tmpl.Description),
 		"isDefault":            llx.BoolData(tmpl.IsDefault),
@@ -2621,6 +2627,7 @@ func newMqlVertexaiReasoningEngine(runtime *plugin.Runtime, projectId string, en
 	deployment := reasoningEngineDeploymentOf(engine.Spec, projectId)
 	mqlEngine, err := CreateResource(runtime, "gcp.project.vertexaiService.reasoningEngine", map[string]*llx.RawData{
 		"name":                llx.StringData(engine.Name),
+		"location":            llx.StringData(locationFromResourceName(engine.Name)),
 		"displayName":         llx.StringData(engine.DisplayName),
 		"description":         llx.StringData(engine.Description),
 		"serviceAccountEmail": llx.StringData(engine.GetSpec().GetServiceAccount()),
