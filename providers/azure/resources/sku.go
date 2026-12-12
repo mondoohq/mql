@@ -43,6 +43,22 @@ func allMembersNull(args map[string]*llx.RawData) bool {
 	return true
 }
 
+// The static members of azure.subscription.resourceSku and
+// azure.subscription.resourceIdentity.
+var (
+	skuMembers      = []string{"name", "tier", "size", "family", "model", "capacity"}
+	identityMembers = []string{"type", "principalId", "tenantId"}
+)
+
+// setMissingToNull sets each member the caller did not pass to null.
+func setMissingToNull(args map[string]*llx.RawData, members []string) {
+	for _, m := range members {
+		if _, ok := args[m]; !ok {
+			args[m] = llx.NilData
+		}
+	}
+}
+
 // skuOption sets one member of the shared SKU resource.
 type skuOption func(map[string]*llx.RawData)
 
@@ -52,11 +68,11 @@ type skuOption func(map[string]*llx.RawData)
 // ARM models a different subset of {Name, Tier, Size, Family, Model, Capacity}
 // per service: armredis.SKU and armautomation.SKU carry no Tier, and
 // armsearch.SKU, armcdn.SKU, armappconfiguration.SKU and the armnetwork
-// bastion SKU carry Name alone. A member the caller does not pass is never
-// written, so it resolves to null rather than to an empty string that would
-// read as "the tier is blank". A service that reported no SKU at all leaves
-// every member null, and skuData itself is then null rather than a resource
-// full of nulls.
+// bastion SKU carry Name alone. A member the caller does not pass is set to
+// null, not to an empty string that would read as "the tier is blank", and not
+// left unset, which the runtime reports as a field the provider never answered.
+// A service that reported no SKU at all leaves every member null, and skuData
+// itself is then null rather than a resource full of nulls.
 func setSkuData(runtime *plugin.Runtime, args map[string]*llx.RawData, opts ...skuOption) error {
 	data, err := skuDataFor(runtime, subResourceParentKey(args), opts...)
 	if err != nil {
@@ -76,6 +92,7 @@ func skuDataFor(runtime *plugin.Runtime, parentID string, opts ...skuOption) (*l
 	if parentID == "" {
 		return nil, errors.New("cannot key a SKU resource: the parent has no id")
 	}
+	setMissingToNull(skuArgs, skuMembers)
 	skuArgs["__id"] = llx.StringData(parentID + "/sku")
 	res, err := CreateResource(runtime, resourceSkuResource, skuArgs)
 	if err != nil {
@@ -151,7 +168,7 @@ type identityOption func(map[string]*llx.RawData)
 // armcontainerinstance, armappservice, armredis, armsearch, armmachinelearning,
 // armbatch and armresources. It is not universal: armbatch.PoolIdentity carries
 // neither PrincipalID nor TenantID, and armdesktopvirtualization carries no
-// UserAssignedIdentities. A member the caller does not pass resolves to null,
+// UserAssignedIdentities. A member the caller does not pass is set to null,
 // so a Batch pool never reports a blank principal that Azure did not give.
 //
 // userAssignedIDs are the ARM resource IDs of the attached user-assigned
@@ -180,6 +197,7 @@ func resourceIdentityData(runtime *plugin.Runtime, parentID string, userAssigned
 	if parentID == "" {
 		return nil, errors.New("cannot key a managed-identity resource: the parent has no id")
 	}
+	setMissingToNull(idArgs, identityMembers)
 	idArgs["__id"] = llx.StringData(parentID + "/identity")
 	res, err := CreateResource(runtime, resourceIdentityResource, idArgs)
 	if err != nil {

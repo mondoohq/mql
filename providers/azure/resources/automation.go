@@ -96,16 +96,6 @@ func (a *mqlAzureSubscriptionAutomationService) accounts() ([]any, error) {
 }
 
 func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account) (*mqlAzureSubscriptionAutomationServiceAccount, error) {
-	// Properties is a nullable pointer; guard before reading SKU (the nil guard
-	// for the remaining property reads is already below).
-	var acctSKU *armautomation.SKU
-	if acct.Properties != nil {
-		acctSKU = acct.Properties.SKU
-	}
-	sku, err := convert.JsonToDict(acctSKU)
-	if err != nil {
-		return nil, err
-	}
 	identity, err := convert.JsonToDict(acct.Identity)
 	if err != nil {
 		return nil, err
@@ -132,18 +122,12 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 		"name":                llx.StringDataPtr(acct.Name),
 		"location":            llx.StringDataPtr(acct.Location),
 		"tags":                llx.MapData(convert.PtrMapStrToInterface(acct.Tags), types.String),
-		"sku":                 llx.DictData(sku),
 		"identity":            llx.DictData(identity),
 		"publicNetworkAccess": llx.BoolDataPtr(publicNetworkAccess),
 		"disableLocalAuth":    llx.BoolData(disableLocalAuth),
 		"creationTime":        creationTime,
 		"lastModifiedTime":    lastModifiedTime,
 	}
-	skuVal := orZero(acctSKU)
-	if err := setSkuData(runtime, accountArgs, skuName(skuVal.Name), skuFamily(skuVal.Family), skuCapacity(skuVal.Capacity)); err != nil {
-		return nil, err
-	}
-
 	acctIdentity := orZero(acct.Identity)
 	if err := setResourceIdentity(runtime, accountArgs, sortedUserAssignedIdentityIDs(acctIdentity.UserAssignedIdentities),
 		identityType(acctIdentity.Type), identityPrincipalId(acctIdentity.PrincipalID), identityTenantId(acctIdentity.TenantID)); err != nil {
@@ -171,13 +155,14 @@ type mqlAzureSubscriptionAutomationServiceAccountInternal struct {
 }
 
 // automationAccountDetail is the part of an Automation account that only the
-// single-account GET returns: the list omits state and encryption. It is
+// single-account GET returns: the list omits sku, state and encryption. It is
 // decoded from the raw body because the service spells the key vault block
 // "keyvaultProperties" while the SDK only accepts "keyVaultProperties" and
 // drops it; encoding/json matches keys case-insensitively.
 type automationAccountDetail struct {
 	Properties struct {
-		State      string `json:"state"`
+		SKU        *armautomation.SKU `json:"sku"`
+		State      string             `json:"state"`
 		Encryption struct {
 			KeySource          string `json:"keySource"`
 			KeyVaultProperties struct {
@@ -232,6 +217,32 @@ func (a *mqlAzureSubscriptionAutomationServiceAccount) loadDetail() error {
 	}
 	a.detail, err = decodeAutomationAccountDetail(body)
 	return err
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) sku() (map[string]any, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDict(d.Properties.SKU)
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) skuData() (*mqlAzureSubscriptionResourceSku, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	sku := orZero(d.Properties.SKU)
+	data, err := skuDataFor(a.MqlRuntime, a.Id.Data, skuName(sku.Name), skuFamily(sku.Family), skuCapacity(sku.Capacity))
+	if err != nil {
+		return nil, err
+	}
+	res, ok := data.Value.(*mqlAzureSubscriptionResourceSku)
+	if !ok {
+		a.SkuData.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionAutomationServiceAccount) state() (string, error) {

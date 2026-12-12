@@ -142834,11 +142834,25 @@ func (c *mqlAzureSubscriptionAutomationServiceAccount) GetTags() *plugin.TValue[
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetSku() *plugin.TValue[any] {
-	return &c.Sku
+	return plugin.GetOrCompute[any](&c.Sku, func() (any, error) {
+		return c.sku()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetSkuData() *plugin.TValue[*mqlAzureSubscriptionResourceSku] {
-	return &c.SkuData
+	return plugin.GetOrCompute[*mqlAzureSubscriptionResourceSku](&c.SkuData, func() (*mqlAzureSubscriptionResourceSku, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.automationService.account", c.__id, "skuData")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionResourceSku), nil
+			}
+		}
+
+		return c.skuData()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetIdentity() *plugin.TValue[any] {

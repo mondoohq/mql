@@ -89,8 +89,13 @@ func TestSetSkuRef(t *testing.T) {
 		assert.Equal(t, "/subscriptions/s/rg/disks/one/sku", res.MqlID())
 		assert.Equal(t, "Premium_LRS", res.GetName().Data)
 		assert.Equal(t, "Premium", res.GetTier().Data)
-		// Nothing passed for size, so it never becomes an empty string.
-		assert.True(t, res.Size.State&plugin.StateIsNull != 0 || res.Size.Data == "")
+		// Nothing passed for size, family, model or capacity: each is set and
+		// null, neither an empty value nor a field the provider never answered.
+		for name, state := range map[string]plugin.State{
+			"size": res.Size.State, "family": res.Family.State, "model": res.Model.State, "capacity": res.Capacity.State,
+		} {
+			assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, state, name)
+		}
 	})
 
 	t.Run("a resource with no SKU reports null, not an empty SKU", func(t *testing.T) {
@@ -182,8 +187,8 @@ func TestSetIdentityRef(t *testing.T) {
 		require.True(t, ok, "resourceIdentity should hold a resourceIdentity")
 		assert.Equal(t, "/pools/one/identity", res.MqlID())
 		assert.Equal(t, "UserAssigned", res.GetType().Data)
-		assert.Equal(t, "", res.PrincipalId.Data)
-		assert.NotEqual(t, 0, res.PrincipalId.State&plugin.StateIsNull)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.PrincipalId.State)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.TenantId.State)
 		assert.Equal(t, []string{"/subscriptions/s/a"}, res.cacheUserAssignedIdentityIds)
 	})
 
