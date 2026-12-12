@@ -4,6 +4,8 @@
 package project
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,12 +34,12 @@ users:
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &node))
 
-	vars := findVaultVars(&node, "")
+	vars := findVaultVars(&node, "", "0")
 	require.Len(t, vars, 3)
 
-	assert.Equal(t, &VaultVariable{Key: "api_token", Format: "1.2", Cipher: "AES256", VaultID: "prod"}, vars[0])
-	assert.Equal(t, &VaultVariable{Key: "db.password", Format: "1.1", Cipher: "AES256"}, vars[1])
-	assert.Equal(t, &VaultVariable{Key: "users[0].secret"}, vars[2])
+	assert.Equal(t, &VaultVariable{Key: "api_token", ID: "0/1", Format: "1.2", Cipher: "AES256", VaultID: "prod"}, vars[0])
+	assert.Equal(t, &VaultVariable{Key: "db.password", ID: "0/2/0", Format: "1.1", Cipher: "AES256"}, vars[1])
+	assert.Equal(t, &VaultVariable{Key: "users[0].secret", ID: "0/3/0/1"}, vars[2])
 }
 
 func TestParseInlineVaultHeader(t *testing.T) {
@@ -61,4 +63,28 @@ func TestParseInlineVaultHeader(t *testing.T) {
 			assert.Equal(t, tc.vaultID, vaultID)
 		})
 	}
+}
+
+// Synthetic: no target showed this. Variables in a later YAML document are
+// found, and key paths that read the same (a dotted key next to a nested one,
+// a duplicate key, the same key in two documents) get distinct IDs.
+func TestDetectInlineVaultVarsMultiDocAndCollisions(t *testing.T) {
+	root := t.TempDir()
+	payload := "!vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  3131\n"
+	doc := "a.b: " + payload +
+		"a:\n  b: !vault |\n    $ANSIBLE_VAULT;1.1;AES256\n    3232\n" +
+		"dup: " + payload + "dup: " + payload +
+		"---\nsecond: " + payload + "dup: " + payload
+	require.NoError(t, os.WriteFile(filepath.Join(root, "vars.yml"), []byte(doc), 0o600))
+
+	vars, err := detectInlineVaultVars(root)
+	require.NoError(t, err)
+	keys := []string{}
+	ids := map[string]bool{}
+	for _, v := range vars {
+		keys = append(keys, v.Key)
+		ids[v.ID] = true
+	}
+	assert.ElementsMatch(t, []string{"a.b", "a.b", "dup", "dup", "dup", "second"}, keys)
+	assert.Len(t, ids, len(vars), "every variable has its own ID")
 }

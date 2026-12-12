@@ -105,12 +105,12 @@ func TestDecodeManifest(t *testing.T) {
 		// Synthetic: galaxy.yml accepts one license string; authors written
 		// as a string and an unquoted numeric range occur in hand-written
 		// files. No target showed these.
-		m, err := decodeManifest([]byte("namespace: acme\nname: util\nversion: 2.0.0\nauthors: Jane Doe\nlicense: MIT\ndependencies:\n  ansible.utils: 2\n  ansible.netcommon: '*'\n"))
+		m, err := decodeManifest([]byte("namespace: acme\nname: util\nversion: 2.0.0\nauthors: Jane Doe\nlicense: MIT\ndependencies:\n  ansible.utils: 2\n  ansible.netcommon: '*'\n  ansible.posix: 1.10\n"))
 		require.NoError(t, err)
 		require.NotNil(t, m)
 		assert.Equal(t, []string{"Jane Doe"}, m.Authors)
 		assert.Equal(t, []string{"MIT"}, m.License)
-		assert.Equal(t, map[string]string{"ansible.utils": "2", "ansible.netcommon": "*"}, m.Dependencies)
+		assert.Equal(t, map[string]string{"ansible.utils": "2", "ansible.netcommon": "*", "ansible.posix": "1.10"}, m.Dependencies)
 	})
 
 	t.Run("not a collection manifest", func(t *testing.T) {

@@ -4,6 +4,7 @@
 package project
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -28,6 +29,15 @@ type Role struct {
 	// MoleculeScenarios are the Molecule scenarios under the role's molecule/
 	// directory, where `molecule init` puts them for a standalone role.
 	MoleculeScenarios []string
+
+	// Errors from role files that exist but do not decode. Each is reported
+	// on the field the file feeds, so one malformed file neither hides the
+	// role nor the rest of its files.
+	TasksErr    error
+	HandlersErr error
+	DefaultsErr error
+	VarsErr     error
+	MetaErr     error
 }
 
 // RoleMeta is the parsed meta/main.yml of a role.
@@ -49,56 +59,57 @@ func loadRoles(rolesDir string) ([]*Role, error) {
 		if !e.IsDir() {
 			continue
 		}
-		role, err := loadRole(e.Name(), filepath.Join(rolesDir, e.Name()))
-		if err != nil {
-			// A role with an unparseable file (e.g. YAML that yaml.v3 rejects
-			// but Ansible tolerates) should not abort the whole project load;
-			// skip it, matching loadPlaybooks.
-			continue
-		}
-		roles = append(roles, role)
+		roles = append(roles, loadRole(e.Name(), filepath.Join(rolesDir, e.Name())))
 	}
 	return roles, nil
 }
 
-func loadRole(name, path string) (*Role, error) {
+// loadRole parses a role directory. A file that exists but does not decode
+// (for example a duplicate mapping key, which yaml.v3 rejects) is recorded in
+// the matching *Err field instead of dropping the role.
+func loadRole(name, path string) *Role {
 	role := &Role{Name: name, Path: path}
 
-	if data := readMainFile(path, "tasks"); data != nil {
+	if data, p := readMainFile(path, "tasks"); data != nil {
 		tasks, err := play.DecodeTaskList(data)
 		if err != nil {
-			return nil, err
+			role.TasksErr = parseError(p, err)
+		} else {
+			role.Tasks = tasks
 		}
-		role.Tasks = tasks
 	}
 
-	if data := readMainFile(path, "handlers"); data != nil {
+	if data, p := readMainFile(path, "handlers"); data != nil {
 		handlers, err := play.DecodeHandlerList(data)
 		if err != nil {
-			return nil, err
+			role.HandlersErr = parseError(p, err)
+		} else {
+			role.Handlers = handlers
 		}
-		role.Handlers = handlers
 	}
 
-	if data := readMainFile(path, "defaults"); data != nil {
+	if data, p := readMainFile(path, "defaults"); data != nil {
 		if err := yaml.Unmarshal(data, &role.Defaults); err != nil {
-			return nil, err
+			role.Defaults = nil
+			role.DefaultsErr = parseError(p, err)
 		}
 	}
 
-	if data := readMainFile(path, "vars"); data != nil {
+	if data, p := readMainFile(path, "vars"); data != nil {
 		if err := yaml.Unmarshal(data, &role.Vars); err != nil {
-			return nil, err
+			role.Vars = nil
+			role.VarsErr = parseError(p, err)
 		}
 	}
 
-	if data := readMainFile(path, "meta"); data != nil {
+	if data, p := readMainFile(path, "meta"); data != nil {
 		meta, err := decodeRoleMeta(data)
 		if err != nil {
-			return nil, err
+			role.MetaErr = parseError(p, err)
+		} else {
+			role.Meta = meta
+			role.DependencyNames = meta.Dependencies
 		}
-		role.Meta = meta
-		role.DependencyNames = meta.Dependencies
 	}
 
 	if specs := readArgumentSpecs(path); specs != nil {
@@ -109,7 +120,12 @@ func loadRole(name, path string) (*Role, error) {
 	role.Files = listDirFiles(filepath.Join(path, "files"))
 	role.MoleculeScenarios = loadMoleculeScenarios(path)
 
-	return role, nil
+	return role
+}
+
+// parseError names the file that failed to decode.
+func parseError(path string, err error) error {
+	return fmt.Errorf("cannot parse %s: %w", path, err)
 }
 
 // readArgumentSpecs parses a role's meta/argument_specs.yml and returns the
@@ -135,21 +151,21 @@ func readArgumentSpecs(rolePath string) map[string]any {
 	return doc.ArgumentSpecs
 }
 
-// readMainFile reads <rolePath>/<subdir>/main.yml (or .yaml), returning nil when
-// neither exists.
-func readMainFile(rolePath, subdir string) []byte {
+// readMainFile reads <rolePath>/<subdir>/main.yml (or .yaml) and returns its
+// contents and path, or nil when neither exists.
+func readMainFile(rolePath, subdir string) ([]byte, string) {
 	p := firstExisting(
 		filepath.Join(rolePath, subdir, "main.yml"),
 		filepath.Join(rolePath, subdir, "main.yaml"),
 	)
 	if p == "" {
-		return nil
+		return nil, ""
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return nil
+		return nil, ""
 	}
-	return data
+	return data, p
 }
 
 type rawRoleMeta struct {

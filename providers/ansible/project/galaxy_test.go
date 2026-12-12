@@ -72,3 +72,33 @@ func TestLoadRequirementsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, req)
 }
+
+// Synthetic: unquoted numeric versions; no target showed this. They keep their
+// source text instead of being dropped (int) or rounded (1.10 to 1.1).
+func TestParseRequirementsKeepsVersionText(t *testing.T) {
+	roles, collections, ok := parseRequirements([]byte(`roles:
+  - name: geerlingguy.docker
+    version: 7
+  - src: example.ntp
+    version: 1.10
+collections:
+  - name: community.general
+    version: 2.1
+  - name: ansible.posix
+    version: 1.10
+`))
+	require.True(t, ok)
+	require.Len(t, roles, 2)
+	assert.Equal(t, "7", roles[0].Version)
+	assert.Equal(t, "1.10", roles[1].Version)
+	assert.Equal(t, "example.ntp", roles[1].Name)
+	require.Len(t, collections, 2)
+	assert.Equal(t, "2.1", collections[0].Version)
+	assert.Equal(t, "1.10", collections[1].Version)
+
+	roles, _, ok = parseRequirements([]byte("- name: old.style\n  version: 3.10\n- bare.role\n"))
+	require.True(t, ok)
+	require.Len(t, roles, 2)
+	assert.Equal(t, "3.10", roles[0].Version)
+	assert.Equal(t, "bare.role", roles[1].Src)
+}

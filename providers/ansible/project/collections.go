@@ -110,20 +110,20 @@ func readCollectionVersion(path string) string {
 // files (a single license string or a list, version ranges written as numbers)
 // are decoded into any and normalized afterwards.
 type rawManifest struct {
-	Namespace     string         `yaml:"namespace"`
-	Name          string         `yaml:"name"`
-	Version       string         `yaml:"version"`
-	Description   string         `yaml:"description"`
-	Authors       any            `yaml:"authors"`
-	License       any            `yaml:"license"`
-	LicenseFile   string         `yaml:"license_file"`
-	Repository    string         `yaml:"repository"`
-	Homepage      string         `yaml:"homepage"`
-	Issues        string         `yaml:"issues"`
-	Documentation string         `yaml:"documentation"`
-	Tags          any            `yaml:"tags"`
-	Dependencies  map[string]any `yaml:"dependencies"`
-	BuildIgnore   any            `yaml:"build_ignore"`
+	Namespace     string                `yaml:"namespace"`
+	Name          string                `yaml:"name"`
+	Version       string                `yaml:"version"`
+	Description   string                `yaml:"description"`
+	Authors       any                   `yaml:"authors"`
+	License       any                   `yaml:"license"`
+	LicenseFile   string                `yaml:"license_file"`
+	Repository    string                `yaml:"repository"`
+	Homepage      string                `yaml:"homepage"`
+	Issues        string                `yaml:"issues"`
+	Documentation string                `yaml:"documentation"`
+	Tags          any                   `yaml:"tags"`
+	Dependencies  map[string]sourceText `yaml:"dependencies"`
+	BuildIgnore   any                   `yaml:"build_ignore"`
 }
 
 // loadManifest reads a galaxy.yml at the project root, which marks the project
@@ -174,8 +174,7 @@ func decodeManifest(data []byte) (*Manifest, error) {
 	if len(g.Dependencies) > 0 {
 		m.Dependencies = make(map[string]string, len(g.Dependencies))
 		for name, v := range g.Dependencies {
-			s, _ := scalarText(v)
-			m.Dependencies[name] = s
+			m.Dependencies[name] = string(v)
 		}
 	}
 	return m, nil

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestNewAnsibleConnection_Errors(t *testing.T) {
@@ -111,4 +112,23 @@ func TestNewAnsibleConnection_ScalarNotifyAndTags(t *testing.T) {
 	require.Len(t, conn.Playbook(), 1)
 	require.Len(t, conn.Playbook()[0].Tasks, 1)
 	assert.Equal(t, []string{"restart nginx"}, []string(conn.Playbook()[0].Tasks[0].Notify))
+}
+
+// Synthetic: a site.yml written only with the fully qualified keyword; no
+// target showed this. It is a playbook in file mode as in project mode.
+func TestNewAnsibleConnection_FQCNImportPlaybook(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "site.yml", "- ansible.builtin.import_playbook: web.yml\n")
+	assert.NoError(t, ansibleConnect(t, filepath.Join(dir, "site.yml")))
+}
+
+// Synthetic: a play whose `tasks:` is a string, which fails the decode; no
+// target showed this. The file is a broken playbook, reported as an error
+// rather than skipped as a file that is not a playbook.
+func TestNewAnsibleConnection_MisshapenPlaybookIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "site.yml", "- hosts: all\n  tasks: not a list\n")
+	err := ansibleConnect(t, filepath.Join(dir, "site.yml"))
+	require.Error(t, err)
+	assert.False(t, plugin.IsNoMatchError(err), err)
 }
