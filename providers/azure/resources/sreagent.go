@@ -88,7 +88,7 @@ func (a *mqlAzureSubscriptionSreAgentService) agents() ([]any, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // createSreAgent builds the MQL resource for one SRE Agent.

@@ -40,7 +40,7 @@ func (a *mqlAzureSubscriptionComputeService) hybridMachines() ([]any, error) {
 		if err != nil {
 			if isAzureNotConfigured(err) {
 				log.Warn().Err(err).Msg("could not list azure hybridMachines, returning partial results")
-				return keepTagMatches(a.MqlRuntime, res), nil
+				return res, nil
 			}
 			return nil, err
 		}
@@ -209,7 +209,7 @@ func (a *mqlAzureSubscriptionComputeService) hybridMachines() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionComputeServiceHybridMachine) id() (string, error) {

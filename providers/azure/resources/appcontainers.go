@@ -724,7 +724,7 @@ func (a *mqlAzureSubscriptionContainerAppService) containerApps() ([]any, error)
 		if err != nil {
 			if isAzureNotConfigured(err) {
 				log.Warn().Err(err).Msg("could not list azure containerApps, returning partial results")
-				return keepTagMatches(a.MqlRuntime, res), nil
+				return res, nil
 			}
 			return nil, err
 		}
@@ -739,7 +739,7 @@ func (a *mqlAzureSubscriptionContainerAppService) containerApps() ([]any, error)
 			res = append(res, mqlApp)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (plugin.Resource, error) {

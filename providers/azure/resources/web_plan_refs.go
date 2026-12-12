@@ -116,10 +116,6 @@ func siteHostingEnvironment(runtime *plugin.Runtime, props map[string]any, field
 	}
 	env, ok := findByID[*mqlAzureSubscriptionWebServiceHostingEnvironment](envs.Data, envID)
 	if !ok {
-		// A tag filter may have left the environment out of the list.
-		if filtered, ok := tagFilteredOut(runtime, ResourceAzureSubscriptionWebServiceHostingEnvironment, envID).(*mqlAzureSubscriptionWebServiceHostingEnvironment); ok {
-			return filtered, nil
-		}
 		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}

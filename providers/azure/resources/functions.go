@@ -101,7 +101,7 @@ func (a *mqlAzureSubscriptionFunctionsService) functionApps() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // functionAppSiteToMql converts a Web App ARM site (already known to be a

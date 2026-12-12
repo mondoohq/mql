@@ -90,7 +90,7 @@ func (a *mqlAzureSubscriptionVideoIndexerService) accounts() ([]any, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // createVideoIndexerAccount builds the MQL resource for one Video Indexer account.

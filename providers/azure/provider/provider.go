@@ -285,13 +285,17 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 
 		asset.Connections[0].Id = conn.ID()
+		getData := resources.GetData
+		if azConn, ok := conn.(*connection.AzureConnection); ok {
+			getData = resources.GetDataFunc(azConn.Filters.General)
+		}
 		return plugin.NewRuntime(
 			conn,
 			callback,
 			req.HasRecording,
 			resources.CreateResource,
 			resources.NewResource,
-			resources.GetData,
+			getData,
 			resources.SetData,
 			upstream), nil
 	})

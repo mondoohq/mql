@@ -6,7 +6,6 @@ package resources
 import (
 	"context"
 	"errors"
-	"sort"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"go.mondoo.com/mql/llx"
@@ -54,7 +53,7 @@ func (a *mqlAzureSubscription) resources() ([]any, error) {
 			res = append(res, mqlAzure)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // genericResourceToMql builds an azure.subscription.resource from an entry of
@@ -119,28 +118,6 @@ func genericResourceToMql(runtime *plugin.Runtime, resource *azureres.GenericRes
 	mqlResource := mqlAzure.(*mqlAzureSubscriptionResource)
 	mqlResource.cacheSystemData = sysData
 	return mqlResource, nil
-}
-
-// resourcesWithTagFilteredOut returns the subscription's resources together
-// with those the tag filters left out of azure.subscription.resources, for the
-// lookups that follow a reference (the resource that owns an identity) rather
-// than list what the filter selected.
-func resourcesWithTagFilteredOut(sub *mqlAzureSubscription) ([]any, error) {
-	resources := sub.GetResources()
-	if resources.Error != nil {
-		return nil, resources.Error
-	}
-	filtered := tagFilteredOutOfType(sub.MqlRuntime, ResourceAzureSubscriptionResource)
-	if len(filtered) == 0 {
-		return resources.Data, nil
-	}
-	sort.Slice(filtered, func(i, j int) bool { return filtered[i].MqlID() < filtered[j].MqlID() })
-	all := make([]any, 0, len(resources.Data)+len(filtered))
-	all = append(all, resources.Data...)
-	for _, r := range filtered {
-		all = append(all, r)
-	}
-	return all, nil
 }
 
 // diagnosticSettings lists the Azure Monitor diagnostic settings on this

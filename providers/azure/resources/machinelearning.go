@@ -226,7 +226,7 @@ func (a *mqlAzureSubscriptionMachineLearningService) workspaces() ([]any, error)
 			res = append(res, mqlWs)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*mqlAzureSubscriptionMachineLearningServiceWorkspace, error) {
