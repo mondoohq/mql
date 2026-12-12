@@ -75,7 +75,7 @@ func (g *chartGuardFS) ReadFile(path string) ([]byte, error) {
 	}
 	k.FixKustomization()
 	dir := filepath.Dir(path)
-	if err := checkRemoteReferences(k); err != nil {
+	if err := checkRemoteReferences(dir, k); err != nil {
 		return nil, g.fail(err)
 	}
 	if err := checkHelmCharts(dir, k); err != nil {
@@ -229,8 +229,14 @@ func remoteRefError(ref string) error {
 // clone or download. Entries that can name a kustomization directory
 // (resources, components) are checked against krusty's git URL rules, entries
 // that name a file against its URL schemes. Inline patches are not paths.
-func checkRemoteReferences(k *kustomizeTypes.Kustomization) error {
+func checkRemoteReferences(dir string, k *kustomizeTypes.Kustomization) error {
 	for _, ref := range slices.Concat(k.Resources, k.Components) {
+		// krusty reads a resource that is a local file before it tries the
+		// entry as a repository, so a file such as github.com/app.yaml stays
+		// local. A URL is never read from disk.
+		if !strings.Contains(ref, "://") && isLocalFile(filepath.Join(dir, ref)) {
+			continue
+		}
 		if isRemoteRoot(ref) {
 			return remoteRefError(ref)
 		}
@@ -262,6 +268,12 @@ func checkRemoteReferences(k *kustomizeTypes.Kustomization) error {
 		}
 	}
 	return nil
+}
+
+// isLocalFile reports whether p is a regular file on disk.
+func isLocalFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // checkHelmCharts verifies that krusty can inflate every chart of the
