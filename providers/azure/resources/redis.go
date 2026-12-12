@@ -138,7 +138,7 @@ func (a *mqlAzureSubscriptionCacheService) redis() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, caches), nil
+	return caches, nil
 }
 
 // redactedRedisConfiguration copies a cache's Redis configuration with the

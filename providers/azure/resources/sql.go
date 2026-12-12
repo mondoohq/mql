@@ -246,7 +246,7 @@ func (a *mqlAzureSubscriptionSqlService) servers() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionSqlServiceServer) databases() ([]any, error) {
@@ -1143,10 +1143,6 @@ func initAzureSubscriptionSqlServiceServer(runtime *plugin.Runtime, args map[str
 		if vm.Id.Data == id {
 			return args, vm, nil
 		}
-	}
-
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionSqlServiceServer, id); filtered != nil {
-		return args, filtered, nil
 	}
 
 	return nil, nil, errors.New("azure sql database server does not exist")

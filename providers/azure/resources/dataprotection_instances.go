@@ -429,10 +429,6 @@ func (a *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) sto
 	if found {
 		return account, nil
 	}
-	// A tag filter may have left the account out of the list.
-	if filtered, ok := tagFilteredOut(a.MqlRuntime, ResourceAzureSubscriptionStorageServiceAccount, datasourceID).(*mqlAzureSubscriptionStorageServiceAccount); ok {
-		return filtered, nil
-	}
 	a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }

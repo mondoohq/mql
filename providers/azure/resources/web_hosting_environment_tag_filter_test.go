@@ -30,17 +30,17 @@ func taggedHostingEnvironment(t *testing.T, runtime *plugin.Runtime, id string, 
 }
 
 // webServiceWithEnvironments puts the web service in the cache with its
-// hostingEnvironments field resolved the way the lister resolves it: the full
-// list, narrowed by keepTagMatches.
-func webServiceWithEnvironments(t *testing.T, runtime *plugin.Runtime, envs ...any) []any {
+// hostingEnvironments field resolved the way the lister resolves it: every
+// environment in the subscription.
+func webServiceWithEnvironments(t *testing.T, runtime *plugin.Runtime, envs ...any) *mqlAzureSubscriptionWebService {
 	t.Helper()
 	svcRes, err := NewResource(runtime, ResourceAzureSubscriptionWebService, map[string]*llx.RawData{
 		"subscriptionId": llx.StringData("sub-1"),
 	})
 	require.NoError(t, err)
-	kept := keepTagMatches(runtime, envs)
-	svcRes.(*mqlAzureSubscriptionWebService).HostingEnvironments = plugin.TValue[[]any]{Data: kept, State: plugin.StateIsSet}
-	return kept
+	svc := svcRes.(*mqlAzureSubscriptionWebService)
+	svc.HostingEnvironments = plugin.TValue[[]any]{Data: envs, State: plugin.StateIsSet}
+	return svc
 }
 
 // The subscription's App Service Environments honor the tag filter, as its
@@ -50,8 +50,8 @@ func TestHostingEnvironmentsHonorTagFilter(t *testing.T) {
 	runtime := runtimeWithTagFilters(t, map[string]string{"env": "a"}, nil)
 	a := taggedHostingEnvironment(t, runtime, testEnvA, map[string]any{"env": "a"})
 	b := taggedHostingEnvironment(t, runtime, testEnvB, map[string]any{"env": "b"})
-	kept := webServiceWithEnvironments(t, runtime, a, b)
-	assert.Equal(t, []any{a}, kept)
+	svc := webServiceWithEnvironments(t, runtime, a, b)
+	assert.Equal(t, []string{a.MqlID()}, listedIDs(t, runtime, svc, "hostingEnvironments"))
 
 	_, res, err := initAzureSubscriptionWebServiceHostingEnvironment(runtime, map[string]*llx.RawData{"id": llx.StringData(testEnvB)})
 	require.NoError(t, err)

@@ -617,13 +617,13 @@ func (a *mqlAzureSubscriptionManagedIdentity) attachedResources() ([]any, error)
 	if err != nil {
 		return nil, err
 	}
-	resources, err := resourcesWithTagFilteredOut(r.(*mqlAzureSubscription))
-	if err != nil {
-		return nil, err
+	resources := r.(*mqlAzureSubscription).GetResources()
+	if resources.Error != nil {
+		return nil, resources.Error
 	}
 
 	res := []any{}
-	for _, item := range resources {
+	for _, item := range resources.Data {
 		resource, ok := item.(*mqlAzureSubscriptionResource)
 		if !ok {
 			continue
