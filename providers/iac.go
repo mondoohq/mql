@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -76,10 +77,10 @@ func (s *iacProviderService) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLI
 
 func parseIacDiscover(flags map[string]*llx.Primitive) *inventory.Discovery {
 	discovery := &inventory.Discovery{Targets: []string{DiscoveryAuto}}
-	if flag, ok := flags["discover"]; ok && len(flag.Array) > 0 {
+	if values := flags["discover"].GetArray(); len(values) > 0 {
 		discovery.Targets = []string{}
-		for i := range flag.Array {
-			discovery.Targets = append(discovery.Targets, string(flag.Array[i].Value))
+		for _, v := range values {
+			discovery.Targets = append(discovery.Targets, string(v.GetValue()))
 		}
 	}
 	return discovery
@@ -110,9 +111,12 @@ func (s *iacProviderService) Connect(req *plugin.ConnectReq, callback plugin.Pro
 		return nil, err
 	}
 
-	// A file as the target widens to its directory for the tools that read one,
-	// and stays the file for the tools that read one document -- which is what
-	// `scan terraform ./main.tf` already does.
+	// A file as the target is walked as a tree holding only that file. A
+	// PerFile opt-in is handed the file; a directory opt-in is handed the
+	// folder the file sits in and reads that whole folder, the way the
+	// provider reads any directory it is given. The opt-ins do not say which
+	// of their providers would also take a single file, so the walk cannot
+	// narrow that on its own.
 	treeRoot := absPath
 	if !stat.IsDir() {
 		treeRoot = filepath.Dir(absPath)
@@ -186,13 +190,28 @@ func iacIgnore(conf *inventory.Config) []string {
 }
 
 // iacDetectAsset gives the project its identity. iac decides its own, the way
-// every provider does: for a local tree the hash of the absolute path, the
-// scheme kustomize and docker-file already use.
+// every provider does. A path inside a git checkout is identified by the
+// repository it belongs to and its path there, so the same repository checked
+// out on two CI runners stays one asset. Any other local tree is the hash of
+// its absolute path, the scheme kustomize and docker-file already use.
 func iacDetectAsset(asset *inventory.Asset, conf *inventory.Config, absPath string) {
 	platformID := iacconn.PlatformID(absPath)
+	name := iacconn.AssetName(absPath)
+	if gc, found := plugin.ReadGitCheckout(absPath); found {
+		if gc.HasRepository() {
+			platformID = gc.PlatformID(iacconn.ConnectionType)
+			name = iacconn.GitAssetName(gc)
+		}
+		gc.SetLabels(asset)
+	}
+
 	asset.Id = platformID
 	asset.PlatformIds = []string{platformID}
-	asset.Name = iacconn.AssetName(absPath)
+	// A caller who passed --asset-name has already named this asset, and
+	// detection must not take that back.
+	if asset.Name == "" {
+		asset.Name = name
+	}
 	conf.PlatformId = platformID
 
 	asset.Platform = &inventory.Platform{
@@ -240,11 +259,38 @@ func (s *iacProviderService) iacConnect(req *plugin.ConnectReq, callback plugin.
 // and the scan API reach Connect without passing through the CLI at all, and
 // they are owed the same answer.
 func (s *iacProviderService) selectOptIns(parent *Runtime, conf *inventory.Config) ([]plugin.TargetOptIn, error) {
-	universe := TargetUniverse(iacconn.ConnectionType, parent.coordinator.Providers(), DefaultProviders)
+	existing := parent.coordinator.Providers()
+	known := len(existing)
+	universe := TargetUniverse(iacconn.ConnectionType, existing, DefaultProviders)
 
+	ensure := func(discovery TargetDiscovery) error {
+		lookup := ProviderLookup{Target: iacconn.ConnectionType, Discovery: discovery.OptIn.Discovery}
+		_, err := EnsureProvider(lookup, parent.AutoUpdate.Enabled, existing)
+		return err
+	}
+	optIns, err := selectIacOptIns(universe, conf.GetDiscover(), ensure)
+
+	// EnsureProvider adds what it installed to existing, which is this call's
+	// own copy. Publishing it keeps the probes from installing it again.
+	if len(existing) != known {
+		parent.coordinator.SetProviders(existing)
+	}
+	return optIns, err
+}
+
+// selectIacOptIns applies --discover to the universe and keeps the opt-ins
+// whose provider ensure can reach, asking once per provider.
+//
+// The asymmetry matches the CLI's preflight (ADR 045). A discovery named
+// explicitly that cannot be reached fails the scan: a clean report missing the
+// thing that was asked for is worse than an error. Under the default set, an
+// unreachable provider (not installed with auto-update off, or offline) is
+// dropped with one warning, rather than surfacing as a failed detection on
+// every file its opt-in matched.
+func selectIacOptIns(universe map[string][]TargetDiscovery, discover *inventory.Discovery, ensure func(TargetDiscovery) error) ([]plugin.TargetOptIn, error) {
 	var requested []string
 	requestedSet := false
-	if discover := conf.GetDiscover(); discover != nil {
+	if discover != nil {
 		requested = discover.Targets
 		requestedSet = true
 	}
@@ -256,10 +302,42 @@ func (s *iacProviderService) selectOptIns(parent *Runtime, conf *inventory.Confi
 			"; valid values are: " + strings.Join(valid, ", "))
 	}
 
+	explicit := slices.ContainsFunc(requested, func(name string) bool {
+		return name != "" && name != DiscoveryAuto
+	})
+
+	reachable := map[string]bool{}
+	var missing []string
 	optIns := make([]plugin.TargetOptIn, 0, len(selected))
 	for _, discovery := range selected {
+		id := discovery.Provider.ID
+		ok, asked := reachable[id]
+		if !asked {
+			err := ensure(discovery)
+			if err != nil {
+				log.Debug().Err(err).Str("provider", discovery.Provider.Name).Msg("iac: provider not reachable")
+			}
+			ok = err == nil
+			reachable[id] = ok
+		}
+		if !ok {
+			entry := discovery.OptIn.Discovery + " (" + discovery.Provider.Name + ")"
+			if !slices.Contains(missing, entry) {
+				missing = append(missing, entry)
+			}
+			continue
+		}
 		optIns = append(optIns, discovery.OptIn)
 	}
+
+	if len(missing) == 0 {
+		return optIns, nil
+	}
+	if explicit {
+		return nil, errors.New("cannot reach iac discoveries: " + strings.Join(missing, ", "))
+	}
+	log.Warn().Msg("iac: these discoveries were dropped because their provider is not installed and could not be installed: " +
+		strings.Join(missing, ", "))
 	return optIns, nil
 }
 
@@ -270,9 +348,9 @@ func (s *iacProviderService) walkTree(parent *Runtime, req *plugin.ConnectReq, t
 
 	tree := walk.Tree{FS: os.DirFS(treeRoot), Root: treeRoot}
 	if !isDir {
-		// A single file target: only that file is in the tree, so a directory
-		// opt-in still sees the folder it lives in and a PerFile one sees the
-		// file.
+		// A single file target: only that file is matched against the opt-ins,
+		// so no other file in its folder starts a candidate. A directory opt-in
+		// it matches is still handed the folder, and reads all of it.
 		tree.FS = singleFileFS{dir: os.DirFS(treeRoot), name: filepath.Base(absPath)}
 	}
 

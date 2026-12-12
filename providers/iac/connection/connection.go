@@ -101,6 +101,13 @@ func PlatformID(absPath string) string {
 	return "//platformid.api.mondoo.app/runtime/iac/hash/" + hex.EncodeToString(h.Sum(nil))
 }
 
+// GitAssetName is what a project inside a git checkout is called in a report:
+// the repository and the path in it, which stay the same wherever the checkout
+// sits on disk.
+func GitAssetName(gc plugin.GitCheckout) string {
+	return "IaC project " + gc.Name()
+}
+
 // AssetName is what a project is called in a report. The directory name, since
 // the absolute path is long and its hash is already the identity.
 func AssetName(absPath string) string {
