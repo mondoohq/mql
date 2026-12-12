@@ -13716,6 +13716,10 @@ port @defaults("port protocol address process.executable") {
   // Remote port connected to this port
   remotePort int
   // TLS on this port, if it is available
+  //
+  // Null unless the port is a TCP socket in the listen state: UDP sockets,
+  // established or closing connections, and sockets on port 0 cannot answer
+  // a TLS handshake and are not probed.
   tls(address, port, protocol) network.tls
 }
 

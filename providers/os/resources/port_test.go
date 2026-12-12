@@ -686,16 +686,56 @@ func TestMacosSocketsFor(t *testing.T) {
 	})
 }
 
+func testPort(protocol string, state string, port int64) *mqlPort {
+	return &mqlPort{
+		Protocol: plugin.TValue[string]{Data: protocol, State: plugin.StateIsSet},
+		State:    plugin.TValue[string]{Data: state, State: plugin.StateIsSet},
+		Port:     plugin.TValue[int64]{Data: port, State: plugin.StateIsSet},
+	}
+}
+
 // Synthetic: covers which ports the TLS prefetch probes; no target needed.
 func TestTLSPrefetchTargets(t *testing.T) {
-	a, b, other := &mqlPort{}, &mqlPort{}, &mqlPort{}
-	listed := &mqlPorts{Listening: plugin.TValue[[]any]{Data: []any{a, b}, State: plugin.StateIsSet}}
+	a, b, other := testPort("tcp4", "listen", 443), testPort("tcp6", "listen", 8443), testPort("tcp4", "listen", 22)
+	udp := testPort("udp4", "", 53)
+	listed := &mqlPorts{Listening: plugin.TValue[[]any]{Data: []any{a, udp, b}, State: plugin.StateIsSet}}
 
-	assert.Equal(t, []*mqlPort{a, b}, tlsPrefetchTargets(listed, b))
+	assert.Equal(t, []*mqlPort{a, b}, tlsPrefetchTargets(listed, b), "a UDP listener is not probed")
 	assert.Nil(t, tlsPrefetchTargets(listed, other), "a port outside ports.listening starts no probes")
 	assert.Nil(t, tlsPrefetchTargets(&mqlPorts{}, a), "listening never read")
 	failed := &mqlPorts{Listening: plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull, Error: errors.New("denied")}}
 	assert.Nil(t, tlsPrefetchTargets(failed, a))
+}
+
+// Synthetic: socket kinds from the AIX 7.1 to 7.3 netstat output reported in
+// the issue (unbound "*.*" rows read as port 0, UDP sockets, outbound TCP
+// connections) and from the other platforms' state vocabulary; no target was
+// scanned for this test.
+func TestAnswersTLS(t *testing.T) {
+	tests := []struct {
+		name     string
+		protocol string
+		state    string
+		port     int64
+		want     bool
+	}{
+		{"tcp4 listener", "tcp4", "listen", 443, true},
+		{"tcp6 listener", "tcp6", "listen", 8443, true},
+		{"tcp listener without family", "tcp", "listen", 22, true},
+		{"unbound tcp socket on port 0", "tcp4", "close", 0, false},
+		{"listen state on port 0", "tcp4", "listen", 0, false},
+		{"outbound connection", "tcp4", "established", 51234, false},
+		{"accepted connection on a listening port", "tcp6", "established", 443, false},
+		{"closing connection", "tcp4", "time wait", 443, false},
+		{"udp socket bound to a port", "udp4", "", 53, false},
+		{"udp socket in close state", "udp6", "close", 123, false},
+		{"unbound udp socket", "udp4", "", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, answersTLS(tt.protocol, tt.state, tt.port))
+		})
+	}
 }
 
 // Synthetic: probes stay on the loopback only on a local scan.
