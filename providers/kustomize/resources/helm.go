@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -24,17 +23,22 @@ import (
 
 // chartGuardFS checks every kustomization file krusty reads, before krusty
 // acts on it, so the checks reach bases and components as well as the
-// kustomization being rendered. A kustomization whose helmCharts, or whose
-// HelmChartInflationGenerator plugin configs, would make krusty download a
-// chart, or read or run anything outside the kustomization directory, fails
-// the read, and with it the render, before helm is started.
+// kustomization being rendered. A kustomization fails the read, and with it
+// the render, before helm is started or anything is fetched, when:
+//
+//   - it references a remote resource, base, component or file, which krusty
+//     would clone or download;
+//   - its helmCharts, or a HelmChartInflationGenerator plugin config it lists,
+//     would make krusty download a chart, or read or run anything outside the
+//     kustomization directory.
 //
 // A plugin config is checked against the kustomization that lists it in
 // generators, transformers or validators, inline or as a file, since that
-// kustomization's directory is the plugin's root. A config that reaches
-// krusty any other way, such as from a directory listed as a generator, has
-// no root known in advance, so a file holding one that was not checked
-// already fails the read.
+// kustomization's directory is the plugin's root. A directory entry there is
+// refused: krusty builds it and loads whatever comes out as plugin configs,
+// so no file in it can be checked in advance. A file holding a
+// HelmChartInflationGenerator config that no kustomization listed by path
+// also fails its read.
 type chartGuardFS struct {
 	filesys.FileSystem
 	mu        sync.Mutex
@@ -71,6 +75,9 @@ func (g *chartGuardFS) ReadFile(path string) ([]byte, error) {
 	}
 	k.FixKustomization()
 	dir := filepath.Dir(path)
+	if err := checkRemoteReferences(k); err != nil {
+		return nil, g.fail(err)
+	}
 	if err := checkHelmCharts(dir, k); err != nil {
 		return nil, g.fail(err)
 	}
@@ -90,6 +97,12 @@ func (g *chartGuardFS) fail(err error) error {
 	return err
 }
 
+func (g *chartGuardFS) firstErr() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.err
+}
+
 // newResMapFactory returns the resource map factory krusty parses plugin
 // configs with.
 func newResMapFactory() *resmap.Factory {
@@ -99,10 +112,9 @@ func newResMapFactory() *resmap.Factory {
 // checkPluginEntries checks every HelmChartInflationGenerator config that the
 // kustomization in dir lists in generators, transformers or validators. krusty
 // reads an entry as inline plugin configs when it parses as resources, and as
-// a path otherwise. A path to a file is read and checked here, and recorded
-// so the later read by krusty passes. A path to a directory is a
-// kustomization of its own, whose files are checked as krusty reads them;
-// remote and missing paths are left to krusty.
+// a path otherwise. A file is read and checked here, and recorded so the
+// later read by krusty passes. Remote and directory entries are refused; a
+// path that doesn't exist is left to krusty, which fails on it.
 func (g *chartGuardFS) checkPluginEntries(dir string, k *kustomizeTypes.Kustomization) error {
 	entries := slices.Concat(k.Generators, k.Transformers, k.Validators)
 	if len(entries) == 0 {
@@ -116,8 +128,8 @@ func (g *chartGuardFS) checkPluginEntries(dir string, k *kustomizeTypes.Kustomiz
 			}
 			continue
 		}
-		if strings.Contains(entry, "://") {
-			continue
+		if isRemoteRoot(entry) {
+			return remoteRefError(entry)
 		}
 		full := entry
 		if !filepath.IsAbs(full) {
@@ -125,8 +137,12 @@ func (g *chartGuardFS) checkPluginEntries(dir string, k *kustomizeTypes.Kustomiz
 		}
 		full = filepath.Clean(full)
 		fi, err := os.Stat(full)
-		if err != nil || fi.IsDir() {
+		if err != nil {
 			continue
+		}
+		if fi.IsDir() {
+			return fmt.Errorf("kustomize: plugin directory %q is not supported during a scan; "+
+				"list plugin configs inline or by file", entry)
 		}
 		if err := requireContained(dir, full, "plugin config "+entry); err != nil {
 			return err
@@ -134,9 +150,6 @@ func (g *chartGuardFS) checkPluginEntries(dir string, k *kustomizeTypes.Kustomiz
 		data, err := g.FileSystem.ReadFile(full)
 		if err != nil {
 			return err
-		}
-		if !bytes.Contains(data, []byte(helmGeneratorKind)) {
-			continue
 		}
 		rm, err := rmf.NewResMapFromBytes(data)
 		if err != nil {
@@ -158,10 +171,10 @@ func (g *chartGuardFS) checkPluginEntries(dir string, k *kustomizeTypes.Kustomiz
 
 // checkPluginFile fails when a file that is not a kustomization holds a
 // HelmChartInflationGenerator config that checkPluginEntries did not check.
+// The kind is read the way krusty reads it, so no spelling of it in YAML
+// gets past. A file that doesn't parse as resources is not a plugin config
+// krusty could load.
 func (g *chartGuardFS) checkPluginFile(path string, data []byte) error {
-	if !bytes.Contains(data, []byte(helmGeneratorKind)) {
-		return nil
-	}
 	g.mu.Lock()
 	_, ok := g.validated[filepath.Clean(path)]
 	g.mu.Unlock()
@@ -207,10 +220,48 @@ func checkHelmGeneratorDocs(root string, rm resmap.ResMap) error {
 	return nil
 }
 
-func (g *chartGuardFS) firstErr() error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.err
+// remoteRefError is the error for a remote reference in a kustomization.
+func remoteRefError(ref string) error {
+	return fmt.Errorf("kustomize: remote resource %q is not fetched during a scan", ref)
+}
+
+// checkRemoteReferences fails on the first reference of k that krusty would
+// clone or download. Entries that can name a kustomization directory
+// (resources, components) are checked against krusty's git URL rules, entries
+// that name a file against its URL schemes. Inline patches are not paths.
+func checkRemoteReferences(k *kustomizeTypes.Kustomization) error {
+	for _, ref := range slices.Concat(k.Resources, k.Components) {
+		if isRemoteRoot(ref) {
+			return remoteRefError(ref)
+		}
+	}
+	files := slices.Concat(k.Crds, k.Configurations)
+	for _, p := range slices.Concat(k.Patches, k.PatchesJson6902) {
+		files = append(files, p.Path)
+	}
+	rmf := newResMapFactory()
+	for _, p := range k.PatchesStrategicMerge {
+		// krusty reads an entry that parses as resources as an inline patch.
+		if _, err := rmf.NewResMapFromBytes([]byte(p)); err != nil {
+			files = append(files, string(p))
+		}
+	}
+	for _, r := range k.Replacements {
+		files = append(files, r.Path)
+	}
+	files = append(files, k.OpenAPI["path"])
+	for _, g := range k.ConfigMapGenerator {
+		files = append(files, slices.Concat(g.FileSources, g.EnvSources, []string{g.EnvSource})...)
+	}
+	for _, g := range k.SecretGenerator {
+		files = append(files, slices.Concat(g.FileSources, g.EnvSources, []string{g.EnvSource})...)
+	}
+	for _, f := range files {
+		if isRemoteFile(f) {
+			return remoteRefError(f)
+		}
+	}
+	return nil
 }
 
 // checkHelmCharts verifies that krusty can inflate every chart of the
