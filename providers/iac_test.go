@@ -138,9 +138,9 @@ func TestSelectIacOptInsEmptyDiscoverSelectsNothing(t *testing.T) {
 // Synthetic: unknown discovery names; no target showed this.
 func TestSelectIacOptInsRejectsUnknownNames(t *testing.T) {
 	_, err := selectIacOptIns(iacSelectionUniverse(),
-		&inventory.Discovery{Targets: []string{"terrafrom"}}, ensureInstalled(map[string]int{}))
+		&inventory.Discovery{Targets: []string{"nosuchtool"}}, ensureInstalled(map[string]int{}))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "terrafrom")
+	assert.Contains(t, err.Error(), "nosuchtool")
 }
 
 func newIacTestAsset(name string) (*inventory.Asset, *inventory.Config) {
