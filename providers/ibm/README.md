@@ -163,6 +163,28 @@ mql> ibm.vpcInstances.where(exposure.internetReachable) { name floatingIps { add
 `exposure` combines the floating IPs bound to the instance's network interfaces with the inbound
 rules of their security groups that admit any address. Network ACLs are not taken into account.
 
+**Security groups open to the internet, and what they protect**
+
+```shell
+mql> ibm.vpcSecurityGroups.where(allowsInternetIngress) { name openIngressRules { protocol portMin portMax remoteCidr } instances { name } loadBalancers { name } }
+```
+
+**Who created a Power Virtual Server workspace, and which instances have public networks**
+
+```shell
+mql> ibm.powerWorkspaces { name createdBy createdAt updatedBy updatedAt publicNetworks { name } }
+mql> ibm.powerWorkspaces { instances.where(publicNetworks.any()) { name externalIps networkSecurityGroups { name } } }
+```
+
+**Account details**
+
+```shell
+mql> ibm { accountName accountType accountStatus accountOwner { userId } }
+```
+
+`createdBy` and `updatedBy` are IAM IDs as the resource controller records them. VPC objects record
+only their creation time.
+
 **Resources without an owner tag**
 
 ```shell

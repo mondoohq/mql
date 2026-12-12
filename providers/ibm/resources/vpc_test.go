@@ -103,7 +103,7 @@ func TestInstanceArgs(t *testing.T) {
 		"zone": {"name": "us-south-1", "href": "h"}
 	}`, vpcv1.UnmarshalInstance)
 
-	args := instanceArgs("us-south", *i)
+	args := instanceArgs("us-south", *i, nil)
 	assert.Equal(t, "ibm.vpc.instance/crn:i-1", args["__id"].Value)
 	assert.Equal(t, true, args["enableSecureBoot"].Value)
 	assert.Equal(t, true, args["metadataServiceEnabled"].Value)
@@ -114,8 +114,48 @@ func TestInstanceArgs(t *testing.T) {
 	assert.Equal(t, "us-south-1", args["zone"].Value)
 }
 
+func TestInstanceArgsHealthAndPrivateIPs(t *testing.T) {
+	// Synthetic: an instance on network attachments, which also lists a
+	// read-only network interface repeating the attachment.
+	i := unmarshal[vpcv1.Instance](t, `{
+		"id": "i-1", "crn": "crn:i-1", "health_state": "degraded",
+		"primary_network_attachment": {"id": "att-1", "name": "a",
+			"primary_ip": {"address": "10.240.0.4", "href": "h", "id": "ip-1", "name": "n", "resource_type": "subnet_reserved_ip"},
+			"subnet": {"id": "sn-1", "crn": "crn:sn-1", "href": "h", "name": "s", "resource_type": "subnet"},
+			"virtual_network_interface": {"id": "vni-1", "name": "v"}},
+		"network_attachments": [
+			{"id": "att-1", "name": "a",
+			 "primary_ip": {"address": "10.240.0.4", "href": "h", "id": "ip-1", "name": "n", "resource_type": "subnet_reserved_ip"},
+			 "subnet": {"id": "sn-1", "crn": "crn:sn-1", "href": "h", "name": "s", "resource_type": "subnet"},
+			 "virtual_network_interface": {"id": "vni-1", "name": "v"}},
+			{"id": "att-2", "name": "b",
+			 "primary_ip": {"address": "10.240.64.9", "href": "h", "id": "ip-2", "name": "n", "resource_type": "subnet_reserved_ip"},
+			 "subnet": {"id": "sn-2", "crn": "crn:sn-2", "href": "h", "name": "s", "resource_type": "subnet"},
+			 "virtual_network_interface": {"id": "vni-2", "name": "v"}}
+		],
+		"network_interfaces": [{"id": "att-1", "name": "a",
+			"primary_ip": {"address": "10.240.0.4", "href": "h", "id": "ip-1", "name": "n", "resource_type": "subnet_reserved_ip"},
+			"subnet": {"id": "sn-1", "crn": "crn:sn-1", "href": "h", "name": "s", "resource_type": "subnet"}}]
+	}`, vpcv1.UnmarshalInstance)
+
+	subnets, ips := instanceSubnetsAndIPs(*i)
+	assert.Equal(t, []string{"sn-1", "sn-2"}, subnets, "each subnet once")
+	assert.Equal(t, []string{"10.240.0.4", "10.240.64.9"}, ips, "each address once")
+
+	args := instanceArgs("us-south", *i, ips)
+	assert.Equal(t, "degraded", args["healthState"].Value)
+	assert.Equal(t, []any{"10.240.0.4", "10.240.64.9"}, args["privateIpAddresses"].Value)
+
+	// Synthetic: an interface without a subnet or address adds nothing.
+	subnets, ips = instanceSubnetsAndIPs(vpcv1.Instance{NetworkInterfaces: []vpcv1.NetworkInterfaceInstanceContextReference{{}}})
+	assert.Empty(t, subnets)
+	assert.Empty(t, ips)
+	empty := instanceArgs("us-south", vpcv1.Instance{}, nil)
+	assert.Equal(t, []any{}, empty["privateIpAddresses"].Value)
+}
+
 func TestInstanceArgsWithoutMetadataService(t *testing.T) {
-	args := instanceArgs("us-south", vpcv1.Instance{})
+	args := instanceArgs("us-south", vpcv1.Instance{}, nil)
 	// An absent metadata service block is null, not "disabled".
 	assert.Nil(t, args["metadataServiceEnabled"].Value)
 	assert.Nil(t, args["enableSecureBoot"].Value)
@@ -170,6 +210,41 @@ func TestFloatingIPTargetID(t *testing.T) {
 	require.NoError(t, asJSON(f.Target, &target))
 	assert.Equal(t, "vni-1", target.ID)
 	assert.Equal(t, "virtual_network_interface", target.ResourceType)
+}
+
+// sgRule builds a security group rule resource as rules() creates it.
+func sgRule(direction, protocol string, portMin, portMax *int64, cidr string) *mqlIbmVpcSecurityGroupRule {
+	r := &mqlIbmVpcSecurityGroupRule{}
+	r.Direction = plugin.TValue[string]{Data: direction, State: plugin.StateIsSet}
+	r.Protocol = plugin.TValue[string]{Data: protocol, State: plugin.StateIsSet}
+	r.PortMin = plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.PortMax = plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+	if portMin != nil {
+		r.PortMin = plugin.TValue[int64]{Data: *portMin, State: plugin.StateIsSet}
+	}
+	if portMax != nil {
+		r.PortMax = plugin.TValue[int64]{Data: *portMax, State: plugin.StateIsSet}
+	}
+	r.RemoteCidr = plugin.TValue[string]{Data: cidr, State: plugin.StateIsSet}
+	return r
+}
+
+func TestOpenIngressRulesOf(t *testing.T) {
+	p22, p443 := int64(22), int64(443)
+	// Synthetic: SSH open to the world, HTTPS open only to a private range,
+	// and an outbound rule to anywhere, which does not count.
+	ssh := sgRule("inbound", "tcp", &p22, &p22, "0.0.0.0/0")
+	https := sgRule("inbound", "tcp", &p443, &p443, "10.0.0.0/8")
+	egress := sgRule("outbound", "all", nil, nil, "0.0.0.0/0")
+	assert.Equal(t, []any{ssh}, openIngressRulesOf([]any{https, egress, ssh}))
+
+	// Synthetic: two halves of the address space on the same port open it.
+	lo := sgRule("inbound", "tcp", &p443, &p443, "0.0.0.0/1")
+	hi := sgRule("inbound", "tcp", &p443, &p443, "128.0.0.0/1")
+	assert.Equal(t, []any{lo, hi}, openIngressRulesOf([]any{lo, hi}))
+
+	assert.Equal(t, []any{}, openIngressRulesOf([]any{https, egress}))
+	assert.Equal(t, []any{}, openIngressRulesOf(nil))
 }
 
 func TestOpenInboundRuleIndexes(t *testing.T) {

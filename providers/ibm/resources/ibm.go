@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"github.com/IBM/platform-services-go-sdk/accountmanagementv4"
 	"github.com/IBM/platform-services-go-sdk/resourcecontrollerv2"
 	"github.com/IBM/platform-services-go-sdk/resourcemanagerv2"
 	"go.mondoo.com/mql/llx"
@@ -20,6 +21,68 @@ func initIbm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 
 func (r *mqlIbm) id() (string, error) {
 	return "ibm/" + r.AccountId.Data, nil
+}
+
+// ---- account ----
+
+// getAccount reads the account's details from the Account Management API.
+func getAccount(svc *accountmanagementv4.AccountManagementV4, accountID string) (*accountmanagementv4.AccountResponse, error) {
+	res, _, err := svc.GetAccount(&accountmanagementv4.GetAccountOptions{AccountID: &accountID})
+	if err != nil {
+		return nil, classifyError(err, "")
+	}
+	return res, nil
+}
+
+// accountDetails reads the account's details once per connection.
+func accountDetails(runtime *plugin.Runtime) (*accountmanagementv4.AccountResponse, error) {
+	c := conn(runtime)
+	v, err := c.Memo("account", func() (any, error) {
+		svc, err := c.AccountManagement()
+		if err != nil {
+			return nil, err
+		}
+		return getAccount(svc, c.AccountID())
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*accountmanagementv4.AccountResponse), nil
+}
+
+// accountString reads one string of the account's details; an absent value
+// is null.
+func (r *mqlIbm) accountString(field *plugin.TValue[string], get func(*accountmanagementv4.AccountResponse) *string) (string, error) {
+	a, err := accountDetails(r.MqlRuntime)
+	if err != nil {
+		return "", err
+	}
+	if v := get(a); v != nil && *v != "" {
+		return *v, nil
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return "", nil
+}
+
+func (r *mqlIbm) accountName() (string, error) {
+	return r.accountString(&r.AccountName, func(a *accountmanagementv4.AccountResponse) *string { return a.Name })
+}
+
+func (r *mqlIbm) accountType() (string, error) {
+	return r.accountString(&r.AccountType, func(a *accountmanagementv4.AccountResponse) *string { return a.Type })
+}
+
+func (r *mqlIbm) accountStatus() (string, error) {
+	return r.accountString(&r.AccountStatus, func(a *accountmanagementv4.AccountResponse) *string { return a.Status })
+}
+
+// accountOwner resolves the owner through the listed users.
+func (r *mqlIbm) accountOwner() (*mqlIbmIamUser, error) {
+	a, err := accountDetails(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.AccountOwner, r.GetIamUsers(), derefStr(a.OwnerIamid), func(u *mqlIbmIamUser) string { return u.IamId.Data })
 }
 
 // ---- resource groups ----
@@ -111,6 +174,7 @@ func (r *mqlIbm) resourceInstances() ([]any, error) {
 			"createdAt":      dateTimeData(ri.CreatedAt),
 			"updatedAt":      dateTimeData(ri.UpdatedAt),
 			"createdBy":      strData(ri.CreatedBy),
+			"updatedBy":      strData(ri.UpdatedBy),
 		})
 		if err != nil {
 			return nil, err

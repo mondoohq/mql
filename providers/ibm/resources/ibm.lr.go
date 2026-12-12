@@ -436,6 +436,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.accountId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetAccountId()).ToDataRes(types.String)
 	},
+	"ibm.accountName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountName()).ToDataRes(types.String)
+	},
+	"ibm.accountType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountType()).ToDataRes(types.String)
+	},
+	"ibm.accountStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountStatus()).ToDataRes(types.String)
+	},
+	"ibm.accountOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountOwner()).ToDataRes(types.Resource("ibm.iam.user"))
+	},
 	"ibm.iamAccountSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetIamAccountSettings()).ToDataRes(types.Resource("ibm.iam.accountSettings"))
 	},
@@ -675,6 +687,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.resourceInstance.createdBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmResourceInstance).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.resourceInstance.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmResourceInstance).GetUpdatedBy()).ToDataRes(types.String)
 	},
 	"ibm.resourceInstance.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmResourceInstance).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
@@ -1039,11 +1054,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.vpc.instance.metadataServiceResponseHopLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetMetadataServiceResponseHopLimit()).ToDataRes(types.Int)
 	},
+	"ibm.vpc.instance.healthState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetHealthState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.instance.privateIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetPrivateIpAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"ibm.vpc.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"ibm.vpc.instance.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetVpc()).ToDataRes(types.Resource("ibm.vpc"))
+	},
+	"ibm.vpc.instance.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetSubnets()).ToDataRes(types.Array(types.Resource("ibm.vpc.subnet")))
+	},
+	"ibm.vpc.instance.bootVolume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetBootVolume()).ToDataRes(types.Resource("ibm.vpc.volume"))
 	},
 	"ibm.vpc.instance.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
@@ -1104,6 +1131,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.vpc.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("ibm.vpc.securityGroup.rule")))
+	},
+	"ibm.vpc.securityGroup.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetInstances()).ToDataRes(types.Array(types.Resource("ibm.vpc.instance")))
+	},
+	"ibm.vpc.securityGroup.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("ibm.vpc.loadBalancer")))
+	},
+	"ibm.vpc.securityGroup.allowsInternetIngress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetAllowsInternetIngress()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.securityGroup.openIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetOpenIngressRules()).ToDataRes(types.Array(types.Resource("ibm.vpc.securityGroup.rule")))
 	},
 	"ibm.vpc.securityGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcSecurityGroup).GetTags()).ToDataRes(types.Array(types.String))
@@ -1792,6 +1831,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.workspace.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ibm.power.workspace.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.power.workspace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.workspace.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetUpdatedBy()).ToDataRes(types.String)
+	},
 	"ibm.power.workspace.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
 	},
@@ -1800,6 +1848,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.power.workspace.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
+	"ibm.power.workspace.publicNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetPublicNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
 	},
 	"ibm.power.workspace.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetVolumes()).ToDataRes(types.Array(types.Resource("ibm.power.volume")))
@@ -1870,11 +1921,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ibm.power.instance.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"ibm.power.instance.image": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetImage()).ToDataRes(types.Resource("ibm.power.image"))
 	},
 	"ibm.power.instance.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
+	"ibm.power.instance.publicNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetPublicNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
+	"ibm.power.instance.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup")))
 	},
 	"ibm.power.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetVolumes()).ToDataRes(types.Array(types.Resource("ibm.power.volume")))
@@ -3084,6 +3144,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbm).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ibm.accountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountOwner, ok = plugin.RawToTValue[*mqlIbmIamUser](v.Value, v.Error)
+		return
+	},
 	"ibm.iamAccountSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbm).IamAccountSettings, ok = plugin.RawToTValue[*mqlIbmIamAccountSettings](v.Value, v.Error)
 		return
@@ -3418,6 +3494,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.resourceInstance.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmResourceInstance).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.resourceInstance.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmResourceInstance).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ibm.resourceInstance.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3948,12 +4028,28 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmVpcInstance).MetadataServiceResponseHopLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"ibm.vpc.instance.healthState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).HealthState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.privateIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).PrivateIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.vpc.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.instance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcInstance).Vpc, ok = plugin.RawToTValue[*mqlIbmVpc](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.bootVolume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).BootVolume, ok = plugin.RawToTValue[*mqlIbmVpcVolume](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.instance.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4042,6 +4138,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.vpc.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.allowsInternetIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).AllowsInternetIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.openIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).OpenIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.securityGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5028,6 +5140,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerWorkspace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ibm.power.workspace.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ibm.power.workspace.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
 		return
@@ -5038,6 +5162,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.power.workspace.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.publicNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).PublicNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.workspace.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5136,12 +5264,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ibm.power.instance.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"ibm.power.instance.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).Image, ok = plugin.RawToTValue[*mqlIbmPowerImage](v.Value, v.Error)
 		return
 	},
 	"ibm.power.instance.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.publicNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).PublicNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.instance.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6886,6 +7026,10 @@ type mqlIbm struct {
 	__id       string
 	// optional: if you define mqlIbmInternal it will be used here
 	AccountId               plugin.TValue[string]
+	AccountName             plugin.TValue[string]
+	AccountType             plugin.TValue[string]
+	AccountStatus           plugin.TValue[string]
+	AccountOwner            plugin.TValue[*mqlIbmIamUser]
 	IamAccountSettings      plugin.TValue[*mqlIbmIamAccountSettings]
 	ResourceGroups          plugin.TValue[[]any]
 	ResourceInstances       plugin.TValue[[]any]
@@ -6965,6 +7109,40 @@ func (c *mqlIbm) MqlID() string {
 
 func (c *mqlIbm) GetAccountId() *plugin.TValue[string] {
 	return &c.AccountId
+}
+
+func (c *mqlIbm) GetAccountName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountName, func() (string, error) {
+		return c.accountName()
+	})
+}
+
+func (c *mqlIbm) GetAccountType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountType, func() (string, error) {
+		return c.accountType()
+	})
+}
+
+func (c *mqlIbm) GetAccountStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountStatus, func() (string, error) {
+		return c.accountStatus()
+	})
+}
+
+func (c *mqlIbm) GetAccountOwner() *plugin.TValue[*mqlIbmIamUser] {
+	return plugin.GetOrCompute[*mqlIbmIamUser](&c.AccountOwner, func() (*mqlIbmIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "accountOwner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmIamUser), nil
+			}
+		}
+
+		return c.accountOwner()
+	})
 }
 
 func (c *mqlIbm) GetIamAccountSettings() *plugin.TValue[*mqlIbmIamAccountSettings] {
@@ -7869,6 +8047,7 @@ type mqlIbmResourceInstance struct {
 	CreatedAt      plugin.TValue[*time.Time]
 	UpdatedAt      plugin.TValue[*time.Time]
 	CreatedBy      plugin.TValue[string]
+	UpdatedBy      plugin.TValue[string]
 	ResourceGroup  plugin.TValue[*mqlIbmResourceGroup]
 	Tags           plugin.TValue[[]any]
 	AccessTags     plugin.TValue[[]any]
@@ -7960,6 +8139,10 @@ func (c *mqlIbmResourceInstance) GetUpdatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlIbmResourceInstance) GetCreatedBy() *plugin.TValue[string] {
 	return &c.CreatedBy
+}
+
+func (c *mqlIbmResourceInstance) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
 }
 
 func (c *mqlIbmResourceInstance) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
@@ -9127,8 +9310,12 @@ type mqlIbmVpcInstance struct {
 	MetadataServiceEnabled          plugin.TValue[bool]
 	MetadataServiceProtocol         plugin.TValue[string]
 	MetadataServiceResponseHopLimit plugin.TValue[int64]
+	HealthState                     plugin.TValue[string]
+	PrivateIpAddresses              plugin.TValue[[]any]
 	CreatedAt                       plugin.TValue[*time.Time]
 	Vpc                             plugin.TValue[*mqlIbmVpc]
+	Subnets                         plugin.TValue[[]any]
+	BootVolume                      plugin.TValue[*mqlIbmVpcVolume]
 	ResourceGroup                   plugin.TValue[*mqlIbmResourceGroup]
 	Volumes                         plugin.TValue[[]any]
 	SecurityGroups                  plugin.TValue[[]any]
@@ -9239,6 +9426,14 @@ func (c *mqlIbmVpcInstance) GetMetadataServiceResponseHopLimit() *plugin.TValue[
 	return &c.MetadataServiceResponseHopLimit
 }
 
+func (c *mqlIbmVpcInstance) GetHealthState() *plugin.TValue[string] {
+	return &c.HealthState
+}
+
+func (c *mqlIbmVpcInstance) GetPrivateIpAddresses() *plugin.TValue[[]any] {
+	return &c.PrivateIpAddresses
+}
+
 func (c *mqlIbmVpcInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -9256,6 +9451,38 @@ func (c *mqlIbmVpcInstance) GetVpc() *plugin.TValue[*mqlIbmVpc] {
 		}
 
 		return c.vpc()
+	})
+}
+
+func (c *mqlIbmVpcInstance) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.instance", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlIbmVpcInstance) GetBootVolume() *plugin.TValue[*mqlIbmVpcVolume] {
+	return plugin.GetOrCompute[*mqlIbmVpcVolume](&c.BootVolume, func() (*mqlIbmVpcVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.instance", c.__id, "bootVolume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcVolume), nil
+			}
+		}
+
+		return c.bootVolume()
 	})
 }
 
@@ -9415,17 +9642,21 @@ type mqlIbmVpcSecurityGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmVpcSecurityGroupInternal
-	Id            plugin.TValue[string]
-	Crn           plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Region        plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	TargetCount   plugin.TValue[int64]
-	Vpc           plugin.TValue[*mqlIbmVpc]
-	ResourceGroup plugin.TValue[*mqlIbmResourceGroup]
-	Rules         plugin.TValue[[]any]
-	Tags          plugin.TValue[[]any]
-	AccessTags    plugin.TValue[[]any]
+	Id                    plugin.TValue[string]
+	Crn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Region                plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	TargetCount           plugin.TValue[int64]
+	Vpc                   plugin.TValue[*mqlIbmVpc]
+	ResourceGroup         plugin.TValue[*mqlIbmResourceGroup]
+	Rules                 plugin.TValue[[]any]
+	Instances             plugin.TValue[[]any]
+	LoadBalancers         plugin.TValue[[]any]
+	AllowsInternetIngress plugin.TValue[bool]
+	OpenIngressRules      plugin.TValue[[]any]
+	Tags                  plugin.TValue[[]any]
+	AccessTags            plugin.TValue[[]any]
 }
 
 // createIbmVpcSecurityGroup creates a new instance of this resource
@@ -9534,6 +9765,60 @@ func (c *mqlIbmVpcSecurityGroup) GetRules() *plugin.TValue[[]any] {
 		}
 
 		return c.rules()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetAllowsInternetIngress() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsInternetIngress, func() (bool, error) {
+		return c.allowsInternetIngress()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetOpenIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OpenIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "openIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.openIngressRules()
 	})
 }
 
@@ -11757,9 +12042,13 @@ type mqlIbmPowerWorkspace struct {
 	Zone                         plugin.TValue[string]
 	State                        plugin.TValue[string]
 	CreatedAt                    plugin.TValue[*time.Time]
+	CreatedBy                    plugin.TValue[string]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	UpdatedBy                    plugin.TValue[string]
 	ResourceGroup                plugin.TValue[*mqlIbmResourceGroup]
 	Instances                    plugin.TValue[[]any]
 	Networks                     plugin.TValue[[]any]
+	PublicNetworks               plugin.TValue[[]any]
 	Volumes                      plugin.TValue[[]any]
 	Images                       plugin.TValue[[]any]
 	NetworkSecurityGroupsState   plugin.TValue[string]
@@ -11832,6 +12121,18 @@ func (c *mqlIbmPowerWorkspace) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
+func (c *mqlIbmPowerWorkspace) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmPowerWorkspace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmPowerWorkspace) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
 func (c *mqlIbmPowerWorkspace) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
 	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
 		if c.MqlRuntime.HasRecording {
@@ -11877,6 +12178,22 @@ func (c *mqlIbmPowerWorkspace) GetNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.networks()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetPublicNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "publicNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publicNetworks()
 	})
 }
 
@@ -11989,25 +12306,28 @@ type mqlIbmPowerInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmPowerInstanceInternal
-	Id              plugin.TValue[string]
-	Crn             plugin.TValue[string]
-	Name            plugin.TValue[string]
-	Status          plugin.TValue[string]
-	OsType          plugin.TValue[string]
-	OperatingSystem plugin.TValue[string]
-	Processors      plugin.TValue[float64]
-	ProcessorType   plugin.TValue[string]
-	Memory          plugin.TValue[float64]
-	SystemType      plugin.TValue[string]
-	StorageType     plugin.TValue[string]
-	IpAddresses     plugin.TValue[[]any]
-	ExternalIps     plugin.TValue[[]any]
-	CreatedAt       plugin.TValue[*time.Time]
-	Image           plugin.TValue[*mqlIbmPowerImage]
-	Networks        plugin.TValue[[]any]
-	Volumes         plugin.TValue[[]any]
-	Tags            plugin.TValue[[]any]
-	AccessTags      plugin.TValue[[]any]
+	Id                    plugin.TValue[string]
+	Crn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	OsType                plugin.TValue[string]
+	OperatingSystem       plugin.TValue[string]
+	Processors            plugin.TValue[float64]
+	ProcessorType         plugin.TValue[string]
+	Memory                plugin.TValue[float64]
+	SystemType            plugin.TValue[string]
+	StorageType           plugin.TValue[string]
+	IpAddresses           plugin.TValue[[]any]
+	ExternalIps           plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	Image                 plugin.TValue[*mqlIbmPowerImage]
+	Networks              plugin.TValue[[]any]
+	PublicNetworks        plugin.TValue[[]any]
+	NetworkSecurityGroups plugin.TValue[[]any]
+	Volumes               plugin.TValue[[]any]
+	Tags                  plugin.TValue[[]any]
+	AccessTags            plugin.TValue[[]any]
 }
 
 // createIbmPowerInstance creates a new instance of this resource
@@ -12098,6 +12418,10 @@ func (c *mqlIbmPowerInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
+func (c *mqlIbmPowerInstance) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 func (c *mqlIbmPowerInstance) GetImage() *plugin.TValue[*mqlIbmPowerImage] {
 	return plugin.GetOrCompute[*mqlIbmPowerImage](&c.Image, func() (*mqlIbmPowerImage, error) {
 		if c.MqlRuntime.HasRecording {
@@ -12127,6 +12451,38 @@ func (c *mqlIbmPowerInstance) GetNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.networks()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetPublicNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.instance", c.__id, "publicNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publicNetworks()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.instance", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
 	})
 }
 
