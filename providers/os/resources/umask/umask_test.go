@@ -188,3 +188,158 @@ func TestParseKey(t *testing.T) {
 		{Line: 5, Value: "0077"},
 	}, ParseKey(strings.NewReader(content), "UMASK"))
 }
+
+// Synthetic: csh syntax the parser follows; no target showed these shapes
+// except where the distribution test below says so.
+func TestParseCsh(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []Statement
+	}{
+		{"plain", "umask 022\n", []Statement{{Line: 1, Value: "022"}}},
+		{"commented out", "# umask 22\n", nil},
+		{"bare umask prints", "umask\n", nil},
+		{"word, not a command", "echo umask 022\nalias um umask\n", nil},
+		{
+			"if then else endif",
+			"if ($uid > 199) then\n    umask 002\nelse\n    umask 022\nendif\numask 027\n",
+			[]Statement{{Line: 2, Value: "002", Conditional: true}, {Line: 4, Value: "022", Conditional: true}, {Line: 6, Value: "027"}},
+		},
+		{
+			"else if continues the block",
+			"if ($a) then\n  umask 077\nelse if ($b) then\n  umask 027\nendif\numask 022\n",
+			[]Statement{{Line: 2, Value: "077", Conditional: true}, {Line: 4, Value: "027", Conditional: true}, {Line: 6, Value: "022"}},
+		},
+		{
+			"nested if",
+			"if ($?prompt) then\n  if ($?tcsh) then\n    umask 077\n  endif\n  umask 027\nendif\numask 022\n",
+			[]Statement{{Line: 3, Value: "077", Conditional: true}, {Line: 5, Value: "027", Conditional: true}, {Line: 7, Value: "022"}},
+		},
+		{"one-line if", "if ( $uid == 0 ) umask 077\numask 022\n", []Statement{{Line: 1, Value: "077", Conditional: true}, {Line: 2, Value: "022"}}},
+		{"one-line if with nested parens", "if ( ($a) && ($b) ) umask 077\n", []Statement{{Line: 1, Value: "077", Conditional: true}}},
+		{"one-line if guards one command", "if ($a) echo x; umask 027\n", []Statement{{Line: 1, Value: "027"}}},
+		{"backquotes in the expression", "if ( `umask` == 0 ) then\n  umask 022\nendif\n", []Statement{{Line: 2, Value: "022", Conditional: true}}},
+		{
+			"foreach",
+			"foreach f (a b)\n  umask 027\nend\numask 022\n",
+			[]Statement{{Line: 2, Value: "027", Conditional: true}, {Line: 4, Value: "022"}},
+		},
+		{
+			"while",
+			"while ($i < 2)\n  umask 027\nend\n",
+			[]Statement{{Line: 2, Value: "027", Conditional: true}},
+		},
+		{
+			"switch",
+			"switch ($USER)\ncase root:\n  umask 077\n  breaksw\ndefault:\n  umask 027\nendsw\numask 022\n",
+			[]Statement{{Line: 3, Value: "077", Conditional: true}, {Line: 6, Value: "027", Conditional: true}, {Line: 8, Value: "022"}},
+		},
+		{"after &&", "test -d /x && umask 077\n", []Statement{{Line: 1, Value: "077", Conditional: true}}},
+		{"subshell", "(umask 077; touch x)\numask 027\n", []Statement{{Line: 1, Value: "077", Conditional: true}, {Line: 2, Value: "027"}}},
+		{"continuation", "umask \\\n  027\n", []Statement{{Line: 1, Value: "027"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, ParseCsh(strings.NewReader(tt.in)))
+		})
+	}
+}
+
+// Measured: the files are the stock defaults, FreeBSD 14.3 from the
+// release/14.3.0 tag of the source tree (bin/csh/dot.cshrc installs as
+// /root/.cshrc) and Rocky Linux 9 from the rockylinux:9 image (setup
+// 2.13.7-10.el9), 2026-12-12.
+func TestParseCshDistributionDefaults(t *testing.T) {
+	tests := []struct {
+		file string
+		want []Statement
+	}{
+		// csh reads the mask as octal whatever its leading digit
+		{"freebsd14-root-cshrc", []Statement{{Line: 19, Value: "22"}}},
+		// set in a non-login shell only when the umask is 0, as rocky9-bashrc
+		{"rocky9-csh.cshrc", []Statement{{Line: 7, Value: "022", Conditional: true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			f, err := os.Open("testdata/" + tt.file)
+			require.NoError(t, err)
+			defer f.Close()
+			assert.Equal(t, tt.want, ParseCsh(f))
+		})
+	}
+}
+
+// Synthetic: getcap record shapes; no target showed these.
+func TestParseLoginConf(t *testing.T) {
+	content := "# comment:umask=000:\\\n" +
+		"default:\\\n" +
+		"\t:path=/bin:\\\n" +
+		"\t:umask=022:\\\n" +
+		"\t:lang=C:\n" +
+		"\n" +
+		"staff|Staff users:\\\n" +
+		"\t:umask#027:tc=default:\n" +
+		"#	:umask=002:\\\n" +
+		"strict:umask=077:umask@:\n" +
+		"off:\\\n" +
+		"\t:umask@:\n" +
+		"other:\\\n" +
+		"\t:umaskx=1:\\\n" +
+		"\t:tc=default:\n"
+	assert.Equal(t, []ClassSetting{
+		{Class: "default", Line: 4, Value: "022"},
+		{Class: "staff", Line: 8, Value: "027"},
+		{Class: "strict", Line: 10, Value: "077"},
+	}, ParseLoginConf(strings.NewReader(content)))
+}
+
+// Measured: /etc/login.conf of FreeBSD 14.3, usr.bin/login/login.conf at the
+// release/14.3.0 tag of the source tree, 2026-12-12. Only the default class
+// sets a umask; the others that mention one are commented out.
+func TestParseLoginConfFreeBSD(t *testing.T) {
+	f, err := os.Open("testdata/freebsd14-login.conf")
+	require.NoError(t, err)
+	defer f.Close()
+	assert.Equal(t, []ClassSetting{{Class: "default", Line: 50, Value: "022"}}, ParseLoginConf(f))
+}
+
+// Synthetic: strtoq base-0 rules as FreeBSD's login_getcapnum applies them.
+func TestParseLoginConfNumber(t *testing.T) {
+	tests := []struct {
+		in   string
+		bits uint32
+	}{
+		{"022", 0o022},
+		{"0027", 0o027},
+		{"077", 0o077},
+		{"0", 0},
+		// no leading zero: decimal, so 22 is 0o26 and 27 is 0o33
+		{"22", 0o026},
+		{"27", 0o033},
+		{"0x12", 0o022},
+		{"0X1f", 0o037},
+		// strtoq stops at the first character that is not a digit
+		{"022abc", 0o022},
+		{"08", 0},
+		{"0x", 0},
+		// umask(2) keeps the permission bits
+		{"01022", 0o022},
+		{"65535", 0o777},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			m, err := ParseLoginConfNumber(tt.in)
+			require.NoError(t, err)
+			assert.Equal(t, tt.bits, m.Bits)
+			assert.False(t, m.Relative)
+		})
+	}
+
+	for _, in := range []string{"", "inherit", "infinity", "-1", "65536", "abc"} {
+		t.Run("rejects "+in, func(t *testing.T) {
+			_, err := ParseLoginConfNumber(in)
+			assert.Error(t, err)
+		})
+	}
+}
