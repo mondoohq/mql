@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	ecsservice "github.com/aws/aws-sdk-go-v2/service/ecs"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -243,4 +246,53 @@ func TestEcsContainerInstanceArgs(t *testing.T) {
 	}, "us-west-2", "123456789012")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"Owner": "team-a"}, args["tags"].Value)
+}
+
+// fakeEcsDescriber answers DescribeContainerInstances per cluster: an error,
+// the instance, or nothing.
+type fakeEcsDescriber struct {
+	errs  map[string]error
+	holds string
+	calls []string
+}
+
+func (f *fakeEcsDescriber) DescribeContainerInstances(_ context.Context, in *ecsservice.DescribeContainerInstancesInput, _ ...func(*ecsservice.Options)) (*ecsservice.DescribeContainerInstancesOutput, error) {
+	c := *in.Cluster
+	f.calls = append(f.calls, c)
+	if err := f.errs[c]; err != nil {
+		return nil, err
+	}
+	out := &ecsservice.DescribeContainerInstancesOutput{}
+	if c == f.holds {
+		out.ContainerInstances = []ecstypes.ContainerInstance{{ContainerInstanceArn: aws.String(in.ContainerInstances[0])}}
+	}
+	return out, nil
+}
+
+func TestFindEcsContainerInstanceSkipsFailingClusters(t *testing.T) {
+	ctx := context.Background()
+	const arn = "arn:aws:ecs:us-west-2:123456789012:container-instance/0123abcd"
+	throttled := errors.New("throttled")
+
+	t.Run("searching skips a failing cluster", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}, holds: "b"}
+		ci, err := findEcsContainerInstance(ctx, f, []string{"a", "b"}, arn, true)
+		require.NoError(t, err)
+		assert.Equal(t, arn, *ci.ContainerInstanceArn)
+		assert.Equal(t, []string{"a", "b"}, f.calls)
+	})
+	t.Run("searching reports the error when no cluster has it", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}}
+		_, err := findEcsContainerInstance(ctx, f, []string{"a", "b"}, arn, true)
+		require.ErrorIs(t, err, throttled)
+	})
+	t.Run("searching and absent everywhere is not found", func(t *testing.T) {
+		_, err := findEcsContainerInstance(ctx, &fakeEcsDescriber{}, []string{"a", "b"}, arn, true)
+		require.ErrorContains(t, err, "not found")
+	})
+	t.Run("a named cluster's error is returned", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}}
+		_, err := findEcsContainerInstance(ctx, f, []string{"a"}, arn, false)
+		require.ErrorIs(t, err, throttled)
+	})
 }
