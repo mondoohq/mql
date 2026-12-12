@@ -76,6 +76,11 @@ bicep.file @defaults("path") {
   // Variable declarations
   variables() []bicep.variable
   // Resource declarations
+  //
+  // Fails with a malformed-data error when the file ends inside an open
+  // bracket, brace, paren, triple-quoted string or block comment: everything
+  // after that point was read as part of it, so the declarations it holds are
+  // unknown. `bicep.resources` skips such a file and keeps the others.
   resources() []bicep.resource
   // Module references
   modules() []bicep.module

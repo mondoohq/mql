@@ -1790,3 +1790,22 @@ func TestParseBicep_NestedResourceDepthIsBounded(t *testing.T) {
 	}
 	assert.Equal(t, maxNestedResourceDepth, depth)
 }
+
+func TestParseBicep_UnterminatedConstructIsMalformed(t *testing.T) {
+	// Synthetic: files that end inside an open construct; no target showed this.
+	cases := map[string]string{
+		"open brace":            "resource a 'T@v' = {\n  name: 'a'\n\nresource b 'T@v' = {\n  name: 'b'\n}\n",
+		"open triple string":    "var s = '''\nnever closed\n",
+		"open block comment":    "param p string\n/* never closed\nresource b 'T@v' = {}\n",
+		"open interpolated arg": "var x = concat(\n'a'\n",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Error(t, parseBicep(src).malformed)
+		})
+	}
+
+	// Synthetic: balanced files, including delimiters inside strings and comments.
+	ok := "resource a 'T@v' = {\n  name: '{['\n  // }\n}\n/* { */\nvar u = '${replace(x, '(', '')}'\n"
+	assert.NoError(t, parseBicep(ok).malformed)
+}

@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/bicep/connection"
@@ -43,6 +45,12 @@ func (r *mqlBicep) resources() ([]any, error) {
 	var out []any
 	for _, f := range files {
 		rs, err := f.(*mqlBicepFile).resources()
+		if errors.Is(err, llx.ErrMalformedData) {
+			// One unreadable file must not hide the resources of every other
+			// file; its own error stays on bicep.file.resources.
+			log.Warn().Err(err).Msg("skipping resources of a file that does not parse")
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -177,8 +185,15 @@ func (f *mqlBicepFile) variables() ([]any, error) {
 	return createMqlVariables(f.MqlRuntime, f.Path.Data, f.getParsed().variables, f.resolver())
 }
 
+// resources fails with MalformedData when the file ends inside an open
+// construct: every declaration after it was read as part of that construct, so
+// the list would silently leave out resources the file declares.
 func (f *mqlBicepFile) resources() ([]any, error) {
-	return createMqlResources(f.MqlRuntime, f.Path.Data, f.getParsed().resources, f.resolver())
+	parsed := f.getParsed()
+	if parsed.malformed != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s: %w", f.Path.Data, parsed.malformed))
+	}
+	return createMqlResources(f.MqlRuntime, f.Path.Data, parsed.resources, f.resolver())
 }
 
 func (f *mqlBicepFile) modules() ([]any, error) {

@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,6 +23,11 @@ type parsedBicepFile struct {
 	imports     []parsedImport
 	extensions  []parsedExtension
 	metadata    map[string]string
+	// malformed is set when the file ends inside an open construct (an
+	// unclosed bracket, brace, paren, triple-quoted string or block comment).
+	// Everything after the construct's start was read as part of it, so the
+	// declarations the file holds past that point are unknown.
+	malformed error
 }
 
 type parsedParameter struct {
@@ -288,7 +294,10 @@ func parseBicep(content string) *parsedBicepFile {
 	// Blank out `/*…*/` comments before anything reads the source. Offsets and
 	// line numbers are preserved, so this is invisible to every consumer other
 	// than removing content that isn't part of the deployment.
-	content = stripBlockComments(content)
+	content, openComment := stripBlockCommentsState(content)
+	if openComment >= 0 {
+		result.malformed = fmt.Errorf("block comment opened at line %d is not closed", openComment)
+	}
 
 	// Target scope. A file without a `targetScope` statement deploys at
 	// resource group scope, which is Bicep's default.
@@ -303,6 +312,9 @@ func parseBicep(content string) *parsedBicepFile {
 	// the per-construct helpers receive the whole body rather than re-walking
 	// the raw line slice.
 	for _, stmt := range tokenizeBicep(content) {
+		if stmt.unterminated && result.malformed == nil {
+			result.malformed = fmt.Errorf("statement at line %d is not closed before the end of the file", stmt.startLine)
+		}
 		// The Decl helpers still operate on a line slice indexed from the
 		// start of the statement. Because `stmt.text` is already a complete
 		// construct, splitting it and starting at index 0 yields exactly the
@@ -1944,15 +1956,27 @@ func (s *scanState) feed(line string) {
 // whitespace, and an unbalanced delimiter inside a comment can no longer fool
 // the depth counter into consuming the rest of the file.
 func stripBlockComments(content string) string {
+	out, _ := stripBlockCommentsState(content)
+	return out
+}
+
+// stripBlockCommentsState is stripBlockComments that also reports the 1-based
+// line of a block comment still open at the end of the content, or -1 when
+// every comment closes.
+func stripBlockCommentsState(content string) (string, int) {
 	if !strings.Contains(content, "/*") {
-		return content
+		return content, -1
 	}
+	openAt := -1
 
 	out := []byte(content)
 	st := scanState{}
 	for i := 0; i < len(content); {
 		openBefore := st.inCmt
 		next := st.stepAt(content, i)
+		if !openBefore && st.inCmt {
+			openAt = i
+		}
 		if next <= i {
 			// Defensive: stepAt always advances, but a non-advancing step
 			// here would hang the scan on user-supplied input.
@@ -1968,7 +1992,10 @@ func stripBlockComments(content string) string {
 		}
 		i = next
 	}
-	return string(out)
+	if !st.inCmt {
+		return string(out), -1
+	}
+	return string(out), strings.Count(content[:openAt], "\n") + 1
 }
 
 // parseBicepObject takes the body of a Bicep object (text between the
