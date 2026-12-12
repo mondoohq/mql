@@ -2762,6 +2762,11 @@ haproxy.config.defaultsSection.options 13.19.1
 haproxy.config.defaultsSection.params 13.19.1
 haproxy.config.defaultsSection.retries 13.19.1
 haproxy.config.defaultsSection.timeouts 13.19.1
+haproxy.config.error 14.66.1
+haproxy.config.error.file 14.66.1
+haproxy.config.error.line 14.66.1
+haproxy.config.error.message 14.66.1
+haproxy.config.errors 14.66.1
 haproxy.config.file 13.19.1
 haproxy.config.files 13.19.1
 haproxy.config.frontend 13.19.1

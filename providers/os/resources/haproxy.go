@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/haproxy"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
@@ -138,6 +139,9 @@ type mqlHaproxyConfigInternal struct {
 
 	launchOnce    sync.Once
 	launchConfigs []string
+	// launchEnv is the environment haproxy started with, nil when it is
+	// not known.
+	launchEnv map[string]string
 }
 
 // haproxyConfPaths maps platform names/families to their default config
@@ -212,61 +216,6 @@ func (s *mqlHaproxyConfig) file() (*mqlFile, error) {
 	return f.(*mqlFile), nil
 }
 
-// reHaproxyGlob detects filepath glob meta-characters in `!includeglob` patterns.
-var reHaproxyGlob = regexp.MustCompile(`[*?\[]`)
-
-// expandHaproxyGlob walks the connection's filesystem to expand an
-// `!includeglob` pattern. Matches afero-backed layouts (serialized asset
-// snapshots, container FS) — filepath.Glob hits the host FS instead.
-func (s *mqlHaproxyConfig) expandHaproxyGlob(pattern string) ([]string, error) {
-	conn := s.MqlRuntime.Connection.(shared.Connection)
-
-	if !reHaproxyGlob.MatchString(pattern) {
-		return []string{pattern}, nil
-	}
-
-	segments := strings.Split(pattern, "/")
-	var paths []string
-	if segments[0] == "" {
-		paths = []string{"/"}
-	} else {
-		paths = []string{segments[0]}
-	}
-
-	afs := &afero.Afero{Fs: conn.FileSystem()}
-
-	for _, segment := range segments[1:] {
-		if !reHaproxyGlob.MatchString(segment) {
-			for i := range paths {
-				paths[i] = filepath.Join(paths[i], segment)
-			}
-			continue
-		}
-		var nuPaths []string
-		for _, path := range paths {
-			files, err := afs.ReadDir(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					continue
-				}
-				return nil, err
-			}
-			for j := range files {
-				name := files[j].Name()
-				ok, err := filepath.Match(segment, name)
-				if err != nil {
-					return nil, err
-				}
-				if ok {
-					nuPaths = append(nuPaths, filepath.Join(path, name))
-				}
-			}
-		}
-		paths = nuPaths
-	}
-	return paths, nil
-}
-
 // initHaproxyConfigGlobal lets `haproxy.config.global { ... }` resolve via the
 // parent's global accessor. Without this, the dotted form instantiates an
 // empty husk (the resource name `haproxy.config.global` shadows the field
@@ -301,18 +250,18 @@ func (s *mqlHaproxyConfig) loadedConfigFiles() []string {
 		conn := s.MqlRuntime.Connection.(shared.Connection)
 		afs := &afero.Afero{Fs: conn.FileSystem()}
 
-		unit := haproxyServiceLaunch(afs, systemdDropInDirs(s.MqlRuntime, afs))
+		unit, unitEnv := haproxyServiceLaunch(afs, systemdDropInDirs(s.MqlRuntime, afs))
 		pidFile := unit.PidFile
 		if pidFile == "" {
 			pidFile = defaultHaproxyPidFile
 		}
-		configs := haproxyProcessConfigs(afs, pidFile)
+		configs, env := haproxyProcessConfigs(afs, pidFile)
 		if len(configs) == 0 {
 			// No pid file: haproxy -db (the official image) writes none.
-			configs = haproxyLaunchConfigs(s.MqlRuntime)
+			configs, env = haproxyLaunchConfigs(s.MqlRuntime)
 		}
 		if len(configs) == 0 {
-			configs = unit.Configs
+			configs, env = unit.Configs, unitEnv
 		}
 
 		var files []string
@@ -324,27 +273,43 @@ func (s *mqlHaproxyConfig) loadedConfigFiles() []string {
 			files = append(files, expandHaproxyConfigArg(afs, p)...)
 		}
 		s.launchConfigs = files
+		s.launchEnv = haproxyParseEnv(env)
 	})
 	return s.launchConfigs
 }
 
-// haproxyServiceLaunch reads haproxy.service, its drop-ins and its
-// environment files and returns the arguments ExecStart= passes.
-func haproxyServiceLaunch(afs *afero.Afero, dirs systemd.DropInDirs) haproxy.LaunchArgs {
-	argv := systemdServiceArgv(afs, dirs, "haproxy.service")
-	if len(argv) == 0 {
-		return haproxy.LaunchArgs{}
+// haproxyParseEnv returns the environment haproxy reads its configuration
+// with, given the environment of the process or service. The variables
+// haproxy sets for itself once it runs are left out.
+func haproxyParseEnv(env map[string]string) map[string]string {
+	if env == nil {
+		return nil
 	}
-	return haproxy.ParseLaunchArgs(argv[1:])
+	out := maps.Clone(env)
+	for _, k := range haproxy.RuntimeEnvVars {
+		delete(out, k)
+	}
+	return out
+}
+
+// haproxyServiceLaunch reads haproxy.service, its drop-ins and its
+// environment files and returns the arguments ExecStart= passes and the
+// environment the service runs with.
+func haproxyServiceLaunch(afs *afero.Afero, dirs systemd.DropInDirs) (haproxy.LaunchArgs, map[string]string) {
+	argv, env := systemdServiceLaunch(afs, dirs, "haproxy.service")
+	if len(argv) == 0 {
+		return haproxy.LaunchArgs{}, nil
+	}
+	return haproxy.ParseLaunchArgs(argv[1:]), env
 }
 
 // haproxyProcessConfigs returns the `-f` arguments of the running haproxy
-// process recorded in pidFile, or nil when it isn't running or its command
-// line can't be read.
-func haproxyProcessConfigs(afs *afero.Afero, pidFile string) []string {
+// process recorded in pidFile, and its environment when it can be read. It
+// returns nil when haproxy isn't running or its command line can't be read.
+func haproxyProcessConfigs(afs *afero.Afero, pidFile string) ([]string, map[string]string) {
 	data, err := afs.ReadFile(pidFile)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	// A pid file can list several pids (the master first, then workers or
 	// old processes during a reload). They all run with the same `-f`
@@ -362,17 +327,25 @@ func haproxyProcessConfigs(afs *afero.Afero, pidFile string) []string {
 		if len(argv) == 0 || !strings.Contains(filepath.Base(argv[0]), "haproxy") {
 			continue
 		}
-		if configs := haproxy.ParseLaunchArgs(argv[1:]).Configs; len(configs) > 0 {
-			return configs
+		configs := haproxy.ParseLaunchArgs(argv[1:]).Configs
+		if len(configs) == 0 {
+			continue
 		}
+		// /proc/<pid>/environ is readable by the process's user and root.
+		var env map[string]string
+		if rawEnv, err := afs.ReadFile(filepath.Join("/proc", pid, "environ")); err == nil {
+			env = serverlaunch.ParseEnviron(rawEnv)
+		}
+		return configs, env
 	}
-	return nil
+	return nil, nil
 }
 
 // haproxyLaunch recognizes haproxy's processes: the program is named
 // haproxy (or a versioned build such as haproxy27).
 var haproxyLaunch = serverLaunchSpec{
 	Names: []string{"haproxy"},
+	Env:   true,
 	IsServer: func(argv []string) bool {
 		return strings.Contains(filepath.Base(argv[0]), "haproxy")
 	},
@@ -380,8 +353,9 @@ var haproxyLaunch = serverLaunchSpec{
 
 // haproxyLaunchConfigs returns the `-f` arguments, made absolute, of the
 // running haproxy master found in /proc, or of the haproxy a scanned image
-// starts. It returns nil when neither names a configuration.
-func haproxyLaunchConfigs(runtime *plugin.Runtime) []string {
+// starts, with its environment when it is known. It returns nil when
+// neither names a configuration.
+func haproxyLaunchConfigs(runtime *plugin.Runtime) ([]string, map[string]string) {
 	for _, l := range findServerLaunches(runtime, haproxyLaunch) {
 		configs := haproxy.ParseLaunchArgs(l.Argv[1:]).Configs
 		if len(configs) == 0 {
@@ -390,9 +364,9 @@ func haproxyLaunchConfigs(runtime *plugin.Runtime) []string {
 		for i := range configs {
 			configs[i] = l.resolve(configs[i])
 		}
-		return configs
+		return configs, l.Env
 	}
-	return nil
+	return nil, nil
 }
 
 // expandHaproxyConfigArg turns one `-f` argument into files: a directory
@@ -419,10 +393,10 @@ func expandHaproxyConfigArg(afs *afero.Afero, p string) []string {
 	return files
 }
 
-// parse runs the HAProxy parser against the configured file and every
-// file pulled in through `!include` / `!includeglob`. When the file is the
-// first one haproxy itself loads (see loadedConfigFiles), the other files
-// passed with `-f` are parsed after it, in haproxy's load order.
+// parse reads the configuration the way the installed haproxy would: the
+// file asked for and, when it is the first file the running haproxy loads,
+// the other files haproxy loads after it, with the environment haproxy
+// started with.
 func (s *mqlHaproxyConfig) parse(file *mqlFile) error {
 	s.lock.Lock()
 	defer s.lock.Unlock()
@@ -436,44 +410,66 @@ func (s *mqlHaproxyConfig) parse(file *mqlFile) error {
 
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	afs := conn.FileSystem()
-
 	openFn := func(path string) (io.ReadCloser, error) {
 		return afs.Open(path)
 	}
-	globFn := func(pattern string) ([]string, error) {
-		return s.expandHaproxyGlob(pattern)
+
+	paths := []string{file.Path.Data}
+	opts := &haproxy.ParseOptions{
+		Version: s.haproxyVersion(),
+		Build:   s.haproxyBuild,
+	}
+	if launch := s.loadedConfigFiles(); len(launch) > 0 && launch[0] == file.Path.Data {
+		paths = launch
+		if env := s.launchEnv; env != nil {
+			opts.Env = func(name string) (string, bool) {
+				v, ok := env[name]
+				return v, ok
+			}
+		}
 	}
 
-	// Always parse the primary file first so its `!include` directives
-	// can pull in their dependencies and the resulting Section.File
-	// values match the directives' source.
-	primary := file.Path.Data
-	cfg, err := haproxy.ParseFiles(primary, openFn, globFn)
+	cfg, err := haproxy.ParseFiles(paths, openFn, opts)
 	if err != nil {
 		s.cfg = &haproxy.Config{}
 		s.markParseErrors(err)
 		return err
 	}
-
-	var extra []string
-	if launch := s.loadedConfigFiles(); len(launch) > 0 && launch[0] == primary {
-		extra = launch[1:]
-	}
-	for _, p := range extra {
-		sub, perr := haproxy.ParseFiles(p, openFn, globFn)
-		if perr != nil {
-			// Don't abort on a single bad file: record it and continue
-			// so the rest of the config still surfaces.
-			cfg.Errors = append(cfg.Errors, haproxy.ParseError{File: p, Msg: perr.Error()})
-			continue
-		}
-		cfg.Sections = append(cfg.Sections, sub.Sections...)
-		cfg.Files = append(cfg.Files, sub.Files...)
-		cfg.Errors = append(cfg.Errors, sub.Errors...)
-	}
-
 	s.cfg = cfg
 	return nil
+}
+
+// haproxyVersion returns the version of the installed haproxy, or "" when
+// it can't be found. Conditional blocks that test the version need it.
+func (s *mqlHaproxyConfig) haproxyVersion() string {
+	o, err := NewResource(s.MqlRuntime, "haproxy", map[string]*llx.RawData{})
+	if err != nil {
+		return ""
+	}
+	v := o.(*mqlHaproxy).GetVersion()
+	if v.Error != nil {
+		return ""
+	}
+	return v.Data
+}
+
+// haproxyBuild runs `haproxy -vv` for the conditional blocks that test the
+// build (feature(), openssl_version_atleast(), ...). It returns nil when the
+// command can't run.
+func (s *mqlHaproxyConfig) haproxyBuild() *haproxy.BuildInfo {
+	conn := s.MqlRuntime.Connection.(shared.Connection)
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return nil
+	}
+	cmd, err := conn.RunCommand("haproxy -vv 2>&1")
+	if err != nil || cmd.ExitStatus != 0 {
+		return nil
+	}
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil
+	}
+	return haproxy.ParseBuildInfo(string(data))
 }
 
 func (s *mqlHaproxyConfig) markParseErrors(err error) {
@@ -489,6 +485,27 @@ func (s *mqlHaproxyConfig) markParseErrors(err error) {
 	s.Peers = errVal
 	s.Sections = errVal
 	s.Files = errVal
+	s.Errors = errVal
+}
+
+func (s *mqlHaproxyConfig) errors(file *mqlFile) ([]any, error) {
+	if err := s.parse(file); err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(s.cfg.Errors))
+	for i, e := range s.cfg.Errors {
+		o, err := CreateResource(s.MqlRuntime, "haproxy.config.error", map[string]*llx.RawData{
+			"__id":    llx.StringData(fmt.Sprintf("%s#error%d", s.__id, i)),
+			"file":    llx.StringData(e.File),
+			"line":    llx.IntData(int64(e.Line)),
+			"message": llx.StringData(e.Msg),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, o)
+	}
+	return res, nil
 }
 
 func (s *mqlHaproxyConfig) files(file *mqlFile) ([]any, error) {

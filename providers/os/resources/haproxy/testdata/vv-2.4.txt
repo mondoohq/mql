@@ -1,0 +1,57 @@
+HAProxy version 2.4.36-3b892c605 2026/07/03 - https://haproxy.org/
+Status: End of life - please upgrade to branch 2.6 or newer.
+Known bugs: http://www.haproxy.org/bugs/bugs-2.4.36.html
+Running on: Linux 7.0.14-linuxkit #1 SMP PREEMPT Mon Nov 16 18:31:34 UTC 2026 aarch64
+Build options :
+  TARGET  = linux-glibc
+  CPU     = generic
+  CC      = cc
+  CFLAGS  = -O2 -g -Wall -Wextra -Wdeclaration-after-statement -fwrapv -Wno-address-of-packed-member -Wno-unused-label -Wno-sign-compare -Wno-unused-parameter -Wno-clobbered -Wno-missing-field-initializers -Wno-cast-function-type -Wtype-limits -Wshift-negative-value -Wshift-overflow=2 -Wduplicated-cond -Wnull-dereference -Wno-deprecated-declarations
+  OPTIONS = USE_PCRE2=1 USE_PCRE2_JIT=1 USE_GETADDRINFO=1 USE_OPENSSL=1 USE_LUA=1 USE_PROMEX=1
+  DEBUG   = 
+
+Feature list : -51DEGREES +ACCEPT4 +BACKTRACE -CLOSEFROM +CPU_AFFINITY +CRYPT_H -DEVICEATLAS +DL +EPOLL -EVPORTS +FUTEX +GETADDRINFO -KQUEUE +LIBCRYPT +LINUX_SPLICE +LINUX_TPROXY +LUA -MEMORY_PROFILING +NETFILTER +NS -OBSOLETE_LINKER +OPENSSL -OT -PCRE +PCRE2 +PCRE2_JIT -PCRE_JIT +POLL +PRCTL -PRIVATE_CACHE -PROCCTL +PROMEX -PTHREAD_PSHARED -QUIC +RT +SLZ -STATIC_PCRE -STATIC_PCRE2 -SYSTEMD +TFO +THREAD +THREAD_DUMP +TPROXY -WURFL -ZLIB
+
+Default settings :
+  bufsize = 16384, maxrewrite = 1024, maxpollevents = 200
+
+Built with multi-threading support (MAX_THREADS=64, default=14).
+Built with OpenSSL version : OpenSSL 3.5.6 7 Apr 2026
+Running on OpenSSL version : OpenSSL 3.5.6 7 Apr 2026
+OpenSSL library supports TLS extensions : yes
+OpenSSL library supports SNI : yes
+OpenSSL library supports : TLSv1.0 TLSv1.1 TLSv1.2 TLSv1.3
+Built with Lua version : Lua 5.3.6
+Built with the Prometheus exporter as a service
+Built with network namespace support.
+Built with libslz for stateless compression.
+Compression algorithms supported : identity("identity"), deflate("deflate"), raw-deflate("deflate"), gzip("gzip")
+Built with transparent proxy support using: IP_TRANSPARENT IPV6_TRANSPARENT IP_FREEBIND
+Built with PCRE2 version : 10.46 2025-08-27
+PCRE2 library supports JIT : yes
+Encrypted password support via crypt(3): yes
+Built with gcc compiler version 14.2.0
+
+Available polling systems :
+      epoll : pref=300,  test result OK
+       poll : pref=200,  test result OK
+     select : pref=150,  test result OK
+Total: 3 (3 usable), will use epoll.
+
+Available multiplexer protocols :
+(protocols marked as <default> cannot be specified using 'proto' keyword)
+              h2 : mode=HTTP       side=FE|BE     mux=H2       flags=HTX|CLEAN_ABRT|HOL_RISK|NO_UPG
+            fcgi : mode=HTTP       side=BE        mux=FCGI     flags=HTX|HOL_RISK|NO_UPG
+       <default> : mode=HTTP       side=FE|BE     mux=H1       flags=HTX
+              h1 : mode=HTTP       side=FE|BE     mux=H1       flags=HTX|NO_UPG
+       <default> : mode=TCP        side=FE|BE     mux=PASS     flags=
+            none : mode=TCP        side=FE|BE     mux=PASS     flags=NO_UPG
+
+Available services : prometheus-exporter
+Available filters :
+	[SPOE] spoe
+	[CACHE] cache
+	[FCGI] fcgi-app
+	[COMP] compression
+	[TRACE] trace
+

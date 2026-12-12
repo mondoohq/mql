@@ -1,31 +1,33 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package haproxy parses HAProxy configuration files.
+// Package haproxy parses HAProxy configuration files the way haproxy's
+// readcfgfile() (src/cfgparse.c) reads them:
 //
-// The grammar is line-oriented:
+//   - Each physical line is one directive. HAProxy has no line
+//     continuation: a trailing `\` is an argument of its own.
+//   - Leading whitespace is skipped, so indentation carries no meaning. A
+//     line whose first word is a section keyword (global, defaults,
+//     frontend, backend, listen, resolvers, userlist, peers, mailers,
+//     cache, program, ring, http-errors, fcgi-app, crt-store, log-forward,
+//     log-profile, traces, acme, namespace_list) starts a new section.
+//   - `#` outside quotes starts a comment. `"..."` and `'...'` quote, and a
+//     backslash escapes outside single quotes (see splitLine).
+//   - Inside double quotes, `$VAR` and `${VAR}` are replaced by the value of
+//     an environment variable, when ParseOptions says what the environment
+//     is.
+//   - `.if`, `.elif`, `.else` and `.endif` (HAProxy 2.4+) keep or drop the
+//     lines they enclose, and `.diag`, `.notice`, `.warning` and `.alert`
+//     print messages. None of them is a directive.
+//   - A line that starts with `[` names a scope for error messages.
 //
-//   - A section starts when a line begins (column 0, no indentation) with one
-//     of the recognized section keywords: global, defaults, frontend, backend,
-//     listen, resolvers, userlist, peers, mailers, cache, program, ring,
-//     http-errors, fcgi-app, crt-store, ruleset.
-//   - All subsequent lines until the next section header belong to that
-//     section as directives. By convention they are indented, but indentation
-//     is not enforced — HAProxy itself does not require it.
-//   - `#` starts a comment that extends to end-of-line. A `#` inside a quoted
-//     string is treated as part of the string.
-//   - A trailing `\` continues the line to the next physical line, joining
-//     them with a single space.
-//   - `"..."` and `'...'` quote arguments. Backslash escapes are honored
-//     inside double quotes.
-//   - `!include <path>` and `!includeglob <pattern>` (HAProxy 2.4+) pull in
-//     additional config files. Include paths are resolved relative to the
-//     directory of the file containing the directive when not absolute.
+// Several files (every `-f` argument) are read in order, and each one ends
+// the section that was open.
 //
-// The parser is lenient: it collects non-fatal issues (unknown section
-// keywords, unbalanced quotes, missing include targets) in Config.Errors
-// rather than aborting, so callers can extract as much structure as
-// possible from imperfect configs.
+// The parser is lenient: it collects non-fatal issues (unbalanced quotes,
+// unbalanced conditional blocks, conditions it cannot evaluate) in
+// Config.Errors rather than aborting, so callers can extract as much
+// structure as possible from imperfect configs.
 package haproxy
 
 import (
@@ -33,7 +35,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"strings"
 )
 
@@ -42,28 +43,30 @@ import (
 // above any realistic HAProxy config.
 const maxConfigBytes = 10 << 20
 
-// knownSections is the set of section keywords recognized as starting a
-// new section. Anything else appearing in column 0 is reported as a parse
-// error but kept as a directive of the previous section so audits can
-// still see it.
+// knownSections is the set of section keywords haproxy registers
+// (REGISTER_CONFIG_SECTION in its sources, 3.2). A line whose first word is
+// one of them starts a new section, whatever its indentation.
 var knownSections = map[string]bool{
-	"global":      true,
-	"defaults":    true,
-	"frontend":    true,
-	"backend":     true,
-	"listen":      true,
-	"resolvers":   true,
-	"userlist":    true,
-	"peers":       true,
-	"mailers":     true,
-	"cache":       true,
-	"program":     true,
-	"ring":        true,
-	"http-errors": true,
-	"fcgi-app":    true,
-	"crt-store":   true,
-	"ruleset":     true,
-	"traces":      true,
+	"global":         true,
+	"defaults":       true,
+	"frontend":       true,
+	"backend":        true,
+	"listen":         true,
+	"resolvers":      true,
+	"userlist":       true,
+	"peers":          true,
+	"mailers":        true,
+	"cache":          true,
+	"program":        true,
+	"ring":           true,
+	"http-errors":    true,
+	"fcgi-app":       true,
+	"crt-store":      true,
+	"log-forward":    true,
+	"log-profile":    true,
+	"traces":         true,
+	"acme":           true,
+	"namespace_list": true,
 }
 
 // Section is a parsed top-level block in an HAProxy config.
@@ -121,398 +124,327 @@ func (e ParseError) Error() string {
 
 // Config is the result of parsing one or more HAProxy config files.
 type Config struct {
-	// Sections holds every section in source order, with `!include`d files
-	// expanded in place where the include directive appeared.
+	// Sections holds every section in source order.
 	Sections []Section
-	// Files lists every file visited (root first, then includes in the
-	// order they were expanded).
+	// Files lists every file read, in order.
 	Files []string
-	// Errors collects non-fatal parse errors from every visited file.
+	// Errors collects non-fatal parse errors from every file.
 	Errors []ParseError
 }
 
 // OpenFunc reads the content of a config file for ParseFiles.
 type OpenFunc func(path string) (io.ReadCloser, error)
 
-// GlobFunc expands an `!includeglob` pattern into absolute file paths.
-// If nil, ParseFiles falls back to filepath.Glob (which only works
-// against the real filesystem).
-type GlobFunc func(pattern string) ([]string, error)
-
-// Parse parses a single config file's content. The filename is used for
-// error reporting and stored on each section/directive; it does not have
-// to exist on disk. The returned error wraps any collected ParseErrors;
-// the *Config is returned even on error so lenient callers can inspect it.
+// Parse parses a single config file's content without knowing anything
+// about the haproxy that reads it. The filename is used for error
+// reporting and stored on each section/directive; it does not have to
+// exist on disk. The returned error wraps any collected ParseErrors; the
+// *Config is returned even on error so lenient callers can inspect it.
 func Parse(filename string, r io.Reader) (*Config, error) {
-	cfg := &Config{}
-	if err := parseOne(filename, r, cfg); err != nil {
-		return cfg, err
-	}
+	return ParseWithOptions(filename, r, nil)
+}
+
+// ParseWithOptions is Parse for a haproxy described by opts.
+func ParseWithOptions(filename string, r io.Reader, opts *ParseOptions) (*Config, error) {
+	cfg := &Config{Files: []string{filename}}
+	p := newFileParser(cfg, opts)
+	p.parse(filename, r)
 	if len(cfg.Errors) > 0 {
 		return cfg, errorList(cfg.Errors)
 	}
 	return cfg, nil
 }
 
-// ParseFiles reads rootPath, parses it, and recursively expands every
-// `!include` and `!includeglob` directive encountered.
-//
-// Include paths that are relative resolve against the directory of the
-// file containing the include directive (matching HAProxy's behavior).
-// A missing or unreadable root file returns an error; errors in
-// transitively included files are collected in Config.Errors but do not
-// stop parsing.
-func ParseFiles(rootPath string, open OpenFunc, glob GlobFunc) (*Config, error) {
+// ParseFiles reads and parses the given files in order, as haproxy reads
+// its `-f` arguments. The first file must open: it is the configuration
+// asked for, and an error opening it is returned. A later file that does
+// not open is recorded in Config.Errors.
+func ParseFiles(paths []string, open OpenFunc, opts *ParseOptions) (*Config, error) {
 	if open == nil {
 		return nil, errors.New("haproxy.ParseFiles: open function is required")
 	}
 	cfg := &Config{}
-	visited := map[string]bool{}
-	if err := parseFileRecursive(rootPath, open, glob, cfg, visited); err != nil {
-		return cfg, err
+	p := newFileParser(cfg, opts)
+	for i, path := range paths {
+		r, err := open(path)
+		if err != nil {
+			if i == 0 {
+				return cfg, fmt.Errorf("open %s: %w", path, err)
+			}
+			cfg.Errors = append(cfg.Errors, ParseError{File: path, Msg: err.Error()})
+			continue
+		}
+		cfg.Files = append(cfg.Files, path)
+		func() {
+			defer r.Close()
+			p.parse(path, r)
+		}()
 	}
 	return cfg, nil
 }
 
-func parseFileRecursive(path string, open OpenFunc, glob GlobFunc, cfg *Config, visited map[string]bool) error {
-	if visited[path] {
-		// Avoid cycles from configs that include themselves.
-		return nil
-	}
-	visited[path] = true
-	cfg.Files = append(cfg.Files, path)
-
-	r, err := open(path)
-	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
-	}
-	defer r.Close()
-
-	// We can't expand includes after the fact because they must appear in
-	// section order. Walk lines, build sections, and recurse on includes
-	// as we encounter them at the top level.
-	return parseStreamWithIncludes(path, r, open, glob, cfg, visited)
+// fileParser holds what carries over from one file to the next.
+type fileParser struct {
+	cfg  *Config
+	opts *ParseOptions
+	cond condEvaluator
 }
 
-func parseOne(filename string, r io.Reader, cfg *Config) error {
-	// No include expansion — used by the public Parse for single-file callers.
-	return parseStreamWithIncludes(filename, r, nil, nil, cfg, nil)
+func newFileParser(cfg *Config, opts *ParseOptions) *fileParser {
+	return &fileParser{cfg: cfg, opts: opts, cond: condEvaluator{opts: opts}}
 }
 
-func parseStreamWithIncludes(filename string, r io.Reader, open OpenFunc, glob GlobFunc, cfg *Config, visited map[string]bool) error {
-	lines, errs := readLogicalLines(r)
+func (p *fileParser) errorf(file string, line int, format string, args ...any) {
+	p.cfg.Errors = append(p.cfg.Errors, ParseError{File: file, Line: line, Msg: fmt.Sprintf(format, args...)})
+}
+
+// parse reads one file. A section ends with the file.
+func (p *fileParser) parse(filename string, r io.Reader) {
+	lines, errs := readLines(r)
 	for _, e := range errs {
 		e.File = filename
-		cfg.Errors = append(cfg.Errors, e)
+		p.cfg.Errors = append(p.cfg.Errors, e)
 	}
 
 	var cur *Section
 	flush := func() {
 		if cur != nil {
-			cfg.Sections = append(cfg.Sections, *cur)
+			p.cfg.Sections = append(p.cfg.Sections, *cur)
 			cur = nil
 		}
 	}
-
-	prefix := filepath.Dir(filename)
+	var conds condStack
+	ctx := lineContext{opts: p.opts, file: filename}
 
 	for _, ln := range lines {
-		// Detect column-0 directives. Indented lines (any leading whitespace)
-		// belong to the current section regardless of the keyword.
-		head, rest := firstToken(ln.text)
-		if head == "" {
+		text := strings.TrimLeft(ln.text, " \t\v\f")
+		if text == "" {
+			continue
+		}
+		if text[0] == '[' {
+			// A scope declaration, `[name]` alone on its line.
 			continue
 		}
 
-		// `!include` / `!includeglob` work at the top level. They behave
-		// like a section-flushing operation: complete the current section,
-		// recurse, then continue collecting into a fresh section after the
-		// include returns.
-		if !ln.indented && (head == "!include" || head == "!includeglob") {
-			if open == nil {
-				cfg.Errors = append(cfg.Errors, ParseError{
-					File: filename,
-					Line: ln.line,
-					Msg:  fmt.Sprintf("%s is only supported with ParseFiles", head),
-				})
-				continue
-			}
-			args, _, perr := splitArgs(rest)
-			if perr != "" {
-				cfg.Errors = append(cfg.Errors, ParseError{File: filename, Line: ln.line, Msg: perr})
-			}
-			if len(args) != 1 {
-				cfg.Errors = append(cfg.Errors, ParseError{
-					File: filename, Line: ln.line,
-					Msg: fmt.Sprintf("%s expects exactly one argument, got %d", head, len(args)),
-				})
-				continue
-			}
-			pattern := args[0]
-			if !filepath.IsAbs(pattern) {
-				pattern = filepath.Join(prefix, pattern)
-			}
-			flush()
-			var paths []string
-			if head == "!includeglob" {
-				expanded, err := expandGlob(pattern, glob)
-				if err != nil {
-					cfg.Errors = append(cfg.Errors, ParseError{File: filename, Line: ln.line, Msg: fmt.Sprintf("glob %q: %v", pattern, err)})
-					continue
-				}
-				paths = expanded
-			} else {
-				paths = []string{pattern}
-			}
-			for _, p := range paths {
-				if err := parseFileRecursive(p, open, glob, cfg, visited); err != nil {
-					cfg.Errors = append(cfg.Errors, ParseError{File: filename, Line: ln.line, Msg: err.Error()})
-				}
-			}
+		ctx.line = ln.line
+		args, unresolved, perr := splitLine(text, &ctx)
+		if perr != "" {
+			p.errorf(filename, ln.line, "%s", perr)
+		}
+		if len(args) == 0 {
+			continue
+		}
+		head := args[0]
+
+		if strings.HasPrefix(head, ".") && p.conditional(filename, ln.line, text, head, args[1:], unresolved, &conds) {
+			continue
+		}
+		if !conds.active() {
 			continue
 		}
 
-		// A column-0 known-section keyword opens a new section.
-		if !ln.indented && knownSections[head] {
+		// `.diag`, `.notice`, `.warning` and `.alert` print a message. An
+		// alert stops haproxy, so the configuration does not load.
+		switch head {
+		case ".alert":
+			p.errorf(filename, ln.line, "the configuration stops haproxy here: %s", text)
+			continue
+		case ".diag", ".notice", ".warning":
+			continue
+		case "!include", "!includeglob":
+			// haproxy has no include directive: it rejects the line as an
+			// unknown keyword and does not start. Files are added with -f.
+			p.errorf(filename, ln.line, "unknown keyword '%s': haproxy does not start with this configuration", head)
+		}
+
+		if knownSections[head] {
 			flush()
-			args, _, perr := splitArgs(rest)
-			if perr != "" {
-				cfg.Errors = append(cfg.Errors, ParseError{File: filename, Line: ln.line, Msg: perr})
-			}
 			s := Section{
 				Type:      head,
 				File:      filename,
 				StartLine: ln.line,
 				EndLine:   ln.line,
-				Raw:       ln.raw,
+				Raw:       ln.text,
 			}
-			// Pull out the section name and `from <name>` inheritance if
-			// present. The grammar is: <type> [<name>] [from <other>].
-			i := 0
-			if i < len(args) && args[i] != "from" {
-				s.Name = args[i]
-				i++
+			// The grammar is: <type> [<name>] [from <other>].
+			rest := args[1:]
+			if len(rest) > 0 && rest[0] != "from" {
+				s.Name = rest[0]
+				rest = rest[1:]
 			}
-			if i+1 < len(args) && args[i] == "from" {
-				s.Inherits = args[i+1]
+			if len(rest) > 1 && rest[0] == "from" {
+				s.Inherits = rest[1]
 			}
-			// Anything past the recognized header tokens stays in the
-			// section's raw text but isn't otherwise modeled.
+			ctx.section = s.Name
+			if ctx.section == "" {
+				ctx.section = head
+			}
 			cur = &s
 			continue
 		}
 
-		// Anything else is a directive of the current section. If we don't
-		// have a current section (text before any header), drop it but
-		// record an error so the user can find their mistake.
+		// Text before any section header is not part of a section.
 		if cur == nil {
-			cfg.Errors = append(cfg.Errors, ParseError{
-				File: filename, Line: ln.line,
-				Msg: fmt.Sprintf("directive %q outside any section", head),
-			})
+			p.errorf(filename, ln.line, "directive %q outside any section", head)
 			continue
 		}
 
-		args, _, perr := splitArgs(rest)
-		if perr != "" {
-			cfg.Errors = append(cfg.Errors, ParseError{File: filename, Line: ln.line, Msg: perr})
+		if cur.Type == "global" && head == "ssl-server-verify" && len(args) > 1 {
+			p.cond.serverVerifyNone = args[1] == "none"
 		}
 		cur.Directives = append(cur.Directives, Directive{
 			Name: head,
-			Args: args,
+			Args: args[1:],
 			Line: ln.line,
 			File: filename,
-			Raw:  ln.raw,
+			Raw:  ln.text,
 		})
 		cur.EndLine = ln.line
-		cur.Raw += "\n" + ln.raw
+		cur.Raw += "\n" + ln.text
 	}
 	flush()
-	return nil
+
+	if n := len(conds.levels); n > 0 {
+		p.errorf(filename, conds.lines[n-1], "missing .endif for .if")
+	}
 }
 
-// logicalLine is one source line after comment-stripping and trailing-`\`
-// continuation handling.
-type logicalLine struct {
-	text     string // content with leading whitespace preserved, comments removed
-	raw      string // raw source text (with continuations joined by a space)
-	line     int    // 1-based line number of the first physical line
-	indented bool   // true when the first character of text is whitespace
+// conditional handles the .if, .elif, .else and .endif lines the way
+// readcfgfile() does, and reports whether the line was one of them.
+func (p *fileParser) conditional(file string, line int, raw, head string, words []string, unresolved bool, c *condStack) bool {
+	top := func() condState { return c.levels[len(c.levels)-1] }
+	set := func(s condState) { c.levels[len(c.levels)-1] = s }
+
+	switch head {
+	case ".if":
+		if len(c.levels) >= maxNestedConds-1 {
+			p.errorf(file, line, "too many nested '.if', max is %d", maxNestedConds)
+			return true
+		}
+		c.lines = append(c.lines, line)
+		if len(c.levels) > 0 && top().dropping() {
+			c.levels = append(c.levels, condIfSkip)
+			return true
+		}
+		if p.evaluate(file, line, raw, head, words, unresolved) {
+			c.levels = append(c.levels, condIfTake)
+		} else {
+			c.levels = append(c.levels, condIfDrop)
+		}
+	case ".elif":
+		if len(c.levels) == 0 {
+			p.errorf(file, line, "'.elif' with no matching '.if'")
+			return true
+		}
+		switch {
+		case top() == condElseTake || top() == condElseDrop:
+			p.errorf(file, line, "'.elif' after '.else' is not permitted")
+		case top().branchTaken():
+			set(condElifSkip)
+		case p.evaluate(file, line, raw, head, words, unresolved):
+			set(condElifTake)
+		default:
+			set(condElifDrop)
+		}
+	case ".else":
+		if len(c.levels) == 0 {
+			p.errorf(file, line, "'.else' with no matching '.if'")
+			return true
+		}
+		switch {
+		case top() == condElseTake || top() == condElseDrop:
+			p.errorf(file, line, "'.else' after '.else' is not permitted")
+		case top().branchTaken():
+			set(condElseDrop)
+		default:
+			set(condElseTake)
+		}
+	case ".endif":
+		if len(c.levels) == 0 {
+			p.errorf(file, line, "'.endif' with no matching '.if'")
+			return true
+		}
+		c.levels = c.levels[:len(c.levels)-1]
+		c.lines = c.lines[:len(c.lines)-1]
+	default:
+		return false
+	}
+	return true
 }
 
-// readLogicalLines reads r into logical lines. Trailing `\` continues a
-// line, joining the next physical line to it with a single space.
-// Comments (`#` outside quotes) are stripped after continuation handling
-// so a `#` on a continuation line is still recognized.
-func readLogicalLines(r io.Reader) ([]logicalLine, []ParseError) {
+// evaluate decides whether the branch of a .if or .elif line is taken. A
+// condition that cannot be decided, because it depends on a variable,
+// version or build feature the scan could not read, is not taken and is
+// recorded as an error. Messages quote the line as written, raw, never the
+// expanded words, which can hold values of the environment.
+func (p *fileParser) evaluate(file string, line int, raw, head string, words []string, unresolved bool) bool {
+	raw = strings.TrimSpace(raw)
+	if unresolved {
+		p.errorf(file, line, "cannot evaluate '%s': the environment haproxy starts with is not known", raw)
+		return false
+	}
+	if p.opts.versionBefore("2.6") && len(words) > 1 {
+		// Before haproxy 2.6 the condition is the first word only, and
+		// any other word is an error.
+		p.errorf(file, line, "unexpected argument %d for '%s' in '%s'", 2, head, raw)
+		words = words[:1]
+	}
+	v, err := p.cond.evalCondition(words)
+	if err != nil {
+		p.errorf(file, line, "%s in '%s'", err.Error(), raw)
+		return false
+	}
+	if v == triUnknown {
+		p.errorf(file, line, "cannot evaluate '%s': it depends on the haproxy version or build, which is not known", raw)
+		return false
+	}
+	return v == triTrue
+}
+
+// physicalLine is one line of a file.
+type physicalLine struct {
+	text string // the line, cut at the first CR or LF
+	line int    // 1-based line number
+}
+
+// readLines reads r into lines. Like haproxy, it ends a line at a CR.
+func readLines(r io.Reader) ([]physicalLine, []ParseError) {
 	scanner := bufio.NewScanner(io.LimitReader(r, maxConfigBytes))
 	// Allow long lines — HAProxy ACL lists can be lengthy.
 	scanner.Buffer(make([]byte, 64*1024), 1<<20)
 
-	var lines []logicalLine
+	var lines []physicalLine
 	var errs []ParseError
-
-	physical := 0
-	var pending string
-	var pendingStart int
-
+	n := 0
 	for scanner.Scan() {
-		physical++
-		raw := scanner.Text()
-
-		// Continuation: a single trailing backslash (not inside quotes)
-		// joins this line with the next. We use a simple heuristic — strip
-		// trailing whitespace, then check for `\` — which is what HAProxy
-		// itself does.
-		trimmedRight := strings.TrimRight(raw, " \t")
-		if strings.HasSuffix(trimmedRight, `\`) && !endsWithEscapedBackslash(trimmedRight) {
-			seg := strings.TrimSuffix(trimmedRight, `\`)
-			if pending == "" {
-				pendingStart = physical
-				pending = seg
-			} else {
-				pending += " " + strings.TrimSpace(seg)
-			}
-			continue
+		n++
+		text := scanner.Text()
+		if i := strings.IndexByte(text, '\r'); i >= 0 {
+			text = text[:i]
 		}
-
-		var lineText string
-		var lineNum int
-		if pending != "" {
-			lineText = pending + " " + strings.TrimSpace(raw)
-			lineNum = pendingStart
-			pending = ""
-		} else {
-			lineText = raw
-			lineNum = physical
-		}
-
-		// Strip comments. `#` outside quotes ends the line.
-		stripped, perr := stripComment(lineText)
-		if perr != "" {
-			errs = append(errs, ParseError{Line: lineNum, Msg: perr})
-		}
-
-		// Skip blank lines (after comment strip).
-		if strings.TrimSpace(stripped) == "" {
-			continue
-		}
-
-		indented := len(stripped) > 0 && (stripped[0] == ' ' || stripped[0] == '\t')
-		lines = append(lines, logicalLine{
-			text:     stripped,
-			raw:      lineText,
-			line:     lineNum,
-			indented: indented,
-		})
+		lines = append(lines, physicalLine{text: text, line: n})
 	}
-
-	// A trailing continuation with no following line is treated as the
-	// final logical line so it isn't silently dropped.
-	if pending != "" {
-		stripped, perr := stripComment(pending)
-		if perr != "" {
-			errs = append(errs, ParseError{Line: pendingStart, Msg: perr})
-		}
-		if strings.TrimSpace(stripped) != "" {
-			lines = append(lines, logicalLine{
-				text:     stripped,
-				raw:      pending,
-				line:     pendingStart,
-				indented: len(stripped) > 0 && (stripped[0] == ' ' || stripped[0] == '\t'),
-			})
-		}
-	}
-
 	if err := scanner.Err(); err != nil {
-		errs = append(errs, ParseError{Line: physical, Msg: err.Error()})
+		errs = append(errs, ParseError{Line: n, Msg: err.Error()})
 	}
-
 	return lines, errs
 }
 
-// endsWithEscapedBackslash reports whether s ends with an even-length run
-// of backslashes — i.e. the trailing `\` is itself escaped and should
-// NOT be treated as a line continuation.
-func endsWithEscapedBackslash(s string) bool {
-	n := 0
-	for i := len(s) - 1; i >= 0 && s[i] == '\\'; i-- {
-		n++
-	}
-	return n%2 == 0
+// splitArgs splits s into arguments without expanding variables. See
+// splitLine.
+func splitArgs(s string) ([]string, int, string) {
+	args, _, perr := splitLine(s, nil)
+	return args, len(s), perr
 }
 
-// stripComment removes a `#`-introduced comment from a line, taking
-// quotes into account. Returns the trimmed text and an error string if
-// the line ended with an unterminated quote.
-func stripComment(s string) (string, string) {
-	var quote byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote == 0 && (c == '"' || c == '\''):
-			quote = c
-		case c == '\\' && quote != '\'' && i+1 < len(s):
-			// Skip the escaped char outside single quotes, so `\#` and
-			// `\"` are neither a comment nor a quote.
-			i++
-		case quote != 0 && c == quote:
-			quote = 0
-		case quote == 0 && c == '#':
-			return s[:i], ""
-		}
-	}
-	if quote != 0 {
-		return s, fmt.Sprintf("unterminated %c quote", quote)
-	}
-	return s, ""
-}
-
-// firstToken splits a directive line into its first token and the rest.
-// The split respects quoting — a quoted first token is unwrapped — but
-// preserves the rest of the line verbatim so splitArgs can re-tokenize
-// it consistently. Leading whitespace is dropped.
-func firstToken(s string) (string, string) {
-	s = strings.TrimLeft(s, " \t")
-	if s == "" {
-		return "", ""
-	}
-	// Quoted first token.
-	if s[0] == '"' || s[0] == '\'' {
-		q := s[0]
-		var buf strings.Builder
-		i := 1
-		for i < len(s) {
-			c := s[i]
-			if c == '\\' && q == '"' && i+1 < len(s) {
-				buf.WriteByte(s[i+1])
-				i += 2
-				continue
-			}
-			if c == q {
-				return buf.String(), strings.TrimLeft(s[i+1:], " \t")
-			}
-			buf.WriteByte(c)
-			i++
-		}
-		return buf.String(), ""
-	}
-	// Unquoted: token ends at first whitespace.
-	for i := 0; i < len(s); i++ {
-		if s[i] == ' ' || s[i] == '\t' {
-			return s[:i], strings.TrimLeft(s[i+1:], " \t")
-		}
-	}
-	return s, ""
-}
-
-// splitArgs splits the argument portion of a directive into a slice the
-// way haproxy's own tokenizer does: parse_line() in src/tools.c (haproxy
-// 2.2 and later, https://github.com/haproxy/haproxy/blob/v3.2.0/src/tools.c#L6174)
-// and the loop in readcfgfile() in src/cfgparse.c before that
+// splitLine splits one line into its words the way haproxy's tokenizer
+// does: parse_line() in src/tools.c (haproxy 2.2 and later,
+// https://github.com/haproxy/haproxy/blob/v3.2.0/src/tools.c#L6174) and the
+// loop in readcfgfile() in src/cfgparse.c before that
 // (https://git.haproxy.org/?p=haproxy-1.8.git;a=blob;f=src/cfgparse.c;hb=v1.8.31#l7350).
 //
 //   - Unescaped whitespace outside quotes separates arguments.
+//   - `#` outside quotes starts a comment.
 //   - `"` and `'` open and close quoting anywhere in a word and are
 //     removed, so `a"b c"d` is the single argument `ab cd`.
 //   - Inside single quotes everything is literal, backslashes included.
@@ -521,21 +453,39 @@ func firstToken(s string) (string, string) {
 //     gives the byte NN, and `\$` gives `$` inside double quotes only. Any
 //     other backslash is kept as is (`\1` stays `\1`, and `\$` outside
 //     double quotes stays `\$`).
+//   - Inside double quotes `$NAME` and `${NAME}` give the value of the
+//     variable, `${NAME[*]}` splits it into one argument per word, and
+//     `${NAME-default}` gives default when NAME is not set. `.FILE`,
+//     `.LINE` and `.SECTION` name the current file, line and section. A
+//     variable that is not set gives nothing; when it is followed by the
+//     closing quote, the quote and the spaces after it are skipped too, so
+//     the next word joins the same argument, as in haproxy.
 //
-// haproxy 1.8 decodes the same set. Environment variables (`"${VAR}"`)
-// are not expanded, since the scanned haproxy's environment is unknown.
-// Returns the args, the number of bytes consumed, and an error string for
-// an unterminated quote or an invalid `\x` sequence.
-func splitArgs(s string) ([]string, int, string) {
-	var args []string
+// With a nil ctx, or a ctx that doesn't know a variable, the reference is
+// kept as written and unresolved is true. perr describes an unterminated
+// quote, an invalid `\x` sequence or an invalid variable reference.
+func splitLine(s string, ctx *lineContext) (args []string, unresolved bool, perr string) {
 	var buf strings.Builder
 	var quote byte // '"' or '\'' while inside quotes
-	var perr string
 	inArg := false
+	setErr := func(msg string) {
+		if perr == "" {
+			perr = msg
+		}
+	}
+	endArg := func() {
+		if inArg {
+			args = append(args, buf.String())
+			buf.Reset()
+			inArg = false
+		}
+	}
 	i, n := 0, len(s)
 	for i < n {
 		c := s[i]
 		switch {
+		case c == '#' && quote == 0:
+			i = n
 		case (c == '"' || c == '\'') && (quote == 0 || quote == c):
 			inArg = true
 			if quote == 0 {
@@ -547,17 +497,59 @@ func splitArgs(s string) ([]string, int, string) {
 		case c == '\\' && quote != '\'':
 			inArg = true
 			b, width, ok := decodeEscape(s[i:], quote == '"')
-			if !ok && perr == "" {
-				perr = `invalid or incomplete '\x' sequence`
+			if !ok {
+				setErr(`invalid or incomplete '\x' sequence`)
 			}
 			buf.WriteByte(b)
 			i += width
-		case quote == 0 && isSpace(c):
-			if inArg {
-				args = append(args, buf.String())
-				buf.Reset()
-				inArg = false
+		case c == '$' && quote == '"':
+			name, wordExpand, def, hasDef, width, verr := readVariable(s[i:])
+			if verr != "" {
+				setErr(verr)
+				buf.WriteString(s[i : i+width])
+				inArg = true
+				i += width
+				continue
 			}
+			value, state := "", varUnknown
+			if ctx != nil {
+				value, state = ctx.lookup(name)
+			}
+			if hasDef && ctx != nil && ctx.opts.versionBefore("2.6") {
+				// `${NAME-default}` arrived in haproxy 2.6.
+				setErr("unmatched brace in environment variable name")
+			}
+			if state == varUnset && hasDef {
+				value, state = def, varSet
+			}
+			switch state {
+			case varUnknown:
+				unresolved = true
+				inArg = true
+				buf.WriteString(s[i : i+width])
+				i += width
+			case varSet:
+				i += width
+				for j := 0; j < len(value); j++ {
+					if wordExpand && isSpace(value[j]) {
+						endArg()
+						continue
+					}
+					inArg = true
+					buf.WriteByte(value[j])
+				}
+			case varUnset:
+				i += width
+				if i < n && s[i] == '"' {
+					i++
+					for i < n && isSpace(s[i]) {
+						i++
+					}
+					quote = 0
+				}
+			}
+		case quote == 0 && isSpace(c):
+			endArg()
 			i++
 		default:
 			inArg = true
@@ -566,12 +558,10 @@ func splitArgs(s string) ([]string, int, string) {
 		}
 	}
 	if quote != 0 {
-		return args, i, fmt.Sprintf("unterminated %c quote", quote)
+		return args, unresolved, fmt.Sprintf("unterminated %c quote", quote)
 	}
-	if inArg {
-		args = append(args, buf.String())
-	}
-	return args, i, perr
+	endArg()
+	return args, unresolved, perr
 }
 
 // decodeEscape decodes the backslash sequence at the start of s (s[0] is
@@ -623,19 +613,6 @@ func hexVal(c byte) (byte, bool) {
 // isSpace matches C's isspace(), which haproxy uses to separate arguments.
 func isSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r'
-}
-
-func expandGlob(pattern string, glob GlobFunc) ([]string, error) {
-	if glob != nil {
-		return glob(pattern)
-	}
-	// A literal path with no glob meta-characters is returned verbatim so
-	// callers see a missing-file error at the open step rather than a
-	// silent skip.
-	if !strings.ContainsAny(pattern, "*?[") {
-		return []string{pattern}, nil
-	}
-	return filepath.Glob(pattern)
 }
 
 // errorList aggregates multiple ParseError values into a single error.

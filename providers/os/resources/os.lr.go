@@ -209,6 +209,7 @@ const (
 	ResourceFrrRoutingRule                                 string = "frr.routingRule"
 	ResourceHaproxy                                        string = "haproxy"
 	ResourceHaproxyConfig                                  string = "haproxy.config"
+	ResourceHaproxyConfigError                             string = "haproxy.config.error"
 	ResourceHaproxyConfigSection                           string = "haproxy.config.section"
 	ResourceHaproxyConfigGlobal                            string = "haproxy.config.global"
 	ResourceHaproxyConfigDefaultsSection                   string = "haproxy.config.defaultsSection"
@@ -1690,6 +1691,10 @@ func init() {
 		"haproxy.config": {
 			Init:   initHaproxyConfig,
 			Create: createHaproxyConfig,
+		},
+		"haproxy.config.error": {
+			// to override args, implement: initHaproxyConfigError(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHaproxyConfigError,
 		},
 		"haproxy.config.section": {
 			// to override args, implement: initHaproxyConfigSection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -8876,6 +8881,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"haproxy.config.sections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfig).GetSections()).ToDataRes(types.Array(types.Resource("haproxy.config.section")))
+	},
+	"haproxy.config.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfig).GetErrors()).ToDataRes(types.Array(types.Resource("haproxy.config.error")))
+	},
+	"haproxy.config.error.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigError).GetFile()).ToDataRes(types.String)
+	},
+	"haproxy.config.error.line": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigError).GetLine()).ToDataRes(types.Int)
+	},
+	"haproxy.config.error.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigError).GetMessage()).ToDataRes(types.String)
 	},
 	"haproxy.config.section.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigSection).GetType()).ToDataRes(types.String)
@@ -33526,6 +33543,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"haproxy.config.sections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaproxyConfig).Sections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfig).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.error.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigError).__id, ok = v.Value.(string)
+		return
+	},
+	"haproxy.config.error.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigError).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.error.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigError).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.error.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigError).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"haproxy.config.section.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -79113,6 +79150,7 @@ type mqlHaproxyConfig struct {
 	Userlists plugin.TValue[[]any]
 	Peers     plugin.TValue[[]any]
 	Sections  plugin.TValue[[]any]
+	Errors    plugin.TValue[[]any]
 }
 
 // createHaproxyConfig creates a new instance of this resource
@@ -79376,6 +79414,81 @@ func (c *mqlHaproxyConfig) GetSections() *plugin.TValue[[]any] {
 
 		return c.sections(vargFile.Data)
 	})
+}
+
+func (c *mqlHaproxyConfig) GetErrors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Errors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("haproxy.config", c.__id, "errors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.errors(vargFile.Data)
+	})
+}
+
+// mqlHaproxyConfigError for the haproxy.config.error resource
+type mqlHaproxyConfigError struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHaproxyConfigErrorInternal it will be used here
+	File    plugin.TValue[string]
+	Line    plugin.TValue[int64]
+	Message plugin.TValue[string]
+}
+
+// createHaproxyConfigError creates a new instance of this resource
+func createHaproxyConfigError(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHaproxyConfigError{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("haproxy.config.error", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHaproxyConfigError) MqlName() string {
+	return "haproxy.config.error"
+}
+
+func (c *mqlHaproxyConfigError) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHaproxyConfigError) GetFile() *plugin.TValue[string] {
+	return &c.File
+}
+
+func (c *mqlHaproxyConfigError) GetLine() *plugin.TValue[int64] {
+	return &c.Line
+}
+
+func (c *mqlHaproxyConfigError) GetMessage() *plugin.TValue[string] {
+	return &c.Message
 }
 
 // mqlHaproxyConfigSection for the haproxy.config.section resource

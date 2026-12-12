@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 )
@@ -148,9 +149,17 @@ func TestHaproxyServiceLaunch_IgnoresUnpassedConfD(t *testing.T) {
 		"/etc/haproxy/haproxy.cfg":            "global\n",
 		"/etc/haproxy/conf.d/legacy.cfg":      "frontend legacy_unloaded\n\tbind *:9999\n",
 	})
-	got := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	got, env := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
 	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg"}, got.Configs)
 	assert.Equal(t, "/run/haproxy.pid", got.PidFile)
+	// The unit's Environment= is the environment haproxy reads its
+	// configuration with; the commented lines of /etc/default/haproxy add
+	// nothing.
+	assert.Equal(t, map[string]string{
+		"CONFIG":    "/etc/haproxy/haproxy.cfg",
+		"PIDFILE":   "/run/haproxy.pid",
+		"EXTRAOPTS": "-S /run/haproxy-master.sock",
+	}, env)
 }
 
 func TestHaproxyServiceLaunch_DropInAndDefaults(t *testing.T) {
@@ -159,10 +168,14 @@ func TestHaproxyServiceLaunch_DropInAndDefaults(t *testing.T) {
 		"/etc/default/haproxy":                                "EXTRAOPTS=\"-f /etc/haproxy/conf.d\"\n",
 		"/etc/systemd/system/haproxy.service.d/override.conf": "[Service]\nEnvironment=CONFIG=/srv/lb.cfg\n",
 	})
-	got := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	got, env := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
 	assert.Equal(t, []string{"/srv/lb.cfg", "/etc/haproxy/conf.d"}, got.Configs)
+	assert.Equal(t, "/srv/lb.cfg", env["CONFIG"])
+	assert.Equal(t, "-f /etc/haproxy/conf.d", env["EXTRAOPTS"])
 
-	assert.Empty(t, haproxyServiceLaunch(writeHaproxyFS(t, nil), systemd.AllDropInDirs).Configs)
+	got, env = haproxyServiceLaunch(writeHaproxyFS(t, nil), systemd.AllDropInDirs)
+	assert.Empty(t, got.Configs)
+	assert.Nil(t, env)
 }
 
 func TestHaproxyProcessConfigs(t *testing.T) {
@@ -172,11 +185,36 @@ func TestHaproxyProcessConfigs(t *testing.T) {
 		"/run/stale.pid":      "4242\n",
 		"/proc/4242/cmdline":  "/usr/sbin/sshd\x00-f\x00/etc/ssh/sshd_config\x00",
 		"/run/garbage.pid":    "not-a-pid\n",
+		"/proc/22176/environ": "LANG=C\x00TLS_MIN=TLSv1.2\x00HAPROXY_MWORKER=1\x00",
+		"/run/noenv.pid":      "5150\n",
+		"/proc/5150/cmdline":  "haproxy\x00-f\x00/srv/lb.cfg\x00",
 	})
-	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg", "/etc/haproxy/conf.d"}, haproxyProcessConfigs(afs, "/run/haproxy.pid"))
-	assert.Nil(t, haproxyProcessConfigs(afs, "/run/stale.pid"))
-	assert.Nil(t, haproxyProcessConfigs(afs, "/run/garbage.pid"))
-	assert.Nil(t, haproxyProcessConfigs(afs, "/run/missing.pid"))
+	configs, env := haproxyProcessConfigs(afs, "/run/haproxy.pid")
+	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg", "/etc/haproxy/conf.d"}, configs)
+	assert.Equal(t, map[string]string{"LANG": "C", "TLS_MIN": "TLSv1.2", "HAPROXY_MWORKER": "1"}, env)
+
+	// An environment that can't be read is not known, rather than empty.
+	configs, env = haproxyProcessConfigs(afs, "/run/noenv.pid")
+	assert.Equal(t, []string{"/srv/lb.cfg"}, configs)
+	assert.Nil(t, env)
+
+	for _, pidFile := range []string{"/run/stale.pid", "/run/garbage.pid", "/run/missing.pid"} {
+		configs, env = haproxyProcessConfigs(afs, pidFile)
+		assert.Nil(t, configs, pidFile)
+		assert.Nil(t, env, pidFile)
+	}
+}
+
+func TestHaproxyParseEnv(t *testing.T) {
+	// Synthetic: the variables haproxy exports once it runs were not set
+	// while it read the configuration.
+	assert.Nil(t, haproxyParseEnv(nil))
+	assert.Equal(t, map[string]string{"TLS_MIN": "TLSv1.2"}, haproxyParseEnv(map[string]string{
+		"TLS_MIN":           "TLSv1.2",
+		"HAPROXY_MWORKER":   "1",
+		"HAPROXY_LOCALPEER": "lb1",
+		"HAPROXY_CFGFILES":  "/etc/haproxy/haproxy.cfg",
+	}))
 }
 
 func TestExpandHaproxyConfigArg(t *testing.T) {
@@ -197,8 +235,10 @@ func TestHaproxyServiceLaunch_TypeLevelDropIn(t *testing.T) {
 		"/lib/systemd/system/haproxy.service":   ubuntu2404HaproxyService,
 		"/etc/systemd/system/service.d/zz.conf": "[Service]\nEnvironment=CONFIG=/srv/lb.cfg\n",
 	})
-	assert.Equal(t, []string{"/srv/lb.cfg"}, haproxyServiceLaunch(afs, systemd.AllDropInDirs).Configs)
-	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg"}, haproxyServiceLaunch(afs, systemd.DropInDirsForVersion(241, false)).Configs)
+	got, _ := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	assert.Equal(t, []string{"/srv/lb.cfg"}, got.Configs)
+	got, _ = haproxyServiceLaunch(afs, systemd.DropInDirsForVersion(241, false))
+	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg"}, got.Configs)
 }
 
 func TestDropInDirsOnDisk(t *testing.T) {
@@ -266,4 +306,94 @@ func TestHaproxyBindCertFiles(t *testing.T) {
 	files, err = haproxyBindCertFiles(afs, ":443 ssl crt @web/site", "/etc/haproxy/certs")
 	require.NoError(t, err)
 	assert.Empty(t, files)
+}
+
+// Synthetic: the scan reads the configuration the way the installed haproxy
+// does. The unit's environment decides the .if branches and fills "${...}",
+// the version decides version_atleast(), and the conf.d directory the unit
+// passes with -f is read after the main file.
+func TestHaproxyConfigConditionsAndEnvironment(t *testing.T) {
+	rt, _ := mockRuntime(t, debianPlatform, map[string]string{
+		"/lib/systemd/system/haproxy.service": `[Service]
+Environment="CONFIG=/etc/haproxy/haproxy.cfg" "TLS_MIN=TLSv1.2" "PUBLIC_PORT=8443"
+ExecStart=/usr/sbin/haproxy -Ws -f $CONFIG -f /etc/haproxy/conf.d -p /run/haproxy.pid
+`,
+		"/etc/haproxy/haproxy.cfg": `global
+.if version_atleast(2.5)
+    nbthread 4
+.else
+    nbproc 4
+.endif
+frontend www
+    bind ":${PUBLIC_PORT}" ssl crt /etc/haproxy/site.pem ssl-min-ver "${TLS_MIN}"
+.if defined(LEGACY_CLIENTS)
+    bind :8444 ssl crt /etc/haproxy/site.pem ssl-min-ver TLSv1.0
+.endif
+`,
+		"/etc/haproxy/conf.d/10-app.cfg": "backend app\n    server s1 10.0.0.1:80 check\n",
+	}, map[string]string{
+		"haproxy -v 2>&1": "HAProxy version 2.8.5-1ubuntu3 2024/04/01 - https://haproxy.org/\n",
+	})
+
+	o, err := NewResource(rt, "haproxy.config", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	conf := o.(*mqlHaproxyConfig)
+	require.Equal(t, "/etc/haproxy/haproxy.cfg", conf.GetFile().Data.Path.Data)
+
+	global := conf.GetGlobal()
+	require.NoError(t, global.Error)
+	assert.Equal(t, int64(4), global.Data.GetNbthread().Data)
+	assert.Equal(t, int64(0), global.Data.GetNbproc().Data)
+
+	frontends := conf.GetFrontends()
+	require.NoError(t, frontends.Error)
+	require.Len(t, frontends.Data, 1)
+	binds := frontends.Data[0].(*mqlHaproxyConfigFrontend).GetBinds()
+	require.NoError(t, binds.Error)
+	require.Len(t, binds.Data, 1, "LEGACY_CLIENTS is not set, so the TLSv1.0 listener is not loaded")
+	bind := binds.Data[0].(*mqlHaproxyConfigBind)
+	assert.Equal(t, int64(8443), bind.GetPort().Data)
+	assert.Equal(t, "TLSv1.2", bind.GetSslMinVer().Data)
+
+	backends := conf.GetBackends()
+	require.NoError(t, backends.Error)
+	require.Len(t, backends.Data, 1)
+	assert.Equal(t, "app", backends.Data[0].(*mqlHaproxyConfigBackend).GetName().Data)
+
+	errs := conf.GetErrors()
+	require.NoError(t, errs.Error)
+	assert.Empty(t, errs.Data)
+}
+
+// Synthetic: with neither a running haproxy, a unit nor a binary, the
+// environment and version are not known. The undecided conditions are
+// reported in errors, quoting the line as written.
+func TestHaproxyConfigErrorsReportUndecidedConditions(t *testing.T) {
+	rt, _ := mockRuntime(t, debianPlatform, map[string]string{
+		"/etc/haproxy/haproxy.cfg": `global
+.if defined(LEGACY_CLIENTS)
+    ssl-default-bind-options ssl-min-ver TLSv1.0
+.endif
+.if version_atleast(2.5)
+    nbthread 4
+.endif
+`,
+	}, nil)
+	o, err := NewResource(rt, "haproxy.config", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	conf := o.(*mqlHaproxyConfig)
+
+	errs := conf.GetErrors()
+	require.NoError(t, errs.Error)
+	require.Len(t, errs.Data, 2)
+	first := errs.Data[0].(*mqlHaproxyConfigError)
+	assert.Equal(t, "/etc/haproxy/haproxy.cfg", first.GetFile().Data)
+	assert.Equal(t, int64(2), first.GetLine().Data)
+	assert.Contains(t, first.GetMessage().Data, "'.if defined(LEGACY_CLIENTS)'")
+	assert.Contains(t, errs.Data[1].(*mqlHaproxyConfigError).GetMessage().Data, "version or build")
+
+	global := conf.GetGlobal()
+	require.NoError(t, global.Error)
+	assert.Empty(t, global.Data.GetSslDefaultBindOptions().Data)
+	assert.Equal(t, int64(0), global.Data.GetNbthread().Data)
 }
