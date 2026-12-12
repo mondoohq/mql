@@ -630,3 +630,47 @@ func TestGatherMapValueNestedMergesBounded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "AWS::S3::Bucket", scalarValue(v))
 }
+
+// Synthetic: CloudFormation reads templates as YAML 1.1, so plain yes/no/on/off
+// are booleans and a plain 0.5 is a number; quoted and explicitly tagged
+// values stay strings, and so do mapping keys.
+func TestPropertiesReadAsYAML11(t *testing.T) {
+	tpl := loadTemplateFromString(t, `Resources:
+  B:
+    Type: AWS::S3::Bucket
+    Properties:
+      Enabled: yes
+      Disabled: Off
+      Quoted: 'yes'
+      DoubleQuoted: "no"
+      Tagged: !!str on
+      Ratio: 0.5
+      QuotedRatio: '0.5'
+      Exponent: 0.5e3
+      Version: 2010-09-09
+      Zero: 0
+      Word: yesterday
+      Anchored: &a on
+      Aliased: *a
+      List: [yes, 'no', 0.25]
+      yes: key-stays
+      Sub: !Sub "x"
+`)
+	props := resourcesByName(t, tpl)["B"].Properties.Data
+	assert.Equal(t, true, props["Enabled"])
+	assert.Equal(t, false, props["Disabled"])
+	assert.Equal(t, "yes", props["Quoted"])
+	assert.Equal(t, "no", props["DoubleQuoted"])
+	assert.Equal(t, "on", props["Tagged"])
+	assert.Equal(t, 0.5, props["Ratio"])
+	assert.Equal(t, "0.5", props["QuotedRatio"])
+	assert.Equal(t, 500.0, props["Exponent"])
+	assert.Equal(t, "2010-09-09", props["Version"])
+	assert.Equal(t, 0.0, props["Zero"])
+	assert.Equal(t, "yesterday", props["Word"])
+	assert.Equal(t, true, props["Anchored"])
+	assert.Equal(t, true, props["Aliased"])
+	assert.Equal(t, []any{true, "no", 0.25}, props["List"])
+	assert.Equal(t, "key-stays", props["yes"])
+	assert.Equal(t, map[string]any{"Fn::Sub": "x"}, props["Sub"])
+}

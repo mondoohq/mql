@@ -129,15 +129,9 @@ func (r *mqlCloudformationTemplate) extractDict(section cft.Section) (map[string
 		return nil, nil
 	}
 
-	_, parameters, err := gatherMapValue(template.Node.Content[0], string(section))
-	if err != nil && status.Code(err) == codes.NotFound {
-		return nil, nil
-	}
-	if err != nil {
+	parameters, err := sectionBody(template, section)
+	if err != nil || parameters == nil {
 		return nil, err
-	}
-	if !isEvenMappingNode(parameters) {
-		return nil, nil
 	}
 
 	result := make(map[string]any)
@@ -203,30 +197,131 @@ func sectionMemberID(name string, contentIndex int) string {
 	return fmt.Sprintf("%s/%d", name, contentIndex/2)
 }
 
+// sectionBody returns the body of a top-level template section: nil for a
+// section that is absent or declared empty (`Outputs:` with nothing under it),
+// the mapping for a well-formed one, and a MalformedData error for a section
+// written as anything other than a mapping (`Resources: []`). Reporting such a
+// section as empty would pass every policy on a template CloudFormation itself
+// rejects.
+func sectionBody(template cft.Template, section cft.Section) (*yaml.Node, error) {
+	if template.Node == nil || len(template.Node.Content) == 0 {
+		return nil, nil
+	}
+	_, body, err := gatherMapValue(template.Node.Content[0], string(section))
+	if err != nil && status.Code(err) == codes.NotFound {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	body = resolveAlias(body)
+	if body == nil || (body.Kind == yaml.ScalarNode && body.ShortTag() == "!!null") {
+		return nil, nil
+	}
+	if !isEvenMappingNode(body) {
+		return nil, llx.MalformedData(fmt.Errorf("the %s section of the template is not a mapping (line %d)", section, body.Line))
+	}
+	return body, nil
+}
+
+// sectionMember is one entry of a Resources or Outputs section.
+type sectionMember struct {
+	key, value *yaml.Node
+	// id is unique within the section, also for duplicate logical IDs and
+	// for the entries of different Fn::ForEach loops.
+	id string
+}
+
+const forEachPrefix = "Fn::ForEach::"
+
+// maxForEachDepth bounds nested Fn::ForEach loops. CloudFormation allows five
+// levels; the bound only keeps a hand-built tree from recursing without end.
+const maxForEachDepth = 32
+
+// maxSectionMembers bounds the entries one section lists. CloudFormation
+// accepts at most 500 resources and 200 outputs, so a section past this is
+// not a template CloudFormation would deploy.
+const maxSectionMembers = 5000
+
+// sectionMembers lists the entries of a Resources or Outputs section. An
+// `Fn::ForEach::<Loop>` entry (AWS::LanguageExtensions) is a loop, not an
+// entry: its third item is the template of the entries the loop creates, keyed
+// by a logical ID that contains the loop variable (`Bucket${Name}`). Those
+// template entries are listed in its place, with the logical ID as written, so
+// policies see the resource type and properties every expanded copy shares. A
+// loop that is not shaped like one (three items, a mapping last) is listed as
+// an ordinary entry.
+//
+// A loop body reached a second time (through a YAML alias) is listed once:
+// following it again would let nested loops of aliases multiply the list
+// exponentially. A section with more than maxSectionMembers entries is a
+// MalformedData error.
+func sectionMembers(body *yaml.Node) ([]sectionMember, error) {
+	var out []sectionMember
+	visited := map[*yaml.Node]struct{}{}
+	var walk func(n *yaml.Node, prefix string, depth int) error
+	walk = func(n *yaml.Node, prefix string, depth int) error {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, value := n.Content[i], n.Content[i+1]
+			id := prefix + sectionMemberID(key.Value, i)
+			if strings.HasPrefix(key.Value, forEachPrefix) && depth < maxForEachDepth {
+				if tmpl := forEachTemplate(value); tmpl != nil {
+					if _, seen := visited[tmpl]; seen {
+						continue
+					}
+					visited[tmpl] = struct{}{}
+					if err := walk(tmpl, id+"/", depth+1); err != nil {
+						return err
+					}
+					continue
+				}
+			}
+			if len(out) >= maxSectionMembers {
+				return llx.MalformedData(fmt.Errorf("the section declares more than %d entries", maxSectionMembers))
+			}
+			out = append(out, sectionMember{key: key, value: value, id: id})
+		}
+		return nil
+	}
+	if err := walk(body, "", 0); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// forEachTemplate returns the output template of an Fn::ForEach loop body
+// `[Identifier, Collection, {OutputKey: OutputValue}]`, or nil when the body
+// is not shaped like one.
+func forEachTemplate(n *yaml.Node) *yaml.Node {
+	n = resolveAlias(n)
+	if n == nil || n.Kind != yaml.SequenceNode || len(n.Content) != 3 {
+		return nil
+	}
+	tmpl := resolveAlias(n.Content[2])
+	if !isEvenMappingNode(tmpl) {
+		return nil
+	}
+	return tmpl
+}
+
 func (x *mqlCloudformationResource) id() (string, error) {
 	return x.Name.Data, nil
 }
 
 func (r *mqlCloudformationTemplate) resources() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.CloudformationConnection)
-	template := conn.CftTemplate()
-	if template.Node == nil || len(template.Node.Content) == 0 {
-		return nil, nil
-	}
-	_, resources, err := gatherMapValue(template.Node.Content[0], string(cft.Resources))
-	if err != nil && status.Code(err) == codes.NotFound {
-		return nil, nil
-	} else if err != nil {
+	resources, err := sectionBody(conn.CftTemplate(), cft.Resources)
+	if err != nil || resources == nil {
 		return nil, err
-	}
-	if !isEvenMappingNode(resources) {
-		return nil, nil
 	}
 
 	result := make([]any, 0)
-	for i := 0; i < len(resources.Content); i += 2 {
-		keyNode := resources.Content[i]
-		valueNode := resources.Content[i+1]
+	members, err := sectionMembers(resources)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
+		keyNode := member.key
+		valueNode := member.value
 
 		resourceType := ""
 		resourceCondition := ""
@@ -313,7 +408,7 @@ func (r *mqlCloudformationTemplate) resources() ([]any, error) {
 		}
 
 		pkg, err := CreateResource(r.MqlRuntime, "cloudformation.resource", map[string]*llx.RawData{
-			"__id":                llx.StringData(sectionMemberID(keyNode.Value, i)),
+			"__id":                llx.StringData(member.id),
 			"name":                llx.StringData(keyNode.Value),
 			"type":                llx.StringData(resourceType),
 			"condition":           llx.StringData(resourceCondition),
@@ -347,21 +442,140 @@ func (x *mqlCloudformationParameter) id() (string, error) {
 	return x.Name.Data, nil
 }
 
-// nodeEndLine returns the last source line spanned by a YAML node, computed as
-// the maximum start line over the node and all of its descendants. yaml.v3
-// records only the start position of each node, so this approximates the end
-// of a multi-line block from its deepest child.
-func nodeEndLine(n *yaml.Node) int {
-	if n == nil {
+// nodeEndLine returns the last source line spanned by a YAML node. yaml.v3
+// records only where each node starts, so the end is the largest end over the
+// node and its descendants, with two kinds of node measured in the source text
+// itself: a literal or folded block scalar (`ZipFile: |`) ends at its last
+// indented line, and a flow collection (every mapping of a JSON template) ends
+// at its closing bracket. indent is the indentation of the node's parent key,
+// which a block scalar's lines are indented past.
+func nodeEndLine(n *yaml.Node, lines []string, indent int) int {
+	return nodeEndLineDepth(n, lines, indent, 0)
+}
+
+func nodeEndLineDepth(n *yaml.Node, lines []string, indent, depth int) int {
+	if n == nil || depth > maxAliasDepth*100 {
 		return 0
 	}
+	switch {
+	case n.Kind == yaml.ScalarNode && n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
+		return blockScalarEndLine(n, lines, indent)
+	case (n.Kind == yaml.MappingNode || n.Kind == yaml.SequenceNode) && n.Style&yaml.FlowStyle != 0:
+		if end := flowEndLine(n, lines); end > 0 {
+			return end
+		}
+	}
 	end := n.Line
-	for _, c := range n.Content {
-		if e := nodeEndLine(c); e > end {
+	for i, c := range n.Content {
+		childIndent := indent
+		switch n.Kind {
+		case yaml.MappingNode:
+			if i%2 == 1 {
+				childIndent = n.Content[i-1].Column - 1
+			}
+		case yaml.SequenceNode:
+			// The item's dash starts the line it is on.
+			if c.Line >= 1 && c.Line <= len(lines) {
+				childIndent = leadingSpaces(lines[c.Line-1])
+			}
+		}
+		if e := nodeEndLineDepth(c, lines, childIndent, depth+1); e > end {
 			end = e
 		}
 	}
 	return end
+}
+
+func leadingSpaces(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " "))
+}
+
+// blockScalarEndLine returns the last non-blank line after a block scalar's
+// header that is indented past the parent key.
+func blockScalarEndLine(n *yaml.Node, lines []string, indent int) int {
+	end := n.Line
+	for i := n.Line; i < len(lines); i++ {
+		line := lines[i]
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if leadingSpaces(line) <= indent {
+			break
+		}
+		end = i + 1
+	}
+	return end
+}
+
+// flowEndLine returns the line of the bracket that closes the flow collection
+// starting at n, or 0 when it cannot be found.
+func flowEndLine(n *yaml.Node, lines []string) int {
+	if n.Line < 1 || n.Line > len(lines) || n.Column < 1 {
+		return 0
+	}
+	depth := 0
+	var quote rune
+	escaped := false
+	prev := ' '
+	for li := n.Line - 1; li < len(lines); li++ {
+		runes := []rune(lines[li])
+		start := 0
+		if li == n.Line-1 {
+			start = n.Column - 1
+			if start >= len(runes) || (runes[start] != '{' && runes[start] != '[') {
+				return 0
+			}
+		}
+		for ci := start; ci < len(runes); ci++ {
+			c := runes[ci]
+			switch quote {
+			case '"':
+				if escaped {
+					escaped = false
+				} else if c == '\\' {
+					escaped = true
+				} else if c == '"' {
+					quote = 0
+				}
+				continue
+			case '\'':
+				// A doubled '' inside a single-quoted scalar is an escaped
+				// quote, not the end of the scalar.
+				if c == '\'' {
+					if ci+1 < len(runes) && runes[ci+1] == '\'' {
+						ci++
+					} else {
+						quote = 0
+					}
+				}
+				continue
+			}
+			switch c {
+			case '"', '\'':
+				// A quote opens a quoted scalar only where a scalar starts;
+				// inside a plain scalar (`{a: don't}`) it is text.
+				if strings.ContainsRune("{[,:", prev) {
+					quote = c
+				}
+			case '#':
+				if ci == 0 || runes[ci-1] == ' ' || runes[ci-1] == '\t' {
+					ci = len(runes)
+					continue
+				}
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return li + 1
+				}
+			}
+			if c != ' ' && c != '\t' && c != '\r' {
+				prev = c
+			}
+		}
+	}
+	return 0
 }
 
 // nodeContext builds a cloudformation.context spanning the source lines a
@@ -371,12 +585,12 @@ func (r *mqlCloudformationTemplate) nodeContext(keyNode, valueNode *yaml.Node) (
 	conn := r.MqlRuntime.Connection.(*connection.CloudformationConnection)
 
 	start := uint32(keyNode.Line)
-	end := max(uint32(nodeEndLine(valueNode)), start)
+	end := max(uint32(nodeEndLine(valueNode, conn.Lines(), keyNode.Column-1)), start)
 	rnge := llx.NewRange().AddLineRange(start, end)
 	content := rnge.ExtractString(conn.Content(), llx.DefaultExtractConfig)
 
 	cobj, err := CreateResource(r.MqlRuntime, "cloudformation.context", map[string]*llx.RawData{
-		"path":    llx.StringData(conn.Path()),
+		"path":    llx.StringData(conn.DisplayPath()),
 		"range":   llx.RangeData(rnge),
 		"content": llx.StringData(content),
 	})
@@ -417,25 +631,19 @@ func (x *mqlCloudformationParameter) context() (*mqlCloudformationContext, error
 
 func (r *mqlCloudformationTemplate) outputs() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.CloudformationConnection)
-	template := conn.CftTemplate()
-	if template.Node == nil || len(template.Node.Content) == 0 {
-		return nil, nil
-	}
-
-	_, outputs, err := gatherMapValue(template.Node.Content[0], string(cft.Outputs))
-	if err != nil && status.Code(err) == codes.NotFound {
-		return nil, nil
-	} else if err != nil {
+	outputs, err := sectionBody(conn.CftTemplate(), cft.Outputs)
+	if err != nil || outputs == nil {
 		return nil, err
-	}
-	if !isEvenMappingNode(outputs) {
-		return nil, nil
 	}
 
 	result := make([]any, 0)
-	for i := 0; i < len(outputs.Content); i += 2 {
-		keyNode := outputs.Content[i]
-		valueNode := outputs.Content[i+1]
+	members, err := sectionMembers(outputs)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
+		keyNode := member.key
+		valueNode := member.value
 
 		// An output body is an object in valid CloudFormation; degrade rather
 		// than fail every output if one is malformed.
@@ -471,7 +679,7 @@ func (r *mqlCloudformationTemplate) outputs() ([]any, error) {
 		}
 
 		pkg, err := CreateResource(r.MqlRuntime, "cloudformation.output", map[string]*llx.RawData{
-			"__id":        llx.StringData(sectionMemberID(keyNode.Value, i)),
+			"__id":        llx.StringData(member.id),
 			"name":        llx.StringData(keyNode.Value),
 			"properties":  llx.DictData(dict),
 			"value":       llx.DictData(value),
@@ -493,19 +701,9 @@ func (r *mqlCloudformationTemplate) outputs() ([]any, error) {
 
 func (r *mqlCloudformationTemplate) parameterList() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.CloudformationConnection)
-	template := conn.CftTemplate()
-
-	if template.Node == nil || len(template.Node.Content) == 0 {
-		return nil, nil
-	}
-	_, params, err := gatherMapValue(template.Node.Content[0], string(cft.Parameters))
-	if err != nil && status.Code(err) == codes.NotFound {
-		return nil, nil
-	} else if err != nil {
+	params, err := sectionBody(conn.CftTemplate(), cft.Parameters)
+	if err != nil || params == nil {
 		return nil, err
-	}
-	if !isEvenMappingNode(params) {
-		return nil, nil
 	}
 
 	result := make([]any, 0)
@@ -582,34 +780,24 @@ func (r *mqlCloudformationTemplate) parameterList() ([]any, error) {
 
 func (r *mqlCloudformationTemplate) types() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.CloudformationConnection)
-	template := conn.CftTemplate()
-	if template.Node == nil || len(template.Node.Content) == 0 {
-		return nil, nil
-	}
-	// GetTypes iterates the Resources section assuming an even mapping and
-	// dereferences Content[0]; skip when the template/Resources body is
-	// degenerate or malformed so the upstream stride-2 access can't panic. A
-	// missing Resources section is a valid empty state, but any other
-	// gatherMapValue error is a real parse failure and must surface rather than
-	// be swallowed as "no types."
-	_, body, err := gatherMapValue(template.Node.Content[0], string(cft.Resources))
-	if err != nil && status.Code(err) == codes.NotFound {
-		return nil, nil
-	} else if err != nil {
+	body, err := sectionBody(conn.CftTemplate(), cft.Resources)
+	if err != nil || body == nil {
 		return nil, err
-	}
-	if !isEvenMappingNode(body) {
-		return nil, nil
 	}
 
 	// Collect the types locally rather than through cft.GetTypes, which fails
 	// the whole call on the first resource without a literal Type (a
 	// work-in-progress entry, or one whose Type arrives through a merge key
-	// it does not resolve). One such entry must not empty the list.
-	result := make([]any, 0, len(body.Content)/2)
-	seen := make(map[string]struct{}, len(body.Content)/2)
-	for i := 0; i < len(body.Content); i += 2 {
-		_, typeNode, err := gatherMapValue(body.Content[i+1], "Type")
+	// it does not resolve), and does not look inside Fn::ForEach loops. One
+	// such entry must not empty the list.
+	members, err := sectionMembers(body)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]any, 0, len(members))
+	seen := make(map[string]struct{}, len(members))
+	for _, member := range members {
+		_, typeNode, err := gatherMapValue(member.value, "Type")
 		if err != nil {
 			continue
 		}

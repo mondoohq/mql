@@ -380,11 +380,13 @@ func nodeToDictList(parent *yaml.Node, key string) ([]any, error) {
 // primitive (ints become float64, nested maps become map[string]any). Decoding
 // the node rather than re-parsing its serialized form resolves anchors,
 // aliases, and merge keys, whose definitions live elsewhere in the document
-// and are therefore absent from the serialized subtree.
+// and are therefore absent from the serialized subtree. Plain scalars are read
+// the way CloudFormation reads them, as YAML 1.1 (see yaml11Copy).
 func convertYamlNodeToValue(n *yaml.Node) (any, error) {
 	if n == nil {
 		return nil, nil
 	}
+	n = yaml11Copy(n, map[*yaml.Node]*yaml.Node{}, false)
 	var v any
 	if err := n.Decode(&v); err != nil {
 		return nil, err
@@ -464,4 +466,71 @@ func optionalDictList(parent *yaml.Node, key, owner string) []any {
 		return nil
 	}
 	return v
+}
+
+// yaml11Bools are the YAML 1.1 boolean spellings yaml.v3 (YAML 1.2) reads as
+// strings. CloudFormation parses templates as YAML 1.1, so `Enabled: yes` is
+// the boolean true there, while `'yes'` stays the string. YAML 1.1 also lists
+// `y` and `n`; the YAML 1.1 parsers in common use do not resolve those, and
+// neither does this.
+var yaml11Bools = map[string]string{
+	"yes": "true", "Yes": "true", "YES": "true",
+	"on": "true", "On": "true", "ON": "true",
+	"no": "false", "No": "false", "NO": "false",
+	"off": "false", "Off": "false", "OFF": "false",
+}
+
+// yaml11Copy returns a copy of n whose plain (unquoted, untagged) scalar
+// values carry the type CloudFormation gives them:
+//   - a YAML 1.1 boolean spelling (yes, no, on, off) is a boolean
+//   - a float that starts with 0 (`0.5`) is a float. rain's parser turns
+//     those into strings to keep version-like values intact, but
+//     CloudFormation reads `Ratio: 0.5` as the number 0.5.
+//
+// Mapping keys are left as they are. The template is shared by every
+// resource, so it is copied rather than changed; aliases in the copy point at
+// copies of their anchors, memoized so each node is copied once.
+func yaml11Copy(n *yaml.Node, memo map[*yaml.Node]*yaml.Node, isKey bool) *yaml.Node {
+	if n == nil {
+		return nil
+	}
+	if c, ok := memo[n]; ok {
+		return c
+	}
+	c := *n
+	memo[n] = &c
+	switch n.Kind {
+	case yaml.AliasNode:
+		c.Alias = yaml11Copy(n.Alias, memo, false)
+	case yaml.ScalarNode:
+		if !isKey && n.Style == 0 && n.Tag == "!!str" {
+			if b, ok := yaml11Bools[n.Value]; ok {
+				c.Tag, c.Value = "!!bool", b
+			} else if isZeroLeadingFloat(n.Value) {
+				c.Tag = "!!float"
+			}
+		}
+	default:
+		if len(n.Content) > 0 {
+			c.Content = make([]*yaml.Node, len(n.Content))
+			for i, child := range n.Content {
+				c.Content[i] = yaml11Copy(child, memo, n.Kind == yaml.MappingNode && i%2 == 0)
+			}
+		}
+	}
+	return &c
+}
+
+// isZeroLeadingFloat reports whether a plain scalar is one the YAML parser
+// resolves as a float and that starts with 0, the only floats rain rewrites
+// to strings.
+func isZeroLeadingFloat(s string) bool {
+	if s == "" || s[0] != '0' {
+		return false
+	}
+	var probe yaml.Node
+	if err := yaml.Unmarshal([]byte(s), &probe); err != nil || len(probe.Content) != 1 {
+		return false
+	}
+	return probe.Content[0].Kind == yaml.ScalarNode && probe.Content[0].ShortTag() == "!!float"
 }
