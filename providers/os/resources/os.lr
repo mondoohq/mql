@@ -6336,18 +6336,20 @@ haproxy {
 
 // HAProxy configuration
 //
-// Parsed haproxy.cfg, every other file haproxy loads with `-f` (read from
+// Parsed haproxy.cfg and every other file haproxy loads with `-f`, read from
 // the running haproxy process or the haproxy systemd service and its
-// environment files; a directory loads its `*.cfg` files), and every file
-// pulled in by `!include` / `!includeglob` directives (HAProxy 2.4+).
-// Exposes each section as a dedicated resource, plus a raw view over every
-// section for types that are not modeled.
-// Pass `init(path: "...")` to point at a non-default config file.
+// environment files (a directory loads its `*.cfg` files). The files are read
+// as the installed haproxy reads them: `.if`/`.elif`/`.else` blocks keep only
+// the lines of the branch haproxy takes, and `"${VAR}"` references are
+// replaced with the values of the environment haproxy starts with. Exposes
+// each section as a dedicated resource, plus a raw view over every section
+// for types that are not modeled. Pass `init(path: "...")` to point at a
+// non-default config file.
 haproxy.config {
   init(path? string)
   // Primary configuration file (the first file haproxy loads, defaults to /etc/haproxy/haproxy.cfg)
   file() file
-  // All configuration files visited (primary file, other `-f` files, and !included files)
+  // All configuration files read (primary file and the other `-f` files)
   files(file) []file
   // Global section
   global(file) haproxy.config.global
@@ -6373,8 +6375,8 @@ haproxy.config {
 //
 // Arbitrary section addressed by type and name. Useful for sections not
 // modeled as their own resources (mailers, cache, program, ring,
-// http-errors, fcgi-app, crt-store) and for low-level audits that need
-// every directive in source order.
+// http-errors, fcgi-app, crt-store, log-forward, log-profile, acme, traces)
+// and for low-level audits that need every directive in source order.
 private haproxy.config.section @defaults("type name") {
   // Section keyword (global, defaults, frontend, backend, listen, resolvers, userlist, peers, mailers, cache, ...)
   type string

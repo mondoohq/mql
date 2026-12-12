@@ -92,21 +92,60 @@ frontend www
 	assert.Equal(t, []string{"set-header", "X-Foo", "bar baz"}, d[3].Args)
 }
 
-func TestParse_LineContinuation(t *testing.T) {
-	src := `
-frontend www
-    http-request set-header X-Long \
-        "value-part-1 value-part-2" \
-        if some_acl
-`
-	cfg, err := Parse("test.cfg", strings.NewReader(src))
+func TestParse_NoLineContinuation(t *testing.T) {
+	// Measured: haproxy 3.2.28 (haproxy:3.2 image, 2026-12-11) has no line
+	// continuation. For "log stdout \" followed by "local0" it reported
+	// "unknown log facility '\'" and "unknown keyword 'local0'".
+	cfg, err := Parse("test.cfg", strings.NewReader(`
+global
+    log stdout \
+        local0
+`))
+	require.NoError(t, err)
+	require.Len(t, cfg.Sections, 1)
+	d := cfg.Sections[0].Directives
+	require.Len(t, d, 2)
+	assert.Equal(t, []string{"stdout", `\`}, d[0].Args)
+	assert.Equal(t, "local0", d[1].Name)
+}
+
+func TestParse_SectionKeywordsIgnoreIndentation(t *testing.T) {
+	// Synthetic: haproxy picks the section from the first word of a line,
+	// whatever its indentation, and knows the sections added in 2.x and
+	// 3.x.
+	cfg, err := Parse("test.cfg", strings.NewReader(`
+global
+    daemon
+    backend indented
+    server s1 10.0.0.1:80
+log-forward syslog
+    dgram-bind 127.0.0.1:1514
+    log global
+log-profile p1
+    on any format "x"
+acme le
+    directory https://acme.example/directory
+namespace_list
+    namespace ns1
+`))
+	require.NoError(t, err)
+	var types []string
+	for _, s := range cfg.Sections {
+		types = append(types, s.Type+":"+s.Name)
+	}
+	assert.Equal(t, []string{"global:", "backend:indented", "log-forward:syslog", "log-profile:p1", "acme:le", "namespace_list:"}, types)
+	assert.Len(t, cfg.Sections[0].Directives, 1)
+	assert.Len(t, cfg.Sections[1].Directives, 1)
+}
+
+func TestParse_ScopeLinesAndCR(t *testing.T) {
+	// Synthetic: a `[scope]` line is not a directive, and haproxy ends a
+	// line at CR, so CRLF files parse like LF files.
+	cfg, err := Parse("test.cfg", strings.NewReader("[site]\r\nglobal\r\n    maxconn 10\r\n"))
 	require.NoError(t, err)
 	require.Len(t, cfg.Sections, 1)
 	require.Len(t, cfg.Sections[0].Directives, 1)
-
-	d := cfg.Sections[0].Directives[0]
-	assert.Equal(t, "http-request", d.Name)
-	assert.Equal(t, []string{"set-header", "X-Long", "value-part-1 value-part-2", "if", "some_acl"}, d.Args)
+	assert.Equal(t, []string{"10"}, cfg.Sections[0].Directives[0].Args)
 }
 
 func TestParse_EscapedSpaceInHTTPCheck(t *testing.T) {
@@ -276,30 +315,14 @@ backend app from relaxed
 	assert.Equal(t, "relaxed", cfg.Sections[3].Inherits)
 }
 
-func TestParse_Include(t *testing.T) {
+func TestParseFiles(t *testing.T) {
+	// Synthetic: several -f files are read in order, each file ends the
+	// section that was open, and a later file that is missing is reported
+	// without stopping the others.
 	files := map[string]string{
-		"/etc/haproxy/haproxy.cfg": `
-global
-    daemon
-
-!include /etc/haproxy/conf.d/frontends.cfg
-!includeglob /etc/haproxy/conf.d/backends/*.cfg
-`,
-		"/etc/haproxy/conf.d/frontends.cfg": `
-frontend www
-    bind *:80
-    default_backend app
-`,
-		"/etc/haproxy/conf.d/backends/app.cfg": `
-backend app
-    server srv1 10.0.0.1:80 check
-`,
-		"/etc/haproxy/conf.d/backends/api.cfg": `
-backend api
-    server api1 10.0.0.2:8080 check ssl
-`,
+		"/etc/haproxy/haproxy.cfg":            "global\n    daemon\nfrontend www\n    bind *:80\n",
+		"/etc/haproxy/conf.d/10-backends.cfg": "    server orphan 10.0.0.9:80\nbackend app\n    server srv1 10.0.0.1:80 check\n",
 	}
-
 	open := func(p string) (io.ReadCloser, error) {
 		content, ok := files[p]
 		if !ok {
@@ -307,48 +330,23 @@ backend api
 		}
 		return io.NopCloser(strings.NewReader(content)), nil
 	}
-	glob := func(pattern string) ([]string, error) {
-		// Stub glob: only `*.cfg` directly inside a single dir is supported.
-		const star = "/*.cfg"
-		if !strings.HasSuffix(pattern, star) {
-			return nil, nil
-		}
-		dir := strings.TrimSuffix(pattern, star)
-		var out []string
-		for p := range files {
-			if strings.HasPrefix(p, dir+"/") && strings.HasSuffix(p, ".cfg") && !strings.Contains(p[len(dir)+1:], "/") {
-				out = append(out, p)
-			}
-		}
-		return out, nil
-	}
 
-	cfg, err := ParseFiles("/etc/haproxy/haproxy.cfg", open, glob)
-	require.NoError(t, err, "errors: %v", cfg.Errors)
+	cfg, err := ParseFiles([]string{"/etc/haproxy/haproxy.cfg", "/etc/haproxy/conf.d/10-backends.cfg", "/etc/haproxy/conf.d/missing.cfg"}, open, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg", "/etc/haproxy/conf.d/10-backends.cfg"}, cfg.Files)
+	require.Len(t, cfg.Sections, 3)
+	assert.Equal(t, "www", cfg.Sections[1].Name)
+	// The orphan server line starts the second file outside any section,
+	// so it does not join the frontend of the first file.
+	assert.Len(t, cfg.Sections[1].Directives, 1)
+	assert.Equal(t, "app", cfg.Sections[2].Name)
+	assert.Equal(t, "/etc/haproxy/conf.d/10-backends.cfg", cfg.Sections[2].File)
+	require.Len(t, cfg.Errors, 2)
+	assert.Contains(t, cfg.Errors[0].Msg, "outside any section")
+	assert.Equal(t, "/etc/haproxy/conf.d/missing.cfg", cfg.Errors[1].File)
 
-	// One global + 1 frontend + 2 backends (api, app); glob expansion is
-	// not order-deterministic so just check the set.
-	require.Len(t, cfg.Sections, 4)
-
-	types := map[string]int{}
-	names := map[string]bool{}
-	for _, s := range cfg.Sections {
-		types[s.Type]++
-		if s.Name != "" {
-			names[s.Name] = true
-		}
-	}
-	assert.Equal(t, 1, types["global"])
-	assert.Equal(t, 1, types["frontend"])
-	assert.Equal(t, 2, types["backend"])
-	assert.True(t, names["www"])
-	assert.True(t, names["app"])
-	assert.True(t, names["api"])
-
-	assert.Contains(t, cfg.Files, "/etc/haproxy/haproxy.cfg")
-	assert.Contains(t, cfg.Files, "/etc/haproxy/conf.d/frontends.cfg")
-	assert.Contains(t, cfg.Files, "/etc/haproxy/conf.d/backends/app.cfg")
-	assert.Contains(t, cfg.Files, "/etc/haproxy/conf.d/backends/api.cfg")
+	_, err = ParseFiles([]string{"/nope.cfg"}, open, nil)
+	assert.Error(t, err)
 }
 
 type fileNotFound struct{ p string }
