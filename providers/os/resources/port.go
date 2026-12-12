@@ -1475,7 +1475,23 @@ func remoteTLSDialTarget(address string, proto string, host string) (string, str
 	return host, proto, nil
 }
 
+// answersTLS reports whether a socket can answer a TLS handshake: a TCP
+// socket in the listen state, bound to a port. A UDP socket receives no TLS
+// records (DTLS frames them differently), an established or closing TCP
+// socket accepts no new connection, and a socket on port 0 is bound to no
+// port. Dialing any of them from the scanner waits out a connect or
+// handshake deadline, which a host with many such sockets paid once for
+// each of them.
+func answersTLS(protocol string, state string, port int64) bool {
+	return strings.HasPrefix(protocol, "tcp") && state == TCP_STATES[10] && port != 0
+}
+
 func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
+	if !answersTLS(proto, s.State.Data, port) {
+		s.Tls.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
 	// The prefetch starts only after this port's tls exists. Creating it starts
 	// and connects the network provider, and the runtime makes a provider
 	// visible before its connection is up: probes racing the first start
@@ -1548,6 +1564,9 @@ func tlsPrefetchTargets(ports *mqlPorts, port *mqlPort) []*mqlPort {
 		}
 		if p == port {
 			found = true
+		}
+		if !answersTLS(p.Protocol.Data, p.State.Data, p.Port.Data) {
+			continue
 		}
 		res = append(res, p)
 	}
