@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -149,9 +150,11 @@ func TestHaproxyServiceLaunch_IgnoresUnpassedConfD(t *testing.T) {
 		"/etc/haproxy/haproxy.cfg":            "global\n",
 		"/etc/haproxy/conf.d/legacy.cfg":      "frontend legacy_unloaded\n\tbind *:9999\n",
 	})
-	got, env := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	got, env, dir := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
 	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg"}, got.Configs)
 	assert.Equal(t, "/run/haproxy.pid", got.PidFile)
+	// No WorkingDirectory=: systemd starts a system service in /.
+	assert.Equal(t, "/", dir)
 	// The unit's Environment= is the environment haproxy reads its
 	// configuration with; the commented lines of /etc/default/haproxy add
 	// nothing.
@@ -166,16 +169,27 @@ func TestHaproxyServiceLaunch_DropInAndDefaults(t *testing.T) {
 	afs := writeHaproxyFS(t, map[string]string{
 		"/lib/systemd/system/haproxy.service":                 ubuntu2404HaproxyService,
 		"/etc/default/haproxy":                                "EXTRAOPTS=\"-f /etc/haproxy/conf.d\"\n",
-		"/etc/systemd/system/haproxy.service.d/override.conf": "[Service]\nEnvironment=CONFIG=/srv/lb.cfg\n",
+		"/etc/systemd/system/haproxy.service.d/override.conf": "[Service]\nEnvironment=CONFIG=/srv/lb.cfg\nWorkingDirectory=-/srv/lb/\n",
 	})
-	got, env := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	got, env, dir := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
 	assert.Equal(t, []string{"/srv/lb.cfg", "/etc/haproxy/conf.d"}, got.Configs)
 	assert.Equal(t, "/srv/lb.cfg", env["CONFIG"])
 	assert.Equal(t, "-f /etc/haproxy/conf.d", env["EXTRAOPTS"])
+	// Synthetic: the drop-in's WorkingDirectory=, its `-` prefix removed.
+	assert.Equal(t, "/srv/lb", dir)
 
-	got, env = haproxyServiceLaunch(writeHaproxyFS(t, nil), systemd.AllDropInDirs)
+	got, env, dir = haproxyServiceLaunch(writeHaproxyFS(t, nil), systemd.AllDropInDirs)
 	assert.Empty(t, got.Configs)
 	assert.Nil(t, env)
+	assert.Empty(t, dir)
+
+	// Synthetic: `~` is the home of User=, which is not resolved.
+	afs = writeHaproxyFS(t, map[string]string{
+		"/lib/systemd/system/haproxy.service":                 ubuntu2404HaproxyService,
+		"/etc/systemd/system/haproxy.service.d/override.conf": "[Service]\nWorkingDirectory=~\n",
+	})
+	_, _, dir = haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	assert.Empty(t, dir)
 }
 
 func TestHaproxyProcessConfigs(t *testing.T) {
@@ -189,19 +203,24 @@ func TestHaproxyProcessConfigs(t *testing.T) {
 		"/run/noenv.pid":      "5150\n",
 		"/proc/5150/cmdline":  "haproxy\x00-f\x00/srv/lb.cfg\x00",
 	})
-	configs, env := haproxyProcessConfigs(afs, "/run/haproxy.pid")
+	afs = &afero.Afero{Fs: &linkFs{Fs: afs.Fs, links: map[string]string{"/proc/22176/cwd": "/"}}}
+	configs, env, dir := haproxyProcessConfigs(afs, "/run/haproxy.pid")
 	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg", "/etc/haproxy/conf.d"}, configs)
 	assert.Equal(t, map[string]string{"LANG": "C", "TLS_MIN": "TLSv1.2", "HAPROXY_MWORKER": "1"}, env)
+	assert.Equal(t, "/", dir)
 
-	// An environment that can't be read is not known, rather than empty.
-	configs, env = haproxyProcessConfigs(afs, "/run/noenv.pid")
+	// An environment or directory that can't be read is not known, rather
+	// than empty or /.
+	configs, env, dir = haproxyProcessConfigs(afs, "/run/noenv.pid")
 	assert.Equal(t, []string{"/srv/lb.cfg"}, configs)
 	assert.Nil(t, env)
+	assert.Empty(t, dir)
 
 	for _, pidFile := range []string{"/run/stale.pid", "/run/garbage.pid", "/run/missing.pid"} {
-		configs, env = haproxyProcessConfigs(afs, pidFile)
+		configs, env, dir = haproxyProcessConfigs(afs, pidFile)
 		assert.Nil(t, configs, pidFile)
 		assert.Nil(t, env, pidFile)
+		assert.Empty(t, dir, pidFile)
 	}
 }
 
@@ -235,9 +254,9 @@ func TestHaproxyServiceLaunch_TypeLevelDropIn(t *testing.T) {
 		"/lib/systemd/system/haproxy.service":   ubuntu2404HaproxyService,
 		"/etc/systemd/system/service.d/zz.conf": "[Service]\nEnvironment=CONFIG=/srv/lb.cfg\n",
 	})
-	got, _ := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
+	got, _, _ := haproxyServiceLaunch(afs, systemd.AllDropInDirs)
 	assert.Equal(t, []string{"/srv/lb.cfg"}, got.Configs)
-	got, _ = haproxyServiceLaunch(afs, systemd.DropInDirsForVersion(241, false))
+	got, _, _ = haproxyServiceLaunch(afs, systemd.DropInDirsForVersion(241, false))
 	assert.Equal(t, []string{"/etc/haproxy/haproxy.cfg"}, got.Configs)
 }
 
@@ -289,7 +308,7 @@ func TestHaproxyBindCertFiles(t *testing.T) {
 	require.NoError(t, afero.WriteFile(fs, "/etc/haproxy/list.txt", []byte("listed.pem [alpn h2] list.example.test\n"), 0o644))
 	afs := &afero.Afero{Fs: fs}
 
-	files, err := haproxyBindCertFiles(afs, ":8443 ssl crt rsa.pem crt dir crt-list /etc/haproxy/list.txt ca-file ca.pem verify optional", "/etc/haproxy/certs")
+	files, err := haproxyBindCertFiles(afs, strings.Fields(":8443 ssl crt rsa.pem crt dir crt-list /etc/haproxy/list.txt ca-file ca.pem verify optional"), "/etc/haproxy/certs", "/")
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"/etc/haproxy/certs/rsa.pem",
@@ -298,12 +317,12 @@ func TestHaproxyBindCertFiles(t *testing.T) {
 	}, files, "the .key companion in the crt directory is not a certificate")
 
 	// Synthetic: a crt-list that does not exist adds nothing; no target showed this.
-	files, err = haproxyBindCertFiles(afs, ":443 ssl crt-list /etc/haproxy/missing.txt", "")
+	files, err = haproxyBindCertFiles(afs, strings.Fields(":443 ssl crt-list /etc/haproxy/missing.txt"), "", "/")
 	require.NoError(t, err)
 	assert.Empty(t, files)
 
 	// Synthetic: a crt-store reference names no file; no target showed this.
-	files, err = haproxyBindCertFiles(afs, ":443 ssl crt @web/site", "/etc/haproxy/certs")
+	files, err = haproxyBindCertFiles(afs, strings.Fields(":443 ssl crt @web/site"), "/etc/haproxy/certs", "/")
 	require.NoError(t, err)
 	assert.Empty(t, files)
 }
@@ -396,4 +415,85 @@ func TestHaproxyConfigErrorsReportUndecidedConditions(t *testing.T) {
 	require.NoError(t, global.Error)
 	assert.Empty(t, global.Data.GetSslDefaultBindOptions().Data)
 	assert.Equal(t, int64(0), global.Data.GetNbthread().Data)
+}
+
+func TestHaproxyLineDir(t *testing.T) {
+	// Measured: haproxy 3.2 started in /var/lib/w (see
+	// TestParseFiles_DefaultPath in the haproxy package).
+	assert.Equal(t, "/cfg", haproxyLineDir("/var/lib/w", "/cfg/conf.d/.."))
+	assert.Equal(t, "/var/lib/w", haproxyLineDir("/var/lib/w", ""))
+	// Synthetic: an unknown start directory is /, and a relative line
+	// directory resolves against the start directory.
+	assert.Equal(t, "/", haproxyLineDir("", ""))
+	assert.Equal(t, "/srv", haproxyLineDir("/srv/lb", ".."))
+}
+
+func TestHaproxyCertPath(t *testing.T) {
+	// Measured: haproxy 3.2 with default-path config and `crt-base certs`
+	// in /cfg/haproxy.cfg, started in /, loaded crt site.pem from
+	// /cfg/certs/site.pem.
+	assert.Equal(t, "/cfg/certs/site.pem", haproxyCertPath("site.pem", "certs", "/cfg"))
+	// Synthetic: an absolute name or base ignores the directory, and no
+	// directory leaves a relative name relative.
+	assert.Equal(t, "/etc/ssl/a.pem", haproxyCertPath("/etc/ssl/a.pem", "certs", "/cfg"))
+	assert.Equal(t, "/etc/ssl/a.pem", haproxyCertPath("a.pem", "/etc/ssl", "/cfg"))
+	assert.Equal(t, "/cfg/a.pem", haproxyCertPath("a.pem", "", "/cfg"))
+	assert.Equal(t, "a.pem", haproxyCertPath("a.pem", "", ""))
+}
+
+// Synthetic: a systemd unit starting haproxy in /srv/lb, a configuration
+// using default-path and crt-base, and a server-template backend.
+func TestHaproxyConfigDefaultPathAndServerTemplate(t *testing.T) {
+	rt, _ := mockRuntime(t, debianPlatform, map[string]string{
+		"/lib/systemd/system/haproxy.service": `[Service]
+WorkingDirectory=/srv/lb
+ExecStart=/usr/sbin/haproxy -Ws -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/conf.d -p /run/haproxy.pid
+`,
+		"/etc/haproxy/haproxy.cfg": `global
+    default-path config
+    crt-base certs
+frontend www
+    bind :443 ssl crt site.pem
+backend app
+    server-template app 2 app.internal:8080 check
+`,
+		"/etc/haproxy/conf.d/10-api.cfg": `global
+    default-path current
+frontend api
+    bind :8443 ssl crt api.pem
+`,
+	}, nil)
+	o, err := NewResource(rt, "haproxy.config", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	conf := o.(*mqlHaproxyConfig)
+
+	// The files certificates reads: crt-base certs resolves under the
+	// configuration's directory for the first, and under default-path
+	// current, under the directory the unit starts haproxy in for the
+	// second.
+	frontends := conf.GetFrontends()
+	require.NoError(t, frontends.Error)
+	require.Len(t, frontends.Data, 2)
+	var files []string
+	for _, f := range frontends.Data {
+		binds := f.(*mqlHaproxyConfigFrontend).GetBinds()
+		require.NoError(t, binds.Error)
+		require.Len(t, binds.Data, 1)
+		b := binds.Data[0].(*mqlHaproxyConfigBind)
+		got, err := haproxyBindCertFiles(&afero.Afero{Fs: afero.NewMemMapFs()}, b.args, b.bases.crt, b.bases.dir)
+		require.NoError(t, err)
+		files = append(files, got...)
+	}
+	assert.Equal(t, []string{"/etc/haproxy/certs/site.pem", "/srv/lb/certs/api.pem"}, files)
+
+	backends := conf.GetBackends()
+	require.NoError(t, backends.Error)
+	require.Len(t, backends.Data, 1)
+	servers := backends.Data[0].(*mqlHaproxyConfigBackend).GetServers()
+	require.NoError(t, servers.Error)
+	var names []string
+	for _, sv := range servers.Data {
+		names = append(names, sv.(*mqlHaproxyConfigServer).GetName().Data)
+	}
+	assert.Equal(t, []string{"app1", "app2"}, names)
 }

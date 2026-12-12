@@ -104,8 +104,14 @@ type Directive struct {
 	Line int
 	// File is the path of the source file containing the directive.
 	File string
-	// Raw is the raw text of the directive (line continuations resolved).
+	// Raw is the raw text of the directive.
 	Raw string
+	// Dir is the directory a relative file name on this line resolves
+	// against, as set by the global `default-path` directive: the
+	// directory of the configuration file, its parent, or an origin path.
+	// Empty means the directory haproxy was started in. A relative Dir is
+	// relative to that directory too.
+	Dir string
 }
 
 // ParseError describes a non-fatal error encountered while parsing.
@@ -188,10 +194,43 @@ type fileParser struct {
 	cfg  *Config
 	opts *ParseOptions
 	cond condEvaluator
+	// pathMode and pathOrigin are the last `default-path` setting, which
+	// carries over to the following files.
+	pathMode   string
+	pathOrigin string
+	// dir is the directory relative file names resolve against at the
+	// current line (see Directive.Dir).
+	dir string
+	// pathBases are the crt-base, ca-base and key-base settings seen; a
+	// second one is fatal to haproxy.
+	pathBases map[string]bool
+}
+
+// defaultPathDir returns the directory relative file names resolve against
+// in file under the current default-path setting, as
+// cfg_apply_default_path() in src/cfgparse.c computes it. "" is the
+// directory haproxy started in.
+func (p *fileParser) defaultPathDir(file string) string {
+	slash := strings.LastIndexByte(file, '/')
+	switch p.pathMode {
+	case "config":
+		if slash <= 0 {
+			return ""
+		}
+		return file[:slash]
+	case "parent":
+		if slash <= 0 {
+			return ".."
+		}
+		return file[:slash] + "/.."
+	case "origin":
+		return p.pathOrigin
+	}
+	return ""
 }
 
 func newFileParser(cfg *Config, opts *ParseOptions) *fileParser {
-	return &fileParser{cfg: cfg, opts: opts, cond: condEvaluator{opts: opts}}
+	return &fileParser{cfg: cfg, opts: opts, cond: condEvaluator{opts: opts}, pathBases: map[string]bool{}}
 }
 
 func (p *fileParser) errorf(file string, line int, format string, args ...any) {
@@ -215,6 +254,9 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 	}
 	var conds condStack
 	ctx := lineContext{opts: p.opts, file: filename}
+	// haproxy applies the default-path setting again at the start of
+	// every file, relative to that file.
+	p.dir = p.defaultPathDir(filename)
 
 	for _, ln := range lines {
 		text := strings.TrimLeft(ln.text, " \t\v\f")
@@ -289,8 +331,26 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 			continue
 		}
 
-		if cur.Type == "global" && head == "ssl-server-verify" && len(args) > 1 {
-			p.cond.serverVerifyNone = args[1] == "none"
+		if cur.Type == "global" {
+			switch {
+			case head == "ssl-server-verify" && len(args) > 1:
+				p.cond.serverVerifyNone = args[1] == "none"
+			case head == "crt-base" || head == "ca-base" || head == "key-base":
+				if p.pathBases[head] {
+					p.errorf(filename, ln.line, "'%s' already specified: haproxy does not start with this configuration", head)
+				}
+				p.pathBases[head] = true
+			case head == "default-path" && len(args) > 1:
+				switch args[1] {
+				case "current", "config", "parent":
+					p.pathMode = args[1]
+				case "origin":
+					if len(args) > 2 {
+						p.pathMode, p.pathOrigin = "origin", args[2]
+					}
+				}
+				p.dir = p.defaultPathDir(filename)
+			}
 		}
 		cur.Directives = append(cur.Directives, Directive{
 			Name: head,
@@ -298,6 +358,7 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 			Line: ln.line,
 			File: filename,
 			Raw:  ln.text,
+			Dir:  p.dir,
 		})
 		cur.EndLine = ln.line
 		cur.Raw += "\n" + ln.text

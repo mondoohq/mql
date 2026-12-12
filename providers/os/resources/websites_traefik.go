@@ -80,7 +80,7 @@ func findTraefikStart(runtime *plugin.Runtime, afs *afero.Afero) (traefikStart, 
 		}
 		return traefikStart{args: l.Argv[1:], env: l.Env, dir: l.Dir}, true
 	}
-	argv, env := systemdServiceLaunch(afs, systemdDropInDirs(runtime, afs), "traefik.service")
+	argv, env, _ := systemdServiceLaunch(afs, systemdDropInDirs(runtime, afs), "traefik.service")
 	if len(argv) > 0 {
 		return traefikStart{args: argv[1:], env: env}, true
 	}

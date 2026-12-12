@@ -644,3 +644,59 @@ func TestParse_IncludeIsAnError(t *testing.T) {
 	require.Len(t, cfg.Sections, 1)
 	assert.Equal(t, "100", FindLast(cfg.Sections[0].Directives, "maxconn"))
 }
+
+func TestParseFiles_DefaultPath(t *testing.T) {
+	// Measured: haproxy 3.2 (Docker haproxy:3.2, 2026-12-11), started in
+	// /var/lib/w with -f /cfg/haproxy.cfg -f /cfg/conf.d. It loaded the
+	// certificate of each bind from the directory below, and failed when the
+	// file there was removed: /cfg, /cfg/conf.d, /cfg/conf.d/.. (/cfg),
+	// /srv/o, and the start directory for the last two.
+	files := map[string]string{
+		"/cfg/haproxy.cfg":   "global\n    default-path config\nfrontend a\n    bind :8001 ssl crt main.pem\n",
+		"/cfg/conf.d/10.cfg": "frontend b\n    bind :8002 ssl crt confd.pem\n",
+		"/cfg/conf.d/20.cfg": "global\n    default-path parent\nfrontend c\n    bind :8003 ssl crt parent.pem\nglobal\n    default-path origin /srv/o\nfrontend d\n    bind :8004 ssl crt origin.pem\nglobal\n    default-path current\nfrontend e\n    bind :8005 ssl crt current.pem\n",
+		"/cfg/conf.d/30.cfg": "frontend f\n    bind :8006 ssl crt next-file.pem\n",
+	}
+	open := func(p string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(files[p])), nil
+	}
+	cfg, err := ParseFiles([]string{"/cfg/haproxy.cfg", "/cfg/conf.d/10.cfg", "/cfg/conf.d/20.cfg", "/cfg/conf.d/30.cfg"}, open, nil)
+	require.NoError(t, err)
+	dirs := map[string]string{}
+	for _, sec := range cfg.Sections {
+		for _, d := range sec.Directives {
+			if d.Name == "bind" {
+				dirs[d.Args[len(d.Args)-1]] = d.Dir
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{
+		"main.pem":      "/cfg",
+		"confd.pem":     "/cfg/conf.d",
+		"parent.pem":    "/cfg/conf.d/..",
+		"origin.pem":    "/srv/o",
+		"current.pem":   "",
+		"next-file.pem": "",
+	}, dirs)
+}
+
+func TestParse_DefaultPathRelativeFile(t *testing.T) {
+	// Synthetic: a configuration named without a directory resolves
+	// against the start directory under config and parent, and origin
+	// without a path changes nothing; no target showed these.
+	cfg, err := Parse("haproxy.cfg", strings.NewReader("global\n    default-path config\n    crt-base a\nglobal\n    default-path parent\n    ca-base b\nglobal\n    default-path origin\n    key-base c\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "", cfg.Sections[0].Directives[1].Dir)
+	assert.Equal(t, "..", cfg.Sections[1].Directives[1].Dir)
+	assert.Equal(t, "..", cfg.Sections[2].Directives[1].Dir)
+}
+
+func TestParse_RepeatedPathBase(t *testing.T) {
+	// Measured: haproxy 3.2 (Docker, 2026-12-11) refuses a second crt-base,
+	// in the same or another global section: "'crt-base' already
+	// specified."
+	cfg, _ := Parse("haproxy.cfg", strings.NewReader("global\n    crt-base /a\n    ca-base /c\nglobal\n    crt-base /b\n"))
+	require.Len(t, cfg.Errors, 1)
+	assert.Equal(t, 5, cfg.Errors[0].Line)
+	assert.Contains(t, cfg.Errors[0].Msg, "'crt-base' already specified")
+}

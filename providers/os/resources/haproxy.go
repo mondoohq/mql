@@ -142,6 +142,9 @@ type mqlHaproxyConfigInternal struct {
 	// launchEnv is the environment haproxy started with, nil when it is
 	// not known.
 	launchEnv map[string]string
+	// launchDir is the directory haproxy started in, which relative file
+	// names in the configuration resolve against. "" when not known.
+	launchDir string
 }
 
 // haproxyConfPaths maps platform names/families to their default config
@@ -250,18 +253,18 @@ func (s *mqlHaproxyConfig) loadedConfigFiles() []string {
 		conn := s.MqlRuntime.Connection.(shared.Connection)
 		afs := &afero.Afero{Fs: conn.FileSystem()}
 
-		unit, unitEnv := haproxyServiceLaunch(afs, systemdDropInDirs(s.MqlRuntime, afs))
+		unit, unitEnv, unitDir := haproxyServiceLaunch(afs, systemdDropInDirs(s.MqlRuntime, afs))
 		pidFile := unit.PidFile
 		if pidFile == "" {
 			pidFile = defaultHaproxyPidFile
 		}
-		configs, env := haproxyProcessConfigs(afs, pidFile)
+		configs, env, dir := haproxyProcessConfigs(afs, pidFile)
 		if len(configs) == 0 {
 			// No pid file: haproxy -db (the official image) writes none.
-			configs, env = haproxyLaunchConfigs(s.MqlRuntime)
+			configs, env, dir = haproxyLaunchConfigs(s.MqlRuntime)
 		}
 		if len(configs) == 0 {
-			configs, env = unit.Configs, unitEnv
+			configs, env, dir = unit.Configs, unitEnv, unitDir
 		}
 
 		var files []string
@@ -274,6 +277,7 @@ func (s *mqlHaproxyConfig) loadedConfigFiles() []string {
 		}
 		s.launchConfigs = files
 		s.launchEnv = haproxyParseEnv(env)
+		s.launchDir = dir
 	})
 	return s.launchConfigs
 }
@@ -293,23 +297,24 @@ func haproxyParseEnv(env map[string]string) map[string]string {
 }
 
 // haproxyServiceLaunch reads haproxy.service, its drop-ins and its
-// environment files and returns the arguments ExecStart= passes and the
-// environment the service runs with.
-func haproxyServiceLaunch(afs *afero.Afero, dirs systemd.DropInDirs) (haproxy.LaunchArgs, map[string]string) {
-	argv, env := systemdServiceLaunch(afs, dirs, "haproxy.service")
+// environment files and returns the arguments ExecStart= passes, the
+// environment the service runs with and the directory it starts in.
+func haproxyServiceLaunch(afs *afero.Afero, dirs systemd.DropInDirs) (haproxy.LaunchArgs, map[string]string, string) {
+	argv, env, dir := systemdServiceLaunch(afs, dirs, "haproxy.service")
 	if len(argv) == 0 {
-		return haproxy.LaunchArgs{}, nil
+		return haproxy.LaunchArgs{}, nil, ""
 	}
-	return haproxy.ParseLaunchArgs(argv[1:]), env
+	return haproxy.ParseLaunchArgs(argv[1:]), env, dir
 }
 
 // haproxyProcessConfigs returns the `-f` arguments of the running haproxy
-// process recorded in pidFile, and its environment when it can be read. It
-// returns nil when haproxy isn't running or its command line can't be read.
-func haproxyProcessConfigs(afs *afero.Afero, pidFile string) ([]string, map[string]string) {
+// process recorded in pidFile, and its environment and working directory
+// when they can be read. It returns nil when haproxy isn't running or its
+// command line can't be read.
+func haproxyProcessConfigs(afs *afero.Afero, pidFile string) ([]string, map[string]string, string) {
 	data, err := afs.ReadFile(pidFile)
 	if err != nil {
-		return nil, nil
+		return nil, nil, ""
 	}
 	// A pid file can list several pids (the master first, then workers or
 	// old processes during a reload). They all run with the same `-f`
@@ -331,14 +336,21 @@ func haproxyProcessConfigs(afs *afero.Afero, pidFile string) ([]string, map[stri
 		if len(configs) == 0 {
 			continue
 		}
-		// /proc/<pid>/environ is readable by the process's user and root.
+		// /proc/<pid>/environ and cwd are readable by the process's user
+		// and root.
 		var env map[string]string
 		if rawEnv, err := afs.ReadFile(filepath.Join("/proc", pid, "environ")); err == nil {
 			env = serverlaunch.ParseEnviron(rawEnv)
 		}
-		return configs, env
+		dir := ""
+		if lr, ok := afs.Fs.(afero.LinkReader); ok {
+			if d, err := lr.ReadlinkIfPossible(filepath.Join("/proc", pid, "cwd")); err == nil && path.IsAbs(d) {
+				dir = d
+			}
+		}
+		return configs, env, dir
 	}
-	return nil, nil
+	return nil, nil, ""
 }
 
 // haproxyLaunch recognizes haproxy's processes: the program is named
@@ -353,9 +365,9 @@ var haproxyLaunch = serverLaunchSpec{
 
 // haproxyLaunchConfigs returns the `-f` arguments, made absolute, of the
 // running haproxy master found in /proc, or of the haproxy a scanned image
-// starts, with its environment when it is known. It returns nil when
-// neither names a configuration.
-func haproxyLaunchConfigs(runtime *plugin.Runtime) ([]string, map[string]string) {
+// starts, with its environment and working directory when they are known.
+// It returns nil when neither names a configuration.
+func haproxyLaunchConfigs(runtime *plugin.Runtime) ([]string, map[string]string, string) {
 	for _, l := range findServerLaunches(runtime, haproxyLaunch) {
 		configs := haproxy.ParseLaunchArgs(l.Argv[1:]).Configs
 		if len(configs) == 0 {
@@ -364,9 +376,9 @@ func haproxyLaunchConfigs(runtime *plugin.Runtime) ([]string, map[string]string)
 		for i := range configs {
 			configs[i] = l.resolve(configs[i])
 		}
-		return configs, l.Env
+		return configs, l.Env, l.Dir
 	}
-	return nil, nil
+	return nil, nil, ""
 }
 
 // expandHaproxyConfigArg turns one `-f` argument into files: a directory
@@ -1116,7 +1128,10 @@ func buildBindResources(runtime *plugin.Runtime, parentID string, binds []haprox
 		if err != nil {
 			return nil, err
 		}
-		obj.(*mqlHaproxyConfigBind).bases = bases
+		bind := obj.(*mqlHaproxyConfigBind)
+		bind.bases = bases
+		bind.bases.dir = haproxyLineDir(bases.dir, b.Dir)
+		bind.args = b.Args
 		res[i] = obj
 	}
 	return res, nil
@@ -1167,7 +1182,9 @@ func buildServerResources(runtime *plugin.Runtime, parentID string, servers []ha
 		if err != nil {
 			return nil, err
 		}
-		obj.(*mqlHaproxyConfigServer).bases = bases
+		srv := obj.(*mqlHaproxyConfigServer)
+		srv.bases = bases
+		srv.bases.dir = haproxyLineDir(bases.dir, sv.Dir)
 		res[i] = obj
 	}
 	return res, nil
@@ -1299,21 +1316,45 @@ func parseInt64(s string) (int64, bool) {
 
 // haproxyTLSBases are the global crt-base and ca-base directories, which
 // relative crt, crt-list entry and ca-file paths are read from.
+// haproxyTLSBases is what relative certificate file names resolve against:
+// crt-base for certificates, ca-base for CA files, then dir, the directory
+// the line's default-path setting and haproxy's start directory give.
 type haproxyTLSBases struct {
 	crt string
 	ca  string
+	dir string
+}
+
+// haproxyLineDir returns the absolute directory relative file names on a
+// line resolve against. lineDir is the line's default-path directory
+// (haproxy.Directive.Dir), startDir the directory haproxy started in, which
+// is / when not known.
+func haproxyLineDir(startDir, lineDir string) string {
+	if startDir == "" {
+		startDir = "/"
+	}
+	if lineDir == "" {
+		return startDir
+	}
+	if path.IsAbs(lineDir) {
+		return path.Clean(lineDir)
+	}
+	return path.Join(startDir, lineDir)
 }
 
 type mqlHaproxyConfigBindInternal struct {
 	bases haproxyTLSBases
+	// args are the words of the bind line after `bind`.
+	args []string
 }
 
 type mqlHaproxyConfigServerInternal struct {
 	bases haproxyTLSBases
 }
 
-// tlsBases reads crt-base and ca-base from the global sections. The config
-// has been parsed by the caller.
+// tlsBases reads crt-base and ca-base from the global sections: the first
+// of each, as haproxy refuses a second one. The config has been parsed by
+// the caller.
 func (s *mqlHaproxyConfig) tlsBases() haproxyTLSBases {
 	var dirs []haproxy.Directive
 	for _, sec := range s.cfg.Sections {
@@ -1322,14 +1363,15 @@ func (s *mqlHaproxyConfig) tlsBases() haproxyTLSBases {
 		}
 	}
 	return haproxyTLSBases{
-		crt: haproxy.FindLast(dirs, "crt-base"),
-		ca:  haproxy.FindLast(dirs, "ca-base"),
+		crt: haproxy.FindFirst(dirs, "crt-base"),
+		ca:  haproxy.FindFirst(dirs, "ca-base"),
+		dir: s.launchDir,
 	}
 }
 
 func (b *mqlHaproxyConfigBind) certificates() ([]any, error) {
 	conn := b.MqlRuntime.Connection.(shared.Connection)
-	files, err := haproxyBindCertFiles(&afero.Afero{Fs: conn.FileSystem()}, b.Raw.Data, b.bases.crt)
+	files, err := haproxyBindCertFiles(&afero.Afero{Fs: conn.FileSystem()}, b.args, b.bases.crt, b.bases.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -1341,10 +1383,10 @@ func (b *mqlHaproxyConfigBind) certificates() ([]any, error) {
 // in name order, each line of a crt-list, and default-crt. raw is the bind
 // line after the `bind` keyword. A crt-list or crt directory that does not
 // exist adds none; one that cannot be read is what certificateReadError
-// makes of it.
-func haproxyBindCertFiles(afs *afero.Afero, raw, crtBase string) ([]string, error) {
+// makes of it. Relative names resolve against crtBase, then dir.
+func haproxyBindCertFiles(afs *afero.Afero, args []string, crtBase, dir string) ([]string, error) {
 	var files []string
-	for _, spec := range haproxyBindCertSpecs(strings.Fields(raw), crtBase) {
+	for _, spec := range haproxyBindCertSpecs(args, crtBase, dir) {
 		if spec.list {
 			data, err := afs.ReadFile(spec.path)
 			if err != nil {
@@ -1353,7 +1395,7 @@ func haproxyBindCertFiles(afs *afero.Afero, raw, crtBase string) ([]string, erro
 				}
 				continue
 			}
-			for _, e := range parseHaproxyCrtList(data, crtBase) {
+			for _, e := range parseHaproxyCrtList(data, crtBase, dir) {
 				files = append(files, e.path)
 			}
 			continue
@@ -1384,7 +1426,7 @@ func (b *mqlHaproxyConfigBind) caCertificates() ([]any, error) {
 	if b.CaFile.Data == "" || strings.HasPrefix(b.CaFile.Data, "@") {
 		return []any{}, nil
 	}
-	return readCertificatesFromPath(b.MqlRuntime, haproxyCertPath(b.CaFile.Data, b.bases.ca))
+	return readCertificatesFromPath(b.MqlRuntime, haproxyCertPath(b.CaFile.Data, b.bases.ca, b.bases.dir))
 }
 
 func (s *mqlHaproxyConfigServer) certificates() ([]any, error) {
@@ -1392,7 +1434,7 @@ func (s *mqlHaproxyConfigServer) certificates() ([]any, error) {
 	if s.Crt.Data == "" || strings.HasPrefix(s.Crt.Data, "@") {
 		return []any{}, nil
 	}
-	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.Crt.Data, s.bases.crt))
+	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.Crt.Data, s.bases.crt, s.bases.dir))
 }
 
 func (s *mqlHaproxyConfigServer) caCertificates() ([]any, error) {
@@ -1400,5 +1442,5 @@ func (s *mqlHaproxyConfigServer) caCertificates() ([]any, error) {
 	if s.CaFile.Data == "" || strings.HasPrefix(s.CaFile.Data, "@") {
 		return []any{}, nil
 	}
-	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.CaFile.Data, s.bases.ca))
+	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.CaFile.Data, s.bases.ca, s.bases.dir))
 }
