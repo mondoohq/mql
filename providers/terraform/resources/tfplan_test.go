@@ -506,3 +506,45 @@ func TestCheckInstanceKey(t *testing.T) {
 	assert.Equal(t, "eu-west-1", checkInstanceKey([]byte(`"eu-west-1"`)))
 	assert.Nil(t, checkInstanceKey(nil))
 }
+
+// Synthetic: plan variables listed in name order, one of them null, and
+// provider configurations in key order; no target showed this. Both were
+// listed in map order, and a null variable panicked.
+func TestTerraformPlan_VariablesAndProviderConfigSorted(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, `{
+  "format_version": "1.2",
+  "variables": {"zeta": {"value": 1}, "alpha": {"value": 2}, "mid": null, "beta": {"value": 3}, "gamma": {"value": 4}},
+  "configuration": {"provider_config": {
+    "z": {"name": "z"}, "a": {"name": "a"}, "m": {"name": "m"}, "b": {"name": "b"}, "q": {"name": "q"}
+  }}
+}`)
+	args, _, err := initTerraformPlan(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	var names []string
+	for _, v := range args["variables"].Value.([]any) {
+		pv := v.(*mqlTerraformPlanVariable)
+		names = append(names, pv.Name.Data)
+		if pv.Name.Data == "mid" {
+			assert.Nil(t, pv.Value.Data)
+		}
+	}
+	assert.Equal(t, []string{"alpha", "beta", "gamma", "mid", "zeta"}, names)
+
+	c := &mqlTerraformPlanConfiguration{MqlRuntime: rt}
+	pc, err := c.providerConfig()
+	require.NoError(t, err)
+	var keys []any
+	for _, e := range pc {
+		keys = append(keys, e.(map[string]any)["name"])
+	}
+	assert.Equal(t, []any{"a", "b", "m", "q", "z"}, keys)
+}
+
+// Synthetic: a plan configuration of the wrong shape; no target showed this.
+func TestTerraformPlanConfiguration_WrongShapeIsMalformedData(t *testing.T) {
+	rt := newRuntimeForPlanJSON(t, `{"format_version": "1.2", "configuration": {"provider_config": []}}`)
+	c := &mqlTerraformPlanConfiguration{MqlRuntime: rt}
+	_, err := c.providerConfig()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+}

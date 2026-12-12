@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
@@ -574,4 +575,65 @@ func (s *staticBody) JustAttributes() (hcl.Attributes, hcl.Diagnostics) {
 
 func (s *staticBody) MissingItemRange() hcl.Range {
 	return s.rng
+}
+
+// ChildBlockSchema returns the schema that splits a body that is not native
+// syntax into its nested blocks, or nil when none are known. That is
+// JSONChildSchema for the block type, plus every nested block type a native
+// part of a merged body declares: a native resource merged with a JSON
+// override keeps the nested blocks of the native file, and a JSON property
+// named like one of those block types is a nested block that replaces them, as
+// it is in Terraform.
+func ChildBlockSchema(blockType string, body hcl.Body) *hcl.BodySchema {
+	var headers []hcl.BlockHeaderSchema
+	seen := map[string]bool{}
+	add := func(typ string, labels int) {
+		if seen[typ] {
+			return
+		}
+		seen[typ] = true
+		h := hcl.BlockHeaderSchema{Type: typ}
+		for i := 0; i < labels; i++ {
+			h.LabelNames = append(h.LabelNames, "label"+strconv.Itoa(i))
+		}
+		headers = append(headers, h)
+	}
+	if s := JSONChildSchema(blockType); s != nil {
+		for _, h := range s.Blocks {
+			add(h.Type, len(h.LabelNames))
+		}
+	}
+	var collect func(hcl.Body)
+	collect = func(b hcl.Body) {
+		switch body := b.(type) {
+		case *hclsyntax.Body:
+			for _, nb := range body.Blocks {
+				add(nb.Type, len(nb.Labels))
+				if nb.Type == "dynamic" && len(nb.Labels) == 1 {
+					add(nb.Labels[0], 0)
+				}
+			}
+		case *mergedBody:
+			collect(body.base)
+			collect(body.over)
+		}
+	}
+	collect(body)
+	if len(headers) == 0 {
+		return nil
+	}
+	return &hcl.BodySchema{Blocks: headers}
+}
+
+// BaseBody returns the body of the original block a merged body was built
+// from, which holds the block's position in its file. Any other body is
+// returned as is.
+func BaseBody(body hcl.Body) hcl.Body {
+	for {
+		m, ok := body.(*mergedBody)
+		if !ok {
+			return body
+		}
+		body = m.base
+	}
 }

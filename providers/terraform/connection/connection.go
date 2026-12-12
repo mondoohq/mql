@@ -48,10 +48,20 @@ type Connection struct {
 	// connection, as sent by the client at Connect time.
 	features []byte
 
-	// varCtx memoizes the resolved var.*/local.* evaluation context so it is
-	// built only once per connection. Guarded by varCtxOnce.
-	varCtx     *hcl.EvalContext
-	varCtxOnce sync.Once
+	// tfVarsByDir holds the .tfvars values of each directory, which set the
+	// variables of the module in that directory only. tfVars is the merged
+	// view of all of them. Nil for a connection that reads a single file.
+	tfVarsByDir map[string]map[string]*hcl.Attribute
+
+	// rootDir is the root module directory: the scanned directory, or the
+	// directory of the scanned file. Empty for state and plan connections.
+	rootDir string
+
+	// varCtx memoizes the resolved var.*/local.* evaluation context of each
+	// module directory, so each is built only once per connection. Guarded
+	// by varCtxLock.
+	varCtx     map[string]*hcl.EvalContext
+	varCtxLock sync.Mutex
 
 	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
 	moduleFiles     map[string]*hcl.File
@@ -85,6 +95,28 @@ func (c *Connection) SetFeatures(features []byte) {
 // Features returns the active MQL feature-flag bitset for this connection.
 func (c *Connection) Features() []byte {
 	return c.features
+}
+
+// RootDir is the root module directory: the scanned directory, or the
+// directory of the scanned file. When it is unknown, it is the directory of
+// the first configuration file by path.
+func (c *Connection) RootDir() string {
+	if c.rootDir != "" {
+		return c.rootDir
+	}
+	if c.parsed == nil {
+		return ""
+	}
+	first := ""
+	for path := range c.parsed.Files() {
+		if first == "" || path < first {
+			first = path
+		}
+	}
+	if first == "" {
+		return ""
+	}
+	return filepath.Dir(first)
 }
 
 // CloneRoot is the directory a git connection cloned into, or "" when the

@@ -1758,3 +1758,348 @@ func TestGetCtyValue_JSONSyntax(t *testing.T) {
 	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, nil))
 	assert.Equal(t, "${var.missing}", getCtyValue(attrs["ref"].Expr, &hcl.EvalContext{}))
 }
+
+// blocksOfType returns the top-level blocks of the given type, in list order.
+func blocksOfType(t *testing.T, rt *plugin.Runtime, typ string) []*mqlTerraformBlock {
+	t.Helper()
+	blocks, err := newTerraformSingleton(t, rt).blocks()
+	require.NoError(t, err)
+	var res []*mqlTerraformBlock
+	for _, b := range blocks {
+		if blk := b.(*mqlTerraformBlock); blk.Type.Data == typ {
+			res = append(res, blk)
+		}
+	}
+	return res
+}
+
+// Synthetic: two resources and two variables in one .tf.json file; no target
+// showed this. The JSON parser gives every block under one property the range
+// of that property, so both resources had one position, one __id, and the
+// resource cache returned bucket a twice.
+func TestTerraformBlocks_JSONBlocksAreDistinct(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"main.tf.json": `{
+  "resource": {
+    "aws_s3_bucket": {
+      "a": { "acl": "private" },
+      "b": { "acl": "public-read" }
+    }
+  },
+  "variable": {
+    "x": { "default": "one" },
+    "y": { "default": "two" }
+  }
+}`})
+	rt := newRuntimeForDir(t, dir)
+
+	args, _, err := initTerraformResources(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list := args["list"].Value.([]any)
+	require.Len(t, list, 2)
+	got := map[string]any{}
+	for _, r := range list {
+		b := r.(*mqlTerraformBlock)
+		name, err := b.resourceName()
+		require.NoError(t, err)
+		arguments, err := b.arguments()
+		require.NoError(t, err)
+		got[name] = arguments["acl"]
+	}
+	assert.Equal(t, map[string]any{"a": "private", "b": "public-read"}, got)
+
+	vars := blocksOfType(t, rt, "variable")
+	require.Len(t, vars, 2)
+	gotVars := map[string]any{}
+	for _, v := range vars {
+		arguments, err := v.arguments()
+		require.NoError(t, err)
+		gotVars[v.blockLabels()[0]] = arguments["default"]
+	}
+	assert.Equal(t, map[string]any{"x": "one", "y": "two"}, gotVars)
+
+	// Each block starts at its own object, not at the shared "resource" key.
+	assert.NotEqual(t, list[0].(*mqlTerraformBlock).Start.Data.Line.Data, list[1].(*mqlTerraformBlock).Start.Data.Line.Data)
+}
+
+// Synthetic: nested blocks in JSON array form; no target showed this. Every
+// element of the array shares the range of the "workspaces" key.
+func TestTerraformBlocks_JSONArrayNestedBlocksAreDistinct(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"main.tf.json": `{
+  "terraform": [
+    { "required_version": ">= 1.0" },
+    { "required_version": ">= 1.5" }
+  ]
+}`})
+	rt := newRuntimeForDir(t, dir)
+	blocks := blocksOfType(t, rt, "terraform")
+	require.Len(t, blocks, 2)
+	var versions []any
+	for _, b := range blocks {
+		args, err := b.arguments()
+		require.NoError(t, err)
+		versions = append(versions, args["required_version"])
+	}
+	assert.ElementsMatch(t, []any{">= 1.0", ">= 1.5"}, versions)
+}
+
+// Native-syntax block ids are the position of the type keyword, as before.
+func TestTerraformBlocks_NativeIDIsTypePosition(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"main.tf": "\nresource \"aws_s3_bucket\" \"a\" {\n  acl = \"private\"\n}\n"})
+	rt := newRuntimeForDir(t, dir)
+	blocks := blocksOfType(t, rt, "resource")
+	require.Len(t, blocks, 1)
+	assert.Equal(t, "terraform.block/"+filepath.Join(dir, "main.tf")+"/2/1", blocks[0].MqlID())
+}
+
+// Synthetic: two module directories declaring the same variable with
+// different defaults, each with a .tfvars of its own; no target showed this.
+// One namespace for the whole tree gave every block whichever value was
+// written last, which changed between scans.
+func TestTerraformBlocks_VariablesResolvePerModuleDirectory(t *testing.T) {
+	files := map[string]string{
+		"main.tf":             "variable \"acl\" { default = \"private\" }\nresource \"aws_s3_bucket\" \"root\" { acl = var.acl }\n",
+		"modules/a/main.tf":   "variable \"acl\" { default = \"public-read\" }\nresource \"aws_s3_bucket\" \"a\" { acl = var.acl }\n",
+		"modules/b/main.tf":   "variable \"acl\" { default = \"authenticated-read\" }\nlocals { name = \"b-${var.acl}\" }\nresource \"aws_s3_bucket\" \"b\" {\n  acl    = var.acl\n  bucket = local.name\n}\n",
+		"modules/b/b.tfvars":  "acl = \"log-delivery-write\"\n",
+		"modules/a/other.txt": "",
+	}
+	want := map[string]map[string]any{
+		"root": {"acl": "private"},
+		"a":    {"acl": "public-read"},
+		"b":    {"acl": "log-delivery-write", "bucket": "b-log-delivery-write"},
+	}
+	for i := 0; i < 20; i++ {
+		rt := newRuntimeForDir(t, writeTfDir(t, files))
+		for _, b := range blocksOfType(t, rt, "resource") {
+			args, err := b.arguments()
+			require.NoError(t, err)
+			name := b.blockLabels()[1]
+			for k, v := range want[name] {
+				require.Equalf(t, v, args[k], "run %d, resource %s, argument %s", i, name, k)
+			}
+		}
+	}
+}
+
+// Synthetic: a native resource with a nested block, overridden by a JSON
+// file and the reverse; no target showed this. The merged block lost the
+// nested blocks of the native file.
+func TestTerraformBlocks_OverrideAcrossSyntaxesKeepsNestedBlocks(t *testing.T) {
+	nativeSG := "resource \"aws_security_group\" \"sg\" {\n  name = \"x\"\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"
+
+	t.Run("native base, JSON override", func(t *testing.T) {
+		dir := writeTfDir(t, map[string]string{
+			"main.tf":          nativeSG,
+			"override.tf.json": `{"resource":{"aws_security_group":{"sg":{"name":"y"}}}}`,
+		})
+		rt := newRuntimeForDir(t, dir)
+		res := blocksOfType(t, rt, "resource")
+		require.Len(t, res, 1)
+		sg := res[0]
+
+		vals, err := sg.values()
+		require.NoError(t, err)
+		assert.Equal(t, "y", vals["name"])
+		assert.Equal(t, []any{map[string]any{"cidr_blocks": []any{"0.0.0.0/0"}}}, vals["ingress"])
+
+		children, err := sg.blocks()
+		require.NoError(t, err)
+		require.Len(t, children, 1)
+		assert.Equal(t, "ingress", children[0].(*mqlTerraformBlock).Type.Data)
+
+		args, err := sg.arguments()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"name": "y"}, args)
+	})
+
+	t.Run("JSON property named like a native nested block replaces it", func(t *testing.T) {
+		dir := writeTfDir(t, map[string]string{
+			"main.tf":          nativeSG,
+			"override.tf.json": `{"resource":{"aws_security_group":{"sg":{"ingress":[{"cidr_blocks":["10.0.0.0/8"]}]}}}}`,
+		})
+		rt := newRuntimeForDir(t, dir)
+		sg := blocksOfType(t, rt, "resource")[0]
+		vals, err := sg.values()
+		require.NoError(t, err)
+		assert.Equal(t, "x", vals["name"])
+		assert.Equal(t, []any{map[string]any{"cidr_blocks": []any{"10.0.0.0/8"}}}, vals["ingress"])
+		children, err := sg.blocks()
+		require.NoError(t, err)
+		require.Len(t, children, 1)
+		// The replacing block is in the override file, and its snippet is cut
+		// from that file.
+		child := children[0].(*mqlTerraformBlock)
+		assert.Equal(t, filepath.Join(dir, "override.tf.json"), child.Start.Data.Path.Data)
+		assert.Contains(t, child.Snippet.Data, "10.0.0.0/8")
+	})
+
+	t.Run("JSON base, native override", func(t *testing.T) {
+		dir := writeTfDir(t, map[string]string{
+			"main.tf.json": `{"resource":{"aws_security_group":{"sg":{"name":"x","ingress":[{"cidr_blocks":["0.0.0.0/0"]}]}}}}`,
+			"override.tf":  "resource \"aws_security_group\" \"sg\" {\n  ingress {\n    cidr_blocks = [\"10.0.0.0/8\"]\n  }\n}\n",
+		})
+		rt := newRuntimeForDir(t, dir)
+		res := blocksOfType(t, rt, "resource")
+		require.Len(t, res, 1)
+		vals, err := res[0].values()
+		require.NoError(t, err)
+		assert.Equal(t, "x", vals["name"])
+		assert.Equal(t, []any{map[string]any{"cidr_blocks": []any{"10.0.0.0/8"}}}, vals["ingress"])
+	})
+}
+
+// Synthetic: nested blocks a native override adds to a native resource are in
+// the override file; no target showed this. Their snippet was cut from the
+// base file at the override's line numbers.
+func TestTerraformBlocks_OverrideNestedBlockSnippetFromItsFile(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf":     "resource \"aws_security_group\" \"sg\" {\n  name = \"x\"\n}\n",
+		"override.tf": "# override\nresource \"aws_security_group\" \"sg\" {\n  ingress {\n    from_port = 22\n  }\n}\n",
+	})
+	sg := blocksOfType(t, newRuntimeForDir(t, dir), "resource")[0]
+	children, err := sg.blocks()
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	assert.Contains(t, children[0].(*mqlTerraformBlock).Snippet.Data, "from_port = 22")
+}
+
+// Synthetic: block start, end and context in both syntaxes; no target showed
+// this. The end used to be the end of the type keyword.
+func TestTerraformBlocks_StartEndAndContext(t *testing.T) {
+	t.Run("native", func(t *testing.T) {
+		dir := writeTfDir(t, map[string]string{"main.tf": "resource \"aws_s3_bucket\" \"a\" {\n  acl = \"private\"\n}\n"})
+		b := blocksOfType(t, newRuntimeForDir(t, dir), "resource")[0]
+		assert.Equal(t, int64(1), b.Start.Data.Line.Data)
+		assert.Equal(t, int64(1), b.Start.Data.Column.Data)
+		assert.Equal(t, int64(3), b.End.Data.Line.Data)
+		assert.Equal(t, int64(2), b.End.Data.Column.Data)
+		ctx, err := b.context()
+		require.NoError(t, err)
+		assert.Equal(t, "1:  resource \"aws_s3_bucket\" \"a\" {\n2:    acl = \"private\"\n3:  }\n", ctx.Content.Data)
+	})
+	t.Run("json", func(t *testing.T) {
+		dir := writeTfDir(t, map[string]string{"main.tf.json": "{\"resource\": {\"aws_s3_bucket\": {\n  \"a\": {\n    \"acl\": \"private\"\n  },\n  \"b\": {}\n}}}\n"})
+		blocks := blocksOfType(t, newRuntimeForDir(t, dir), "resource")
+		require.Len(t, blocks, 2)
+		var a *mqlTerraformBlock
+		for _, b := range blocks {
+			if b.blockLabels()[1] == "a" {
+				a = b
+			}
+		}
+		require.NotNil(t, a)
+		assert.Equal(t, int64(2), a.Start.Data.Line.Data)
+		assert.Equal(t, int64(4), a.End.Data.Line.Data)
+		ctx, err := a.context()
+		require.NoError(t, err)
+		assert.Equal(t, "2:  {\n3:      \"acl\": \"private\"\n4:    },", ctx.Content.Data)
+	})
+}
+
+// Synthetic: a terraform module (manifest record) whose block lives in a
+// local module, and two stacks calling a module by the same key; no target
+// showed this. The block lookup compared the full dotted key to the label and
+// took whichever match the map iteration reached last.
+func TestTerraformModule_Block(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf":                                  "module \"network\" {\n  source = \"./modules/network\"\n}\n",
+		"modules/network/main.tf":                  "module \"subnets\" {\n  source = \"./subnets\"\n  cidr = \"10.0.0.0/16\"\n}\n",
+		"modules/network/subnets/main.tf":          "variable \"cidr\" {}\n",
+		"stacks/b/main.tf":                         "module \"network\" {\n  source = \"../../modules/network\"\n  name = \"stack-b\"\n}\n",
+		".terraform/modules/modules.json":          `{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"network","Source":"./modules/network","Dir":"modules/network"},{"Key":"network.subnets","Source":"./subnets","Dir":"modules/network/subnets"}]}`,
+		"stacks/b/.terraform/modules/modules.json": `{"Modules":[{"Key":"network","Source":"../../modules/network","Dir":"../../modules/network"}]}`,
+	})
+	rt := newRuntimeForDir(t, dir)
+	tf := newTerraformSingleton(t, rt)
+	mods, err := tf.modules()
+	require.NoError(t, err)
+	require.Len(t, mods, 3, "the stack's network module is a module of its own")
+
+	blockDirs := map[string]string{}
+	for _, m := range mods {
+		mod := m.(*mqlTerraformModule)
+		b, err := mod.block()
+		require.NoError(t, err)
+		require.NotNil(t, b, "module %s", mod.Key.Data)
+		rel, err := filepath.Rel(dir, b.blockDir())
+		require.NoError(t, err)
+		blockDirs[mod.MqlID()] = filepath.ToSlash(rel) + ":" + b.blockLabels()[0]
+	}
+	assert.Equal(t, map[string]string{
+		"terraform.module/key/network/version/":               ".:network",
+		"terraform.module/key/network.subnets/version/":       "modules/network:subnets",
+		"terraform.module/root/stacks/b/key/network/version/": "stacks/b:network",
+	}, blockDirs)
+}
+
+// Synthetic: every required_providers block of a terraform block counts, and
+// the settings block and backend come from the root module; no target showed
+// this.
+func TestTerraformSettings_RootModuleAndAllRequiredProviders(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"a/main.tf": "terraform {\n  backend \"s3\" {\n    bucket = \"child\"\n  }\n}\n",
+		"main.tf":   "terraform {\n  required_providers {\n    aws = { source = \"hashicorp/aws\" }\n  }\n  required_providers {\n    random = { source = \"hashicorp/random\" }\n  }\n  backend \"local\" {\n    path = \"root.tfstate\"\n  }\n}\n",
+	})
+	rt := newRuntimeForDir(t, dir)
+	args, _, err := initTerraformSettings(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+
+	block := args["block"].Value.(*mqlTerraformBlock)
+	assert.Equal(t, filepath.Join(dir, "main.tf"), block.Start.Data.Path.Data)
+	assert.Equal(t, map[string]any{"type": "local", "path": "root.tfstate"}, args["backend"].Value)
+
+	var names []string
+	for _, r := range args["requiredProviders"].Value.([]any) {
+		names = append(names, r.(*mqlTerraformSettingsRequiredProvider).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"aws", "random"}, names)
+}
+
+// Synthetic: terraform.file for a path that is not a file of the asset; no
+// target showed this. It returned an empty list, which reads as a file with
+// no blocks.
+func TestTerraformFile_UnknownPathIsNotFound(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{"main.tf": "resource \"aws_s3_bucket\" \"a\" {}\n"})
+	rt := newRuntimeForDir(t, dir)
+	f := &mqlTerraformFile{MqlRuntime: rt}
+	f.Path = plugin.TValue[string]{Data: filepath.Join(dir, "missing.tf"), State: plugin.StateIsSet}
+	_, err := f.blocks()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrNotFound)
+}
+
+// Synthetic: terraform.files is sorted by path; no target showed this.
+func TestTerraform_FilesSorted(t *testing.T) {
+	files := map[string]string{}
+	for _, n := range []string{"e.tf", "a.tf", "d.tf", "b.tf", "c.tf", "f.tf", "g.tf", "h.tf"} {
+		files[n] = "locals {}\n"
+	}
+	dir := writeTfDir(t, files)
+	tf := newTerraformSingleton(t, newRuntimeForDir(t, dir))
+	list, err := tf.files()
+	require.NoError(t, err)
+	var got []string
+	for _, f := range list {
+		got = append(got, filepath.Base(f.(*mqlTerraformFile).Path.Data))
+	}
+	assert.Equal(t, []string{"a.tf", "b.tf", "c.tf", "d.tf", "e.tf", "f.tf", "g.tf", "h.tf"}, got)
+}
+
+// Synthetic: a JSON .tfvars value that looks like a template; no target showed
+// this. Terraform reads .tfvars without an evaluation context, so the value
+// is the literal string.
+func TestTerraform_TfvarsAreLiteral(t *testing.T) {
+	dir := writeTfDir(t, map[string]string{
+		"main.tf":               "variable \"name\" {}\nresource \"aws_s3_bucket\" \"a\" { bucket = var.name }\n",
+		"terraform.tfvars.json": `{"name": "${jsonencode(\"x\")}"}`,
+	})
+	rt := newRuntimeForDir(t, dir)
+	tf := newTerraformSingleton(t, rt)
+	tfvars, err := tf.tfvars()
+	require.NoError(t, err)
+	assert.Equal(t, `${jsonencode("x")}`, tfvars.(map[string]any)["name"].(map[string]any)["value"])
+
+	args, err := blocksOfType(t, rt, "resource")[0].arguments()
+	require.NoError(t, err)
+	assert.Equal(t, `${jsonencode("x")}`, args["bucket"])
+}

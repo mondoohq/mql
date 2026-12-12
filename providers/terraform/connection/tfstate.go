@@ -5,9 +5,12 @@ package connection
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"slices"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -103,8 +106,9 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 	}
 	err = json.Unmarshal(data, &tfState)
 	if err != nil {
-		return nil, err
+		return nil, classifyDecodeError(err)
 	}
+	tfState.dropNullEntries()
 
 	return &Connection{
 		Connection: plugin.NewConnection(id, asset),
@@ -119,6 +123,46 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 		dialect: resolveDocumentDialect(cc.Options[OptionDialect],
 			dialectFromProviderAddresses(tfState.providerAddresses()), "state", stateFilePath),
 	}, nil
+}
+
+// classifyDecodeError tags an error decoding a state or plan document. The
+// document already parsed as JSON (validate*Document checked that), so a
+// decode error means a value has the wrong shape, such as a string where the
+// format has a list: the document is malformed.
+func classifyDecodeError(err error) error {
+	var typeErr *json.UnmarshalTypeError
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &typeErr) || errors.As(err, &syntaxErr) {
+		return llx.MalformedData(err)
+	}
+	return err
+}
+
+// dropNullEntries removes the null entries a hand-edited or generated state
+// can hold (`"outputs": {"x": null}`, `"child_modules": [null]`,
+// `"resources": [null]`). They describe nothing, and every reader of the state
+// would otherwise have to guard each pointer.
+func (s *State) dropNullEntries() {
+	if s == nil || s.Values == nil {
+		return
+	}
+	for name, o := range s.Values.Outputs {
+		if o == nil {
+			delete(s.Values.Outputs, name)
+		}
+	}
+	s.Values.RootModule.dropNullEntries()
+}
+
+func (m *Module) dropNullEntries() {
+	if m == nil {
+		return
+	}
+	m.Resources = slices.DeleteFunc(m.Resources, func(r *Resource) bool { return r == nil })
+	m.ChildModules = slices.DeleteFunc(m.ChildModules, func(c *Module) bool { return c == nil })
+	for _, c := range m.ChildModules {
+		c.dropNullEntries()
+	}
 }
 
 // providerAddresses lists the provider of every resource in the state, across

@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/hashicorp/hcl/v2"
@@ -90,4 +91,52 @@ func TestVariableEvalContext_JSONFiles(t *testing.T) {
 	assert.Equal(t, "dev", vars.GetAttr("env").AsString())
 	assert.False(t, vars.Type().HasAttribute("no_default"))
 	assert.Equal(t, "state-dev", ctx.Variables["local"].GetAttr("prefix").AsString())
+}
+
+// Synthetic: a root module and two child module directories that each declare
+// `variable "acl"` with another default, one of them with a .tfvars of its
+// own; no target showed this. One namespace for the whole tree gave every
+// module whichever default the map iteration reached last.
+func TestVariableEvalContextForDir_PerModule(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "main.tf"), `variable "acl" { default = "private" }`)
+	writeFile(t, filepath.Join(root, "terraform.tfvars"), `acl = "root-tfvars"`)
+	writeFile(t, filepath.Join(root, "modules", "a", "main.tf"), "variable \"acl\" { default = \"public-read\" }\nlocals { l = \"a-${var.acl}\" }\n")
+	writeFile(t, filepath.Join(root, "modules", "b", "main.tf"), `variable "acl" { default = "authenticated-read" }`)
+	writeFile(t, filepath.Join(root, "modules", "b", "terraform.tfvars"), `acl = "b-tfvars"`)
+
+	for i := 0; i < 20; i++ {
+		conn, err := NewHclConnection(0, hclAsset(root))
+		require.NoError(t, err)
+		acl := func(dir string) string {
+			ctx := conn.VariableEvalContextForDir(dir)
+			require.NotNil(t, ctx)
+			return ctx.Variables["var"].GetAttr("acl").AsString()
+		}
+		require.Equal(t, "root-tfvars", acl(root), "run %d", i)
+		require.Equal(t, "public-read", acl(filepath.Join(root, "modules", "a")), "run %d: a root .tfvars does not set a child module's variables", i)
+		require.Equal(t, "b-tfvars", acl(filepath.Join(root, "modules", "b")), "run %d", i)
+		require.Equal(t, "a-public-read", conn.VariableEvalContextForDir(filepath.Join(root, "modules", "a")).Variables["local"].GetAttr("l").AsString())
+		_, hasLocal := conn.VariableEvalContextForDir(root).Variables["local"]
+		require.False(t, hasLocal, "locals of a child module are not in the root module's context")
+		require.Same(t, conn.VariableEvalContext(), conn.VariableEvalContextForDir(root))
+	}
+}
+
+// Synthetic: values that look like templates and function calls in .tfvars
+// and in a variable default; no target showed this. Terraform reads both
+// without an evaluation context: a JSON string is literal, and a native
+// function call is an error (the value is left out).
+func TestVariableEvalContext_ValuesReadWithoutContext(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "main.tf.json"), `{"variable": {"d": {"default": "${upper(\"x\")}"}, "j": {}, "n": {"default": "keep"}}}`)
+	writeFile(t, filepath.Join(root, "terraform.tfvars.json"), `{"j": "${jsonencode(\"x\")}"}`)
+	writeFile(t, filepath.Join(root, "x.auto.tfvars"), `n = jsonencode("x")`)
+
+	conn, err := NewHclConnection(0, hclAsset(root))
+	require.NoError(t, err)
+	vars := conn.VariableEvalContext().Variables["var"]
+	assert.Equal(t, `${upper("x")}`, vars.GetAttr("d").AsString())
+	assert.Equal(t, `${jsonencode("x")}`, vars.GetAttr("j").AsString())
+	assert.Equal(t, "keep", vars.GetAttr("n").AsString(), "a function call in .tfvars is not a value")
 }

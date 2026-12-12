@@ -20,6 +20,11 @@ type Record struct {
 
 	// Path to the directory where the module is stored
 	Dir string `json:"Dir"`
+
+	// ManifestDir is the root module directory whose modules.json holds this
+	// record, relative to the scanned directory with forward slashes ("." for
+	// the scanned directory itself). It is not part of the manifest.
+	ManifestDir string `json:"-"`
 }
 
 type terraformAssetType int32

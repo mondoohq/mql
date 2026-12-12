@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
@@ -76,4 +77,49 @@ func documentConnectionDialect(t *testing.T, open func(uint32, *inventory.Asset)
 	})
 	require.NoError(t, err)
 	return conn.Dialect()
+}
+
+func newStateConnectionFromJSON(t *testing.T, doc string) (*Connection, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
+	return NewStateConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Type: "state", Options: map[string]string{"path": path}}},
+	})
+}
+
+// Synthetic: null entries in a state document; no target showed this. Each
+// one used to panic the first reader of the state.
+func TestStateConnectionDropsNullEntries(t *testing.T) {
+	conn, err := newStateConnectionFromJSON(t, `{"format_version":"1.0","values":{
+  "outputs": {"x": null, "y": {"value": 1}},
+  "root_module": {"resources": [null, {"address": "a.b"}], "child_modules": [null, {"address": "module.m", "resources": [null], "child_modules": [null]}]}
+}}`)
+	require.NoError(t, err)
+	state, err := conn.State()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"y"}, keysOf(state.Values.Outputs))
+	root := state.Values.RootModule
+	require.Len(t, root.Resources, 1)
+	require.Len(t, root.ChildModules, 1)
+	assert.Empty(t, root.ChildModules[0].Resources)
+	assert.Empty(t, root.ChildModules[0].ChildModules)
+	require.NotPanics(t, func() { root.WalkChildModules(func(*Module) {}) })
+}
+
+// Synthetic: a state and a plan whose values have the wrong JSON type; no
+// target showed this. The documents parse as JSON, so the decode error is
+// malformed data.
+func TestDocumentWithWrongShapeIsMalformedData(t *testing.T) {
+	_, err := newStateConnectionFromJSON(t, `{"format_version":"1.0","values":{"root_module":{"resources":"nope"}}}`)
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err))
+
+	path := filepath.Join(t.TempDir(), "plan.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"format_version":"1.0","resource_changes":{"a":1}}`), 0o600))
+	_, err = NewPlanConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Type: "plan", Options: map[string]string{"path": path}}},
+	})
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err))
 }
