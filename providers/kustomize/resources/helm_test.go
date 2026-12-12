@@ -401,6 +401,18 @@ func TestRenderKustomization_RemoteReferences(t *testing.T) {
 	}
 }
 
+// Synthetic: a resource entry the repository parser accepts is refused even
+// when a local file of that name exists, because krusty clones when the local
+// file fails to load; no target showed this.
+func TestRenderKustomization_RepoShapedLocalFileRefused(t *testing.T) {
+	dir := helmFixture(t, "resources:\n  - github.com/app.yaml\n", "")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "github.com"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "github.com", "app.yaml"), []byte("not: [valid"), 0o600))
+	err := renderWithoutHelm(t, dir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not fetched during a scan")
+}
+
 // Synthetic: local references, and an inline patch that mentions a URL, still
 // render.
 func TestRenderKustomization_LocalReferencesRender(t *testing.T) {
@@ -420,17 +432,6 @@ patches:
 	require.NoError(t, err)
 	require.Len(t, rendered, 1)
 	assert.Equal(t, "https://example.com/docs", rendered[0]["metadata"].(map[string]any)["annotations"].(map[string]any)["docs"])
-}
-
-// Synthetic: a local resource file whose path looks like a repository
-// reference is read from disk, as krusty does; no target showed this.
-func TestRenderKustomization_LocalFileShapedLikeRepoRenders(t *testing.T) {
-	dir := helmFixture(t, "resources:\n  - github.com/app.yaml\n", "")
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "github.com"), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "github.com", "app.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"), 0o600))
-	rendered, err := renderKustomization(dir, filepath.Join(t.TempDir(), "helm"))
-	require.NoError(t, err)
-	require.Len(t, rendered, 1)
 }
 
 // Synthetic: an inline generator whose chart is vendored under krusty's
