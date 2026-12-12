@@ -283,6 +283,9 @@ type mqlAwsSqsQueueInternal struct {
 	fetched   bool
 	queueAtts map[string]string
 	lock      sync.Mutex
+
+	cfnStackLookedUp bool
+	cfnStackId       string
 }
 
 func (a *mqlAwsSqsQueue) fetchAttributes() (map[string]string, error) {

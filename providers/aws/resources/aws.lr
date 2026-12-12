@@ -16817,10 +16817,12 @@ private aws.sqs.queue {
   // Resource tags for the queue
   tags() map[string]string
   // CloudFormation stack that manages this queue, if any
+  //
+  // Amazon SQS does not tag stack-created queues with aws:cloudformation:stack-name, so when that tag is absent the stack is looked up by the queue URL.
   cloudformationStack() aws.cloudformation.stack
   // Infrastructure-management system that owns this queue
   //
-  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the queue is unmanaged or managed by a tool that leaves no recognizable tag.
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks), or cloudformation when a CloudFormation stack lists the queue URL as one of its resources. Empty when the queue is unmanaged or managed by a tool that leaves no recognizable trace.
   managedBy() string
   // Whether content-based deduplication is enabled (FIFO queues only)
   contentBasedDeduplication() bool

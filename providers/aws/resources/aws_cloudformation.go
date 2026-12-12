@@ -622,7 +622,13 @@ func cloudformationStackForTags(runtime *plugin.Runtime, region string, tags map
 	if !ok || name == "" {
 		return nil, nil
 	}
+	return cloudformationStackByName(runtime, region, name)
+}
 
+// cloudformationStackByName looks up one CloudFormation stack by name or stack
+// id in the given region. Returns (nil, nil) when the stack does not exist or
+// cannot be read.
+func cloudformationStackByName(runtime *plugin.Runtime, region string, name string) (*mqlAwsCloudformationStack, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.CloudFormation(region)
 	resp, err := svc.DescribeStacks(context.Background(), &cloudformation.DescribeStacksInput{
@@ -646,4 +652,46 @@ func cloudformationStackForTags(runtime *plugin.Runtime, region string, tags map
 		return nil, nil
 	}
 	return buildCloudformationStackResource(runtime, region, resp.Stacks[0])
+}
+
+// cloudformationStackIdForPhysicalId returns the id of the CloudFormation stack
+// that created the resource with the given physical id, or "" when no stack
+// did. It is for services that do not carry the aws:cloudformation:* tags on
+// stack-created resources (Amazon SQS does not), so the tags cannot answer.
+// The lookup is DescribeStackResources by physical id, which needs no stack
+// name. Missing access is treated as "no stack", like the tag-based lookup.
+func cloudformationStackIdForPhysicalId(runtime *plugin.Runtime, region string, physicalId string) (string, error) {
+	if physicalId == "" {
+		return "", nil
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.CloudFormation(region)
+	resp, err := svc.DescribeStackResources(context.Background(), &cloudformation.DescribeStackResourcesInput{
+		PhysicalResourceId: &physicalId,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+			return "", nil
+		}
+		// "Stack for <physical id> does not exist": the resource is not part
+		// of any stack.
+		var oe interface{ ErrorCode() string }
+		if errors.As(err, &oe) && oe.ErrorCode() == "ValidationError" {
+			return "", nil
+		}
+		return "", err
+	}
+	return stackIdForPhysicalId(resp.StackResources, physicalId), nil
+}
+
+// stackIdForPhysicalId picks the stack id of the resource whose physical id
+// matches. DescribeStackResources by physical id returns every resource of the
+// owning stack, not just the one asked for.
+func stackIdForPhysicalId(resources []cf_types.StackResource, physicalId string) string {
+	for _, r := range resources {
+		if r.PhysicalResourceId != nil && *r.PhysicalResourceId == physicalId && r.StackId != nil {
+			return *r.StackId
+		}
+	}
+	return ""
 }

@@ -193,3 +193,23 @@ func TestManagedExecutionActive(t *testing.T) {
 		assert.False(t, managedExecutionActive(&cf_types.ManagedExecution{Active: aws.Bool(false)}))
 	})
 }
+
+func TestStackIdForPhysicalId(t *testing.T) {
+	// Synthetic: DescribeStackResources by physical id returns every resource
+	// of the owning stack, so the match must be on the physical id.
+	queueURL := "https://sqs.us-west-2.amazonaws.com/123456789012/example-queue"
+	resources := []cf_types.StackResource{
+		{
+			StackId:            aws.String("arn:aws:cloudformation:us-west-2:123456789012:stack/other/1"),
+			PhysicalResourceId: aws.String("arn:aws:sns:us-west-2:123456789012:example-topic"),
+		},
+		{
+			StackId:            aws.String("arn:aws:cloudformation:us-west-2:123456789012:stack/example/2"),
+			PhysicalResourceId: aws.String(queueURL),
+		},
+	}
+	assert.Equal(t, "arn:aws:cloudformation:us-west-2:123456789012:stack/example/2", stackIdForPhysicalId(resources, queueURL))
+	assert.Equal(t, "", stackIdForPhysicalId(resources, "https://sqs.us-west-2.amazonaws.com/123456789012/other-queue"))
+	assert.Equal(t, "", stackIdForPhysicalId(nil, queueURL))
+	assert.Equal(t, "", stackIdForPhysicalId([]cf_types.StackResource{{PhysicalResourceId: aws.String(queueURL)}}, queueURL))
+}
