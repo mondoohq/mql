@@ -71,3 +71,35 @@ func TestPortBypassesSecurityGroups(t *testing.T) {
 		})
 	}
 }
+
+func TestSecurityGroupInternetReachable(t *testing.T) {
+	// Synthetic: a group's evaluated fields preset, so the derived predicate
+	// reads them without a cloud.
+	set := plugin.StateIsSet
+	portOn := func(external bool) *mqlOpenstackPort {
+		net := &mqlOpenstackNetwork{}
+		net.External = plugin.TValue[bool]{Data: external, State: set}
+		port := &mqlOpenstackPort{}
+		port.Id = plugin.TValue[string]{Data: "port-1", State: set}
+		port.Network = plugin.TValue[*mqlOpenstackNetwork]{Data: net, State: set}
+		return port
+	}
+	group := func(open bool, ports ...any) *mqlOpenstackSecurityGroup {
+		sg := &mqlOpenstackSecurityGroup{}
+		sg.AllowsPublicIngress = plugin.TValue[bool]{Data: open, State: set}
+		sg.Ports = plugin.TValue[[]any]{Data: ports, State: set}
+		return sg
+	}
+
+	got, err := group(true, portOn(true)).internetReachable()
+	assert.NoError(t, err)
+	assert.True(t, got, "open rules on a port on an external network")
+
+	got, err = group(false, portOn(true)).internetReachable()
+	assert.NoError(t, err)
+	assert.False(t, got, "a public port, but the rules open nothing to the internet")
+
+	got, err = group(true).internetReachable()
+	assert.NoError(t, err)
+	assert.False(t, got, "open rules on a group attached to no port")
+}

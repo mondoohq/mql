@@ -494,6 +494,7 @@ openstack.domain.enabled 13.0.1
 openstack.domain.groups 13.0.1
 openstack.domain.id 13.0.1
 openstack.domain.name 13.0.1
+openstack.domain.projects 14.1.4
 openstack.domains 13.0.1
 openstack.ec2Credential 13.1.4
 openstack.ec2Credential.access 13.1.4
@@ -1097,6 +1098,7 @@ openstack.project.description 13.0.1
 openstack.project.domain 13.0.1
 openstack.project.enabled 13.0.1
 openstack.project.id 13.0.1
+openstack.project.immutable 14.1.4
 openstack.project.isDomain 13.0.1
 openstack.project.name 13.0.1
 openstack.project.parent 13.0.1
@@ -1143,6 +1145,9 @@ openstack.router.status 13.0.1
 openstack.router.tags 13.0.1
 openstack.router.updatedAt 13.0.1
 openstack.routers 13.0.1
+openstack.scope 14.1.4
+openstack.scopedDomain 14.1.4
+openstack.scopedProject 14.1.4
 openstack.secretContainers 13.0.1
 openstack.secretOrders 13.0.1
 openstack.secrets 13.0.1
@@ -1151,7 +1156,9 @@ openstack.securityGroup.allowsPublicIngress 13.4.2
 openstack.securityGroup.createdAt 13.0.1
 openstack.securityGroup.description 13.0.1
 openstack.securityGroup.id 13.0.1
+openstack.securityGroup.internetReachable 14.1.4
 openstack.securityGroup.name 13.0.1
+openstack.securityGroup.ports 14.1.4
 openstack.securityGroup.project 13.2.1
 openstack.securityGroup.rule 13.0.1
 openstack.securityGroup.rule.createdAt 13.0.1
@@ -1170,6 +1177,8 @@ openstack.securityGroup.rule.remoteIpPrefix 13.0.1
 openstack.securityGroup.rule.securityGroup 13.0.1
 openstack.securityGroup.rule.updatedAt 13.0.1
 openstack.securityGroup.rules 13.0.1
+openstack.securityGroup.servers 14.1.4
+openstack.securityGroup.shared 14.1.4
 openstack.securityGroup.stateful 13.0.1
 openstack.securityGroup.tags 13.0.1
 openstack.securityGroup.updatedAt 13.0.1

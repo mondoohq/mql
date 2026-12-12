@@ -59,6 +59,51 @@ func (r *mqlOpenstackSecurityGroup) allowsPublicIngress() (bool, error) {
 	return len(open) > 0, nil
 }
 
+// internetReachable reports whether the security group opens some port to the
+// internet (allowsPublicIngress) on a port that is reachable from it: one with
+// a floating IP, or one on an external network.
+func (r *mqlOpenstackSecurityGroup) internetReachable() (bool, error) {
+	open := r.GetAllowsPublicIngress()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	if !open.Data {
+		return false, nil
+	}
+
+	ports := r.GetPorts()
+	if ports.Error != nil {
+		return false, ports.Error
+	}
+	portIDs := make(map[string]struct{}, len(ports.Data))
+	for _, raw := range ports.Data {
+		port, ok := raw.(*mqlOpenstackPort)
+		if !ok {
+			continue
+		}
+		portIDs[port.Id.Data] = struct{}{}
+		net := port.GetNetwork()
+		if net.Error != nil {
+			return false, net.Error
+		}
+		if net.Data == nil {
+			continue
+		}
+		ext := net.Data.GetExternal()
+		if ext.Error != nil {
+			return false, ext.Error
+		}
+		if ext.Data {
+			return true, nil
+		}
+	}
+	fips, err := floatingIpsForPortIDs(r.MqlRuntime, portIDs)
+	if err != nil {
+		return false, err
+	}
+	return len(fips) > 0, nil
+}
+
 // openIngressRulesOf returns the ingress rules of the given security groups
 // that open some port to the internet. The groups are judged together, as
 // Neutron applies every group on a port: a port is open when the rules covering

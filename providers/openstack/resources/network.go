@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions/external"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions/layer3/floatingips"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions/layer3/portforwarding"
@@ -953,7 +955,7 @@ func initOpenstackSecurityGroup(runtime *plugin.Runtime, args map[string]*llx.Ra
 		initSyntheticID("openstack.securityGroup", "id", args)
 		return args, nil, nil
 	}
-	sg, err := groups.Get(ctx(), client, id).Extract()
+	sg, shared, err := getSecurityGroup(client, id)
 	if err != nil {
 		if translateGetError(err) == nil {
 			initSyntheticID("openstack.securityGroup", "id", args)
@@ -961,36 +963,62 @@ func initOpenstackSecurityGroup(runtime *plugin.Runtime, args map[string]*llx.Ra
 		}
 		return nil, nil, err
 	}
-	args["__id"] = llx.StringData("openstack.securityGroup/" + sg.ID)
-	args["id"] = llx.StringData(sg.ID)
-	args["name"] = llx.StringData(sg.Name)
-	args["description"] = llx.StringData(sg.Description)
-	args["stateful"] = llx.BoolData(sg.Stateful)
-	args["tags"] = stringSliceData(sg.Tags)
-	args["createdAt"] = llx.TimeDataPtr(timePtr(sg.CreatedAt))
-	args["updatedAt"] = llx.TimeDataPtr(timePtr(sg.UpdatedAt))
-	ruleResources, err := buildSecurityGroupRules(runtime, sg)
-	if err != nil {
-		return nil, nil, err
-	}
-	args["rules"] = llx.ArrayData(ruleResources, types.Resource("openstack.securityGroup.rule"))
 	// Create the resource explicitly so we can prime cacheProjectID; the
 	// framework can't populate Internal fields from args, so returning
 	// (args, nil, nil) here would leave project() permanently null on the
 	// cross-project Get path.
-	res, err := CreateResource(runtime, "openstack.securityGroup", args)
+	mqlSG, err := newMqlOpenstackSecurityGroup(runtime, sg, shared)
 	if err != nil {
 		return nil, nil, err
 	}
-	mqlSG := res.(*mqlOpenstackSecurityGroup)
-	mqlSG.cacheProjectID = sg.ProjectID
 	return args, mqlSG, nil
+}
+
+// securityGroupShared is the part of a Neutron security group that
+// gophercloud's SecGroup does not decode.
+type securityGroupShared struct {
+	ID     string `json:"id"`
+	Shared *bool  `json:"shared"`
+}
+
+// securityGroupSharedByID reads the `shared` attribute of every group in a
+// security group list, keyed by group id. A group whose cloud omits the
+// attribute maps to nil.
+func securityGroupSharedByID(page groups.SecGroupPage) (map[string]*bool, error) {
+	var body struct {
+		SecurityGroups []securityGroupShared `json:"security_groups"`
+	}
+	if err := page.ExtractInto(&body); err != nil {
+		return nil, err
+	}
+	out := make(map[string]*bool, len(body.SecurityGroups))
+	for _, g := range body.SecurityGroups {
+		out[g.ID] = g.Shared
+	}
+	return out, nil
+}
+
+// getSecurityGroup reads one security group together with its `shared`
+// attribute, from a single Neutron call.
+func getSecurityGroup(client *gophercloud.ServiceClient, id string) (*groups.SecGroup, *bool, error) {
+	res := groups.Get(ctx(), client, id)
+	sg, err := res.Extract()
+	if err != nil {
+		return nil, nil, err
+	}
+	var body struct {
+		SecurityGroup securityGroupShared `json:"security_group"`
+	}
+	if err := res.ExtractInto(&body); err != nil {
+		return nil, nil, err
+	}
+	return sg, body.SecurityGroup.Shared, nil
 }
 
 // newMqlOpenstackSecurityGroup maps a Neutron security group to its MQL
 // resource, including embedded rules and the cached project id used by the
-// project() accessor.
-func newMqlOpenstackSecurityGroup(runtime *plugin.Runtime, sg *groups.SecGroup) (*mqlOpenstackSecurityGroup, error) {
+// project() accessor. shared is nil when the cloud does not report it.
+func newMqlOpenstackSecurityGroup(runtime *plugin.Runtime, sg *groups.SecGroup, shared *bool) (*mqlOpenstackSecurityGroup, error) {
 	ruleResources, err := buildSecurityGroupRules(runtime, sg)
 	if err != nil {
 		return nil, err
@@ -1002,6 +1030,7 @@ func newMqlOpenstackSecurityGroup(runtime *plugin.Runtime, sg *groups.SecGroup) 
 		"description": llx.StringData(sg.Description),
 		"stateful":    llx.BoolData(sg.Stateful),
 		"tags":        stringSliceData(sg.Tags),
+		"shared":      llx.BoolDataPtr(shared),
 		"createdAt":   llx.TimeDataPtr(timePtr(sg.CreatedAt)),
 		"updatedAt":   llx.TimeDataPtr(timePtr(sg.UpdatedAt)),
 		"rules":       llx.ArrayData(ruleResources, types.Resource("openstack.securityGroup.rule")),
@@ -1025,14 +1054,14 @@ func (o *mqlOpenstack) securityGroups() ([]any, error) {
 	// a single group; return just that one (fetched directly) so per-asset checks
 	// operate on it without listing the whole project.
 	if sgID := c.SecurityGroupID(); sgID != "" {
-		sg, err := groups.Get(ctx(), client, sgID).Extract()
+		sg, shared, err := getSecurityGroup(client, sgID)
 		if err != nil {
 			if translateGetError(err) == nil {
 				return []any{}, nil
 			}
 			return nil, err
 		}
-		mqlSG, err := newMqlOpenstackSecurityGroup(o.MqlRuntime, sg)
+		mqlSG, err := newMqlOpenstackSecurityGroup(o.MqlRuntime, sg, shared)
 		if err != nil {
 			return nil, err
 		}
@@ -1049,6 +1078,13 @@ func (o *mqlOpenstack) securityGroups() ([]any, error) {
 	items, err := groups.ExtractGroups(pages)
 	if err != nil {
 		return nil, err
+	}
+	shared := map[string]*bool{}
+	if page, ok := pages.(groups.SecGroupPage); ok {
+		shared, err = securityGroupSharedByID(page)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Prime the per-connection name->ID cache from this list call so that
@@ -1068,7 +1104,7 @@ func (o *mqlOpenstack) securityGroups() ([]any, error) {
 
 	out := make([]any, 0, len(items))
 	for i := range items {
-		mqlSG, err := newMqlOpenstackSecurityGroup(o.MqlRuntime, &items[i])
+		mqlSG, err := newMqlOpenstackSecurityGroup(o.MqlRuntime, &items[i], shared[items[i].ID])
 		if err != nil {
 			return nil, err
 		}
@@ -1079,6 +1115,57 @@ func (o *mqlOpenstack) securityGroups() ([]any, error) {
 
 func (r *mqlOpenstackSecurityGroup) project() (*mqlOpenstackProject, error) {
 	return resolveProject(r.MqlRuntime, r.cacheProjectID, &r.Project)
+}
+
+// ports returns the ports this security group is attached to. Filters the
+// already-listed ports, so it makes no additional API call.
+func (r *mqlOpenstackSecurityGroup) ports() ([]any, error) {
+	root, err := CreateResource(r.MqlRuntime, "openstack", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := root.(*mqlOpenstack).GetPorts()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := make([]any, 0)
+	for _, raw := range list.Data {
+		port, ok := raw.(*mqlOpenstackPort)
+		if ok && slices.Contains(port.cacheSecurityGroupIDs, r.Id.Data) {
+			out = append(out, port)
+		}
+	}
+	return out, nil
+}
+
+// servers returns the servers with a port this security group is attached to,
+// each once.
+func (r *mqlOpenstackSecurityGroup) servers() ([]any, error) {
+	ports := r.GetPorts()
+	if ports.Error != nil {
+		return nil, ports.Error
+	}
+	out := make([]any, 0)
+	seen := map[string]struct{}{}
+	for _, raw := range ports.Data {
+		port, ok := raw.(*mqlOpenstackPort)
+		if !ok {
+			continue
+		}
+		server := port.GetServer()
+		if server.Error != nil {
+			return nil, server.Error
+		}
+		if server.Data == nil {
+			continue
+		}
+		if _, dup := seen[server.Data.Id.Data]; dup {
+			continue
+		}
+		seen[server.Data.Id.Data] = struct{}{}
+		out = append(out, server.Data)
+	}
+	return out, nil
 }
 
 // ---- openstack.securityGroup.rule ----

@@ -599,6 +599,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetProjectId()).ToDataRes(types.String)
 	},
+	"openstack.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetScope()).ToDataRes(types.String)
+	},
+	"openstack.scopedProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetScopedProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.scopedDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetScopedDomain()).ToDataRes(types.Resource("openstack.domain"))
+	},
 	"openstack.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetRegion()).ToDataRes(types.Resource("openstack.identity.region"))
 	},
@@ -863,6 +872,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.project.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackProject).GetTags()).ToDataRes(types.Array(types.String))
 	},
+	"openstack.project.immutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackProject).GetImmutable()).ToDataRes(types.Bool)
+	},
 	"openstack.project.domain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackProject).GetDomain()).ToDataRes(types.Resource("openstack.domain"))
 	},
@@ -946,6 +958,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.domain.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDomain).GetGroups()).ToDataRes(types.Array(types.Resource("openstack.group")))
+	},
+	"openstack.domain.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
 	},
 	"openstack.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackGroup).GetId()).ToDataRes(types.String)
@@ -1505,6 +1520,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.securityGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroup).GetTags()).ToDataRes(types.Array(types.String))
 	},
+	"openstack.securityGroup.shared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroup).GetShared()).ToDataRes(types.Bool)
+	},
 	"openstack.securityGroup.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroup).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -1514,11 +1532,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.securityGroup.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroup).GetProject()).ToDataRes(types.Resource("openstack.project"))
 	},
+	"openstack.securityGroup.ports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroup).GetPorts()).ToDataRes(types.Array(types.Resource("openstack.port")))
+	},
+	"openstack.securityGroup.servers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroup).GetServers()).ToDataRes(types.Array(types.Resource("openstack.compute.server")))
+	},
 	"openstack.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("openstack.securityGroup.rule")))
 	},
 	"openstack.securityGroup.allowsPublicIngress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroup).GetAllowsPublicIngress()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroup).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"openstack.securityGroup.rule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroupRule).GetId()).ToDataRes(types.String)
@@ -4565,6 +4592,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openstack.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.scopedProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ScopedProject, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.scopedDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ScopedDomain, ok = plugin.RawToTValue[*mqlOpenstackDomain](v.Value, v.Error)
+		return
+	},
 	"openstack.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Region, ok = plugin.RawToTValue[*mqlOpenstackIdentityRegion](v.Value, v.Error)
 		return
@@ -4921,6 +4960,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackProject).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.project.immutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackProject).Immutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.project.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackProject).Domain, ok = plugin.RawToTValue[*mqlOpenstackDomain](v.Value, v.Error)
 		return
@@ -5043,6 +5086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.domain.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDomain).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5849,6 +5896,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSecurityGroup).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.securityGroup.shared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroup).Shared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.securityGroup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSecurityGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -5861,12 +5912,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSecurityGroup).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
 		return
 	},
+	"openstack.securityGroup.ports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroup).Ports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroup).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.securityGroup.allowsPublicIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSecurityGroup).AllowsPublicIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroup).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"openstack.securityGroup.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10248,6 +10311,9 @@ type mqlOpenstack struct {
 	// optional: if you define mqlOpenstackInternal it will be used here
 	AuthUrl                     plugin.TValue[string]
 	ProjectId                   plugin.TValue[string]
+	Scope                       plugin.TValue[string]
+	ScopedProject               plugin.TValue[*mqlOpenstackProject]
+	ScopedDomain                plugin.TValue[*mqlOpenstackDomain]
 	Region                      plugin.TValue[*mqlOpenstackIdentityRegion]
 	Projects                    plugin.TValue[[]any]
 	Users                       plugin.TValue[[]any]
@@ -10375,6 +10441,42 @@ func (c *mqlOpenstack) GetAuthUrl() *plugin.TValue[string] {
 
 func (c *mqlOpenstack) GetProjectId() *plugin.TValue[string] {
 	return &c.ProjectId
+}
+
+func (c *mqlOpenstack) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlOpenstack) GetScopedProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.ScopedProject, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "scopedProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.scopedProject()
+	})
+}
+
+func (c *mqlOpenstack) GetScopedDomain() *plugin.TValue[*mqlOpenstackDomain] {
+	return plugin.GetOrCompute[*mqlOpenstackDomain](&c.ScopedDomain, func() (*mqlOpenstackDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "scopedDomain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDomain), nil
+			}
+		}
+
+		return c.scopedDomain()
+	})
 }
 
 func (c *mqlOpenstack) GetRegion() *plugin.TValue[*mqlOpenstackIdentityRegion] {
@@ -11700,6 +11802,7 @@ type mqlOpenstackProject struct {
 	Enabled     plugin.TValue[bool]
 	IsDomain    plugin.TValue[bool]
 	Tags        plugin.TValue[[]any]
+	Immutable   plugin.TValue[bool]
 	Domain      plugin.TValue[*mqlOpenstackDomain]
 	Parent      plugin.TValue[*mqlOpenstackProject]
 }
@@ -11763,6 +11866,10 @@ func (c *mqlOpenstackProject) GetIsDomain() *plugin.TValue[bool] {
 
 func (c *mqlOpenstackProject) GetTags() *plugin.TValue[[]any] {
 	return &c.Tags
+}
+
+func (c *mqlOpenstackProject) GetImmutable() *plugin.TValue[bool] {
+	return &c.Immutable
 }
 
 func (c *mqlOpenstackProject) GetDomain() *plugin.TValue[*mqlOpenstackDomain] {
@@ -12084,6 +12191,7 @@ type mqlOpenstackDomain struct {
 	Description plugin.TValue[string]
 	Enabled     plugin.TValue[bool]
 	Groups      plugin.TValue[[]any]
+	Projects    plugin.TValue[[]any]
 }
 
 // createOpenstackDomain creates a new instance of this resource
@@ -12152,6 +12260,22 @@ func (c *mqlOpenstackDomain) GetGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.groups()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.domain", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
 	})
 }
 
@@ -14225,11 +14349,15 @@ type mqlOpenstackSecurityGroup struct {
 	Description         plugin.TValue[string]
 	Stateful            plugin.TValue[bool]
 	Tags                plugin.TValue[[]any]
+	Shared              plugin.TValue[bool]
 	CreatedAt           plugin.TValue[*time.Time]
 	UpdatedAt           plugin.TValue[*time.Time]
 	Project             plugin.TValue[*mqlOpenstackProject]
+	Ports               plugin.TValue[[]any]
+	Servers             plugin.TValue[[]any]
 	Rules               plugin.TValue[[]any]
 	AllowsPublicIngress plugin.TValue[bool]
+	InternetReachable   plugin.TValue[bool]
 }
 
 // createOpenstackSecurityGroup creates a new instance of this resource
@@ -14289,6 +14417,10 @@ func (c *mqlOpenstackSecurityGroup) GetTags() *plugin.TValue[[]any] {
 	return &c.Tags
 }
 
+func (c *mqlOpenstackSecurityGroup) GetShared() *plugin.TValue[bool] {
+	return &c.Shared
+}
+
 func (c *mqlOpenstackSecurityGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -14313,6 +14445,38 @@ func (c *mqlOpenstackSecurityGroup) GetProject() *plugin.TValue[*mqlOpenstackPro
 	})
 }
 
+func (c *mqlOpenstackSecurityGroup) GetPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup", c.__id, "ports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ports()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroup) GetServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Servers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup", c.__id, "servers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.servers()
+	})
+}
+
 func (c *mqlOpenstackSecurityGroup) GetRules() *plugin.TValue[[]any] {
 	return &c.Rules
 }
@@ -14320,6 +14484,12 @@ func (c *mqlOpenstackSecurityGroup) GetRules() *plugin.TValue[[]any] {
 func (c *mqlOpenstackSecurityGroup) GetAllowsPublicIngress() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AllowsPublicIngress, func() (bool, error) {
 		return c.allowsPublicIngress()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroup) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
