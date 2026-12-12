@@ -5,6 +5,7 @@ package resources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
@@ -52,9 +53,15 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 		aws.String("tuned-claude"),
 		"us-east-1",
 		bedrocktypes.CustomizationTypeFineTuning,
+		aws.Time(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)),
+		bedrocktypes.ModelStatusActive,
 	)
 
 	require.NotEmpty(t, args)
+	// Synthetic: creation time and status from the ListCustomModels summary
+	// reach the resource as its createdAt and status fields.
+	assert.Equal(t, time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, "Active", args["status"].Value)
 	for key := range args {
 		if key == "__id" {
 			continue
@@ -66,6 +73,44 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 	// The base model reaches the resource through the typed baseModel
 	// accessor, never as a raw ARN argument.
 	assert.NotContains(t, args, "baseModelArn")
+}
+
+// TestBedrockGuardrailArgsAreSettableFields pins every argument the guardrail
+// lister and init pass to a field the schema can set, and the timestamps and
+// description to the values the API returned.
+func TestBedrockGuardrailArgsAreSettableFields(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	updated := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	// Synthetic: a READY guardrail as ListGuardrails summarizes it.
+	args := bedrockGuardrailArgs(
+		aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/abc123"),
+		aws.String("abc123"),
+		aws.String("pii-filter"),
+		"us-east-1",
+		bedrocktypes.GuardrailStatusReady,
+		aws.String("DRAFT"),
+		aws.String("Blocks PII in prompts"),
+		&created,
+		&updated,
+	)
+	for key := range args {
+		if key == "__id" {
+			continue
+		}
+		_, ok := setDataFields["aws.bedrock.guardrail."+key]
+		assert.True(t, ok, "aws.bedrock.guardrail has no settable field %q", key)
+	}
+	assert.Equal(t, created, *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, updated, *args["updatedAt"].Value.(*time.Time))
+	assert.Equal(t, "Blocks PII in prompts", args["description"].Value)
+	assert.Equal(t, "READY", args["status"].Value)
+
+	// Synthetic: a guardrail with no description and no update time reads
+	// both as null rather than an empty string or the zero time.
+	args = bedrockGuardrailArgs(aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/def456"),
+		aws.String("def456"), aws.String("g"), "us-east-1", bedrocktypes.GuardrailStatusCreating, aws.String("DRAFT"), nil, &created, nil)
+	assert.Nil(t, args["description"].Value)
+	assert.Nil(t, args["updatedAt"].Value)
 }
 
 func TestBedrockLoggingDestinationsFrom(t *testing.T) {

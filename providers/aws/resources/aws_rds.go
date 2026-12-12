@@ -942,6 +942,21 @@ func (a *mqlAwsRdsDbinstance) subnets() ([]any, error) {
 	return resolveSubnetRefs(a.MqlRuntime, a.region, conn.AccountId(), ids), nil
 }
 
+func (a *mqlAwsRdsDbinstance) vpc() (*mqlAwsVpc, error) {
+	if a.cacheSubnets == nil || a.cacheSubnets.VpcId == nil || *a.cacheSubnets.VpcId == "" {
+		a.Vpc.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsVpc, map[string]*llx.RawData{
+		"arn": llx.StringData(fmt.Sprintf(vpcArnPattern, a.region, conn.AccountId(), *a.cacheSubnets.VpcId)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsVpc), nil
+}
+
 func (a *mqlAwsRdsDbinstance) kmsKey() (*mqlAwsKmsKey, error) {
 	if a.cacheKmsKeyId == nil || *a.cacheKmsKeyId == "" {
 		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet

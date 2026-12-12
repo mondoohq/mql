@@ -329,12 +329,14 @@ aws.apigatewayv2.api.apiId 13.21.4
 aws.apigatewayv2.api.apiKeySelectionExpression 13.21.4
 aws.apigatewayv2.api.arn 13.21.4
 aws.apigatewayv2.api.authorizers 13.21.4
+aws.apigatewayv2.api.cloudformationStack 14.27.2
 aws.apigatewayv2.api.corsConfiguration 13.21.4
 aws.apigatewayv2.api.createdAt 13.21.4
 aws.apigatewayv2.api.description 13.21.4
 aws.apigatewayv2.api.disableExecuteApiEndpoint 13.21.4
 aws.apigatewayv2.api.disableSchemaValidation 13.21.4
 aws.apigatewayv2.api.ipAddressType 13.21.4
+aws.apigatewayv2.api.managedBy 14.27.2
 aws.apigatewayv2.api.name 13.21.4
 aws.apigatewayv2.api.protocolType 13.21.4
 aws.apigatewayv2.api.region 13.21.4
@@ -720,6 +722,7 @@ aws.appstream.entitlement.stackName 13.20.1
 aws.appstream.fleet 11.15.6
 aws.appstream.fleet.arn 11.15.6
 aws.appstream.fleet.associatedStacks 13.20.1
+aws.appstream.fleet.cloudformationStack 14.27.2
 aws.appstream.fleet.computeCapacityStatus 13.6.3
 aws.appstream.fleet.computeCapacityStatus.activeUserSessions 13.6.3
 aws.appstream.fleet.computeCapacityStatus.actualUserSessions 13.6.3
@@ -746,6 +749,7 @@ aws.appstream.fleet.image 13.45.1
 aws.appstream.fleet.imageArn 11.15.6
 aws.appstream.fleet.imageName 11.15.6
 aws.appstream.fleet.instanceType 11.15.6
+aws.appstream.fleet.managedBy 14.27.2
 aws.appstream.fleet.maxConcurrentSessions 11.15.6
 aws.appstream.fleet.maxSessionsPerInstance 11.15.6
 aws.appstream.fleet.maxUserDurationInSeconds 11.15.6
@@ -954,6 +958,7 @@ aws.athena.workgroup 11.16.1
 aws.athena.workgroup.additionalConfiguration 13.45.1
 aws.athena.workgroup.arn 11.16.1
 aws.athena.workgroup.bytesScannedCutoffPerQuery 11.16.1
+aws.athena.workgroup.cloudformationStack 14.27.2
 aws.athena.workgroup.createdAt 11.16.1
 aws.athena.workgroup.customerContentKmsKey 13.45.1
 aws.athena.workgroup.description 11.16.1
@@ -963,6 +968,7 @@ aws.athena.workgroup.engineVersion 11.16.1
 aws.athena.workgroup.executionRole 13.45.1
 aws.athena.workgroup.expectedResultBucketOwner 13.45.1
 aws.athena.workgroup.kmsKey 13.40.2
+aws.athena.workgroup.managedBy 14.27.2
 aws.athena.workgroup.minimumEncryptionEnforced 13.45.1
 aws.athena.workgroup.name 11.16.1
 aws.athena.workgroup.publishCloudWatchMetricsEnabled 11.16.1
@@ -1274,6 +1280,7 @@ aws.batch.job.stoppedAt 13.14.1
 aws.batch.job.tags 13.14.1
 aws.batch.jobDefinition 13.1.1
 aws.batch.jobDefinition.arn 13.1.1
+aws.batch.jobDefinition.cloudformationStack 14.27.2
 aws.batch.jobDefinition.container 13.12.1
 aws.batch.jobDefinition.containerProperties 13.1.1
 aws.batch.jobDefinition.containerProperties.command 13.12.1
@@ -1341,6 +1348,7 @@ aws.batch.jobDefinition.eksPodProperties.shareProcessNamespace 13.14.1
 aws.batch.jobDefinition.eksPodProperties.volumes 13.14.1
 aws.batch.jobDefinition.images 13.33.2
 aws.batch.jobDefinition.jobTimeout 13.12.1
+aws.batch.jobDefinition.managedBy 14.27.2
 aws.batch.jobDefinition.name 13.1.1
 aws.batch.jobDefinition.nodeMainNode 13.14.1
 aws.batch.jobDefinition.nodeNumNodes 13.14.1
@@ -1446,6 +1454,7 @@ aws.bedrock.agent.alias.updatedAt 13.31.2
 aws.bedrock.agent.aliases 13.31.2
 aws.bedrock.agent.arn 13.26.3
 aws.bedrock.agent.attachedKnowledgeBases 13.51.1
+aws.bedrock.agent.cloudformationStack 14.27.2
 aws.bedrock.agent.collaborator 13.51.1
 aws.bedrock.agent.collaborator.agentAliasArn 13.51.1
 aws.bedrock.agent.collaborator.agentId 13.51.1
@@ -1472,6 +1481,7 @@ aws.bedrock.agent.id 13.26.3
 aws.bedrock.agent.idleSessionTtl 13.26.3
 aws.bedrock.agent.instruction 13.26.3
 aws.bedrock.agent.knowledgeBases 13.26.3
+aws.bedrock.agent.managedBy 14.27.2
 aws.bedrock.agent.memoryMaxRecentSessions 13.51.1
 aws.bedrock.agent.memoryStorageDays 13.51.1
 aws.bedrock.agent.name 13.26.3
@@ -1595,6 +1605,7 @@ aws.bedrock.agentCore.gateway.allowedScopes 14.5.6
 aws.bedrock.agentCore.gateway.arn 13.31.2
 aws.bedrock.agentCore.gateway.authorizerDiscoveryUrl 14.5.6
 aws.bedrock.agentCore.gateway.authorizerType 13.31.2
+aws.bedrock.agentCore.gateway.cloudformationStack 14.27.2
 aws.bedrock.agentCore.gateway.createdAt 13.31.2
 aws.bedrock.agentCore.gateway.description 13.31.2
 aws.bedrock.agentCore.gateway.exceptionLevel 14.5.6
@@ -1604,6 +1615,7 @@ aws.bedrock.agentCore.gateway.iamRole 13.31.2
 aws.bedrock.agentCore.gateway.interceptors 14.5.6
 aws.bedrock.agentCore.gateway.isPublic 14.5.6
 aws.bedrock.agentCore.gateway.kmsKey 13.31.2
+aws.bedrock.agentCore.gateway.managedBy 14.27.2
 aws.bedrock.agentCore.gateway.name 13.31.2
 aws.bedrock.agentCore.gateway.policyEngine 14.6.5
 aws.bedrock.agentCore.gateway.policyEngineArn 14.5.6
@@ -1848,6 +1860,7 @@ aws.bedrock.agentCore.runtime.arn 13.31.2
 aws.bedrock.agentCore.runtime.authorizerDiscoveryUrl 14.5.6
 aws.bedrock.agentCore.runtime.authorizerType 13.31.2
 aws.bedrock.agentCore.runtime.capacityProvider 13.52.2
+aws.bedrock.agentCore.runtime.cloudformationStack 14.27.2
 aws.bedrock.agentCore.runtime.codeBucket 14.6.2
 aws.bedrock.agentCore.runtime.codeEntryPoint 14.6.2
 aws.bedrock.agentCore.runtime.codeRuntime 14.6.2
@@ -1865,6 +1878,7 @@ aws.bedrock.agentCore.runtime.iamRole 13.31.2
 aws.bedrock.agentCore.runtime.id 13.31.2
 aws.bedrock.agentCore.runtime.idleSessionTimeout 14.6.2
 aws.bedrock.agentCore.runtime.isPublic 14.5.6
+aws.bedrock.agentCore.runtime.managedBy 14.27.2
 aws.bedrock.agentCore.runtime.maxLifetime 14.6.2
 aws.bedrock.agentCore.runtime.name 13.31.2
 aws.bedrock.agentCore.runtime.networkMode 13.31.2
@@ -1964,10 +1978,14 @@ aws.bedrock.batchInferenceJob.vpc 14.5.6
 aws.bedrock.batchInferenceJobs 13.26.3
 aws.bedrock.customModel 13.10.0
 aws.bedrock.customModel.baseModel 13.12.1
+aws.bedrock.customModel.cloudformationStack 14.27.2
+aws.bedrock.customModel.createdAt 14.27.2
 aws.bedrock.customModel.customizationType 13.10.0
+aws.bedrock.customModel.failureMessage 14.27.2
 aws.bedrock.customModel.hasWildcardPolicy 14.17.1
 aws.bedrock.customModel.isPublic 13.48.2
 aws.bedrock.customModel.kmsKey 13.10.0
+aws.bedrock.customModel.managedBy 14.27.2
 aws.bedrock.customModel.modelArn 13.10.0
 aws.bedrock.customModel.modelName 13.10.0
 aws.bedrock.customModel.outputDataBucket 13.51.1
@@ -1975,6 +1993,7 @@ aws.bedrock.customModel.outputDataConfig 13.10.0
 aws.bedrock.customModel.policyStatements 13.48.2
 aws.bedrock.customModel.region 13.10.0
 aws.bedrock.customModel.resourcePolicy 13.48.2
+aws.bedrock.customModel.status 14.27.2
 aws.bedrock.customModel.tags 14.24.2
 aws.bedrock.customModel.trainingDataBucket 13.51.1
 aws.bedrock.customModel.trainingDataConfig 13.10.0
@@ -2153,27 +2172,36 @@ aws.bedrock.guardrail.arn 13.10.0
 aws.bedrock.guardrail.automatedReasoningPolicy 14.5.6
 aws.bedrock.guardrail.blockedInputMessaging 14.22.1
 aws.bedrock.guardrail.blockedOutputsMessaging 14.22.1
+aws.bedrock.guardrail.cloudformationStack 14.27.2
 aws.bedrock.guardrail.contentPolicy 13.10.0
 aws.bedrock.guardrail.contextualGroundingPolicy 14.5.6
+aws.bedrock.guardrail.createdAt 14.27.2
 aws.bedrock.guardrail.crossRegionProfileArn 14.5.6
+aws.bedrock.guardrail.description 14.27.2
+aws.bedrock.guardrail.failureRecommendations 14.27.2
 aws.bedrock.guardrail.id 13.10.0
 aws.bedrock.guardrail.kmsKey 13.10.0
+aws.bedrock.guardrail.managedBy 14.27.2
 aws.bedrock.guardrail.name 13.10.0
 aws.bedrock.guardrail.region 13.10.0
 aws.bedrock.guardrail.sensitiveInformationPolicy 13.10.0
 aws.bedrock.guardrail.status 13.10.0
+aws.bedrock.guardrail.statusReasons 14.27.2
 aws.bedrock.guardrail.tags 14.3.3
 aws.bedrock.guardrail.topicPolicy 13.10.0
+aws.bedrock.guardrail.updatedAt 14.27.2
 aws.bedrock.guardrail.version 13.10.0
 aws.bedrock.guardrail.wordPolicy 13.10.0
 aws.bedrock.guardrails 13.10.0
 aws.bedrock.importedModel 13.31.2
 aws.bedrock.importedModel.arn 13.31.2
+aws.bedrock.importedModel.cloudformationStack 14.27.2
 aws.bedrock.importedModel.createdAt 13.31.2
 aws.bedrock.importedModel.hasWildcardPolicy 14.17.1
 aws.bedrock.importedModel.instructSupported 13.31.2
 aws.bedrock.importedModel.isPublic 13.48.2
 aws.bedrock.importedModel.kmsKey 13.31.2
+aws.bedrock.importedModel.managedBy 14.27.2
 aws.bedrock.importedModel.modelArchitecture 13.31.2
 aws.bedrock.importedModel.name 13.31.2
 aws.bedrock.importedModel.policyStatements 13.48.2
@@ -2201,6 +2229,7 @@ aws.bedrock.inferenceProfile.updatedAt 13.31.2
 aws.bedrock.inferenceProfiles 13.31.2
 aws.bedrock.knowledgeBase 13.26.3
 aws.bedrock.knowledgeBase.arn 13.26.3
+aws.bedrock.knowledgeBase.cloudformationStack 14.27.2
 aws.bedrock.knowledgeBase.createdAt 13.26.3
 aws.bedrock.knowledgeBase.dataSource 13.51.1
 aws.bedrock.knowledgeBase.dataSource.configuration 13.51.1
@@ -2231,6 +2260,7 @@ aws.bedrock.knowledgeBase.iamRole 13.26.3
 aws.bedrock.knowledgeBase.id 13.26.3
 aws.bedrock.knowledgeBase.knowledgeBaseConfiguration 13.26.3
 aws.bedrock.knowledgeBase.logDeliveries 14.15.1
+aws.bedrock.knowledgeBase.managedBy 14.27.2
 aws.bedrock.knowledgeBase.metadataConfigurations 14.7.1
 aws.bedrock.knowledgeBase.name 13.26.3
 aws.bedrock.knowledgeBase.region 13.26.3
@@ -3068,6 +3098,7 @@ aws.codebuild.project.cacheBucket 13.45.1
 aws.codebuild.project.cacheLocation 13.21.4
 aws.codebuild.project.cacheModes 13.21.4
 aws.codebuild.project.cacheType 13.21.4
+aws.codebuild.project.cloudformationStack 14.27.2
 aws.codebuild.project.concurrentBuildLimit 13.21.4
 aws.codebuild.project.createdAt 11.15.2
 aws.codebuild.project.description 11.15.2
@@ -3093,6 +3124,7 @@ aws.codebuild.project.logsS3Bucket 13.45.1
 aws.codebuild.project.logsS3Enabled 13.21.4
 aws.codebuild.project.logsS3EncryptionDisabled 13.21.4
 aws.codebuild.project.logsS3Location 13.21.4
+aws.codebuild.project.managedBy 14.27.2
 aws.codebuild.project.modifiedAt 11.15.2
 aws.codebuild.project.name 11.15.2
 aws.codebuild.project.privilegedMode 11.15.2
@@ -3259,6 +3291,7 @@ aws.cognito.userPool.acrConfiguration 14.2.1
 aws.cognito.userPool.advancedSecurityMode 11.16.1
 aws.cognito.userPool.arn 11.16.1
 aws.cognito.userPool.clients 13.21.4
+aws.cognito.userPool.cloudformationStack 14.27.2
 aws.cognito.userPool.createdAt 11.16.1
 aws.cognito.userPool.deletionProtection 11.16.1
 aws.cognito.userPool.deviceConfiguration 13.26.3
@@ -3268,6 +3301,7 @@ aws.cognito.userPool.emailConfiguration 13.26.3
 aws.cognito.userPool.id 11.16.1
 aws.cognito.userPool.identityProviders 13.21.4
 aws.cognito.userPool.lambdaConfig 13.26.3
+aws.cognito.userPool.managedBy 14.27.2
 aws.cognito.userPool.mfaConfiguration 11.16.1
 aws.cognito.userPool.name 11.16.1
 aws.cognito.userPool.passwordPolicy 11.16.1
@@ -3959,6 +3993,7 @@ aws.directoryservice.directory 11.15.6
 aws.directoryservice.directory.accessUrl 11.15.6
 aws.directoryservice.directory.alias 11.15.6
 aws.directoryservice.directory.arn 13.44.1
+aws.directoryservice.directory.cloudformationStack 14.27.2
 aws.directoryservice.directory.connectSettings 11.15.6
 aws.directoryservice.directory.description 11.15.6
 aws.directoryservice.directory.desiredNumberOfDomainControllers 11.15.6
@@ -3966,6 +4001,7 @@ aws.directoryservice.directory.directoryId 11.15.6
 aws.directoryservice.directory.dnsIpAddrs 11.15.6
 aws.directoryservice.directory.edition 11.15.6
 aws.directoryservice.directory.launchTime 11.15.6
+aws.directoryservice.directory.managedBy 14.27.2
 aws.directoryservice.directory.name 11.15.6
 aws.directoryservice.directory.osVersion 11.15.6
 aws.directoryservice.directory.ownerDirectoryDescription 11.15.6
@@ -4225,6 +4261,7 @@ aws.documentdb.instance.backupRetentionPeriod 11.16.1
 aws.documentdb.instance.caCertificateDetailsCAIdentifier 13.19.1
 aws.documentdb.instance.caCertificateValidTill 13.19.1
 aws.documentdb.instance.certificateAuthority 11.16.1
+aws.documentdb.instance.cloudformationStack 14.27.2
 aws.documentdb.instance.cluster 13.19.1
 aws.documentdb.instance.clusterIdentifier 11.16.1
 aws.documentdb.instance.copyTagsToSnapshot 13.19.1
@@ -4241,6 +4278,7 @@ aws.documentdb.instance.instanceClass 11.16.1
 aws.documentdb.instance.isClusterWriter 13.19.1
 aws.documentdb.instance.kmsKey 11.16.1
 aws.documentdb.instance.latestRestorableTime 13.19.1
+aws.documentdb.instance.managedBy 14.27.2
 aws.documentdb.instance.name 11.16.1
 aws.documentdb.instance.pendingMaintenanceActions 13.19.1
 aws.documentdb.instance.pendingModifiedValues 13.19.1
@@ -5660,6 +5698,7 @@ aws.ecs.cluster.capacityProviderStrategyItem.base 13.0.3
 aws.ecs.cluster.capacityProviderStrategyItem.capacityProvider 13.0.3
 aws.ecs.cluster.capacityProviderStrategyItem.weight 13.0.3
 aws.ecs.cluster.capacityProviders 13.0.3
+aws.ecs.cluster.cloudformationStack 14.27.2
 aws.ecs.cluster.configuration 11.15.2
 aws.ecs.cluster.containerInstances 11.15.2
 aws.ecs.cluster.defaultCapacityProviderStrategy 13.0.3
@@ -5672,6 +5711,7 @@ aws.ecs.cluster.executeCommandConfiguration.s3Bucket 13.53.4
 aws.ecs.cluster.executeCommandConfiguration.s3EncryptionEnabled 13.53.4
 aws.ecs.cluster.executeCommandConfiguration.s3KeyPrefix 13.53.4
 aws.ecs.cluster.fargateEphemeralStorageKmsKey 11.15.2
+aws.ecs.cluster.managedBy 14.27.2
 aws.ecs.cluster.managedStorage 13.53.4
 aws.ecs.cluster.managedStorageConfiguration 13.53.4
 aws.ecs.cluster.managedStorageConfiguration.fargateEphemeralStorageKmsKey 13.53.4
@@ -5856,6 +5896,7 @@ aws.ecs.task.tags 11.15.2
 aws.ecs.task.taskDefinition 13.29.1
 aws.ecs.taskDefinition 11.15.2
 aws.ecs.taskDefinition.arn 11.15.2
+aws.ecs.taskDefinition.cloudformationStack 14.27.2
 aws.ecs.taskDefinition.containerDefinition 11.15.2
 aws.ecs.taskDefinition.containerDefinition.command 13.29.1
 aws.ecs.taskDefinition.containerDefinition.cpu 11.15.2
@@ -5905,6 +5946,8 @@ aws.ecs.taskDefinition.containerDefinition.volumesFrom 13.29.1
 aws.ecs.taskDefinition.containerDefinition.workingDirectory 13.29.1
 aws.ecs.taskDefinition.containerDefinitions 11.15.2
 aws.ecs.taskDefinition.cpu 11.15.2
+aws.ecs.taskDefinition.deleteRequestedAt 14.27.2
+aws.ecs.taskDefinition.deregisteredAt 14.27.2
 aws.ecs.taskDefinition.enableFaultInjection 13.29.1
 aws.ecs.taskDefinition.ephemeralStorage 11.15.2
 aws.ecs.taskDefinition.ephemeralStorage.sizeInGiB 11.15.2
@@ -5913,6 +5956,7 @@ aws.ecs.taskDefinition.executionRoleArn 11.15.2
 aws.ecs.taskDefinition.family 11.15.2
 aws.ecs.taskDefinition.ipcMode 11.15.2
 aws.ecs.taskDefinition.isolationMode 14.8.1
+aws.ecs.taskDefinition.managedBy 14.27.2
 aws.ecs.taskDefinition.memory 11.15.2
 aws.ecs.taskDefinition.networkMode 11.15.2
 aws.ecs.taskDefinition.pidMode 11.15.2
@@ -9557,6 +9601,7 @@ aws.memorydb.cluster.aclName 11.16.1
 aws.memorydb.cluster.arn 11.16.1
 aws.memorydb.cluster.autoMinorVersionUpgrade 11.16.1
 aws.memorydb.cluster.availabilityMode 14.12.1
+aws.memorydb.cluster.cloudformationStack 14.27.2
 aws.memorydb.cluster.dataTiering 14.12.1
 aws.memorydb.cluster.description 11.16.1
 aws.memorydb.cluster.endpointAddress 14.12.1
@@ -9568,6 +9613,7 @@ aws.memorydb.cluster.exposure 13.40.2
 aws.memorydb.cluster.ipDiscovery 14.12.1
 aws.memorydb.cluster.kmsKey 11.16.1
 aws.memorydb.cluster.maintenanceWindow 11.16.1
+aws.memorydb.cluster.managedBy 14.27.2
 aws.memorydb.cluster.multiRegionCluster 14.23.5
 aws.memorydb.cluster.multiRegionClusterName 14.12.1
 aws.memorydb.cluster.name 11.16.1
@@ -11602,6 +11648,7 @@ aws.rds.dbinstance.storageType 11.15.2
 aws.rds.dbinstance.subnets 11.15.2
 aws.rds.dbinstance.tags 11.15.2
 aws.rds.dbinstance.transitEncryptionEnabled 14.12.1
+aws.rds.dbinstance.vpc 14.27.2
 aws.rds.dbinstance.vpcNetworkingEnabled 14.13.1
 aws.rds.eventSubscription 13.6.3
 aws.rds.eventSubscription.arn 13.6.3
@@ -12789,6 +12836,7 @@ aws.sagemaker.domain.appNetworkAccessType 13.0.2
 aws.sagemaker.domain.appSecurityGroupManagement 13.12.0
 aws.sagemaker.domain.arn 13.0.2
 aws.sagemaker.domain.authMode 13.0.2
+aws.sagemaker.domain.cloudformationStack 14.27.2
 aws.sagemaker.domain.createdAt 13.0.2
 aws.sagemaker.domain.defaultExecutionRole 13.12.0
 aws.sagemaker.domain.defaultSpaceExecutionRole 13.48.2
@@ -12807,6 +12855,7 @@ aws.sagemaker.domain.homeEfsFileSystem 14.12.1
 aws.sagemaker.domain.homeEfsFileSystemId 13.0.2
 aws.sagemaker.domain.kmsKey 13.0.2
 aws.sagemaker.domain.lastModifiedAt 13.0.2
+aws.sagemaker.domain.managedBy 14.27.2
 aws.sagemaker.domain.name 13.0.2
 aws.sagemaker.domain.region 13.0.2
 aws.sagemaker.domain.rootlessDocker 13.48.2
@@ -12822,6 +12871,7 @@ aws.sagemaker.domain.vpc 13.0.2
 aws.sagemaker.domains 13.0.2
 aws.sagemaker.endpoint 11.15.2
 aws.sagemaker.endpoint.arn 11.15.2
+aws.sagemaker.endpoint.cloudformationStack 14.27.2
 aws.sagemaker.endpoint.createdAt 11.16.1
 aws.sagemaker.endpoint.crossRegionMaxInvocationsPerSecondPerInstance 14.13.1
 aws.sagemaker.endpoint.crossRegionMaxPercent 14.13.1
@@ -12834,7 +12884,9 @@ aws.sagemaker.endpoint.dataCaptureConfig.enableCapture 13.13.4
 aws.sagemaker.endpoint.dataCaptureConfig.kmsKey 13.13.4
 aws.sagemaker.endpoint.endpointConfig 13.48.2
 aws.sagemaker.endpoint.endpointConfigName 13.13.4
+aws.sagemaker.endpoint.failureReason 14.27.2
 aws.sagemaker.endpoint.lastModifiedAt 11.16.1
+aws.sagemaker.endpoint.managedBy 14.27.2
 aws.sagemaker.endpoint.name 11.15.2
 aws.sagemaker.endpoint.productionVariant 13.13.4
 aws.sagemaker.endpoint.productionVariant.currentInstanceCount 13.13.4
@@ -13130,6 +13182,7 @@ aws.sagemaker.mlflowTrackingServer.weeklyMaintenanceWindowStart 14.6.5
 aws.sagemaker.mlflowTrackingServers 14.6.5
 aws.sagemaker.model 13.0.2
 aws.sagemaker.model.arn 13.0.2
+aws.sagemaker.model.cloudformationStack 14.27.2
 aws.sagemaker.model.container 13.13.4
 aws.sagemaker.model.container.containerHostname 13.13.4
 aws.sagemaker.model.container.ecrRepository 13.51.1
@@ -13145,10 +13198,12 @@ aws.sagemaker.model.createdAt 13.0.2
 aws.sagemaker.model.enableNetworkIsolation 13.0.2
 aws.sagemaker.model.iamRole 13.0.2
 aws.sagemaker.model.inferenceExecutionConfig 13.13.4
+aws.sagemaker.model.managedBy 14.27.2
 aws.sagemaker.model.name 13.0.2
 aws.sagemaker.model.primaryContainerRef 13.48.2
 aws.sagemaker.model.region 13.0.2
 aws.sagemaker.model.securityGroups 13.48.2
+aws.sagemaker.model.subnets 14.27.2
 aws.sagemaker.model.tags 13.0.2
 aws.sagemaker.model.vpc 13.12.0
 aws.sagemaker.modelBiasJobDefinition 13.13.4
@@ -13396,7 +13451,9 @@ aws.sagemaker.processingjob.processingInputs 13.39.2
 aws.sagemaker.processingjob.processingResources 13.0.2
 aws.sagemaker.processingjob.processingStartTime 13.39.2
 aws.sagemaker.processingjob.region 13.0.2
+aws.sagemaker.processingjob.securityGroups 14.27.2
 aws.sagemaker.processingjob.status 13.0.2
+aws.sagemaker.processingjob.subnets 14.27.2
 aws.sagemaker.processingjob.tags 13.0.2
 aws.sagemaker.processingjob.trainingJob 13.39.2
 aws.sagemaker.processingjob.vpc 13.12.0
@@ -13491,6 +13548,7 @@ aws.sagemaker.trainingjob.outputKmsKey 13.51.1
 aws.sagemaker.trainingjob.region 13.0.2
 aws.sagemaker.trainingjob.resourceConfig 13.0.2
 aws.sagemaker.trainingjob.secondaryStatusTransitions 13.13.4
+aws.sagemaker.trainingjob.securityGroups 14.27.2
 aws.sagemaker.trainingjob.status 13.0.2
 aws.sagemaker.trainingjob.statusTransition 13.13.4
 aws.sagemaker.trainingjob.statusTransition.endTime 13.13.4
@@ -13498,6 +13556,7 @@ aws.sagemaker.trainingjob.statusTransition.startTime 13.13.4
 aws.sagemaker.trainingjob.statusTransition.status 13.13.4
 aws.sagemaker.trainingjob.statusTransition.statusMessage 13.13.4
 aws.sagemaker.trainingjob.stoppingCondition 13.0.2
+aws.sagemaker.trainingjob.subnets 14.27.2
 aws.sagemaker.trainingjob.tags 13.0.2
 aws.sagemaker.trainingjob.trainingEndTime 13.0.2
 aws.sagemaker.trainingjob.trainingStartTime 13.39.2
@@ -13995,6 +14054,7 @@ aws.sns.subscription.topic 11.16.1
 aws.sns.topic 11.15.2
 aws.sns.topic.arn 11.15.2
 aws.sns.topic.attributes 11.15.2
+aws.sns.topic.cloudformationStack 14.27.2
 aws.sns.topic.contentBasedDeduplication 13.12.1
 aws.sns.topic.dataProtectionPolicy 13.12.1
 aws.sns.topic.deliveryPolicy 13.12.1
@@ -14004,6 +14064,7 @@ aws.sns.topic.fifoTopic 13.12.1
 aws.sns.topic.hasWildcardPolicy 14.17.1
 aws.sns.topic.isPublic 13.37.1
 aws.sns.topic.kmsMasterKey 11.15.2
+aws.sns.topic.managedBy 14.27.2
 aws.sns.topic.owner 13.38.2
 aws.sns.topic.policy 13.6.3
 aws.sns.topic.policyStatements 13.32.2
@@ -14016,6 +14077,7 @@ aws.sns.topics 11.15.2
 aws.sqs 11.15.2
 aws.sqs.queue 11.15.2
 aws.sqs.queue.arn 11.15.2
+aws.sqs.queue.cloudformationStack 14.27.2
 aws.sqs.queue.contentBasedDeduplication 13.12.1
 aws.sqs.queue.createdAt 11.15.2
 aws.sqs.queue.deadLetterQueue 11.15.2
@@ -14026,6 +14088,7 @@ aws.sqs.queue.hasWildcardPolicy 14.17.1
 aws.sqs.queue.isPublic 13.37.1
 aws.sqs.queue.kmsKey 11.15.2
 aws.sqs.queue.lastModified 11.15.2
+aws.sqs.queue.managedBy 14.27.2
 aws.sqs.queue.maxReceiveCount 11.15.2
 aws.sqs.queue.maximumMessageSize 11.15.2
 aws.sqs.queue.messageRetentionPeriodSeconds 11.15.2
@@ -14578,6 +14641,7 @@ aws.transfer.securityPolicy.type 14.20.1
 aws.transfer.server 13.6.3
 aws.transfer.server.arn 13.6.3
 aws.transfer.server.certificate 13.6.3
+aws.transfer.server.cloudformationStack 14.27.2
 aws.transfer.server.directory 14.12.1
 aws.transfer.server.domain 13.6.3
 aws.transfer.server.endpointType 13.6.3
@@ -14597,7 +14661,9 @@ aws.transfer.server.identityProviderType 13.6.3
 aws.transfer.server.identityProviderUrl 14.12.1
 aws.transfer.server.invocationRole 14.12.1
 aws.transfer.server.ipAddressType 13.7.1
+aws.transfer.server.isPublic 14.27.2
 aws.transfer.server.loggingRole 13.6.3
+aws.transfer.server.managedBy 14.27.2
 aws.transfer.server.passiveIp 14.12.1
 aws.transfer.server.postAuthenticationLoginBanner 14.12.1
 aws.transfer.server.preAuthenticationLoginBanner 14.12.1

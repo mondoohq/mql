@@ -213,3 +213,28 @@ func TestTransferConnectorProtocolSettings(t *testing.T) {
 		assert.False(t, a.SftpTrustedHostKeys.IsNull())
 	})
 }
+
+func TestTransferServerIsPublic(t *testing.T) {
+	// Synthetic: a PUBLIC endpoint has no endpoint details and is internet-facing.
+	assert.True(t, transferServerIsPublic("PUBLIC", nil))
+
+	// Synthetic: a VPC endpoint with Elastic IPs attached is internet-facing.
+	assert.True(t, transferServerIsPublic("VPC", &transfertypes.EndpointDetails{
+		VpcId:                aws.String("vpc-0a1b2c3d"),
+		AddressAllocationIds: []string{"eipalloc-0123456789abcdef0"},
+	}))
+
+	// Synthetic: a VPC endpoint without Elastic IPs is reachable only from the VPC.
+	assert.False(t, transferServerIsPublic("VPC", &transfertypes.EndpointDetails{
+		VpcId:     aws.String("vpc-0a1b2c3d"),
+		SubnetIds: []string{"subnet-0a1b2c3d"},
+	}))
+
+	// Synthetic: a VPC endpoint whose details were not returned is not reported public.
+	assert.False(t, transferServerIsPublic("VPC", nil))
+
+	// Synthetic: the legacy VPC_ENDPOINT type is private even when allocation ids are present.
+	assert.False(t, transferServerIsPublic("VPC_ENDPOINT", &transfertypes.EndpointDetails{
+		AddressAllocationIds: []string{"eipalloc-0123456789abcdef0"},
+	}))
+}
