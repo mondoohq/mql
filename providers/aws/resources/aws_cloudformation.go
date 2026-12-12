@@ -662,7 +662,8 @@ type cfnStackLister interface {
 // stack. The index is built at most once per region and connection, and only
 // when such a resource is asked for, so a region with thousands of hand-made
 // queues costs one DescribeStacks listing plus one ListStackResources call per
-// stack instead of one call per queue.
+// stack instead of one call per queue. A build that fails is retried by the
+// next caller (see cfnPhysicalIdIndexFor).
 type cfnPhysicalIdIndex struct {
 	once   sync.Once
 	err    error
@@ -670,6 +671,8 @@ type cfnPhysicalIdIndex struct {
 	stacks map[string]cf_types.Stack
 }
 
+// cfnPhysicalIdIndexMu guards reading and replacing the index's cache slot. It
+// is held only for those map operations, never while the index is built.
 var cfnPhysicalIdIndexMu sync.Mutex
 
 func cfnOwnerKey(resourceType, physicalId string) string {
@@ -734,6 +737,43 @@ func buildCfnPhysicalIdIndex(ctx context.Context, svc cfnStackLister) (map[strin
 	return owners, stacks, nil
 }
 
+// cfnValueCache is the part of the connection's value cache the index uses.
+type cfnValueCache interface {
+	GetCachedValue(key string) (any, bool)
+	SetCachedValue(key string, val any)
+}
+
+// cfnPhysicalIdIndexFor returns the region's index from the cache, building it
+// on first use. Callers that arrive while it is being built wait for that build
+// instead of starting another. A failed build is not kept: its callers get the
+// error, and the slot is replaced so the next caller builds again, so one
+// throttled ListStackResources call does not fail every later lookup in the
+// region for the rest of the scan.
+func cfnPhysicalIdIndexFor(cache cfnValueCache, key string, build func() (map[string]string, map[string]cf_types.Stack, error)) (*cfnPhysicalIdIndex, error) {
+	cfnPhysicalIdIndexMu.Lock()
+	var idx *cfnPhysicalIdIndex
+	if v, ok := cache.GetCachedValue(key); ok {
+		idx = v.(*cfnPhysicalIdIndex)
+	} else {
+		idx = &cfnPhysicalIdIndex{}
+		cache.SetCachedValue(key, idx)
+	}
+	cfnPhysicalIdIndexMu.Unlock()
+
+	idx.once.Do(func() {
+		idx.owners, idx.stacks, idx.err = build()
+	})
+	if idx.err != nil {
+		cfnPhysicalIdIndexMu.Lock()
+		if v, ok := cache.GetCachedValue(key); ok && v == idx {
+			cache.SetCachedValue(key, &cfnPhysicalIdIndex{})
+		}
+		cfnPhysicalIdIndexMu.Unlock()
+		return nil, idx.err
+	}
+	return idx, nil
+}
+
 // cloudformationStackForPhysicalId returns the stack that created the resource
 // of the given CloudFormation type and physical id (the value Ref returns for
 // that type), or nil when no stack in the region did.
@@ -742,23 +782,11 @@ func cloudformationStackForPhysicalId(runtime *plugin.Runtime, region, resourceT
 		return nil, nil
 	}
 	conn := runtime.Connection.(*connection.AwsConnection)
-	key := "cfnPhysicalIdIndex/" + region
-
-	cfnPhysicalIdIndexMu.Lock()
-	var idx *cfnPhysicalIdIndex
-	if v, ok := conn.GetCachedValue(key); ok {
-		idx = v.(*cfnPhysicalIdIndex)
-	} else {
-		idx = &cfnPhysicalIdIndex{}
-		conn.SetCachedValue(key, idx)
-	}
-	cfnPhysicalIdIndexMu.Unlock()
-
-	idx.once.Do(func() {
-		idx.owners, idx.stacks, idx.err = buildCfnPhysicalIdIndex(context.Background(), conn.CloudFormation(region))
+	idx, err := cfnPhysicalIdIndexFor(conn, "cfnPhysicalIdIndex/"+region, func() (map[string]string, map[string]cf_types.Stack, error) {
+		return buildCfnPhysicalIdIndex(context.Background(), conn.CloudFormation(region))
 	})
-	if idx.err != nil {
-		return nil, idx.err
+	if err != nil {
+		return nil, err
 	}
 	stackId, ok := idx.owners[cfnOwnerKey(resourceType, physicalId)]
 	if !ok {

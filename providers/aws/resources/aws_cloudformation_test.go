@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"testing"
 
@@ -294,4 +295,33 @@ func TestBuildCfnPhysicalIdIndexPropagatesErrors(t *testing.T) {
 	}
 	_, _, err := buildCfnPhysicalIdIndex(context.Background(), fake)
 	require.Error(t, err)
+}
+
+type mapValueCache map[string]any
+
+func (m mapValueCache) GetCachedValue(key string) (any, bool) { v, ok := m[key]; return v, ok }
+func (m mapValueCache) SetCachedValue(key string, val any)    { m[key] = val }
+
+func TestCfnPhysicalIdIndexForRetriesAfterError(t *testing.T) {
+	cache := mapValueCache{}
+	calls := 0
+	build := func() (map[string]string, map[string]cf_types.Stack, error) {
+		calls++
+		if calls == 1 {
+			return nil, nil, errors.New("throttled")
+		}
+		return map[string]string{cfnOwnerKey("AWS::SQS::Queue", "q"): "stack"}, map[string]cf_types.Stack{"stack": {}}, nil
+	}
+
+	_, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.Error(t, err)
+
+	idx, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.NoError(t, err)
+	require.Equal(t, "stack", idx.owners[cfnOwnerKey("AWS::SQS::Queue", "q")])
+
+	again, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.NoError(t, err)
+	require.Same(t, idx, again, "a successful build is reused")
+	require.Equal(t, 2, calls)
 }
