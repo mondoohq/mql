@@ -184,6 +184,7 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId stri
 
 	res, err := CreateResource(runtime, "gcp.project.discoveryEngineService.dataStore", map[string]*llx.RawData{
 		"name":                     llx.StringData(ds.Name),
+		"location":                 llx.StringData(locationFromResourceName(ds.Name)),
 		"displayName":              llx.StringData(ds.DisplayName),
 		"industryVertical":         llx.StringData(ds.IndustryVertical.String()),
 		"solutionTypes":            llx.ArrayData(solutionTypes, types.String),
@@ -420,6 +421,7 @@ func newMqlDiscoveryEngineEngine(runtime *plugin.Runtime, scopeProjectId string,
 	posture := discoveryEngineEnginePostureOf(engine)
 	mqlEngine, err := CreateResource(runtime, "gcp.project.discoveryEngineService.engine", map[string]*llx.RawData{
 		"name":                         llx.StringData(engine.Name),
+		"location":                     llx.StringData(locationFromResourceName(engine.Name)),
 		"displayName":                  llx.StringData(engine.DisplayName),
 		"solutionType":                 llx.StringData(engine.SolutionType.String()),
 		"industryVertical":             llx.StringData(engine.IndustryVertical.String()),

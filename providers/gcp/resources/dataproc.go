@@ -1517,3 +1517,7 @@ func (g *mqlGcpProjectDataprocServiceClusterConfigGceCluster) zone() (*mqlGcpPro
 	}
 	return res.(*mqlGcpProjectComputeServiceZone), nil
 }
+
+func (g *mqlGcpProjectDataprocServiceCluster) public() (bool, error) {
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
+}

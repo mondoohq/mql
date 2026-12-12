@@ -953,3 +953,7 @@ func (g *mqlGcpProjectBigtableServiceBackup) sourceBackup() (*mqlGcpProjectBigta
 	}
 	return backup, nil
 }
+
+func (g *mqlGcpProjectBigtableServiceInstance) public() (bool, error) {
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
+}

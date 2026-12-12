@@ -117,6 +117,7 @@ func initGcpProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 	args["parentId"] = llx.StringData(project.Parent)
 	args["state"] = llx.StringData(project.State)
 	args["createTime"] = llx.TimeDataPtr(parseTime(project.CreateTime))
+	args["updateTime"] = llx.TimeDataPtr(parseTime(project.UpdateTime))
 	args["labels"] = llx.MapData(convert.MapToInterfaceMap(project.Labels), types.String)
 	args["deleteTime"] = llx.TimeDataPtr(parseTime(project.DeleteTime))
 	args["number"] = llx.StringData(strings.TrimPrefix(project.Name, "projects/"))
@@ -178,6 +179,12 @@ func (g *mqlGcpProject) state() (string, error) {
 }
 
 func (g *mqlGcpProject) createTime() (*time.Time, error) {
+	// placeholder to convince MQL that this is an optional field
+	// should never be called since the data is initialized in init
+	return nil, errors.New("not implemented")
+}
+
+func (g *mqlGcpProject) updateTime() (*time.Time, error) {
 	// placeholder to convince MQL that this is an optional field
 	// should never be called since the data is initialized in init
 	return nil, errors.New("not implemented")

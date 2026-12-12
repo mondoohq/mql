@@ -415,6 +415,7 @@ func mqlConnectionProfileFromProto(runtime *plugin.Runtime, projectId string, cp
 	res, err := CreateResource(runtime, "gcp.project.datastreamService.connectionProfile", map[string]*llx.RawData{
 		"projectId":        llx.StringData(projectId),
 		"name":             llx.StringData(cp.Name),
+		"location":         llx.StringData(locationFromResourceName(cp.Name)),
 		"displayName":      llx.StringData(cp.DisplayName),
 		"labels":           llx.MapData(convert.MapToInterfaceMap(cp.Labels), types.String),
 		"profileType":      llx.StringData(profileType),

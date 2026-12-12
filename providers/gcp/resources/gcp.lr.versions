@@ -551,6 +551,7 @@ gcp.project.alloydbService.cluster.network 13.27.2
 gcp.project.alloydbService.cluster.networkConfig 11.3.1
 gcp.project.alloydbService.cluster.primaryCluster 13.27.2
 gcp.project.alloydbService.cluster.primaryConfig 11.3.1
+gcp.project.alloydbService.cluster.project 14.19.4
 gcp.project.alloydbService.cluster.projectId 11.3.1
 gcp.project.alloydbService.cluster.pscEnabled 13.18.1
 gcp.project.alloydbService.cluster.pscServiceOwnedProjectNumber 14.11.1
@@ -806,6 +807,7 @@ gcp.project.artifactRegistryService.repository.package.version.resourcePath 13.2
 gcp.project.artifactRegistryService.repository.package.version.updateTime 13.23.2
 gcp.project.artifactRegistryService.repository.package.versions 13.23.2
 gcp.project.artifactRegistryService.repository.packages 13.23.2
+gcp.project.artifactRegistryService.repository.project 14.19.4
 gcp.project.artifactRegistryService.repository.projectId 11.6.1
 gcp.project.artifactRegistryService.repository.public 13.21.2
 gcp.project.artifactRegistryService.repository.registryUri 11.6.1
@@ -1079,6 +1081,7 @@ gcp.project.bigqueryService.dataset.maxTimeTravelHours 13.1.2
 gcp.project.bigqueryService.dataset.models 9.0.0
 gcp.project.bigqueryService.dataset.modified 9.0.0
 gcp.project.bigqueryService.dataset.name 9.0.0
+gcp.project.bigqueryService.dataset.project 14.19.4
 gcp.project.bigqueryService.dataset.projectId 9.0.0
 gcp.project.bigqueryService.dataset.public 13.12.2
 gcp.project.bigqueryService.dataset.routines 9.0.0
@@ -1263,7 +1266,9 @@ gcp.project.bigtableService.instance.instanceType 11.3.1
 gcp.project.bigtableService.instance.labels 11.3.1
 gcp.project.bigtableService.instance.managedBy 13.27.2
 gcp.project.bigtableService.instance.name 11.3.1
+gcp.project.bigtableService.instance.project 14.19.4
 gcp.project.bigtableService.instance.projectId 11.3.1
+gcp.project.bigtableService.instance.public 14.19.4
 gcp.project.bigtableService.instance.state 11.3.1
 gcp.project.bigtableService.instance.tables 11.3.1
 gcp.project.bigtableService.instances 11.3.1
@@ -1911,6 +1916,7 @@ gcp.project.cloudFunction.maxInstances 9.0.0
 gcp.project.cloudFunction.minInstances 9.0.0
 gcp.project.cloudFunction.name 9.0.0
 gcp.project.cloudFunction.networkRef 13.21.2
+gcp.project.cloudFunction.project 14.19.4
 gcp.project.cloudFunction.projectId 9.0.0
 gcp.project.cloudFunction.runtime 9.0.0
 gcp.project.cloudFunction.secretEnvVar 13.37.1
@@ -2074,6 +2080,7 @@ gcp.project.cloudRunService.job.launchStage 9.0.0
 gcp.project.cloudRunService.job.managedBy 13.27.2
 gcp.project.cloudRunService.job.name 9.0.0
 gcp.project.cloudRunService.job.observedGeneration 9.0.0
+gcp.project.cloudRunService.job.project 14.19.4
 gcp.project.cloudRunService.job.projectId 9.0.0
 gcp.project.cloudRunService.job.reconciling 9.0.0
 gcp.project.cloudRunService.job.region 9.0.0
@@ -2135,6 +2142,7 @@ gcp.project.cloudRunService.service.maxInstanceCount 13.36.1
 gcp.project.cloudRunService.service.minInstanceCount 13.36.1
 gcp.project.cloudRunService.service.name 9.0.0
 gcp.project.cloudRunService.service.observedGeneration 9.0.0
+gcp.project.cloudRunService.service.project 14.19.4
 gcp.project.cloudRunService.service.projectId 9.0.0
 gcp.project.cloudRunService.service.publicInvocable 13.12.2
 gcp.project.cloudRunService.service.reconciling 9.0.0
@@ -2456,6 +2464,7 @@ gcp.project.computeService.firewall.name 9.0.0
 gcp.project.computeService.firewall.network 13.1.2
 gcp.project.computeService.firewall.openToInternet 13.12.2
 gcp.project.computeService.firewall.priority 9.0.0
+gcp.project.computeService.firewall.project 14.19.4
 gcp.project.computeService.firewall.projectId 9.0.0
 gcp.project.computeService.firewall.sourceRanges 9.0.0
 gcp.project.computeService.firewall.sourceServiceAccountRefs 13.27.2
@@ -2583,6 +2592,7 @@ gcp.project.computeService.image.licenses 9.0.0
 gcp.project.computeService.image.managedBy 13.27.2
 gcp.project.computeService.image.name 9.0.0
 gcp.project.computeService.image.obsoleteAt 14.11.1
+gcp.project.computeService.image.project 14.19.4
 gcp.project.computeService.image.projectId 9.0.0
 gcp.project.computeService.image.public 13.12.2
 gcp.project.computeService.image.replacement 14.11.1
@@ -2701,6 +2711,7 @@ gcp.project.computeService.instance.osInventory.updateTime 13.15.1
 gcp.project.computeService.instance.osLoginEnabled 13.12.2
 gcp.project.computeService.instance.physicalHostResourceStatus 9.0.0
 gcp.project.computeService.instance.privateIpv6GoogleAccess 9.0.0
+gcp.project.computeService.instance.project 14.19.4
 gcp.project.computeService.instance.projectId 9.0.0
 gcp.project.computeService.instance.reservationAffinity 9.0.0
 gcp.project.computeService.instance.resourcePolicies 9.0.0
@@ -2934,6 +2945,7 @@ gcp.project.computeService.network.peering.name 11.6.6
 gcp.project.computeService.network.peering.network 11.6.6
 gcp.project.computeService.network.peering.state 11.6.6
 gcp.project.computeService.network.peering.stateDetails 11.6.6
+gcp.project.computeService.network.project 14.19.4
 gcp.project.computeService.network.projectId 9.0.0
 gcp.project.computeService.network.routes 13.34.2
 gcp.project.computeService.network.routingMode 9.0.0
@@ -3245,6 +3257,7 @@ gcp.project.computeService.subnetwork.name 9.0.0
 gcp.project.computeService.subnetwork.network 13.9.1
 gcp.project.computeService.subnetwork.privateIpGoogleAccess 9.0.0
 gcp.project.computeService.subnetwork.privateIpv6GoogleAccess 9.0.0
+gcp.project.computeService.subnetwork.project 14.19.4
 gcp.project.computeService.subnetwork.projectId 9.0.0
 gcp.project.computeService.subnetwork.purpose 9.0.0
 gcp.project.computeService.subnetwork.region 9.0.0
@@ -3792,7 +3805,9 @@ gcp.project.dataprocService.cluster.location 11.2.1
 gcp.project.dataprocService.cluster.managedBy 13.27.2
 gcp.project.dataprocService.cluster.metrics 9.0.0
 gcp.project.dataprocService.cluster.name 9.0.0
+gcp.project.dataprocService.cluster.project 14.19.4
 gcp.project.dataprocService.cluster.projectId 9.0.0
+gcp.project.dataprocService.cluster.public 14.19.4
 gcp.project.dataprocService.cluster.status 9.0.0
 gcp.project.dataprocService.cluster.status.detail 9.0.0
 gcp.project.dataprocService.cluster.status.id 9.0.0
@@ -3836,10 +3851,12 @@ gcp.project.datastreamService.connectionProfile.connectivityType 13.11.2
 gcp.project.datastreamService.connectionProfile.createTime 13.11.2
 gcp.project.datastreamService.connectionProfile.displayName 13.11.2
 gcp.project.datastreamService.connectionProfile.labels 13.11.2
+gcp.project.datastreamService.connectionProfile.location 14.19.4
 gcp.project.datastreamService.connectionProfile.name 13.11.2
 gcp.project.datastreamService.connectionProfile.privateConnection 13.11.2
 gcp.project.datastreamService.connectionProfile.profile 13.11.2
 gcp.project.datastreamService.connectionProfile.profileType 13.11.2
+gcp.project.datastreamService.connectionProfile.project 14.19.4
 gcp.project.datastreamService.connectionProfile.projectId 13.11.2
 gcp.project.datastreamService.connectionProfile.satisfiesPzi 13.11.2
 gcp.project.datastreamService.connectionProfile.satisfiesPzs 13.11.2
@@ -4196,6 +4213,7 @@ gcp.project.discoveryEngineService.dataStore.industryVertical 13.20.2
 gcp.project.discoveryEngineService.dataStore.isInfobotFaqDataStore 14.16.3
 gcp.project.discoveryEngineService.dataStore.kmsKey 13.20.2
 gcp.project.discoveryEngineService.dataStore.kmsKeyName 13.20.2
+gcp.project.discoveryEngineService.dataStore.location 14.19.4
 gcp.project.discoveryEngineService.dataStore.name 13.20.2
 gcp.project.discoveryEngineService.dataStore.naturalLanguageQueryUnderstandingMode 14.16.3
 gcp.project.discoveryEngineService.dataStore.public 14.16.3
@@ -4228,6 +4246,7 @@ gcp.project.discoveryEngineService.engine.features 14.7.5
 gcp.project.discoveryEngineService.engine.iamPolicy 14.7.5
 gcp.project.discoveryEngineService.engine.industryVertical 13.20.2
 gcp.project.discoveryEngineService.engine.kmsKey 14.7.5
+gcp.project.discoveryEngineService.engine.location 14.19.4
 gcp.project.discoveryEngineService.engine.marketplaceAgentVisibility 14.7.5
 gcp.project.discoveryEngineService.engine.modelConfigs 14.7.5
 gcp.project.discoveryEngineService.engine.name 13.20.2
@@ -4552,6 +4571,7 @@ gcp.project.dnsService.managedzone.nameServerSet 9.0.0
 gcp.project.dnsService.managedzone.nameServers 9.0.0
 gcp.project.dnsService.managedzone.peeringNetworkRef 13.21.2
 gcp.project.dnsService.managedzone.privateVisibilityConfig 13.9.1
+gcp.project.dnsService.managedzone.project 14.19.4
 gcp.project.dnsService.managedzone.projectId 9.0.0
 gcp.project.dnsService.managedzone.recordSets 9.0.0
 gcp.project.dnsService.managedzone.reverseLookupEnabled 13.36.1
@@ -4743,6 +4763,7 @@ gcp.project.firestoreService.database.mongodbCompatibleDataAccessMode 14.11.1
 gcp.project.firestoreService.database.name 11.3.1
 gcp.project.firestoreService.database.pointInTimeRecoveryEnablement 11.3.1
 gcp.project.firestoreService.database.previousId 14.11.1
+gcp.project.firestoreService.database.project 14.19.4
 gcp.project.firestoreService.database.projectId 11.3.1
 gcp.project.firestoreService.database.realtimeUpdatesMode 14.11.1
 gcp.project.firestoreService.database.tags 13.11.2
@@ -5092,6 +5113,7 @@ gcp.project.gkeService.cluster.notificationConfig.topic 13.7.2
 gcp.project.gkeService.cluster.patchTargetVersion 14.11.1
 gcp.project.gkeService.cluster.podAutoscalingHpaProfile 13.36.1
 gcp.project.gkeService.cluster.privateClusterConfig 9.0.0
+gcp.project.gkeService.cluster.project 14.19.4
 gcp.project.gkeService.cluster.projectId 9.0.0
 gcp.project.gkeService.cluster.rbacBindingConfig 13.16.3
 gcp.project.gkeService.cluster.rbacBindingInsecureSystemAuthenticated 13.22.2
@@ -5507,6 +5529,7 @@ gcp.project.loggingservice.bucket.location 11.2.1
 gcp.project.loggingservice.bucket.locked 9.0.0
 gcp.project.loggingservice.bucket.logAnalyticsEnabled 11.6.6
 gcp.project.loggingservice.bucket.name 9.0.0
+gcp.project.loggingservice.bucket.project 14.19.4
 gcp.project.loggingservice.bucket.projectId 9.0.0
 gcp.project.loggingservice.bucket.restrictedFields 9.0.0
 gcp.project.loggingservice.bucket.retentionDays 9.0.0
@@ -5579,6 +5602,7 @@ gcp.project.memcacheService.instance.discoveryEndpoint 13.11.2
 gcp.project.memcacheService.instance.displayName 13.11.2
 gcp.project.memcacheService.instance.instanceMessages 13.11.2
 gcp.project.memcacheService.instance.labels 13.11.2
+gcp.project.memcacheService.instance.location 14.19.4
 gcp.project.memcacheService.instance.maintenancePolicy 13.11.2
 gcp.project.memcacheService.instance.maintenanceSchedule 13.11.2
 gcp.project.memcacheService.instance.managedBy 13.27.2
@@ -5609,6 +5633,7 @@ gcp.project.memcacheService.instance.parameters.id 13.11.2
 gcp.project.memcacheService.instance.parameters.instanceName 13.11.2
 gcp.project.memcacheService.instance.parameters.params 13.11.2
 gcp.project.memcacheService.instance.parameters.projectId 13.11.2
+gcp.project.memcacheService.instance.project 14.19.4
 gcp.project.memcacheService.instance.projectId 13.11.2
 gcp.project.memcacheService.instance.state 13.11.2
 gcp.project.memcacheService.instance.updateTime 13.11.2
@@ -5669,15 +5694,18 @@ gcp.project.memorystoreService.instance.engineConfigs 13.11.2
 gcp.project.memorystoreService.instance.engineVersion 13.11.2
 gcp.project.memorystoreService.instance.kmsKey 13.11.2
 gcp.project.memorystoreService.instance.labels 13.11.2
+gcp.project.memorystoreService.instance.location 14.19.4
 gcp.project.memorystoreService.instance.maintenancePolicy 13.11.2
 gcp.project.memorystoreService.instance.maintenanceSchedule 13.11.2
 gcp.project.memorystoreService.instance.maintenanceVersion 13.11.2
 gcp.project.memorystoreService.instance.managedBy 13.27.2
 gcp.project.memorystoreService.instance.mode 13.11.2
 gcp.project.memorystoreService.instance.name 13.11.2
+gcp.project.memorystoreService.instance.networks 14.19.4
 gcp.project.memorystoreService.instance.nodeSizeGb 13.11.2
 gcp.project.memorystoreService.instance.nodeType 13.11.2
 gcp.project.memorystoreService.instance.persistenceConfig 13.11.2
+gcp.project.memorystoreService.instance.project 14.19.4
 gcp.project.memorystoreService.instance.projectId 13.11.2
 gcp.project.memorystoreService.instance.pscAttachmentDetail 13.11.2
 gcp.project.memorystoreService.instance.pscAttachmentDetail.connectionType 13.11.2
@@ -5739,6 +5767,7 @@ gcp.project.modelArmorService.template.maliciousUriFilterEnabled 14.7.5
 gcp.project.modelArmorService.template.name 13.5.1
 gcp.project.modelArmorService.template.piAndJailbreakConfidenceLevel 14.7.5
 gcp.project.modelArmorService.template.piAndJailbreakFilterEnabled 14.7.5
+gcp.project.modelArmorService.template.project 14.19.4
 gcp.project.modelArmorService.template.projectId 13.5.1
 gcp.project.modelArmorService.template.raiFilter 14.7.5
 gcp.project.modelArmorService.template.raiFilter.confidenceLevel 14.7.5
@@ -6088,6 +6117,7 @@ gcp.project.pubsubService.snapshot.expiration 9.0.0
 gcp.project.pubsubService.snapshot.labels 13.23.2
 gcp.project.pubsubService.snapshot.managedBy 13.27.2
 gcp.project.pubsubService.snapshot.name 9.0.0
+gcp.project.pubsubService.snapshot.project 14.19.4
 gcp.project.pubsubService.snapshot.projectId 9.0.0
 gcp.project.pubsubService.snapshot.topic 9.0.0
 gcp.project.pubsubService.snapshots 9.0.0
@@ -6128,6 +6158,7 @@ gcp.project.pubsubService.subscription.config.topic 9.0.0
 gcp.project.pubsubService.subscription.config.topicMessageRetentionDuration 11.6.6
 gcp.project.pubsubService.subscription.iamPolicy 11.0.146
 gcp.project.pubsubService.subscription.name 9.0.0
+gcp.project.pubsubService.subscription.project 14.19.4
 gcp.project.pubsubService.subscription.projectId 9.0.0
 gcp.project.pubsubService.subscription.public 13.12.2
 gcp.project.pubsubService.subscriptions 9.0.0
@@ -6157,6 +6188,7 @@ gcp.project.pubsubService.topic.config.state 11.0.146
 gcp.project.pubsubService.topic.config.topicName 9.0.0
 gcp.project.pubsubService.topic.iamPolicy 11.0.146
 gcp.project.pubsubService.topic.name 9.0.0
+gcp.project.pubsubService.topic.project 14.19.4
 gcp.project.pubsubService.topic.projectId 9.0.0
 gcp.project.pubsubService.topic.public 13.12.2
 gcp.project.pubsubService.topics 9.0.0
@@ -6226,12 +6258,14 @@ gcp.project.redisService.cluster.discoveryEndpoint.port 11.1.0
 gcp.project.redisService.cluster.discoveryEndpoint.projectId 11.1.0
 gcp.project.redisService.cluster.discoveryEndpoints 11.1.0
 gcp.project.redisService.cluster.encryptionInfo 11.1.0
+gcp.project.redisService.cluster.location 14.19.4
 gcp.project.redisService.cluster.maintenancePolicy 11.1.0
 gcp.project.redisService.cluster.maintenanceSchedule 11.1.0
 gcp.project.redisService.cluster.name 11.1.0
 gcp.project.redisService.cluster.nodeType 11.1.0
 gcp.project.redisService.cluster.persistenceConfig 11.1.0
 gcp.project.redisService.cluster.preciseSizeGb 11.1.0
+gcp.project.redisService.cluster.project 14.19.4
 gcp.project.redisService.cluster.projectId 11.1.0
 gcp.project.redisService.cluster.pscConfig 11.1.0
 gcp.project.redisService.cluster.pscConfig.clusterName 11.1.0
@@ -6294,6 +6328,7 @@ gcp.project.redisService.instance.persistenceConfig 11.0.79
 gcp.project.redisService.instance.persistenceIamIdentity 11.0.79
 gcp.project.redisService.instance.persistenceServiceAccount 13.27.2
 gcp.project.redisService.instance.port 11.0.79
+gcp.project.redisService.instance.project 14.19.4
 gcp.project.redisService.instance.projectId 11.0.79
 gcp.project.redisService.instance.readEndpoint 11.0.79
 gcp.project.redisService.instance.readEndpointPort 11.0.79
@@ -6355,6 +6390,7 @@ gcp.project.secretmanagerService.secret.name 11.1.0
 gcp.project.secretmanagerService.secret.nextRotationTime 13.18.1
 gcp.project.secretmanagerService.secret.policyMemberNamePrincipal 13.36.1
 gcp.project.secretmanagerService.secret.policyMemberUidPrincipal 13.36.1
+gcp.project.secretmanagerService.secret.project 14.19.4
 gcp.project.secretmanagerService.secret.projectId 11.1.0
 gcp.project.secretmanagerService.secret.public 13.12.2
 gcp.project.secretmanagerService.secret.replication 11.1.0
@@ -6492,7 +6528,9 @@ gcp.project.spannerService.instance.managedBy 13.27.2
 gcp.project.spannerService.instance.name 11.3.1
 gcp.project.spannerService.instance.nodeCount 11.3.1
 gcp.project.spannerService.instance.processingUnits 11.3.1
+gcp.project.spannerService.instance.project 14.19.4
 gcp.project.spannerService.instance.projectId 11.3.1
+gcp.project.spannerService.instance.public 14.19.4
 gcp.project.spannerService.instance.replicaComputeCapacity 13.11.2
 gcp.project.spannerService.instance.state 11.3.1
 gcp.project.spannerService.instance.updatedAt 11.3.1
@@ -6673,6 +6711,7 @@ gcp.project.sqlService.instance.onPremisesConfiguration.sslOption 13.36.1
 gcp.project.sqlService.instance.onPremisesConfiguration.username 13.36.1
 gcp.project.sqlService.instance.pointInTimeRecoveryEnabled 13.12.2
 gcp.project.sqlService.instance.primaryDnsName 11.6.6
+gcp.project.sqlService.instance.project 14.19.4
 gcp.project.sqlService.instance.projectId 9.0.0
 gcp.project.sqlService.instance.pscServiceAttachmentLink 11.6.6
 gcp.project.sqlService.instance.publicIpEnabled 13.12.2
@@ -6888,6 +6927,7 @@ gcp.project.storageService.bucket.metageneration 13.1.2
 gcp.project.storageService.bucket.name 9.0.0
 gcp.project.storageService.bucket.objectRetentionMode 13.7.2
 gcp.project.storageService.bucket.owner 13.16.3
+gcp.project.storageService.bucket.project 14.19.4
 gcp.project.storageService.bucket.projectId 9.0.0
 gcp.project.storageService.bucket.projectNumber 9.0.0
 gcp.project.storageService.bucket.public 13.12.2
@@ -7094,6 +7134,7 @@ gcp.project.translationService.model.updatedAt 14.16.3
 gcp.project.translationService.model.validateExampleCount 14.16.3
 gcp.project.translationService.models 14.16.3
 gcp.project.translationService.projectId 14.16.3
+gcp.project.updateTime 14.19.4
 gcp.project.vertexai 13.1.2
 gcp.project.vertexaiService 13.1.2
 gcp.project.vertexaiService.batchPredictionJob 13.20.2
@@ -7137,6 +7178,7 @@ gcp.project.vertexaiService.customJob.error 13.6.1
 gcp.project.vertexaiService.customJob.jobSpec 13.6.1
 gcp.project.vertexaiService.customJob.kmsKey 13.19.2
 gcp.project.vertexaiService.customJob.labels 13.6.1
+gcp.project.vertexaiService.customJob.location 14.19.4
 gcp.project.vertexaiService.customJob.managedBy 13.27.2
 gcp.project.vertexaiService.customJob.name 13.6.1
 gcp.project.vertexaiService.customJob.networkRef 13.22.2
@@ -7195,6 +7237,7 @@ gcp.project.vertexaiService.endpoint.iamPolicy 14.7.5
 gcp.project.vertexaiService.endpoint.internetReachable 14.6.4
 gcp.project.vertexaiService.endpoint.kmsKey 13.19.2
 gcp.project.vertexaiService.endpoint.labels 13.1.2
+gcp.project.vertexaiService.endpoint.location 14.19.4
 gcp.project.vertexaiService.endpoint.managedBy 14.11.1
 gcp.project.vertexaiService.endpoint.name 13.1.2
 gcp.project.vertexaiService.endpoint.networkRef 13.21.2
@@ -7320,6 +7363,7 @@ gcp.project.vertexaiService.indexEndpoint.enablePrivateServiceConnect 14.6.4
 gcp.project.vertexaiService.indexEndpoint.encryptionSpec 13.6.1
 gcp.project.vertexaiService.indexEndpoint.kmsKey 13.19.2
 gcp.project.vertexaiService.indexEndpoint.labels 13.6.1
+gcp.project.vertexaiService.indexEndpoint.location 14.19.4
 gcp.project.vertexaiService.indexEndpoint.name 13.6.1
 gcp.project.vertexaiService.indexEndpoint.networkRef 13.21.2
 gcp.project.vertexaiService.indexEndpoint.pscProjectAllowlist 14.6.4
@@ -7416,6 +7460,7 @@ gcp.project.vertexaiService.notebookRuntime.idleShutdownConfig 13.20.2
 gcp.project.vertexaiService.notebookRuntime.isUpgradable 13.20.2
 gcp.project.vertexaiService.notebookRuntime.kmsKey 13.20.2
 gcp.project.vertexaiService.notebookRuntime.labels 13.20.2
+gcp.project.vertexaiService.notebookRuntime.location 14.19.4
 gcp.project.vertexaiService.notebookRuntime.machineSpec 13.20.2
 gcp.project.vertexaiService.notebookRuntime.name 13.20.2
 gcp.project.vertexaiService.notebookRuntime.network 13.31.3
@@ -7447,6 +7492,7 @@ gcp.project.vertexaiService.notebookRuntimeTemplate.idleShutdownConfig 13.20.2
 gcp.project.vertexaiService.notebookRuntimeTemplate.isDefault 13.20.2
 gcp.project.vertexaiService.notebookRuntimeTemplate.kmsKey 13.20.2
 gcp.project.vertexaiService.notebookRuntimeTemplate.labels 13.20.2
+gcp.project.vertexaiService.notebookRuntimeTemplate.location 14.19.4
 gcp.project.vertexaiService.notebookRuntimeTemplate.machineSpec 13.20.2
 gcp.project.vertexaiService.notebookRuntimeTemplate.managedBy 14.11.1
 gcp.project.vertexaiService.notebookRuntimeTemplate.name 13.20.2
@@ -7485,6 +7531,7 @@ gcp.project.vertexaiService.pipelineJob.endTime 13.1.2
 gcp.project.vertexaiService.pipelineJob.error 13.31.3
 gcp.project.vertexaiService.pipelineJob.kmsKey 13.19.2
 gcp.project.vertexaiService.pipelineJob.labels 13.1.2
+gcp.project.vertexaiService.pipelineJob.location 14.19.4
 gcp.project.vertexaiService.pipelineJob.managedBy 13.27.2
 gcp.project.vertexaiService.pipelineJob.name 13.1.2
 gcp.project.vertexaiService.pipelineJob.networkRef 13.21.2
@@ -7548,6 +7595,7 @@ gcp.project.vertexaiService.reasoningEngine.iamPolicy 14.7.5
 gcp.project.vertexaiService.reasoningEngine.identityType 14.15.1
 gcp.project.vertexaiService.reasoningEngine.kmsKey 13.20.2
 gcp.project.vertexaiService.reasoningEngine.labels 13.20.2
+gcp.project.vertexaiService.reasoningEngine.location 14.19.4
 gcp.project.vertexaiService.reasoningEngine.maxInstances 14.7.5
 gcp.project.vertexaiService.reasoningEngine.minInstances 14.7.5
 gcp.project.vertexaiService.reasoningEngine.name 13.20.2
@@ -7657,11 +7705,16 @@ gcp.project.workbenchService.instance.healthState 13.15.1
 gcp.project.workbenchService.instance.iamPolicy 14.7.5
 gcp.project.workbenchService.instance.instanceOwners 13.15.1
 gcp.project.workbenchService.instance.labels 13.15.1
+gcp.project.workbenchService.instance.location 14.19.4
 gcp.project.workbenchService.instance.name 13.15.1
+gcp.project.workbenchService.instance.networks 14.19.4
+gcp.project.workbenchService.instance.project 14.19.4
 gcp.project.workbenchService.instance.projectId 13.15.1
 gcp.project.workbenchService.instance.proxyUri 13.15.1
 gcp.project.workbenchService.instance.public 14.7.5
+gcp.project.workbenchService.instance.serviceAccounts 14.19.4
 gcp.project.workbenchService.instance.state 13.15.1
+gcp.project.workbenchService.instance.subnetworks 14.19.4
 gcp.project.workbenchService.instance.updateTime 13.15.1
 gcp.project.workbenchService.instances 13.15.1
 gcp.project.workbenchService.projectId 13.15.1

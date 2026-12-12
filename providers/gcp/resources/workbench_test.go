@@ -46,3 +46,35 @@ func TestWorkbenchDisablePublicIp(t *testing.T) {
 	require.NotNil(t, v)
 	assert.False(t, *v)
 }
+
+func TestWorkbenchGceRefs(t *testing.T) {
+	t.Run("nil setup", func(t *testing.T) {
+		// Synthetic: an instance whose API record carries no gceSetup.
+		sas, nets, subnets := workbenchGceRefs(nil)
+		assert.Nil(t, sas)
+		assert.Nil(t, nets)
+		assert.Nil(t, subnets)
+	})
+
+	t.Run("dedupes and skips empty values", func(t *testing.T) {
+		// Synthetic: two NICs on the same network, one with no subnet, plus nil
+		// entries; no target showed this.
+		sas, nets, subnets := workbenchGceRefs(&notebooksv2.GceSetup{
+			ServiceAccounts: []*notebooksv2.ServiceAccount{
+				{Email: "nb@p1.iam.gserviceaccount.com"},
+				nil,
+				{Email: ""},
+				{Email: "nb@p1.iam.gserviceaccount.com"},
+			},
+			NetworkInterfaces: []*notebooksv2.NetworkInterface{
+				{Network: "projects/p1/global/networks/default", Subnet: "projects/p1/regions/us-central1/subnetworks/default"},
+				nil,
+				{Network: "projects/p1/global/networks/default"},
+				{Network: "projects/host/global/networks/shared", Subnet: "projects/host/regions/us-central1/subnetworks/ml"},
+			},
+		})
+		assert.Equal(t, []string{"nb@p1.iam.gserviceaccount.com"}, sas)
+		assert.Equal(t, []string{"projects/p1/global/networks/default", "projects/host/global/networks/shared"}, nets)
+		assert.Equal(t, []string{"projects/p1/regions/us-central1/subnetworks/default", "projects/host/regions/us-central1/subnetworks/ml"}, subnets)
+	})
+}

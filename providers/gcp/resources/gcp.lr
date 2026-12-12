@@ -603,6 +603,8 @@ private gcp.project.redisService.instance @defaults("name") {
   name string
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // An arbitrary and optional user-provided name for the instance
   displayName string
   // Resource labels to represent user provided metadata
@@ -736,8 +738,14 @@ private gcp.project.redisService.instance.serverCaCert @defaults("serialNumber s
 private gcp.project.redisService.cluster @defaults("name") {
   // Unique name of the resource
   name string
+  // Location of the cluster
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Project ID
   projectId string
+  // Project the cluster belongs to
+  project() gcp.project
   // System-assigned unique identifier
   uid string
   // The time the cluster was created
@@ -1124,6 +1132,8 @@ gcp.project @defaults("name number") {
   state() string
   // Creation time
   createTime() time
+  // Last time the project's metadata was updated
+  updateTime() time
   // Labels associated with this project
   labels() map[string]string
   // Timestamp when deletion was requested
@@ -2181,6 +2191,8 @@ gcp.project.computeService.instance @defaults("name id") {
   id string
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // User-friendly name for this instance
   name string
   // Optional description for this instance
@@ -3078,6 +3090,8 @@ private gcp.project.computeService.image @defaults("id name") {
   id string
   // Project ID
   projectId string
+  // Project the image belongs to
+  project() gcp.project
   // Name of the resource
   name string
   // Optional description
@@ -3242,6 +3256,8 @@ private gcp.project.computeService.firewall @defaults("name") {
   id string
   // Project ID
   projectId string
+  // Project the firewall rule belongs to
+  project() gcp.project
   // User-provided name
   name string
   // An optional description of this resource
@@ -3332,6 +3348,8 @@ gcp.project.computeService.network @defaults("name") {
   id string
   // Project ID
   projectId string
+  // Project the network belongs to
+  project() gcp.project
   // Name of the resource
   name string
   // An optional description of this resource
@@ -3409,6 +3427,8 @@ gcp.project.computeService.subnetwork @defaults("name") {
   id string
   // Project ID
   projectId string
+  // Project the subnetwork belongs to
+  project() gcp.project
   // Name of the resource
   name string
   // An optional description of this resource
@@ -3811,6 +3831,8 @@ private gcp.project.storageService.bucket @defaults("id") {
   id string
   // Project ID
   projectId string
+  // Project the bucket belongs to
+  project() gcp.project
   // Bucket name
   name string
   // User-defined labels
@@ -4176,6 +4198,8 @@ private gcp.project.sqlService {
 private gcp.project.sqlService.instance @defaults("name") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // All maintenance versions applicable on the instance
   availableMaintenanceVersions []string
   // Backend type
@@ -4935,6 +4959,8 @@ private gcp.project.bigqueryService.dataset @defaults("id name") {
   id string
   // Project ID
   projectId string
+  // Project the dataset belongs to
+  project() gcp.project
   // User-friendly name for this dataset
   name string
   // User-friendly description of this dataset
@@ -5726,6 +5752,8 @@ private gcp.project.dnsService.managedzone @defaults("name") {
   id string
   // Project ID
   projectId string
+  // Project the managed zone belongs to
+  project() gcp.project
   // User-friendly name of the resource
   name string
   // User-friendly description of the resource
@@ -5967,6 +5995,8 @@ private gcp.project.gkeService {
 private gcp.project.gkeService.cluster @defaults("name description location status currentMasterVersion") {
   // Project ID
   projectId string
+  // Project the cluster belongs to
+  project() gcp.project
   // Unique identifier for the cluster
   id string
   // The name of the cluster
@@ -7277,6 +7307,8 @@ private gcp.project.pubsubService {
 private gcp.project.pubsubService.topic @defaults("name") {
   // Project ID
   projectId string
+  // Project the topic belongs to
+  project() gcp.project
   // Topic name
   name string
   // Topic configuration
@@ -7374,6 +7406,8 @@ private gcp.project.pubsubService.topic.config.messagestoragepolicy @defaults("a
 private gcp.project.pubsubService.subscription @defaults("name") {
   // Project ID
   projectId string
+  // Project the subscription belongs to
+  project() gcp.project
   // Subscription name
   name string
   // Subscription configuration
@@ -7504,6 +7538,8 @@ private gcp.project.pubsubService.subscription.config.pushconfig @defaults("attr
 private gcp.project.pubsubService.snapshot @defaults("name") {
   // Project ID
   projectId string
+  // Project the snapshot belongs to
+  project() gcp.project
   // Subscription name
   name string
   // The topic associated with the snapshot
@@ -8228,6 +8264,8 @@ private gcp.loggingSettings.defaultSinkOverride @defaults("filter mode") {
 private gcp.project.loggingservice.bucket @defaults("name") {
   // Project ID
   projectId string
+  // Project the log bucket belongs to
+  project() gcp.project
   // Location where the bucket is stored
   location string
   // Customer-managed KMS key used to encrypt log entries in this bucket (null when Google-managed)
@@ -9054,6 +9092,8 @@ private gcp.organization.workforcePool.provider @defaults("displayName providerT
 private gcp.project.cloudFunction @defaults("name") {
   // Project ID
   projectId string
+  // Project the function belongs to
+  project() gcp.project
   // Location where the function is deployed
   location string
   // Cloud function name
@@ -9687,6 +9727,8 @@ private gcp.project.dataprocService {
 private gcp.project.dataprocService.cluster @defaults("name") {
   // Project ID
   projectId string
+  // Project the cluster belongs to
+  project() gcp.project
   // Location where the cluster is deployed
   location string
   // Cluster name
@@ -9710,6 +9752,8 @@ private gcp.project.dataprocService.cluster @defaults("name") {
   virtualClusterConfig gcp.project.dataprocService.cluster.virtualClusterConfig
   // IAM policy bindings on the cluster (who can submit jobs to or manage the cluster)
   iamPolicy() []gcp.resourcemanager.binding
+  // Whether the cluster's IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
   // Infrastructure-management system that provisioned the resource
   //
   // Value derived from the provenance labels and annotations Google and IaC
@@ -10148,6 +10192,8 @@ private gcp.project.cloudRunService.service @defaults("name") {
   id string
   // Project ID
   projectId string
+  // Project the service belongs to
+  project() gcp.project
   // GCP region of the resource
   region string
   // Service name
@@ -10514,6 +10560,8 @@ private gcp.project.cloudRunService.job {
   id string
   // Project ID
   projectId string
+  // Project the job belongs to
+  project() gcp.project
   // GCP region of the resource
   region string
   // Job name
@@ -11059,6 +11107,8 @@ private gcp.project.secretmanagerService {
 private gcp.project.secretmanagerService.secret @defaults("name createTime") {
   // Project ID
   projectId string
+  // Project the secret belongs to
+  project() gcp.project
   // Full resource path (projects/*/secrets/* or projects/*/locations/*/secrets/*)
   resourcePath string
   // Location of a regional secret
@@ -11270,6 +11320,8 @@ private gcp.project.firestoreService {
 private gcp.project.firestoreService.database @defaults("name") {
   // Project ID
   projectId string
+  // Project the database belongs to
+  project() gcp.project
   // Resource name of the database
   name string
   // UID of the database
@@ -11474,6 +11526,8 @@ private gcp.project.spannerService {
 private gcp.project.spannerService.instance @defaults("name") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // Resource name of the instance
   name string
   // Display name of the instance
@@ -11520,6 +11574,8 @@ private gcp.project.spannerService.instance @defaults("name") {
   replicaComputeCapacity []dict
   // IAM policy bindings for the instance
   iamPolicy() []gcp.resourcemanager.binding
+  // Whether the instance's IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
   // List of databases in this instance
   databases() []gcp.project.spannerService.instance.database
   // List of backups in this instance
@@ -11825,6 +11881,8 @@ private gcp.project.bigtableService {
 private gcp.project.bigtableService.instance @defaults("name") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // Resource name of the instance
   name string
   // Display name of the instance
@@ -11852,6 +11910,8 @@ private gcp.project.bigtableService.instance @defaults("name") {
   backups() []gcp.project.bigtableService.backup
   // IAM policy bindings for the Bigtable instance
   iamPolicy() []gcp.resourcemanager.binding
+  // Whether the instance's IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
   // Infrastructure-management system that provisioned the resource
   //
   // Value derived from the provenance labels and annotations Google and IaC
@@ -12080,6 +12140,8 @@ private gcp.project.alloydbService {
 private gcp.project.alloydbService.cluster @defaults("name") {
   // Project ID
   projectId string
+  // Project the cluster belongs to
+  project() gcp.project
   // Resource name of the cluster
   name string
   // Display name of the cluster
@@ -14833,8 +14895,14 @@ private gcp.project.workbenchService {
 private gcp.project.workbenchService.instance @defaults("name state healthState") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // Full resource name (projects/{project}/locations/{location}/instances/{instance})
   name string
+  // Location of the instance
+  //
+  // Zone from the resource name, for example `us-central1-a`.
+  location string
   // State of the instance (ACTIVE, STOPPED, PROVISIONING, etc.)
   state string
   // Instance health state (HEALTHY, UNHEALTHY, AGENT_NOT_INSTALLED, etc.)
@@ -14864,6 +14932,12 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   gceSetup dict
   // Whether the instance has no external IP address assigned
   disablePublicIp bool
+  // Service accounts the instance VM runs as
+  serviceAccounts() []gcp.project.iamService.serviceAccount
+  // VPC networks the instance VM's network interfaces attach to
+  networks() []gcp.project.computeService.network
+  // Subnetworks the instance VM's network interfaces attach to
+  subnetworks() []gcp.project.computeService.subnetwork
   // Instance creation time
   createTime time
   // Instance last update time
@@ -16177,6 +16251,8 @@ private gcp.project.artifactRegistryService {
 private gcp.project.artifactRegistryService.repository @defaults("name format location") {
   // Project ID
   projectId string
+  // Project the repository belongs to
+  project() gcp.project
   // Full resource path
   resourcePath string
   // Repository name
@@ -16865,6 +16941,10 @@ private gcp.project.vertexaiService.model @defaults("name displayName") {
 private gcp.project.vertexaiService.endpoint @defaults("name displayName") {
   // Full resource name
   name string
+  // Location of the endpoint
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Human-readable description of the resource
@@ -16980,6 +17060,10 @@ private gcp.project.vertexaiService.endpoint.deployment @defaults("id displayNam
 private gcp.project.vertexaiService.pipelineJob @defaults("name displayName state") {
   // Full resource name
   name string
+  // Location of the pipeline job
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Current state (PIPELINE_STATE_QUEUED, PENDING, RUNNING, SUCCEEDED, FAILED, CANCELLING, CANCELLED, PAUSED)
@@ -17254,6 +17338,10 @@ private gcp.project.vertexaiService.tensorboard @defaults("displayName") {
 private gcp.project.vertexaiService.customJob @defaults("displayName state") {
   // Full resource name
   name string
+  // Location of the custom job
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Job state
@@ -17344,6 +17432,10 @@ private gcp.project.vertexaiService.index @defaults("displayName") {
 private gcp.project.vertexaiService.indexEndpoint @defaults("displayName") {
   // Full resource name
   name string
+  // Location of the index endpoint
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Human-readable description of the resource
@@ -17394,6 +17486,10 @@ private gcp.project.vertexaiService.indexEndpoint @defaults("displayName") {
 private gcp.project.vertexaiService.notebookRuntime @defaults("displayName runtimeState healthState") {
   // Full resource name
   name string
+  // Location of the notebook runtime
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Human-readable description of the resource
@@ -17470,6 +17566,10 @@ private gcp.project.vertexaiService.notebookRuntime @defaults("displayName runti
 private gcp.project.vertexaiService.notebookRuntimeTemplate @defaults("displayName isDefault") {
   // Full resource name
   name string
+  // Location of the notebook runtime template
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Human-readable description of the resource
@@ -17599,6 +17699,10 @@ private gcp.project.vertexaiService.notebookExecutionJob @defaults("displayName 
 private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agentFramework") {
   // Full resource name
   name string
+  // Location of the reasoning engine
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // Display name
   displayName string
   // Human-readable description of the resource
@@ -19697,6 +19801,8 @@ private gcp.project.modelArmorService.template @defaults("name") {
   name string
   // Project ID
   projectId string
+  // Project the template belongs to
+  project() gcp.project
   // Creation time
   createdAt time
   // Last update time
@@ -19992,6 +20098,10 @@ private gcp.project.discoveryEngineService {
 private gcp.project.discoveryEngineService.dataStore @defaults("displayName industryVertical") {
   // Full resource name
   name string
+  // Location of the data store
+  //
+  // Location from the resource name, for example `global`, `us`, or `eu`.
+  location string
   // Display name
   displayName string
   // Industry vertical (GENERIC, MEDIA, HEALTHCARE_FHIR)
@@ -20085,6 +20195,10 @@ private gcp.project.discoveryEngineService.dataStore @defaults("displayName indu
 private gcp.project.discoveryEngineService.engine @defaults("displayName solutionType") {
   // Full resource name
   name string
+  // Location of the engine
+  //
+  // Location from the resource name, for example `global`, `us`, or `eu`.
+  location string
   // Display name
   displayName string
   // Solution type (SEARCH, CHAT, GENERATIVE_CHAT, RECOMMENDATION)
@@ -24159,8 +24273,14 @@ private gcp.project.memcacheService {
 private gcp.project.memcacheService.instance @defaults("name state") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // Full resource name (projects/P/locations/L/instances/I)
   name string
+  // Location of the instance
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // User-provided display name
   displayName string
   // Resource labels
@@ -24366,8 +24486,14 @@ private gcp.project.datastreamService.stream.error @defaults("errorUuid reason")
 private gcp.project.datastreamService.connectionProfile @defaults("name profileType") {
   // Project ID
   projectId string
+  // Project the connection profile belongs to
+  project() gcp.project
   // Full resource name (projects/P/locations/L/connectionProfiles/C)
   name string
+  // Location of the connection profile
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // User-provided display name
   displayName string
   // Resource labels
@@ -24484,8 +24610,14 @@ private gcp.project.memorystoreService {
 private gcp.project.memorystoreService.instance @defaults("name state mode") {
   // Project ID
   projectId string
+  // Project the instance belongs to
+  project() gcp.project
   // Full resource name (projects/P/locations/L/instances/I)
   name string
+  // Location of the instance
+  //
+  // Region from the resource name, for example `us-central1`.
+  location string
   // System-assigned unique identifier
   uid string
   // Resource labels
@@ -24567,6 +24699,11 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   pscAttachmentDetails []gcp.project.memorystoreService.instance.pscAttachmentDetail
   // Instance access endpoints (each contains a list of connections)
   endpoints []dict
+  // VPC networks the instance is reachable from
+  //
+  // The consumer networks of the Private Service Connect connections on the
+  // instance endpoints.
+  networks() []gcp.project.computeService.network
   // Creation time
   createTime time
   // Last update time
