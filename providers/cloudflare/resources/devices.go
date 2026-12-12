@@ -315,6 +315,15 @@ func derefString(s *string) string {
 	return *s
 }
 
+// isDefaultProfile reports whether a profile from the custom list is the
+// account's default profile.
+func isDefaultProfile(rec, def deviceSettingsProfileRecord) bool {
+	if rec.Default != nil && *rec.Default {
+		return true
+	}
+	return rec.PolicyID != nil && def.PolicyID != nil && *rec.PolicyID == *def.PolicyID
+}
+
 func decodeDeviceSettingsProfile(raw string) (deviceSettingsProfileRecord, error) {
 	var rec deviceSettingsProfileRecord
 	err := json.Unmarshal([]byte(raw), &rec)
@@ -352,6 +361,11 @@ func (c *mqlCloudflareOne) deviceSettingsProfiles() ([]any, error) {
 		rec, err := decodeDeviceSettingsProfile(iter.Current().JSON.RawJSON())
 		if err != nil {
 			return nil, err
+		}
+		// The custom profile list includes the default profile too, flagged
+		// `default: true`. It is already listed above.
+		if isDefaultProfile(rec, defRec) {
+			continue
 		}
 		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareOneDeviceSettingsProfile, rec.args(c.AccountID, false))
 		if err != nil {
