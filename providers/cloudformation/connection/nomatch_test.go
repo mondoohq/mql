@@ -41,6 +41,16 @@ func TestCloudformationRejectsForeignDocuments(t *testing.T) {
 		// repository that has one -- and reporting it as a broken template
 		// would fill the scan with errors about somebody else's files.
 		"a helm template": "kind: Deployment\nmetadata:\n  name: {{ .Release.Name }}-api\n",
+		// Synthetic: the section words appear, but not as top-level keys: in
+		// a comment and in a nested key of a templated (invalid YAML) chart.
+		"a helm template mentioning Resources": "# Resources: limits for the api pods\n" +
+			"kind: Deployment\nspec:\n  {{- with .Values.resources }}\n  Resources:\n    {{- toYaml . | nindent 4 }}\n  {{- end }}\n",
+		// Synthetic: a CodeDeploy AppSpec, shaped after the AppSpec reference.
+		"a codedeploy appspec": "version: 0.0\nResources:\n  - TargetService:\n      Type: AWS::ECS::Service\n" +
+			"Hooks:\n  - BeforeInstall: \"LambdaFunctionToValidateBeforeInstall\"\n",
+		// Synthetic: a CodePipeline template configuration file.
+		"a codepipeline template configuration":                      `{"Parameters": {"InstanceType": "t3.micro"}, "Tags": {"team": "web"}}`,
+		"a codepipeline template configuration with only parameters": `{"Parameters": {"InstanceType": "t3.micro"}}`,
 	}
 
 	for name, body := range tests {
@@ -64,6 +74,16 @@ func TestCloudformationAcceptsTemplates(t *testing.T) {
 	tests := map[string]string{
 		"with both markers":   "AWSTemplateFormatVersion: '2010-09-09'\nResources:\n  B:\n    Type: AWS::S3::Bucket\n",
 		"with Resources only": "Resources:\n  B:\n    Type: AWS::S3::Bucket\n",
+		// Synthetic: fragments without a format version, as kept in the
+		// testdata of this provider.
+		"a mappings fragment":   "Mappings:\n  RegionMap:\n    us-east-1:\n      AMI: ami-1\n",
+		"an outputs fragment":   "Outputs:\n  Arn:\n    Value: !GetAtt B.Arn\n",
+		"a parameters fragment": "Parameters:\n  Env:\n    Type: String\n",
+		"third-party types":     "Resources:\n  M:\n    Type: MyOrg::Service::Thing::MODULE\n",
+		"a json template":       `{"Resources": {"B": {"Type": "AWS::S3::Bucket"}}}`,
+		"a quoted yaml key":     "\"Resources\":\n  B:\n    Type: AWS::S3::Bucket\n",
+		"a sam template":        "Transform: AWS::Serverless-2016-10-31\nResources: {}\n",
+		"with a version only":   "AWSTemplateFormatVersion: '2010-09-09'\nResources: []\n",
 	}
 	for name, body := range tests {
 		t.Run(name, func(t *testing.T) {

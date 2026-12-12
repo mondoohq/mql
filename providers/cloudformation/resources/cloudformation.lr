@@ -90,7 +90,8 @@ cloudformation.template @defaults("description") @root {
 // field is the logical ID as written in the template, for example
 // `cloudformation.resources.where(type == "AWS::S3::Bucket")`. The
 // `type` field carries the AWS resource type and `properties` holds the
-// declared configuration body.
+// declared configuration body. A resource declared inside an `Fn::ForEach`
+// loop is listed once, by its logical ID as written (`Bucket${Name}`).
 cloudformation.resource @defaults("name") @context("cloudformation.context") {
   // Resource name
   name string
@@ -158,7 +159,8 @@ cloudformation.resource @defaults("name") @context("cloudformation.context") {
 // name and its properties body (Value, Description, Export, Condition).
 // Useful for spotting outputs that leak resource ARNs, secrets, or
 // sensitive state across stacks, since exported outputs can be imported
-// by unrelated stacks.
+// by unrelated stacks. An output declared inside an `Fn::ForEach` loop is
+// listed once, by its logical ID as written.
 cloudformation.output @defaults("name") @context("cloudformation.context") {
   // Output name
   name string
