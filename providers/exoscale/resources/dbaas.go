@@ -117,16 +117,67 @@ type dbaasDetail struct {
 	ipFilter    []string
 	maintenance *v3.DBAASServiceMaintenance
 	routes      []string
+	components  []dbaasComponent
 }
 
-// componentRoutes collects the route of every component of a service.
-func componentRoutes[C any](components []C, route func(C) v3.EnumComponentRoute) []string {
+// dbaasComponent is one connection endpoint of a service. Every engine has
+// its own component type with the same core fields.
+type dbaasComponent struct {
+	component string
+	host      string
+	port      int64
+	route     string
+	usage     string
+	// ssl is set only by engines whose components may disable encryption.
+	ssl *bool
+	// kafkaAuth is set only by Kafka.
+	kafkaAuth string
+}
+
+// newDbaasDetail builds the detail from an engine's fields and its components
+// converted to dbaasComponent.
+func newDbaasDetail(version *string, ipFilter []string, maintenance *v3.DBAASServiceMaintenance, components []dbaasComponent) *dbaasDetail {
+	d := &dbaasDetail{version: version, ipFilter: ipFilter, maintenance: maintenance, components: components}
+	if len(components) > 0 {
+		d.routes = make([]string, 0, len(components))
+		for _, c := range components {
+			d.routes = append(d.routes, c.route)
+		}
+	}
+	return d
+}
+
+// mapComponents converts an engine's component list; nil stays nil.
+func mapComponents[C any](components []C, conv func(C) dbaasComponent) []dbaasComponent {
 	if len(components) == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(components))
+	out := make([]dbaasComponent, 0, len(components))
 	for _, c := range components {
-		out = append(out, string(route(c)))
+		out = append(out, conv(c))
+	}
+	return out
+}
+
+// endpointDicts renders components as the endpoints field. ssl is null when
+// the engine does not report it, which means the endpoint is always
+// encrypted.
+func endpointDicts(components []dbaasComponent) []any {
+	out := make([]any, 0, len(components))
+	for _, c := range components {
+		var ssl any
+		if c.ssl != nil {
+			ssl = *c.ssl
+		}
+		out = append(out, map[string]any{
+			"component":                 c.component,
+			"host":                      c.host,
+			"port":                      c.port,
+			"route":                     c.route,
+			"usage":                     c.usage,
+			"ssl":                       ssl,
+			"kafkaAuthenticationMethod": c.kafkaAuth,
+		})
 	}
 	return out
 }
@@ -139,49 +190,65 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		if err != nil {
 			return nil, "get-dbaas-service-pg", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServicePGComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServicePGComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
+		})), "", nil
 	case "mysql":
 		s, err := c.GetDBAASServiceMysql(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-mysql", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceMysqlComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceMysqlComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
+		})), "", nil
 	case "valkey":
 		s, err := c.GetDBAASServiceValkey(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-valkey", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceValkeyComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceValkeyComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
+		})), "", nil
 	case "kafka":
 		s, err := c.GetDBAASServiceKafka(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-kafka", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceKafkaComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceKafkaComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), kafkaAuth: string(c.KafkaAuthenticationMethod)}
+		})), "", nil
 	case "opensearch":
 		s, err := c.GetDBAASServiceOpensearch(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-opensearch", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceOpensearchComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceOpensearchComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
+		})), "", nil
 	case "grafana":
 		s, err := c.GetDBAASServiceGrafana(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-grafana", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceGrafanaComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceGrafanaComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
+		})), "", nil
 	case "clickhouse":
 		s, err := c.GetDBAASServiceClickhouse(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-clickhouse", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceClickhouseComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceClickhouseComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
+		})), "", nil
 	case "thanos":
 		s, err := c.GetDBAASServiceThanos(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-thanos", err
 		}
-		return &dbaasDetail{nil, s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceThanosComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
+		return newDbaasDetail(nil, s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceThanosComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
+		})), "", nil
 	}
 	return nil, "", nil
 }
@@ -219,8 +286,12 @@ func (r *mqlExoscaleDbaasService) applyDetail(d *dbaasDetail) {
 	null := plugin.StateIsSet | plugin.StateIsNull
 	set := plugin.StateIsSet
 	r.Version.State, r.IpFilter.State, r.MaintenanceDow.State, r.MaintenanceTime.State = null, null, null, null
+	r.Endpoints.State = null
 	if d == nil {
 		return
+	}
+	if len(d.components) > 0 {
+		r.Endpoints.Data, r.Endpoints.State = endpointDicts(d.components), set
 	}
 	if d.version != nil && *d.version != "" {
 		r.Version.Data, r.Version.State = *d.version, set
@@ -249,6 +320,17 @@ func (r *mqlExoscaleDbaasService) ipFilter() ([]any, error) {
 		return nil, err
 	}
 	return r.IpFilter.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) endpoints() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return r.Endpoints.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
 }
 
 func (r *mqlExoscaleDbaasService) maintenanceDow() (string, error) {

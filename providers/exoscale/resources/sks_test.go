@@ -37,6 +37,10 @@ func TestSksClusterArgsReadsSecuritySettings(t *testing.T) {
 	assert.Equal(t, true, args["autoUpgrade"].Value)
 	// An unset optional flag is null, not false.
 	assert.Nil(t, args["enableKubeProxy"].Value)
+	assert.Nil(t, args["enableOperatorsCa"].Value)
+
+	args = sksClusterArgs("ch-gva-2", v3.SKSCluster{ID: "c1", EnableOperatorsCA: &enabled})
+	assert.Equal(t, true, args["enableOperatorsCa"].Value)
 }
 
 func TestSksClusterArgsAuditBlockWithoutFlagIsDisabled(t *testing.T) {

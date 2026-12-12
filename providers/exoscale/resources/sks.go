@@ -55,22 +55,23 @@ func (r *mqlExoscale) sksClusters() ([]any, error) {
 
 func sksClusterArgs(zone string, c v3.SKSCluster) map[string]*llx.RawData {
 	args := map[string]*llx.RawData{
-		"__id":            llx.StringData("exoscale.sks.cluster/" + string(c.ID)),
-		"id":              llx.StringData(string(c.ID)),
-		"zone":            llx.StringData(zone),
-		"name":            llx.StringData(c.Name),
-		"description":     llx.StringData(c.Description),
-		"version":         llx.StringData(c.Version),
-		"state":           llx.StringData(string(c.State)),
-		"created":         timeData(c.CreatedAT),
-		"endpoint":        llx.StringData(c.Endpoint),
-		"labels":          labelData(c.Labels),
-		"level":           llx.StringData(string(c.Level)),
-		"cni":             llx.StringData(string(c.Cni)),
-		"autoUpgrade":     boolData(c.AutoUpgrade),
-		"enableKubeProxy": boolData(c.EnableKubeProxy),
-		"featureGates":    stringArrayData(c.FeatureGates),
-		"addons":          stringArrayData(c.Addons),
+		"__id":              llx.StringData("exoscale.sks.cluster/" + string(c.ID)),
+		"id":                llx.StringData(string(c.ID)),
+		"zone":              llx.StringData(zone),
+		"name":              llx.StringData(c.Name),
+		"description":       llx.StringData(c.Description),
+		"version":           llx.StringData(c.Version),
+		"state":             llx.StringData(string(c.State)),
+		"created":           timeData(c.CreatedAT),
+		"endpoint":          llx.StringData(c.Endpoint),
+		"labels":            labelData(c.Labels),
+		"level":             llx.StringData(string(c.Level)),
+		"cni":               llx.StringData(string(c.Cni)),
+		"autoUpgrade":       boolData(c.AutoUpgrade),
+		"enableKubeProxy":   boolData(c.EnableKubeProxy),
+		"enableOperatorsCa": boolData(c.EnableOperatorsCA),
+		"featureGates":      stringArrayData(c.FeatureGates),
+		"addons":            stringArrayData(c.Addons),
 		// A cluster created without an allow-list reports 0.0.0.0/0; an
 		// absent list is null rather than an empty "nothing allowed".
 		"allowedNetworks":    llx.NilData,
@@ -141,6 +142,10 @@ func (r *mqlExoscaleSksCluster) defaultSecurityGroup() (*mqlExoscaleSecurityGrou
 		return nil, err
 	}
 	return res.(*mqlExoscaleSecurityGroup), nil
+}
+
+func (r *mqlExoscaleSksCluster) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
 }
 
 type mqlExoscaleSksNodepoolInternal struct {

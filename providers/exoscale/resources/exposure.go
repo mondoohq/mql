@@ -178,18 +178,11 @@ func (r *mqlExoscaleNlb) internetReachable() (bool, error) {
 		if !ok {
 			continue
 		}
-		pool := svc.GetInstancePool()
-		if pool.Error != nil {
-			return false, pool.Error
+		groups, err := nlbServiceBackendGroups(svc)
+		if err != nil {
+			return false, err
 		}
-		if pool.Data == nil {
-			continue
-		}
-		groups := pool.Data.GetSecurityGroups()
-		if groups.Error != nil {
-			return false, groups.Error
-		}
-		open, err := openIngressRules(groups.Data)
+		open, err := openIngressRules(groups)
 		if err != nil {
 			return false, err
 		}
@@ -200,6 +193,59 @@ func (r *mqlExoscaleNlb) internetReachable() (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// nlbServiceBackendGroups returns the security groups of a service's
+// backends: those of its instance pool and of every instance it forwards to,
+// which includes the instances its label selector matches. Each group is
+// returned once.
+func nlbServiceBackendGroups(svc *mqlExoscaleNlbService) ([]any, error) {
+	var lists [][]any
+	pool := svc.GetInstancePool()
+	if pool.Error != nil {
+		return nil, pool.Error
+	}
+	if pool.Data != nil {
+		groups := pool.Data.GetSecurityGroups()
+		if groups.Error != nil {
+			return nil, groups.Error
+		}
+		lists = append(lists, groups.Data)
+	}
+	backends := svc.GetInstances()
+	if backends.Error != nil {
+		return nil, backends.Error
+	}
+	for _, b := range backends.Data {
+		inst, ok := b.(*mqlExoscaleComputeInstance)
+		if !ok {
+			continue
+		}
+		groups := inst.GetSecurityGroups()
+		if groups.Error != nil {
+			return nil, groups.Error
+		}
+		lists = append(lists, groups.Data)
+	}
+	return uniqueSecurityGroups(lists...), nil
+}
+
+// uniqueSecurityGroups concatenates lists of security groups, keeping the
+// first occurrence of each id.
+func uniqueSecurityGroups(lists ...[]any) []any {
+	seen := map[string]bool{}
+	out := []any{}
+	for _, list := range lists {
+		for _, g := range list {
+			sg, ok := g.(*mqlExoscaleSecurityGroup)
+			if !ok || seen[sg.Id.Data] {
+				continue
+			}
+			seen[sg.Id.Data] = true
+			out = append(out, sg)
+		}
+	}
+	return out
 }
 
 // ---- SKS clusters ----
