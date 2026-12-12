@@ -639,7 +639,7 @@ func TestUmaskFreeBSD(t *testing.T) {
 // and csh files on Linux; no target showed these.
 func TestUmaskLoginConfAndCsh(t *testing.T) {
 	mem := afero.NewMemMapFs()
-	writeMemFSFile(t, mem, "/etc/login.conf", []byte("default:\\\n\t:umask=27:\n\nstaff:\\\n\t:umask=inherit:\\\n\t:tc=default:\n"))
+	writeMemFSFile(t, mem, "/etc/login.conf", []byte("default:\\\n\t:umask=27:\n\nstaff:\\\n\t:umask=inherit:\\\n\t:tc=default:\n\nstrict:umask=077:umask=022:\n"))
 	writeMemFSFile(t, mem, "/etc/csh.cshrc", []byte("if ( `umask` == 0 ) then\n    umask 022\nendif\numask u=rwx\n"))
 	writeMemFSFile(t, mem, "/etc/csh.login", []byte("umask 077\n"))
 	writeMemFSFile(t, mem, "/etc/profile", []byte("umask 027\n"))
@@ -659,6 +659,9 @@ func TestUmaskLoginConfAndCsh(t *testing.T) {
 		// 27 has no leading zero: decimal, the mask 0033
 		{Source: "login.conf", Path: "/etc/login.conf", Line: 2, Value: "27", Octal: "0033", LoginClass: "default"},
 		{Source: "login.conf", Path: "/etc/login.conf", Line: 5, Value: "inherit", LoginClass: "staff"},
+		// two capabilities on one line are two settings, not one cached twice
+		{Source: "login.conf", Path: "/etc/login.conf", Line: 8, Value: "077", Octal: "0077", LoginClass: "strict"},
+		{Source: "login.conf", Path: "/etc/login.conf", Line: 8, Value: "022", Octal: "0022", LoginClass: "strict"},
 		{Source: "shell", Path: "/etc/profile", Line: 1, Value: "027", Octal: "0027"},
 		{Source: "csh", Path: "/etc/csh.cshrc", Line: 2, Value: "022", Octal: "0022", Conditional: true},
 		// the csh umask builtin takes no symbolic mask

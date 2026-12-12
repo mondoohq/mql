@@ -455,13 +455,15 @@ func (u *mqlUmask) read() error {
 		if err != nil {
 			return err
 		}
+		ordinals := map[int]int{}
 		for _, c := range umask.ParseLoginConf(strings.NewReader(content)) {
 			mask, maskErr := umask.ParseLoginConfNumber(c.Value)
-			s, err := newUmaskSetting(u.MqlRuntime, src, c.Line, 0, c.Value, mask, maskErr, false, c.Class)
+			s, err := newUmaskSetting(u.MqlRuntime, src, c.Line, ordinals[c.Line], c.Value, mask, maskErr, false, c.Class)
 			if err != nil {
 				return err
 			}
 			settings = append(settings, s)
+			ordinals[c.Line]++
 		}
 		return nil
 	}
