@@ -3362,22 +3362,22 @@ func TestParseIniMissingFile(t *testing.T) {
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").content`,
 			ResultIndex: 0,
-			Expectation: "",
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").sections`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/audit/does-not-exist.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 	})
 }

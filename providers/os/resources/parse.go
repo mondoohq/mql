@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/checksums"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
 	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/utils/xml"
@@ -53,6 +54,37 @@ func fileFromPathOrContent(runtime *plugin.Runtime, args map[string]*llx.RawData
 	return nil
 }
 
+// parseFileContent returns the content of the file to parse. file.content is
+// null for a file that does not exist; the parse resource's own content is
+// then set to null too, so that its parsed fields report null (see
+// parseContentIsNull) instead of parsing an empty string into {}.
+func parseFileContent(file *mqlFile, content *plugin.TValue[string]) (string, error) {
+	if file == nil {
+		return "", errors.New("no file provided")
+	}
+	c := file.GetContent()
+	if c.Error != nil {
+		if _, ok := errors.AsType[resources.NotFoundError](c.Error); !ok {
+			return "", c.Error
+		}
+	} else if !c.IsNull() {
+		return c.Data, nil
+	}
+	*content = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	return "", nil
+}
+
+// parseContentIsNull reports whether a parse resource's content is null, i.e.
+// the file does not exist. If so, the field is set to null and the caller
+// returns without parsing.
+func parseContentIsNull[T any](content *plugin.TValue[string], field *plugin.TValue[T]) bool {
+	if !content.IsNull() {
+		return false
+	}
+	*field = plugin.TValue[T]{State: plugin.StateIsSet | plugin.StateIsNull}
+	return true
+}
+
 func initParseIni(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if err := fileFromPathOrContent(runtime, args); err != nil {
 		return nil, nil, err
@@ -76,10 +108,13 @@ func (s *mqlParseIni) id() (string, error) {
 }
 
 func (s *mqlParseIni) content(file *mqlFile) (string, error) {
-	return fileContentOrEmpty(file)
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseIni) sections(content string, delimiter string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Sections) {
+		return nil, nil
+	}
 	ini := parsers.ParseIni(content, delimiter)
 
 	res := make(map[string]any, len(ini.Fields))
@@ -89,6 +124,9 @@ func (s *mqlParseIni) sections(content string, delimiter string) (map[string]any
 }
 
 func (s *mqlParseIni) params(sections map[string]any) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	res := sections[""]
 	if res == nil {
 		return map[string]any{}, nil
@@ -114,11 +152,13 @@ func (s *mqlParseJson) id() (string, error) {
 }
 
 func (s *mqlParseJson) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseJson) params(content string) (any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	if content == "" {
 		return nil, nil
 	}
@@ -297,11 +337,13 @@ func (s *mqlParseXml) id() (string, error) {
 }
 
 func (s *mqlParseXml) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseXml) params(content string) (any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	return xml.Parse([]byte(content))
 }
 
@@ -323,11 +365,13 @@ func (s *mqlParseYaml) id() (string, error) {
 }
 
 func (s *mqlParseYaml) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseYaml) params(content string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	res := make(map[string](any))
 
 	if content == "" {
@@ -343,6 +387,9 @@ func (s *mqlParseYaml) params(content string) (map[string]any, error) {
 }
 
 func (s *mqlParseYaml) documents(content string) ([]any, error) {
+	if parseContentIsNull(&s.Content, &s.Documents) {
+		return nil, nil
+	}
 	if content == "" {
 		return []any{}, nil
 	}
@@ -389,11 +436,13 @@ func (s *mqlParsePlist) id() (string, error) {
 }
 
 func (s *mqlParsePlist) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParsePlist) params(content string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	return plist.Decode(strings.NewReader(content))
 }
 
