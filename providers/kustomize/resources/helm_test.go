@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -245,4 +246,90 @@ func TestWithHelmEnv(t *testing.T) {
 	assert.False(t, set)
 	_, err := os.Stat(pluginsDir)
 	assert.True(t, os.IsNotExist(err), "the temporary directory is removed")
+}
+
+// helmGeneratorConfigYAML is a HelmChartInflationGenerator config for the demo
+// chart from a repo that doesn't resolve, so a `helm pull` would fail.
+const helmGeneratorConfigYAML = `apiVersion: builtin
+kind: HelmChartInflationGenerator
+metadata:
+  name: demo
+name: demo
+releaseName: web
+repo: https://charts.example.invalid
+version: 0.1.0
+`
+
+// Synthetic: a HelmChartInflationGenerator listed inline in generators names
+// a chart that is not vendored. It fails without starting helm, and no chart
+// home is created.
+func TestRenderKustomization_InlineHelmGeneratorNotVendored(t *testing.T) {
+	kust := "generators:\n  - |\n" + indent(helmGeneratorConfigYAML, "    ")
+	dir := helmFixture(t, kust, "")
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), `helm chart "demo" (0.1.0) is not vendored under`)
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+}
+
+// Synthetic: the same generator in a file listed in generators is checked
+// against the listing kustomization's directory.
+func TestRenderKustomization_HelmGeneratorFileNotVendored(t *testing.T) {
+	dir := helmFixture(t, "generators:\n  - helm.yaml\n", "")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), `helm chart "demo" (0.1.0) is not vendored under`)
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+}
+
+// Synthetic: a generator file with an absolute chart home outside the
+// kustomization directory is refused.
+func TestRenderKustomization_HelmGeneratorChartHomeOutside(t *testing.T) {
+	outside := t.TempDir()
+	dir := helmFixture(t, "generators:\n  - helm.yaml\n", "")
+	cfg := helmGeneratorConfigYAML + "chartHome: " + outside + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(cfg), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), "resolves outside the kustomization directory")
+	assert.Empty(t, listFiles(t, outside)[1:], "nothing may be written into the chart home")
+}
+
+// Synthetic: a generator directory whose kustomization lists the generator
+// config as a resource hands it to the outer kustomization's plugin loader.
+// Its root is not known when the file is read, so the read fails.
+func TestRenderKustomization_HelmGeneratorThroughDirectory(t *testing.T) {
+	dir := helmFixture(t, "generators:\n  - gens\n", "")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "gens"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gens", "kustomization.yaml"), []byte("resources:\n  - helm.yaml\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gens", "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), "holds a HelmChartInflationGenerator that is not listed by path")
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+	assert.NoDirExists(t, filepath.Join(dir, "gens", "charts"))
+}
+
+// Synthetic: an inline generator whose chart is vendored under krusty's
+// <chartHome>/<name>-<version>/<name> layout renders from the vendored copy.
+func TestRenderKustomization_InlineHelmGeneratorVendored(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not on PATH")
+	}
+	kust := "generators:\n  - |\n" + indent(helmGeneratorConfigYAML, "    ")
+	dir := helmFixture(t, kust, "charts/demo-0.1.0/demo")
+	before := listFiles(t, dir)
+	rendered, err := renderKustomization(dir, helm)
+	require.NoError(t, err)
+	assert.Len(t, rendered, 2)
+	assert.Equal(t, before, listFiles(t, dir), "nothing may be written into the scanned tree")
+}
+
+// indent prefixes every non-empty line of s with prefix.
+func indent(s, prefix string) string {
+	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	for i, l := range lines {
+		if l != "" {
+			lines[i] = prefix + l
+		}
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
