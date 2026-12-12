@@ -13833,26 +13833,30 @@ auditpol @maturity("deprecated") {
 
 // Windows audit policy entry
 //
-// Deprecated in favor of windows.auditPolicy.subcategory, which reports
-// subcategory names and categories in English regardless of the OS display
-// language. This entry carries the subcategory name, GUID, inclusion
-// setting, and exclusion setting as reported by the system, plus the
-// setting as `success` and `failure` booleans and as the English `setting`,
-// which are the same in every display language.
+// Deprecated in favor of windows.auditPolicy.subcategory, which also
+// reports the audit category and the names the system reports in its
+// display language. This entry carries the subcategory name and inclusion
+// setting in English whatever the OS display language, the subcategory
+// GUID, and the exclusion setting, plus the setting as `success` and
+// `failure` booleans.
 auditpol.entry  @defaults("subcategory inclusionsetting exclusionsetting") @maturity("deprecated") {
   // Machine name
   machinename string
   // Policy target
   policytarget string
-  // Subcategory
+  // Subcategory name in English, whatever the OS display language
+  //
+  // For example `Credential Validation`. A subcategory whose GUID this
+  // provider doesn't know keeps the name the system reports. The name in the
+  // display language is `windows.auditPolicy.subcategory.localizedName`.
   subcategory string
   // Subcategory GUID
   subcategoryguid string
-  // Inclusive setting, in the OS display language
+  // Inclusive setting in English, whatever the OS display language
   //
-  // Deprecated in favor of `setting`, `success`, and `failure`, which don't
-  // depend on the display language: this is `Success and Failure` on an
-  // English system and `Erfolg und Fehler` on a German one.
+  // Deprecated in favor of `setting`, `success`, and `failure`. One of
+  // `Success and Failure`, `Success`, `Failure`, or `No Auditing`; the text
+  // the system reports when the setting could not be read.
   inclusionsetting @maturity("deprecated") @replaced_by("auditpol.entry.setting") string
   // Exclusive settings
   exclusionsetting string
