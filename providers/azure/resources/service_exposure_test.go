@@ -141,3 +141,58 @@ func TestSynapseWorkspaceInternetReachable(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: registry settings shapes; no live registry was read.
+func TestRegistryInternetReachable(t *testing.T) {
+	cases := []struct {
+		name          string
+		sku           string
+		pna           string
+		defaultAction string
+		ipRules       []string
+		want          bool
+	}{
+		{"public access disabled", "Premium", "Disabled", "Allow", nil, false},
+		{"standard registry ignores rules", "Standard", "Enabled", "Deny", []string{"203.0.113.0/24"}, true},
+		{"basic registry with no rule set", "Basic", "Enabled", "", nil, true},
+		{"premium default allow", "Premium", "Enabled", "Allow", nil, true},
+		{"premium deny with office range", "Premium", "Enabled", "Deny", []string{"203.0.113.0/24"}, false},
+		{"premium deny with halves together", "Premium", "Enabled", "Deny", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"sku name is case-insensitive", "premium", "Enabled", "Deny", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, registryInternetReachable(tc.sku, tc.pna, tc.defaultAction, tc.ipRules))
+		})
+	}
+}
+
+// Synthetic: container app ingress shapes; no live app was read.
+func TestContainerAppIngressInternetReachable(t *testing.T) {
+	cases := []struct {
+		name        string
+		enabled     bool
+		external    bool
+		envInternal bool
+		envPna      string
+		allow, deny []string
+		want        bool
+	}{
+		{"external ingress, no restrictions", true, true, false, "Enabled", nil, nil, true},
+		{"environment reports no public access setting", true, true, false, "", nil, nil, true},
+		{"ingress disabled", false, true, false, "Enabled", nil, nil, false},
+		{"internal ingress", true, false, false, "Enabled", nil, nil, false},
+		{"internal environment", true, true, true, "Enabled", nil, nil, false},
+		{"environment public access disabled", true, true, false, "Disabled", nil, nil, false},
+		{"allow an office range", true, true, false, "Enabled", []string{"203.0.113.0/24"}, nil, false},
+		{"allow halves together", true, true, false, "Enabled", []string{"0.0.0.0/1", "128.0.0.0/1"}, nil, true},
+		{"deny one range leaves the rest open", true, true, false, "Enabled", nil, []string{"198.51.100.0/24"}, true},
+		{"deny every IPv4 address", true, true, false, "Enabled", nil, []string{"0.0.0.0/0"}, false},
+		{"deny halves together", true, true, false, "Enabled", nil, []string{"0.0.0.0/1", "128.0.0.0/1"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, containerAppIngressInternetReachable(tc.enabled, tc.external, tc.envInternal, tc.envPna, tc.allow, tc.deny))
+		})
+	}
+}

@@ -492,6 +492,13 @@ private azure.subscription.resourcegroup @defaults("name location") {
   // Resolved from the subscription's lock list, so this costs no
   // additional API call.
   locks() []azure.subscription.lock
+  // Resources in the resource group
+  //
+  // Every Azure Resource Manager resource the group contains, with its type,
+  // kind, SKU, managing resource, and the times Resource Manager recorded its
+  // creation and last change, for example
+  // `azure.subscription.resourceGroups { name resources.where(type == "Microsoft.Network/networkSecurityGroups") }`.
+  resources() []azure.subscription.resource
 }
 
 // Azure resource lock
@@ -1197,6 +1204,8 @@ azure.subscription.computeService.vm @defaults("name location properties.hardwar
   // priority is honored so a higher-priority Deny that shadows an Allow closes
   // the exposure.
   exposure() azure.subscription.networkService.exposure
+  // Resource group that contains the virtual machine
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure VM image reference
@@ -1488,6 +1497,8 @@ azure.subscription.computeService.hybridMachine @defaults("name location osName 
   //
   // Null when the agent has not reported discovery.
   mssqlDiscovered bool
+  // Resource group that contains the Arc-enabled server
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Extension installed on an Azure Arc-enabled server (Microsoft.HybridCompute/machines/extensions)
@@ -2461,6 +2472,17 @@ azure.subscription.batchService.account @defaults("id name location") {
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the Batch account
+  resourceGroup() azure.subscription.resourcegroup
+  // Whether any address on the internet can reach the account endpoint
+  //
+  // True when publicNetworkAccess is enabled and accountAccessDefaultAction is
+  // Allow or unset, or the accountAccessIpRules together admit the internet:
+  // 0.0.0.0/0, or ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1. False
+  // when public access is disabled or the rules admit less. Null when
+  // publicNetworkAccess is SecuredByPerimeter. Covers the account endpoint,
+  // not nodeManagementEndpoint.
+  internetReachable() bool
 }
 
 // Azure Batch pool
@@ -3266,6 +3288,20 @@ azure.subscription.networkService.firewall @defaults("id name location") {
   // How long the firewall keeps an idle TCP flow open before dropping it,
   // from 4 to 64. Null when the firewall does not report a custom value.
   tcpIdleTimeoutInMinutes int
+  // Resource group that contains the firewall
+  resourceGroup() azure.subscription.resourcegroup
+  // When the firewall was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the firewall was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
 }
 
 // Azure network firewall IP configuration
@@ -4122,6 +4158,20 @@ azure.subscription.networkService.virtualNetwork @defaults("id name location") {
   flowLogs() []azure.subscription.networkService.watcher.flowlog
   // Diagnostic settings configured on the virtual network (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the virtual network
+  resourceGroup() azure.subscription.resourcegroup
+  // When the virtual network was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the virtual network was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
 }
 
 // Azure VNet peering
@@ -4928,6 +4978,39 @@ private azure.subscription.networkService.securityGroup @defaults("id name locat
   flowLog() azure.subscription.networkService.watcher.flowlog
   // Diagnostic settings configured on the network security group (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the network security group
+  resourceGroup() azure.subscription.resourcegroup
+  // When the network security group was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the network security group was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
+  // Whether the group's own inbound rules admit traffic from the internet
+  //
+  // True when, after rule priority is applied, the Allow rules covering some
+  // protocol and destination port together admit every internet address:
+  // 0.0.0.0/0, ::/0, *, the Internet service tag, or ranges as wide, such as
+  // 0.0.0.0/1 in one rule plus 128.0.0.0/1 in another. A higher-priority Deny
+  // closes an Allow only when its source holds every address the Allow admits.
+  // Covers the custom and the default rules of this group only. Whether a
+  // resource behind it is reachable also depends on the other group on its
+  // subnet or network interface and on a public IP, which the exposure field of
+  // a virtual machine combines.
+  allowsInternetIngress() bool
+  // Inbound rules that admit traffic from the internet
+  //
+  // The rules that make allowsInternetIngress true: each Allow rule that is
+  // not shadowed by a higher-priority Deny, admits some internet address, and
+  // takes part in a protocol and port the group opens to the internet. Empty
+  // when the group admits no internet traffic.
+  internetIngressRules() []azure.subscription.networkService.securityrule
 }
 
 // Azure network security rule
@@ -5355,6 +5438,20 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   // are not evaluated, so a listener they block still counts. Null when the
   // gateway reports no configuration.
   internetReachable() bool
+  // Resource group that contains the application gateway
+  resourceGroup() azure.subscription.resourcegroup
+  // When the application gateway was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the application gateway was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
 }
 
 // Azure Application Gateway backend address pool
@@ -7899,6 +7996,8 @@ private azure.subscription.storageService.account @defaults("id name location") 
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the storage account can emit
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
+  // Resource group that contains the storage account
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Storage account queue
@@ -8351,6 +8450,10 @@ private azure.subscription.storageService.account.container @defaults("id name")
   // Null when the container is not connected to a blob access point, or when
   // the configuration it names no longer exists on the storage account.
   blobAccessPoint() azure.subscription.storageService.account.blobAccessPoint
+  // Resource group that contains the container
+  resourceGroup() azure.subscription.resourcegroup
+  // Storage account that holds the container
+  storageAccount() azure.subscription.storageService.account
 }
 
 // Azure Storage blob access point configuration
@@ -8853,6 +8956,8 @@ azure.subscription.webService.appsite @defaults("id name location") {
   // Null when the app runs on multi-tenant App Service rather than in an
   // isolated App Service Environment.
   hostingEnvironment() azure.subscription.webService.hostingEnvironment
+  // Resource group that contains the app
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Web app site outbound VNet routing configuration
@@ -9667,6 +9772,20 @@ private azure.subscription.sqlService.server @defaults("name location properties
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the server can emit
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
+  // Resource group that contains the SQL server
+  resourceGroup() azure.subscription.resourcegroup
+  // When the SQL server was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the SQL server was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
 }
 
 // Azure SQL Database server vulnerability assessment settings
@@ -10489,6 +10608,8 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   systemMetadata() azure.subscription.systemData
   // Diagnostic settings configured on the PostgreSQL flexible server (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the PostgreSQL flexible server
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Database for PostgreSQL server
@@ -11046,6 +11167,8 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   systemMetadata() azure.subscription.systemData
   // Diagnostic settings configured on the MySQL flexible server (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the MySQL flexible server
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Database for MySQL flexible server Microsoft Entra administrator
@@ -11263,6 +11386,8 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   userAssignedIdentities() []azure.subscription.managedIdentity
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the Cosmos DB account
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Cosmos DB account virtual network rule
@@ -11878,6 +12003,8 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Diagnostic settings configured on the Managed HSM pool (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the managed HSM
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Key Vault vault
@@ -11982,6 +12109,8 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   internetReachable() bool
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the key vault
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Key Vault vault access policy
@@ -14951,6 +15080,8 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   // restrict it. False when the cluster is private, public access is disabled,
   // or the allowlist restricts access.
   internetReachable() bool
+  // Resource group that contains the AKS cluster
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Kubernetes Service cluster AAD profile
@@ -15779,6 +15910,8 @@ private azure.subscription.iotService.iotHub @defaults("id name location") {
   certificates() []azure.subscription.iotService.iotHub.certificate
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the IoT hub
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // X.509 CA certificate registered on an IoT hub
@@ -16098,6 +16231,8 @@ azure.subscription.cacheService.redisInstance @defaults("id hostName") {
   accessPolicies() []azure.subscription.cacheService.redisInstance.accessPolicy
   // Microsoft Entra principals granted data-plane access, each with its access policy
   accessPolicyAssignments() []azure.subscription.cacheService.redisInstance.accessPolicyAssignment
+  // Resource group that contains the cache
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Cache for Redis access policy
@@ -16262,6 +16397,8 @@ azure.subscription.dataFactoryService.factory @defaults("name location") {
   systemMetadata() azure.subscription.systemData
   // Diagnostic settings configured on the data factory (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the data factory
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Azure Data Factory linked service
@@ -16544,6 +16681,20 @@ azure.subscription.synapseService.workspace @defaults("name location") {
   sqlVulnerabilityAssessmentRecurringScansEnabled() bool
   // Apache Spark pools in the workspace
   bigDataPools() []azure.subscription.synapseService.workspace.bigDataPool
+  // Resource group that contains the workspace
+  resourceGroup() azure.subscription.resourcegroup
+  // When the workspace was created
+  //
+  // The time Azure Resource Manager recorded the create. The resource
+  // provider does not report who created it. Null when Resource Manager
+  // holds no creation time, as for some resources created before it
+  // began recording one.
+  createdTime() time
+  // When the workspace was last changed
+  //
+  // The time Azure Resource Manager recorded the last change. Null when
+  // Resource Manager holds no change time.
+  changedTime() time
 }
 
 // Synapse Apache Spark pool
@@ -16751,6 +16902,18 @@ azure.subscription.containerRegistryService.registry @defaults("id name location
   systemMetadata() azure.subscription.systemData
   // Diagnostic settings configured on the container registry (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the registry
+  resourceGroup() azure.subscription.resourcegroup
+  // Whether any address on the internet can reach the registry
+  //
+  // True when publicNetworkAccess is enabled and either the registry is not
+  // on the Premium SKU, whose network rules are the only ones that restrict
+  // public clients, or the networkRuleSet default action is Allow, or its IP
+  // rules together admit the internet: 0.0.0.0/0, or ranges as wide, such as
+  // 0.0.0.0/1 plus 128.0.0.0/1. False when public access is disabled or the
+  // rules admit less. Null when publicNetworkAccess is SecuredByPerimeter,
+  // where a network security perimeter decides who may connect.
+  internetReachable() bool
 }
 
 // Network rule set for an Azure Container Registry
@@ -17423,6 +17586,8 @@ azure.subscription.recoveryServicesService.vault @defaults("id name location sku
   systemMetadata() azure.subscription.systemData
   // Diagnostic settings configured on the Recovery Services vault (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Resource group that contains the Recovery Services vault
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Soft-deleted Azure Recovery Services vault
@@ -19586,6 +19751,17 @@ azure.subscription.containerAppService.containerApp @defaults("name location pro
   secrets() []azure.subscription.containerAppService.containerApp.secret
   // Custom domains bound to the app's ingress
   customDomains() []azure.subscription.containerAppService.containerApp.customDomain
+  // Resource group that contains the container app
+  resourceGroup() azure.subscription.resourcegroup
+  // Whether any address on the internet can reach the app's ingress
+  //
+  // True when ingress is enabled and external, the managed environment is
+  // neither behind an internal load balancer nor closed to public network
+  // access, and ingressIpRestrictions admit the internet: no rules, Allow
+  // rules that together cover the internet, or Deny rules that do not cover
+  // every IPv4 address. False otherwise. Null when the environment's public
+  // network access is SecuredByPerimeter.
+  internetReachable() bool
 }
 
 // Container App secret
@@ -21570,6 +21746,8 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the workspace
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Shared private link of an Azure Machine Learning workspace
@@ -22399,6 +22577,8 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resource group that contains the account
+  resourceGroup() azure.subscription.resourcegroup
 }
 
 // Virtual-network rule of an Azure AI Services account

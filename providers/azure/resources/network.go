@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -7773,4 +7774,155 @@ func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertific
 
 func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate) certificates() ([]any, error) {
 	return azureCertificateResources(a.MqlRuntime, a.Data.Data)
+}
+
+// securityRuleAsRuleMap renders a configured security rule in the shape the
+// exposure evaluators read (the keys of an effective security rule), so a
+// group's own rules are judged by the same code as a network interface's
+// effective rules.
+func securityRuleAsRuleMap(p *network.SecurityRulePropertiesFormat) map[string]any {
+	m := map[string]any{}
+	if p == nil {
+		return m
+	}
+	strList := func(in []*string) []any {
+		out := []any{}
+		for _, s := range in {
+			if s != nil {
+				out = append(out, *s)
+			}
+		}
+		return out
+	}
+	if p.Direction != nil {
+		m["direction"] = string(*p.Direction)
+	}
+	if p.Access != nil {
+		m["access"] = string(*p.Access)
+	}
+	if p.Protocol != nil {
+		m["protocol"] = string(*p.Protocol)
+	}
+	if p.Priority != nil {
+		m["priority"] = int(*p.Priority)
+	}
+	if p.SourceAddressPrefix != nil {
+		m["sourceAddressPrefix"] = *p.SourceAddressPrefix
+	}
+	m["sourceAddressPrefixes"] = strList(p.SourceAddressPrefixes)
+	if p.DestinationAddressPrefix != nil {
+		m["destinationAddressPrefix"] = *p.DestinationAddressPrefix
+	}
+	m["destinationAddressPrefixes"] = strList(p.DestinationAddressPrefixes)
+	if p.DestinationPortRange != nil {
+		m["destinationPortRange"] = *p.DestinationPortRange
+	}
+	m["destinationPortRanges"] = strList(p.DestinationPortRanges)
+	return m
+}
+
+// internetIngress judges the group's custom and default rules together and
+// returns the rules that open it to the internet.
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) internetIngress() ([]any, error) {
+	custom := a.GetSecurityRules()
+	if custom.Error != nil {
+		return nil, custom.Error
+	}
+	defaults := a.GetDefaultSecurityRules()
+	if defaults.Error != nil {
+		return nil, defaults.Error
+	}
+	all := append(append([]any{}, custom.Data...), defaults.Data...)
+	ruleMaps := make([]map[string]any, 0, len(all))
+	rules := make([]*mqlAzureSubscriptionNetworkServiceSecurityrule, 0, len(all))
+	for _, r := range all {
+		rule, ok := r.(*mqlAzureSubscriptionNetworkServiceSecurityrule)
+		if !ok {
+			continue
+		}
+		m := securityRuleAsRuleMap(rule.cacheProperties)
+		m[nsgRuleIndexKey] = len(rules)
+		rules = append(rules, rule)
+		ruleMaps = append(ruleMaps, m)
+	}
+	_, open := nsgAllowsInternetIngress(ruleMaps)
+	res := []any{}
+	for _, m := range open {
+		// A rule that takes part in an open port only through its neighbors,
+		// such as the default AllowVnetInBound, admits no internet address
+		// itself and is left out.
+		if !sourcesAdmitPublicAddress(ruleSourcePrefixes(m)) {
+			continue
+		}
+		if i, ok := m[nsgRuleIndexKey].(int); ok && i >= 0 && i < len(rules) {
+			res = append(res, rules[i])
+		}
+	}
+	return res, nil
+}
+
+// nonPublicPrefixes are the ranges no internet client can come from: private,
+// shared, loopback, link-local and unique local addresses.
+var nonPublicPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("fe80::/10"),
+	netip.MustParsePrefix("::1/128"),
+}
+
+// sourcesAdmitPublicAddress reports whether a rule's sources admit at least one
+// internet address: an any-source tag, or an address or prefix that is not
+// wholly inside a private or otherwise non-public range. Service tags other
+// than Internet (VirtualNetwork, AzureLoadBalancer) admit none.
+func sourcesAdmitPublicAddress(prefixes []string) bool {
+	for _, e := range sourceEntries(prefixes) {
+		s := strings.TrimSpace(e)
+		var pfx netip.Prefix
+		if strings.Contains(s, "/") {
+			p, err := netip.ParsePrefix(s)
+			if err != nil {
+				continue
+			}
+			pfx = p.Masked()
+		} else {
+			a, err := netip.ParseAddr(s)
+			if err != nil {
+				continue
+			}
+			pfx = netip.PrefixFrom(a, a.BitLen())
+		}
+		inside := false
+		for _, np := range nonPublicPrefixes {
+			if np.Addr().Is4() == pfx.Addr().Is4() && np.Bits() <= pfx.Bits() && np.Contains(pfx.Addr()) {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			return true
+		}
+	}
+	return false
+}
+
+// nsgRuleIndexKey tags each rule map with its position, so the rules the
+// evaluator returns can be mapped back to the rule resources. The evaluator
+// reads only the rule keys it knows and ignores this one.
+const nsgRuleIndexKey = "__ruleIndex"
+
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) internetIngressRules() ([]any, error) {
+	return a.internetIngress()
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) allowsInternetIngress() (bool, error) {
+	rules := a.GetInternetIngressRules()
+	if rules.Error != nil {
+		return false, rules.Error
+	}
+	return len(rules.Data) > 0, nil
 }

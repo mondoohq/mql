@@ -599,3 +599,91 @@ func TestVnetGatewayConnectionAuthentication(t *testing.T) {
 		assert.Empty(t, subject)
 	})
 }
+
+// Synthetic: security rules in the shape the network security group API
+// returns, including Azure's three default inbound rules; no live group was
+// read.
+func TestSecurityRuleAsRuleMapOnGroupRules(t *testing.T) {
+	ptr := func(s string) *string { return &s }
+	rule := func(prio int32, access network.SecurityRuleAccess, proto network.SecurityRuleProtocol, src, port string) *network.SecurityRulePropertiesFormat {
+		dir := network.SecurityRuleDirectionInbound
+		return &network.SecurityRulePropertiesFormat{
+			Direction:                &dir,
+			Access:                   &access,
+			Protocol:                 &proto,
+			Priority:                 &prio,
+			SourceAddressPrefix:      ptr(src),
+			DestinationAddressPrefix: ptr("*"),
+			DestinationPortRange:     ptr(port),
+		}
+	}
+	defaults := []*network.SecurityRulePropertiesFormat{
+		rule(65000, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolAsterisk, "VirtualNetwork", "*"),
+		rule(65001, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolAsterisk, "AzureLoadBalancer", "*"),
+		rule(65500, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolAsterisk, "*", "*"),
+	}
+	judge := func(custom ...*network.SecurityRulePropertiesFormat) (bool, int) {
+		var maps []map[string]any
+		for _, p := range append(custom, defaults...) {
+			maps = append(maps, securityRuleAsRuleMap(p))
+		}
+		open, rules := nsgAllowsInternetIngress(maps)
+		n := 0
+		for _, r := range rules {
+			if sourcesAdmitPublicAddress(ruleSourcePrefixes(r)) {
+				n++
+			}
+		}
+		return open, n
+	}
+
+	t.Run("decodes the keys the evaluator reads", func(t *testing.T) {
+		m := securityRuleAsRuleMap(rule(100, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22"))
+		assert.Equal(t, "Inbound", m["direction"])
+		assert.Equal(t, "Allow", m["access"])
+		assert.Equal(t, "Tcp", m["protocol"])
+		assert.Equal(t, 100, m["priority"])
+		assert.Equal(t, "Internet", m["sourceAddressPrefix"])
+		assert.Equal(t, "22", m["destinationPortRange"])
+	})
+	t.Run("nil properties decode to an empty map", func(t *testing.T) {
+		assert.Empty(t, securityRuleAsRuleMap(nil))
+	})
+	t.Run("default rules alone admit nothing", func(t *testing.T) {
+		open, _ := judge()
+		assert.False(t, open)
+	})
+	t.Run("ssh from any source opens the group", func(t *testing.T) {
+		open, n := judge(rule(100, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "*", "22"))
+		assert.True(t, open)
+		assert.Equal(t, 1, n)
+	})
+	t.Run("ssh from an office range does not", func(t *testing.T) {
+		open, _ := judge(rule(100, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "203.0.113.0/24", "22"))
+		assert.False(t, open)
+	})
+	t.Run("a higher-priority deny of every source closes the port", func(t *testing.T) {
+		open, _ := judge(
+			rule(100, network.SecurityRuleAccessDeny, network.SecurityRuleProtocolTCP, "*", "22"),
+			rule(200, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "Internet", "22"),
+		)
+		assert.False(t, open)
+	})
+	t.Run("list-form sources that split the internet open the group", func(t *testing.T) {
+		p := rule(100, network.SecurityRuleAccessAllow, network.SecurityRuleProtocolTCP, "", "443")
+		p.SourceAddressPrefix = nil
+		p.SourceAddressPrefixes = []*string{ptr("0.0.0.0/1"), nil, ptr("128.0.0.0/1")}
+		open, _ := judge(p)
+		assert.True(t, open)
+	})
+}
+
+// Synthetic: source prefixes as NSG rules carry them.
+func TestSourcesAdmitPublicAddress(t *testing.T) {
+	for _, src := range [][]string{{"*"}, {"Internet"}, {"203.0.113.7"}, {"0.0.0.0/1"}, {"10.0.0.0/8", "198.51.100.0/24"}, {"2001:db8::/32"}, {"8.0.0.0/5"}} {
+		assert.True(t, sourcesAdmitPublicAddress(src), "%v admits a public address", src)
+	}
+	for _, src := range [][]string{nil, {"VirtualNetwork"}, {"AzureLoadBalancer"}, {"10.1.0.0/16"}, {"192.168.1.10"}, {"172.16.0.0/12"}, {"fd00::/8"}, {"garbage"}} {
+		assert.False(t, sourcesAdmitPublicAddress(src), "%v admits no public address", src)
+	}
+}

@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.23.0",
-  "generated_at": "2026-12-11T11:10:37-08:00",
+  "generated_at": "2026-12-11T15:14:01-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -296,6 +296,7 @@
     "Microsoft.Resources/subscriptions/locations/read",
     "Microsoft.Resources/subscriptions/read",
     "Microsoft.Resources/subscriptions/resourcegroups/read",
+    "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
     "Microsoft.Resources/subscriptions/resources/read",
     "Microsoft.Search/searchServices/networkSecurityPerimeterConfigurations/read",
     "Microsoft.Search/searchServices/read",
@@ -2206,6 +2207,12 @@
       "service": "Microsoft.Resources",
       "action": "NewListPager",
       "source_file": "resource_groups.go"
+    },
+    {
+      "permission": "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
+      "service": "Microsoft.Resources",
+      "action": "NewListByResourceGroupPager",
+      "source_file": "resource_context.go"
     },
     {
       "permission": "Microsoft.Resources/subscriptions/resources/read",
