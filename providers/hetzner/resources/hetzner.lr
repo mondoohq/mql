@@ -1372,12 +1372,22 @@ hetzner.storageBox @defaults("id name status") {
   // Location of the Storage Box
   location() hetzner.location
   // Whether the Storage Box is reachable from outside the Hetzner network
+  //
+  // When true the Storage Box accepts logins from the internet. FTP and FTPS
+  // on port 21 and SFTP and SCP on port 22 are always active and cannot be
+  // turned off, so a Storage Box with every protocol toggle off is still
+  // reachable over those protocols. When false, only hosts in the Hetzner
+  // network can connect.
   reachableExternally bool
-  // Whether the Samba/CIFS protocol is enabled
+  // Whether the Samba/CIFS protocol (port 445) is enabled
   sambaEnabled bool
-  // Whether SSH/SFTP access is enabled
+  // Whether SSH access on port 23 is enabled
+  //
+  // Port 23 carries interactive SSH and the rsync and BorgBackup logins.
+  // SFTP and SCP on port 22 are always active, so false does not turn SFTP
+  // off.
   sshEnabled bool
-  // Whether the WebDAV protocol is enabled
+  // Whether the WebDAV protocol (HTTPS, port 443) is enabled
   webdavEnabled bool
   // Whether ZFS snapshot directories are exposed
   zfsEnabled bool
@@ -1498,14 +1508,21 @@ private hetzner.storageBox.subaccount @defaults("id username") {
   // Description
   description string
   // Whether the subaccount is reachable from outside the Hetzner network
+  //
+  // When true the subaccount's credentials work from the internet. FTP and
+  // FTPS on port 21 and SFTP and SCP on port 22 are always active, whatever
+  // the protocol toggles say.
   reachableExternally bool
   // Whether the subaccount has read-only access
   readonly bool
-  // Whether the Samba/CIFS protocol is enabled
+  // Whether the Samba/CIFS protocol (port 445) is enabled
   sambaEnabled bool
-  // Whether SSH/SFTP access is enabled
+  // Whether SSH access on port 23 is enabled
+  //
+  // SFTP and SCP on port 22 are always active, so false does not turn SFTP
+  // off.
   sshEnabled bool
-  // Whether the WebDAV protocol is enabled
+  // Whether the WebDAV protocol (HTTPS, port 443) is enabled
   webdavEnabled bool
   // User-defined labels for organizing the resource
   labels map[string]string
