@@ -41,6 +41,7 @@ type umaskSettingSummary struct {
 	Value       string
 	Octal       string
 	Conditional bool
+	LoginClass  string
 }
 
 func umaskSettings(t *testing.T, u *mqlUmask) []umaskSettingSummary {
@@ -57,6 +58,7 @@ func umaskSettings(t *testing.T, u *mqlUmask) []umaskSettingSummary {
 			Value:       s.Value.Data,
 			Octal:       s.Octal.Data,
 			Conditional: s.Conditional.Data,
+			LoginClass:  s.LoginClass.Data,
 		})
 	}
 	return res
@@ -599,6 +601,84 @@ func TestUmaskAixSecurityUser(t *testing.T) {
 	// no Linux target has one.
 	linux := newTestUmask(t, mem)
 	assert.Empty(t, umaskSettings(t, linux))
+}
+
+func TestUmaskFreeBSD(t *testing.T) {
+	// Measured: /etc/login.conf and /root/.cshrc of FreeBSD 14.3, from the
+	// release/14.3.0 tag of the source tree; its /etc/csh.cshrc sets no umask
+	loginConf, err := os.ReadFile("umask/testdata/freebsd14-login.conf")
+	require.NoError(t, err)
+	rootCshrc, err := os.ReadFile("umask/testdata/freebsd14-root-cshrc")
+	require.NoError(t, err)
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/etc/login.conf", loginConf)
+	writeMemFSFile(t, mem, "/etc/csh.cshrc", []byte("#\n# System-wide .cshrc file for csh(1).\n"))
+	writeMemFSFile(t, mem, "/root/.cshrc", rootCshrc)
+	writeMemFSFile(t, mem, "/etc/passwd", []byte("root:*:0:0:Charlie &:/root:/bin/sh\n"))
+
+	u := newTestUmaskOn(t, mem, freebsdPlatform)
+	assert.Equal(t, []umaskSettingSummary{
+		{Source: "login.conf", Path: "/etc/login.conf", Line: 50, Value: "022", Octal: "0022", LoginClass: "default"},
+	}, umaskSettings(t, u))
+
+	t.Run("user", func(t *testing.T) {
+		rt := memFSRuntimeOn(t, mem, freebsdPlatform)
+		args, _, err := initUmask(rt, map[string]*llx.RawData{"user": llx.StringData("root")})
+		require.NoError(t, err)
+		raw, err := CreateResource(rt, "umask", args)
+		require.NoError(t, err)
+		// csh reads `umask 22` as octal
+		assert.Equal(t, []umaskSettingSummary{
+			{Source: "login.conf", Path: "/etc/login.conf", Line: 50, Value: "022", Octal: "0022", LoginClass: "default"},
+			{Source: "user", Path: "/root/.cshrc", Line: 19, Value: "22", Octal: "0022"},
+		}, umaskSettings(t, raw.(*mqlUmask)))
+	})
+}
+
+// Synthetic: decimal and invalid login.conf values, a user's ~/.login_conf,
+// and csh files on Linux; no target showed these.
+func TestUmaskLoginConfAndCsh(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/etc/login.conf", []byte("default:\\\n\t:umask=27:\n\nstaff:\\\n\t:umask=inherit:\\\n\t:tc=default:\n"))
+	writeMemFSFile(t, mem, "/etc/csh.cshrc", []byte("if ( `umask` == 0 ) then\n    umask 022\nendif\numask u=rwx\n"))
+	writeMemFSFile(t, mem, "/etc/csh.login", []byte("umask 077\n"))
+	writeMemFSFile(t, mem, "/etc/profile", []byte("umask 027\n"))
+	writeMemFSFile(t, mem, "/etc/passwd", []byte("alice:x:1000:1000::/home/alice:/bin/tcsh\n"))
+	writeMemFSFile(t, mem, "/home/alice/.login_conf", []byte("me:\\\n\t:umask=077:\n"))
+	writeMemFSFile(t, mem, "/home/alice/.profile", []byte("umask 022\n"))
+	writeMemFSFile(t, mem, "/home/alice/.tcshrc", []byte("umask 002\n"))
+
+	rt := memFSRuntimeOn(t, mem, freebsdPlatform)
+	args, _, err := initUmask(rt, map[string]*llx.RawData{"user": llx.StringData("alice")})
+	require.NoError(t, err)
+	raw, err := CreateResource(rt, "umask", args)
+	require.NoError(t, err)
+	u := raw.(*mqlUmask)
+
+	assert.Equal(t, []umaskSettingSummary{
+		// 27 has no leading zero: decimal, the mask 0033
+		{Source: "login.conf", Path: "/etc/login.conf", Line: 2, Value: "27", Octal: "0033", LoginClass: "default"},
+		{Source: "login.conf", Path: "/etc/login.conf", Line: 5, Value: "inherit", LoginClass: "staff"},
+		{Source: "shell", Path: "/etc/profile", Line: 1, Value: "027", Octal: "0027"},
+		{Source: "csh", Path: "/etc/csh.cshrc", Line: 2, Value: "022", Octal: "0022", Conditional: true},
+		// the csh umask builtin takes no symbolic mask
+		{Source: "csh", Path: "/etc/csh.cshrc", Line: 4, Value: "u=rwx"},
+		{Source: "csh", Path: "/etc/csh.login", Line: 1, Value: "077", Octal: "0077"},
+		{Source: "user", Path: "/home/alice/.login_conf", Line: 2, Value: "077", Octal: "0077", LoginClass: "me"},
+		{Source: "user", Path: "/home/alice/.profile", Line: 1, Value: "022", Octal: "0022"},
+		{Source: "user", Path: "/home/alice/.tcshrc", Line: 1, Value: "002", Octal: "0002"},
+	}, umaskSettings(t, u))
+
+	files := u.GetFiles()
+	require.NoError(t, files.Error)
+	var paths []string
+	for _, f := range files.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	assert.Equal(t, []string{
+		"/etc/login.conf", "/etc/profile", "/etc/csh.cshrc", "/etc/csh.login",
+		"/home/alice/.login_conf", "/home/alice/.profile", "/home/alice/.tcshrc",
+	}, paths)
 }
 
 func TestAixUmaskAssignments(t *testing.T) {

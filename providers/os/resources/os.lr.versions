@@ -6826,6 +6826,7 @@ umask.setting.groupExecutable 14.24.2
 umask.setting.groupReadable 14.24.2
 umask.setting.groupWriteable 14.24.2
 umask.setting.line 14.24.2
+umask.setting.loginClass 14.66.1
 umask.setting.mode 14.24.2
 umask.setting.octal 14.24.2
 umask.setting.otherExecutable 14.24.2
