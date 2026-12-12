@@ -66,6 +66,10 @@ type mqlAlicloudRedisInstanceInternal struct {
 	sslFetched bool
 	ssl        *rkvclient.DescribeInstanceSSLResponseBody
 	sslErr     error
+
+	netLock  sync.Mutex
+	netDone  bool
+	netInfos []*rkvclient.DescribeDBInstanceNetInfoResponseBodyNetInfoItemsInstanceNetInfo
 }
 
 func (r *mqlAlicloudRedis) instances() ([]any, error) {
@@ -143,6 +147,7 @@ func newRedisInstance(runtime *plugin.Runtime, region string, inst *rkvclient.De
 		"regionId":         llx.StringDataPtr(inst.RegionId),
 		"zoneId":           llx.StringDataPtr(inst.ZoneId),
 		"secondaryZoneId":  llx.StringDataPtr(inst.SecondaryZoneId),
+		"globalInstanceId": llx.StringDataPtr(inst.GlobalInstanceId),
 		"networkType":      llx.StringDataPtr(inst.NetworkType),
 		"connectionDomain": llx.StringDataPtr(inst.ConnectionDomain),
 		"port":             llx.IntDataPtr(inst.Port),
@@ -361,6 +366,95 @@ func (r *mqlAlicloudRedisInstance) securityIPList() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// redisPublicConnectionStrings returns the connection strings of an
+// instance's internet-facing endpoints, as DescribeDBInstanceNetInfo lists
+// them. The API reports the IP type as Public for an internet-facing endpoint,
+// and as Inner (classic network) or Private (VPC) for internal ones.
+func redisPublicConnectionStrings(infos []*rkvclient.DescribeDBInstanceNetInfoResponseBodyNetInfoItemsInstanceNetInfo) []string {
+	res := []string{}
+	for _, info := range infos {
+		if info == nil || !strings.EqualFold(strings.TrimSpace(tea.StringValue(info.IPType)), "Public") {
+			continue
+		}
+		res = append(res, tea.StringValue(info.ConnectionString))
+	}
+	return res
+}
+
+// fetchNetInfo memoizes DescribeDBInstanceNetInfo, which backs
+// publicConnectionStrings and publicNetworkAccess. A nil list with a nil error
+// means the API returned no endpoint list. Errors are not cached.
+func (r *mqlAlicloudRedisInstance) fetchNetInfo() ([]*rkvclient.DescribeDBInstanceNetInfoResponseBodyNetInfoItemsInstanceNetInfo, error) {
+	r.netLock.Lock()
+	defer r.netLock.Unlock()
+	if r.netDone {
+		return r.netInfos, nil
+	}
+	client, id, err := r.redisClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeDBInstanceNetInfo(&rkvclient.DescribeDBInstanceNetInfoRequest{
+		InstanceId: new(id),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "kvstore:DescribeDBInstanceNetInfo")
+	}
+	if resp != nil && resp.Body != nil && resp.Body.NetInfoItems != nil {
+		r.netInfos = resp.Body.NetInfoItems.InstanceNetInfo
+		if r.netInfos == nil {
+			r.netInfos = []*rkvclient.DescribeDBInstanceNetInfoResponseBodyNetInfoItemsInstanceNetInfo{}
+		}
+	}
+	r.netDone = true
+	return r.netInfos, nil
+}
+
+func (r *mqlAlicloudRedisInstance) publicConnectionStrings() ([]any, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return nil, err
+	}
+	if infos == nil {
+		r.PublicConnectionStrings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToAny(redisPublicConnectionStrings(infos)), nil
+}
+
+func (r *mqlAlicloudRedisInstance) publicNetworkAccess() (bool, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return false, err
+	}
+	if infos == nil {
+		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return len(redisPublicConnectionStrings(infos)) > 0, nil
+}
+
+// internetReachable combines the public endpoint with the IP whitelist. The
+// whitelist is read only when the instance has a public endpoint.
+func (r *mqlAlicloudRedisInstance) internetReachable() (bool, error) {
+	public := r.GetPublicNetworkAccess()
+	if public.Error != nil {
+		return false, public.Error
+	}
+	if public.IsNull() {
+		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !public.Data {
+		return false, nil
+	}
+	whitelist := r.GetSecurityIPList()
+	if whitelist.Error != nil {
+		return false, whitelist.Error
+	}
+	return whitelistAdmitsInternet(whitelistEntries(whitelist.Data)), nil
 }
 
 // securityGroups resolves the security groups attached to the instance. The

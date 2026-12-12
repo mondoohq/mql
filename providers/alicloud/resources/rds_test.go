@@ -430,6 +430,23 @@ func TestRdsNetInfoDecode(t *testing.T) {
 	assert.True(t, rdsHasPublicEndpoint(body.DBInstanceNetInfos.DBInstanceNetInfo))
 }
 
+// TestRdsPublicConnectionStrings covers the filter behind
+// publicConnectionStrings: only endpoints of IP type Public are listed.
+func TestRdsPublicConnectionStrings(t *testing.T) {
+	ep := func(host, ipType string) *rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo {
+		return &rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{ConnectionString: new(host), IPType: new(ipType)}
+	}
+	// Synthetic: IP types as the DescribeDBInstanceNetInfo reference lists them.
+	got := rdsPublicConnectionStrings([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{
+		ep("rm-x.mysql.rds.aliyuncs.com", "Private"),
+		ep("rm-x-pub.mysql.rds.aliyuncs.com", "Public"),
+		ep("rm-x-classic.mysql.rds.aliyuncs.com", "Inner"),
+		nil,
+	})
+	assert.Equal(t, []string{"rm-x-pub.mysql.rds.aliyuncs.com"}, got)
+	assert.Empty(t, rdsPublicConnectionStrings(nil))
+}
+
 // TestRdsOptionalString covers the reader behind tlsVersion and caType, where
 // an omitted or empty value must stay null instead of reading as a setting.
 func TestRdsOptionalString(t *testing.T) {

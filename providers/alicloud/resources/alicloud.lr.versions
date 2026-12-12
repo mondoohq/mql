@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 alicloud 13.0.0
+alicloud.accountAlias 14.11.3
 alicloud.accountId 13.0.0
 alicloud.acr 13.4.1
 alicloud.acr.instance 13.4.1
@@ -14,6 +15,7 @@ alicloud.acr.instance.internetEndpointAclEnabled 13.4.1
 alicloud.acr.instance.internetEndpointAclEntries 13.4.1
 alicloud.acr.instance.internetEndpointDomains 13.4.1
 alicloud.acr.instance.internetEndpointEnabled 13.4.1
+alicloud.acr.instance.internetReachable 14.11.3
 alicloud.acr.instance.modifiedTime 13.4.1
 alicloud.acr.instance.namespaces 13.4.1
 alicloud.acr.instance.regionId 13.4.1
@@ -183,6 +185,7 @@ alicloud.alb.loadBalancer.listeners 13.0.1
 alicloud.alb.loadBalancer.loadBalancerId 13.0.1
 alicloud.alb.loadBalancer.modificationProtectionStatus 13.0.1
 alicloud.alb.loadBalancer.name 13.0.1
+alicloud.alb.loadBalancer.publicIpv4Addresses 14.11.3
 alicloud.alb.loadBalancer.publicNetworkAccess 14.8.1
 alicloud.alb.loadBalancer.regionId 13.0.1
 alicloud.alb.loadBalancer.resourceGroup 13.3.2
@@ -192,6 +195,7 @@ alicloud.alb.loadBalancer.status 13.0.1
 alicloud.alb.loadBalancer.tags 13.0.1
 alicloud.alb.loadBalancer.vpc 13.0.1
 alicloud.alb.loadBalancer.vswitches 13.0.1
+alicloud.alb.loadBalancer.zoneIds 14.11.3
 alicloud.alb.loadBalancers 13.0.1
 alicloud.alb.securityPolicies 13.5.1
 alicloud.alb.securityPolicy 13.5.1
@@ -398,6 +402,9 @@ alicloud.cloudFirewall.controlPolicy.source 13.0.1
 alicloud.cloudFirewall.controlPolicy.sourceType 13.0.1
 alicloud.cloudFirewall.edition 13.0.1
 alicloud.cloudFirewall.enabled 13.0.1
+alicloud.cloudFirewall.expireTime 14.11.3
+alicloud.cloudFirewall.instanceId 14.11.3
+alicloud.cloudFirewall.instanceStatus 14.11.3
 alicloud.cloudFirewall.logDeliveryEnabled 13.5.1
 alicloud.cloudFirewall.logProject 13.5.1
 alicloud.cloudFirewall.logProjectName 13.5.1
@@ -441,6 +448,7 @@ alicloud.cloudFirewall.natFirewall.strictMode 13.5.1
 alicloud.cloudFirewall.natFirewall.vpc 13.5.1
 alicloud.cloudFirewall.natFirewall.vpcName 13.5.1
 alicloud.cloudFirewall.natFirewalls 13.5.1
+alicloud.cloudFirewall.startTime 14.11.3
 alicloud.cloudFirewall.vpcControlPolicy 13.5.1
 alicloud.cloudFirewall.vpcControlPolicy.aclUuid 13.5.1
 alicloud.cloudFirewall.vpcControlPolicy.action 13.5.1
@@ -1507,6 +1515,7 @@ alicloud.mongodb.instance.engine 13.0.0
 alicloud.mongodb.instance.engineVersion 13.0.0
 alicloud.mongodb.instance.expireTime 13.0.0
 alicloud.mongodb.instance.hiddenZoneId 13.0.0
+alicloud.mongodb.instance.internetReachable 14.11.3
 alicloud.mongodb.instance.kindCode 13.0.0
 alicloud.mongodb.instance.kmsKey 13.0.1
 alicloud.mongodb.instance.lastDowngradeTime 13.0.0
@@ -1515,6 +1524,8 @@ alicloud.mongodb.instance.maintainEndTime 13.0.0
 alicloud.mongodb.instance.maintainStartTime 13.0.0
 alicloud.mongodb.instance.networkType 13.0.0
 alicloud.mongodb.instance.protocolType 13.0.0
+alicloud.mongodb.instance.publicConnectionStrings 14.11.3
+alicloud.mongodb.instance.publicNetworkAccess 14.11.3
 alicloud.mongodb.instance.readonlyReplicas 13.0.0
 alicloud.mongodb.instance.regionId 13.0.0
 alicloud.mongodb.instance.releaseProtection 13.0.0
@@ -1633,6 +1644,7 @@ alicloud.nlb.loadBalancer.listeners 13.0.1
 alicloud.nlb.loadBalancer.loadBalancerId 13.0.1
 alicloud.nlb.loadBalancer.modificationProtectionStatus 13.0.1
 alicloud.nlb.loadBalancer.name 13.0.1
+alicloud.nlb.loadBalancer.publicIpv4Addresses 14.11.3
 alicloud.nlb.loadBalancer.publicNetworkAccess 14.8.1
 alicloud.nlb.loadBalancer.regionId 13.0.1
 alicloud.nlb.loadBalancer.resourceGroup 13.3.2
@@ -1643,6 +1655,7 @@ alicloud.nlb.loadBalancer.tags 13.0.1
 alicloud.nlb.loadBalancer.type 13.0.1
 alicloud.nlb.loadBalancer.vpc 13.0.1
 alicloud.nlb.loadBalancer.vswitches 13.0.1
+alicloud.nlb.loadBalancer.zoneIds 14.11.3
 alicloud.nlb.loadBalancers 13.0.1
 alicloud.nlb.securityPolicies 13.5.1
 alicloud.nlb.securityPolicy 13.5.1
@@ -1695,6 +1708,7 @@ alicloud.oss.bucket.acl 13.0.0
 alicloud.oss.bucket.allowEmptyReferer 13.4.1
 alicloud.oss.bucket.blockPublicAccess 13.0.0
 alicloud.oss.bucket.bucketInfo 13.0.0
+alicloud.oss.bucket.comment 14.11.3
 alicloud.oss.bucket.corsRule 13.4.1
 alicloud.oss.bucket.corsRule.allowedHeaders 13.4.1
 alicloud.oss.bucket.corsRule.allowedMethods 13.4.1
@@ -1715,6 +1729,7 @@ alicloud.oss.bucket.logging 13.0.0
 alicloud.oss.bucket.name 13.0.0
 alicloud.oss.bucket.objectLockRetentionDays 13.4.1
 alicloud.oss.bucket.objectLockState 13.4.1
+alicloud.oss.bucket.ownerId 14.11.3
 alicloud.oss.bucket.policy 13.0.0
 alicloud.oss.bucket.policyAllowsPublicAccess 13.4.1
 alicloud.oss.bucket.publicAccessBlock 13.0.0
@@ -2314,6 +2329,7 @@ alicloud.rds.instance.pitrRetentionDays 14.3.1
 alicloud.rds.instance.port 13.0.0
 alicloud.rds.instance.preferredBackupPeriod 14.3.1
 alicloud.rds.instance.preferredBackupTime 14.3.1
+alicloud.rds.instance.publicConnectionStrings 14.11.3
 alicloud.rds.instance.publicNetworkAccess 14.7.1
 alicloud.rds.instance.readOnlyStatus 13.4.1
 alicloud.rds.instance.regionId 13.0.0
@@ -2375,16 +2391,20 @@ alicloud.redis.instance.createTime 13.0.0
 alicloud.redis.instance.editionType 13.0.0
 alicloud.redis.instance.endTime 13.0.0
 alicloud.redis.instance.engineVersion 13.0.0
+alicloud.redis.instance.globalInstanceId 14.11.3
 alicloud.redis.instance.instanceClass 13.0.0
 alicloud.redis.instance.instanceId 13.0.0
 alicloud.redis.instance.instanceName 13.0.0
 alicloud.redis.instance.instanceStatus 13.0.0
 alicloud.redis.instance.instanceType 13.0.0
+alicloud.redis.instance.internetReachable 14.11.3
 alicloud.redis.instance.networkType 13.0.0
 alicloud.redis.instance.nodeType 13.0.0
 alicloud.redis.instance.packageType 13.0.0
 alicloud.redis.instance.port 13.0.0
 alicloud.redis.instance.privateIp 13.0.0
+alicloud.redis.instance.publicConnectionStrings 14.11.3
+alicloud.redis.instance.publicNetworkAccess 14.11.3
 alicloud.redis.instance.qps 13.0.0
 alicloud.redis.instance.regionId 13.0.0
 alicloud.redis.instance.resourceGroup 13.3.2

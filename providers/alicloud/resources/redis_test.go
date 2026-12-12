@@ -60,3 +60,22 @@ func TestRedisSSLDecode(t *testing.T) {
 	assert.Nil(t, redisParseTime(new("")))
 	assert.Nil(t, redisParseTime(new("2020-08-05 09:05:53")))
 }
+
+// TestRedisPublicConnectionStrings covers the filter behind
+// publicConnectionStrings and publicNetworkAccess, decoding a response so a
+// mistyped field tag fails too.
+func TestRedisPublicConnectionStrings(t *testing.T) {
+	// Synthetic: IP types (Public, Inner, Private) as the DescribeDBInstanceNetInfo
+	// reference lists them; no target showed this.
+	raw := `{"NetInfoItems":{"InstanceNetInfo":[
+		{"ConnectionString":"r-x.redis.rds.aliyuncs.com","IPType":"Private","DBInstanceNetType":"2"},
+		{"ConnectionString":"r-x-pub.redis.rds.aliyuncs.com","IPType":"Public","DBInstanceNetType":"0"},
+		{"ConnectionString":"r-x-cls.redis.rds.aliyuncs.com","IPType":"Inner","DBInstanceNetType":"1"}]}}`
+	var body rkvclient.DescribeDBInstanceNetInfoResponseBody
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	require.NotNil(t, body.NetInfoItems)
+	assert.Equal(t, []string{"r-x-pub.redis.rds.aliyuncs.com"}, redisPublicConnectionStrings(body.NetInfoItems.InstanceNetInfo))
+
+	assert.Empty(t, redisPublicConnectionStrings(nil))
+	assert.Empty(t, redisPublicConnectionStrings([]*rkvclient.DescribeDBInstanceNetInfoResponseBodyNetInfoItemsInstanceNetInfo{nil, {}}))
+}

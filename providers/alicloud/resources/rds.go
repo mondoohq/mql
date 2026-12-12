@@ -111,6 +111,10 @@ type mqlAlicloudRdsInstanceInternal struct {
 
 	backupLock   sync.Mutex
 	backupPolicy *rdsBackupPolicy
+
+	netLock  sync.Mutex
+	netDone  bool
+	netInfos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo
 }
 
 // rdsOperatorPermission is the access an account has granted Alibaba Cloud
@@ -827,36 +831,79 @@ func (r *mqlAlicloudRdsInstance) securityIPList() ([]any, error) {
 	return res, nil
 }
 
-// rdsHasPublicEndpoint reports whether any of an instance's endpoints, as
-// DescribeDBInstanceNetInfo lists them, is a public one. The API reports the IP
-// type as Public for an internet-facing endpoint, and as Inner (classic
-// network) or Private (VPC) for internal ones.
-func rdsHasPublicEndpoint(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) bool {
+// rdsPublicConnectionStrings returns the connection strings of an instance's
+// internet-facing endpoints, as DescribeDBInstanceNetInfo lists them. The API
+// reports the IP type as Public for an internet-facing endpoint, and as Inner
+// (classic network) or Private (VPC) for internal ones.
+func rdsPublicConnectionStrings(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) []string {
+	res := []string{}
 	for _, info := range infos {
-		if info != nil && strings.EqualFold(strings.TrimSpace(tea.StringValue(info.IPType)), "Public") {
-			return true
+		if info == nil || !strings.EqualFold(strings.TrimSpace(tea.StringValue(info.IPType)), "Public") {
+			continue
 		}
+		res = append(res, tea.StringValue(info.ConnectionString))
 	}
-	return false
+	return res
 }
 
-func (r *mqlAlicloudRdsInstance) publicNetworkAccess() (bool, error) {
+// rdsHasPublicEndpoint reports whether any of an instance's endpoints is an
+// internet-facing one.
+func rdsHasPublicEndpoint(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) bool {
+	return len(rdsPublicConnectionStrings(infos)) > 0
+}
+
+// fetchNetInfo memoizes DescribeDBInstanceNetInfo, which backs
+// publicNetworkAccess and publicConnectionStrings. A nil list with a nil error
+// means the API returned no endpoint list. Errors are not cached.
+func (r *mqlAlicloudRdsInstance) fetchNetInfo() ([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo, error) {
+	r.netLock.Lock()
+	defer r.netLock.Unlock()
+	if r.netDone {
+		return r.netInfos, nil
+	}
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.RdsClient(r.region)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	resp, err := client.DescribeDBInstanceNetInfo(&rdsclient.DescribeDBInstanceNetInfoRequest{
 		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil {
-		return false, classifyAlicloudError(err, "rds:DescribeDBInstanceNetInfo")
+		return nil, classifyAlicloudError(err, "rds:DescribeDBInstanceNetInfo")
 	}
-	if resp == nil || resp.Body == nil || resp.Body.DBInstanceNetInfos == nil {
+	if resp != nil && resp.Body != nil && resp.Body.DBInstanceNetInfos != nil {
+		r.netInfos = resp.Body.DBInstanceNetInfos.DBInstanceNetInfo
+		if r.netInfos == nil {
+			r.netInfos = []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{}
+		}
+	}
+	r.netDone = true
+	return r.netInfos, nil
+}
+
+func (r *mqlAlicloudRdsInstance) publicNetworkAccess() (bool, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return false, err
+	}
+	if infos == nil {
 		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
-	return rdsHasPublicEndpoint(resp.Body.DBInstanceNetInfos.DBInstanceNetInfo), nil
+	return rdsHasPublicEndpoint(infos), nil
+}
+
+func (r *mqlAlicloudRdsInstance) publicConnectionStrings() ([]any, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return nil, err
+	}
+	if infos == nil {
+		r.PublicConnectionStrings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToAny(rdsPublicConnectionStrings(infos)), nil
 }
 
 // internetReachable combines the public endpoint with the IP whitelist. The
