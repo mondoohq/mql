@@ -394,6 +394,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	name := ""
 	var pf *Platform
+	var osPkg *spdx.Package
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
@@ -401,6 +402,13 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
+		// Read before the subject is skipped below: the package that names
+		// the operating system names the platform even when it is the
+		// element the document describes.
+		if osPkg == nil && strings.EqualFold(strings.TrimSpace(pkg.PrimaryPackagePurpose), "OPERATING-SYSTEM") &&
+			pkg.PackageName != "" {
+			osPkg = pkg
+		}
 		if !yocto && described[pkg.PackageSPDXIdentifier] && spdxIsSubjectOnly(pkg) {
 			// The element the document describes is the scanned subject (a
 			// directory, an image, this writer's own root), not a package
@@ -446,6 +454,25 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		bom.Packages = append(bom.Packages, bomPkg)
+	}
+
+	// A package marked as the operating system names the platform, as it does
+	// for SPDX 3 and CycloneDX documents. The distro qualifier is not enough on
+	// its own: Trivy writes only the version there for Alpine
+	// (`distro=3.25.0`), which read as a platform named "3.25.0".
+	if osPkg != nil {
+		if pf == nil {
+			pf = &Platform{}
+		}
+		pf.Name = osPkg.PackageName
+		pf.Version = osPkg.PackageVersion
+		pf.Family = platformFamily(pf.Name)
+		// named like the distro qualifier, e.g. debian-13.8
+		name = pf.Name
+		if pf.Version != "" {
+			name += "-" + pf.Version
+		}
+		pf.Title = name
 	}
 
 	if name != "" {
