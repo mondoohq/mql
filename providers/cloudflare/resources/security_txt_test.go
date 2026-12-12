@@ -67,6 +67,24 @@ func TestSecurityTxtNotPublished(t *testing.T) {
 	assert.Nil(t, txt.Expires.Data, "an absent expiry must be null, not the zero time")
 }
 
+// Observed: a zone that has never configured security.txt answers 200 with an
+// empty string as its result, not an object.
+func TestSecurityTxtNeverConfigured(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/security-center/securitytxt", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":""}`)
+	})
+
+	txt, err := zone.securityTxt()
+	require.NoError(t, err)
+	require.NotNil(t, txt)
+	assert.False(t, txt.Enabled.Data)
+	assert.Empty(t, txt.Contact.Data)
+	assert.Nil(t, txt.Expires.Data)
+}
+
 func TestSecurityTxtUnavailable(t *testing.T) {
 	env := setupTestEnv(t)
 	zone := createTestZone(t, env)

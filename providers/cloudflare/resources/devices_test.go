@@ -215,6 +215,32 @@ func TestDeviceSettingsProfiles(t *testing.T) {
 	assert.NotEqual(t, def.MqlID(), custom.MqlID())
 }
 
+// Observed: the custom profile list also returns the default profile, with
+// `default: true` and the same policy_id as /devices/policy. It must be listed
+// once, as the default.
+func TestDeviceSettingsProfilesSkipsDefaultInCustomList(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/devices/policy", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{
+			"policy_id":"pol-default","default":true,"enabled":true,"switch_locked":false}}`)
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/devices/policies", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[
+			{"policy_id":"pol-default","default":true,"enabled":true,"switch_locked":false},
+			{"policy_id":"pol-1","name":"Contractors","default":false,"enabled":true,"precedence":100}
+		]}`)
+	})
+
+	result, err := one.deviceSettingsProfiles()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+	assert.True(t, result[0].(*mqlCloudflareOneDeviceSettingsProfile).IsDefault.Data)
+	custom := result[1].(*mqlCloudflareOneDeviceSettingsProfile)
+	assert.False(t, custom.IsDefault.Data)
+	assert.Equal(t, "pol-1", custom.Id.Data)
+}
+
 func TestDeviceSettingsProfilesWithoutZeroTrustIsEmpty(t *testing.T) {
 	env := setupTestEnv(t)
 	one := createTestOne(t, env)
