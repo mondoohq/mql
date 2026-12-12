@@ -835,10 +835,13 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 	case types.Any:
 		return indent + fmt.Sprintf("any: %#v", data)
 	case types.Ref:
-		if d, ok := data.(uint64); ok {
+		switch d := data.(type) {
+		case nil:
+			return print.Secondary("null")
+		case uint64:
 			return "ref" + print.Primary(fmt.Sprintf("<%d,%d>", d>>32, d&0xFFFFFFFF))
-		} else {
-			return "ref" + print.Primary(fmt.Sprintf("%d", data.(int32)))
+		default:
+			return "ref" + print.Primary(fmt.Sprintf("%d", d))
 		}
 	case types.Nil:
 		return print.Secondary("null")
@@ -889,7 +892,11 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		return print.dict(typ, data, indent, cache)
 
 	case types.Score:
-		return llx.ScoreString(data.([]byte))
+		b, _ := data.([]byte)
+		if len(b) == 0 {
+			return print.Secondary("null")
+		}
+		return llx.ScoreString(b)
 
 	case types.Block:
 		if data == nil {
@@ -898,6 +905,9 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		return print.refMap(data.(map[string]any), checksum, indent, cache)
 
 	case types.Version:
+		if data == nil {
+			return print.Secondary("null")
+		}
 		return print.Secondary(data.(string))
 
 	case types.IP:
