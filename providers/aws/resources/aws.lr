@@ -11682,10 +11682,12 @@ private aws.ecs.taskDefinition @defaults("arn family revision") {
   // Tags associated with the task definition
   tags() map[string]string
   // CloudFormation stack that manages this task definition, if any
+  //
+  // Amazon ECS does not tag stack-created task definitions with aws:cloudformation:stack-name, so when that tag is absent the stack is found by the task definition ARN among the region's stack resources.
   cloudformationStack() aws.cloudformation.stack
   // Infrastructure-management system that owns this task definition
   //
-  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the task definition is unmanaged or managed by a tool that leaves no recognizable tag.
+  // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks), or cloudformation when a CloudFormation stack lists the task definition ARN as one of its resources. Empty when the task definition is unmanaged or managed by a tool that leaves no recognizable trace.
   managedBy() string
   // Total CPU units for the task (e.g., "256", "1024")
   cpu() string
@@ -16818,7 +16820,7 @@ private aws.sqs.queue {
   tags() map[string]string
   // CloudFormation stack that manages this queue, if any
   //
-  // Amazon SQS does not tag stack-created queues with aws:cloudformation:stack-name, so when that tag is absent the stack is looked up by the queue URL.
+  // Amazon SQS does not tag stack-created queues with aws:cloudformation:stack-name, so when that tag is absent the stack is found by the queue URL among the region's stack resources.
   cloudformationStack() aws.cloudformation.stack
   // Infrastructure-management system that owns this queue
   //

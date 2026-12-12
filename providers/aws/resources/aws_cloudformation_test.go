@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"context"
+	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/cloudformation"
 	cf_types "github.com/aws/aws-sdk-go-v2/service/cloudformation/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,22 +198,130 @@ func TestManagedExecutionActive(t *testing.T) {
 	})
 }
 
-func TestStackIdForPhysicalId(t *testing.T) {
-	// Synthetic: DescribeStackResources by physical id returns every resource
-	// of the owning stack, so the match must be on the physical id.
-	queueURL := "https://sqs.us-west-2.amazonaws.com/123456789012/example-queue"
-	resources := []cf_types.StackResource{
-		{
-			StackId:            aws.String("arn:aws:cloudformation:us-west-2:123456789012:stack/other/1"),
-			PhysicalResourceId: aws.String("arn:aws:sns:us-west-2:123456789012:example-topic"),
-		},
-		{
-			StackId:            aws.String("arn:aws:cloudformation:us-west-2:123456789012:stack/example/2"),
-			PhysicalResourceId: aws.String(queueURL),
-		},
+// fakeCfnStackLister serves DescribeStacks and ListStackResources from
+// fixed pages, keyed by stack id.
+type fakeCfnStackLister struct {
+	stackPages    [][]cf_types.Stack
+	resourcePages map[string][][]cf_types.StackResourceSummary
+	listErr       map[string]error
+	listCalls     int
+}
+
+func (f *fakeCfnStackLister) DescribeStacks(_ context.Context, in *cloudformation.DescribeStacksInput, _ ...func(*cloudformation.Options)) (*cloudformation.DescribeStacksOutput, error) {
+	page := 0
+	if in.NextToken != nil {
+		page, _ = strconv.Atoi(*in.NextToken)
 	}
-	assert.Equal(t, "arn:aws:cloudformation:us-west-2:123456789012:stack/example/2", stackIdForPhysicalId(resources, queueURL))
-	assert.Equal(t, "", stackIdForPhysicalId(resources, "https://sqs.us-west-2.amazonaws.com/123456789012/other-queue"))
-	assert.Equal(t, "", stackIdForPhysicalId(nil, queueURL))
-	assert.Equal(t, "", stackIdForPhysicalId([]cf_types.StackResource{{PhysicalResourceId: aws.String(queueURL)}}, queueURL))
+	out := &cloudformation.DescribeStacksOutput{Stacks: f.stackPages[page]}
+	if page+1 < len(f.stackPages) {
+		out.NextToken = aws.String(strconv.Itoa(page + 1))
+	}
+	return out, nil
+}
+
+func (f *fakeCfnStackLister) ListStackResources(_ context.Context, in *cloudformation.ListStackResourcesInput, _ ...func(*cloudformation.Options)) (*cloudformation.ListStackResourcesOutput, error) {
+	f.listCalls++
+	if err := f.listErr[*in.StackName]; err != nil {
+		return nil, err
+	}
+	pages := f.resourcePages[*in.StackName]
+	page := 0
+	if in.NextToken != nil {
+		page, _ = strconv.Atoi(*in.NextToken)
+	}
+	if len(pages) == 0 {
+		return &cloudformation.ListStackResourcesOutput{}, nil
+	}
+	out := &cloudformation.ListStackResourcesOutput{StackResourceSummaries: pages[page]}
+	if page+1 < len(pages) {
+		out.NextToken = aws.String(strconv.Itoa(page + 1))
+	}
+	return out, nil
+}
+
+type fakeAPIError struct{ code string }
+
+func (e fakeAPIError) Error() string     { return e.code }
+func (e fakeAPIError) ErrorCode() string { return e.code }
+
+func TestBuildCfnPhysicalIdIndex(t *testing.T) {
+	// Synthetic: two stacks over two DescribeStacks pages; the first stack's
+	// resources span two ListStackResources pages; a third stack was deleted
+	// between the listing and its resource read.
+	stackA := "arn:aws:cloudformation:us-west-2:123456789012:stack/a/1"
+	stackB := "arn:aws:cloudformation:us-west-2:123456789012:stack/b/2"
+	stackGone := "arn:aws:cloudformation:us-west-2:123456789012:stack/gone/3"
+	queueURL := "https://sqs.us-west-2.amazonaws.com/123456789012/queue-a"
+	taskDefArn := "arn:aws:ecs:us-west-2:123456789012:task-definition/app:1"
+	res := func(typ, id string) cf_types.StackResourceSummary {
+		return cf_types.StackResourceSummary{ResourceType: aws.String(typ), PhysicalResourceId: aws.String(id)}
+	}
+	fake := &fakeCfnStackLister{
+		stackPages: [][]cf_types.Stack{
+			{{StackId: aws.String(stackA), StackName: aws.String("a")}},
+			{{StackId: aws.String(stackB), StackName: aws.String("b")}, {StackId: aws.String(stackGone), StackName: aws.String("gone")}},
+		},
+		resourcePages: map[string][][]cf_types.StackResourceSummary{
+			stackA: {
+				{res("AWS::SQS::Queue", queueURL)},
+				{res("AWS::SNS::Topic", "arn:aws:sns:us-west-2:123456789012:topic-a"), {ResourceType: aws.String("AWS::SQS::Queue")}},
+			},
+			stackB: {{res("AWS::ECS::TaskDefinition", taskDefArn), res("AWS::ECS::Cluster", "queue-a")}},
+		},
+		listErr: map[string]error{stackGone: fakeAPIError{code: "ValidationError"}},
+	}
+
+	owners, stacks, err := buildCfnPhysicalIdIndex(context.Background(), fake)
+	require.NoError(t, err)
+	assert.Len(t, stacks, 3)
+	assert.Equal(t, 4, fake.listCalls, "one ListStackResources call per stack, plus one for the second page of stack a")
+	assert.Equal(t, stackA, owners[cfnOwnerKey("AWS::SQS::Queue", queueURL)])
+	assert.Equal(t, stackA, owners[cfnOwnerKey("AWS::SNS::Topic", "arn:aws:sns:us-west-2:123456789012:topic-a")])
+	assert.Equal(t, stackB, owners[cfnOwnerKey("AWS::ECS::TaskDefinition", taskDefArn)])
+	// The key includes the resource type: a cluster named like the queue URL's
+	// last segment does not claim anything for the queue type.
+	_, ok := owners[cfnOwnerKey("AWS::SQS::Queue", "queue-a")]
+	assert.False(t, ok)
+	_, ok = owners[cfnOwnerKey("AWS::SQS::Queue", "https://sqs.us-west-2.amazonaws.com/123456789012/hand-made")]
+	assert.False(t, ok)
+	assert.Len(t, owners, 4, "a resource with no physical id is skipped")
+}
+
+func TestBuildCfnPhysicalIdIndexPropagatesErrors(t *testing.T) {
+	stackA := "arn:aws:cloudformation:us-west-2:123456789012:stack/a/1"
+	fake := &fakeCfnStackLister{
+		stackPages: [][]cf_types.Stack{{{StackId: aws.String(stackA)}}},
+		listErr:    map[string]error{stackA: fakeAPIError{code: "Throttling"}},
+	}
+	_, _, err := buildCfnPhysicalIdIndex(context.Background(), fake)
+	require.Error(t, err)
+}
+
+type mapValueCache map[string]any
+
+func (m mapValueCache) GetCachedValue(key string) (any, bool) { v, ok := m[key]; return v, ok }
+func (m mapValueCache) SetCachedValue(key string, val any)    { m[key] = val }
+
+func TestCfnPhysicalIdIndexForRetriesAfterError(t *testing.T) {
+	cache := mapValueCache{}
+	calls := 0
+	build := func() (map[string]string, map[string]cf_types.Stack, error) {
+		calls++
+		if calls == 1 {
+			return nil, nil, errors.New("throttled")
+		}
+		return map[string]string{cfnOwnerKey("AWS::SQS::Queue", "q"): "stack"}, map[string]cf_types.Stack{"stack": {}}, nil
+	}
+
+	_, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.Error(t, err)
+
+	idx, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.NoError(t, err)
+	require.Equal(t, "stack", idx.owners[cfnOwnerKey("AWS::SQS::Queue", "q")])
+
+	again, err := cfnPhysicalIdIndexFor(cache, "k", build)
+	require.NoError(t, err)
+	require.Same(t, idx, again, "a successful build is reused")
+	require.Equal(t, 2, calls)
 }

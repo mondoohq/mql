@@ -622,13 +622,7 @@ func cloudformationStackForTags(runtime *plugin.Runtime, region string, tags map
 	if !ok || name == "" {
 		return nil, nil
 	}
-	return cloudformationStackByName(runtime, region, name)
-}
 
-// cloudformationStackByName looks up one CloudFormation stack by name or stack
-// id in the given region. Returns (nil, nil) when the stack does not exist or
-// cannot be read.
-func cloudformationStackByName(runtime *plugin.Runtime, region string, name string) (*mqlAwsCloudformationStack, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.CloudFormation(region)
 	resp, err := svc.DescribeStacks(context.Background(), &cloudformation.DescribeStacksInput{
@@ -654,44 +648,153 @@ func cloudformationStackByName(runtime *plugin.Runtime, region string, name stri
 	return buildCloudformationStackResource(runtime, region, resp.Stacks[0])
 }
 
-// cloudformationStackIdForPhysicalId returns the id of the CloudFormation stack
-// that created the resource with the given physical id, or "" when no stack
-// did. It is for services that do not carry the aws:cloudformation:* tags on
-// stack-created resources (Amazon SQS does not), so the tags cannot answer.
-// The lookup is DescribeStackResources by physical id, which needs no stack
-// name. Missing access is treated as "no stack", like the tag-based lookup.
-func cloudformationStackIdForPhysicalId(runtime *plugin.Runtime, region string, physicalId string) (string, error) {
-	if physicalId == "" {
-		return "", nil
-	}
-	conn := runtime.Connection.(*connection.AwsConnection)
-	svc := conn.CloudFormation(region)
-	resp, err := svc.DescribeStackResources(context.Background(), &cloudformation.DescribeStackResourcesInput{
-		PhysicalResourceId: &physicalId,
-	})
-	if err != nil {
-		if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
-			return "", nil
-		}
-		// "Stack for <physical id> does not exist": the resource is not part
-		// of any stack.
-		var oe interface{ ErrorCode() string }
-		if errors.As(err, &oe) && oe.ErrorCode() == "ValidationError" {
-			return "", nil
-		}
-		return "", err
-	}
-	return stackIdForPhysicalId(resp.StackResources, physicalId), nil
+// cfnStackLister is the part of the CloudFormation client that the
+// physical-id index reads.
+type cfnStackLister interface {
+	DescribeStacks(ctx context.Context, params *cloudformation.DescribeStacksInput, optFns ...func(*cloudformation.Options)) (*cloudformation.DescribeStacksOutput, error)
+	ListStackResources(ctx context.Context, params *cloudformation.ListStackResourcesInput, optFns ...func(*cloudformation.Options)) (*cloudformation.ListStackResourcesOutput, error)
 }
 
-// stackIdForPhysicalId picks the stack id of the resource whose physical id
-// matches. DescribeStackResources by physical id returns every resource of the
-// owning stack, not just the one asked for.
-func stackIdForPhysicalId(resources []cf_types.StackResource, physicalId string) string {
-	for _, r := range resources {
-		if r.PhysicalResourceId != nil && *r.PhysicalResourceId == physicalId && r.StackId != nil {
-			return *r.StackId
+// cfnPhysicalIdIndex maps the physical id of every resource in one region's
+// stacks to the stack that created it. Some services do not carry the
+// aws:cloudformation:* tags on stack-created resources (Amazon SQS queues and
+// Amazon ECS task definitions do not), so for those the tags cannot name the
+// stack. The index is built at most once per region and connection, and only
+// when such a resource is asked for, so a region with thousands of hand-made
+// queues costs one DescribeStacks listing plus one ListStackResources call per
+// stack instead of one call per queue. A build that fails is retried by the
+// next caller (see cfnPhysicalIdIndexFor).
+type cfnPhysicalIdIndex struct {
+	once   sync.Once
+	err    error
+	owners map[string]string // cfnOwnerKey(resource type, physical id) -> stack id
+	stacks map[string]cf_types.Stack
+}
+
+// cfnPhysicalIdIndexMu guards reading and replacing the index's cache slot. It
+// is held only for those map operations, never while the index is built.
+var cfnPhysicalIdIndexMu sync.Mutex
+
+func cfnOwnerKey(resourceType, physicalId string) string {
+	return resourceType + "\x00" + physicalId
+}
+
+// buildCfnPhysicalIdIndex lists every stack in the region and the resources of
+// each. Missing access to the stack listing leaves the index empty; missing
+// access to one stack's resources skips that stack.
+func buildCfnPhysicalIdIndex(ctx context.Context, svc cfnStackLister) (map[string]string, map[string]cf_types.Stack, error) {
+	owners := map[string]string{}
+	stacks := map[string]cf_types.Stack{}
+
+	var nextToken *string
+	for {
+		resp, err := svc.DescribeStacks(ctx, &cloudformation.DescribeStacksInput{NextToken: nextToken})
+		if err != nil {
+			if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+				return owners, stacks, nil
+			}
+			return nil, nil, err
+		}
+		for _, s := range resp.Stacks {
+			if s.StackId != nil {
+				stacks[*s.StackId] = s
+			}
+		}
+		if resp.NextToken == nil {
+			break
+		}
+		nextToken = resp.NextToken
+	}
+
+	for stackId := range stacks {
+		id := stackId
+		var token *string
+		for {
+			resp, err := svc.ListStackResources(ctx, &cloudformation.ListStackResourcesInput{StackName: &id, NextToken: token})
+			if err != nil {
+				if Is400AccessDeniedError(err) {
+					break
+				}
+				var oe interface{ ErrorCode() string }
+				if errors.As(err, &oe) && oe.ErrorCode() == "ValidationError" {
+					// The stack was deleted after it was listed.
+					break
+				}
+				return nil, nil, err
+			}
+			for _, r := range resp.StackResourceSummaries {
+				if r.ResourceType == nil || r.PhysicalResourceId == nil || *r.PhysicalResourceId == "" {
+					continue
+				}
+				owners[cfnOwnerKey(*r.ResourceType, *r.PhysicalResourceId)] = id
+			}
+			if resp.NextToken == nil {
+				break
+			}
+			token = resp.NextToken
 		}
 	}
-	return ""
+	return owners, stacks, nil
+}
+
+// cfnValueCache is the part of the connection's value cache the index uses.
+type cfnValueCache interface {
+	GetCachedValue(key string) (any, bool)
+	SetCachedValue(key string, val any)
+}
+
+// cfnPhysicalIdIndexFor returns the region's index from the cache, building it
+// on first use. Callers that arrive while it is being built wait for that build
+// instead of starting another. A failed build is not kept: its callers get the
+// error, and the slot is replaced so the next caller builds again, so one
+// throttled ListStackResources call does not fail every later lookup in the
+// region for the rest of the scan.
+func cfnPhysicalIdIndexFor(cache cfnValueCache, key string, build func() (map[string]string, map[string]cf_types.Stack, error)) (*cfnPhysicalIdIndex, error) {
+	cfnPhysicalIdIndexMu.Lock()
+	var idx *cfnPhysicalIdIndex
+	if v, ok := cache.GetCachedValue(key); ok {
+		idx = v.(*cfnPhysicalIdIndex)
+	} else {
+		idx = &cfnPhysicalIdIndex{}
+		cache.SetCachedValue(key, idx)
+	}
+	cfnPhysicalIdIndexMu.Unlock()
+
+	idx.once.Do(func() {
+		idx.owners, idx.stacks, idx.err = build()
+	})
+	if idx.err != nil {
+		cfnPhysicalIdIndexMu.Lock()
+		if v, ok := cache.GetCachedValue(key); ok && v == idx {
+			cache.SetCachedValue(key, &cfnPhysicalIdIndex{})
+		}
+		cfnPhysicalIdIndexMu.Unlock()
+		return nil, idx.err
+	}
+	return idx, nil
+}
+
+// cloudformationStackForPhysicalId returns the stack that created the resource
+// of the given CloudFormation type and physical id (the value Ref returns for
+// that type), or nil when no stack in the region did.
+func cloudformationStackForPhysicalId(runtime *plugin.Runtime, region, resourceType, physicalId string) (*cf_types.Stack, error) {
+	if physicalId == "" || region == "" {
+		return nil, nil
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	idx, err := cfnPhysicalIdIndexFor(conn, "cfnPhysicalIdIndex/"+region, func() (map[string]string, map[string]cf_types.Stack, error) {
+		return buildCfnPhysicalIdIndex(context.Background(), conn.CloudFormation(region))
+	})
+	if err != nil {
+		return nil, err
+	}
+	stackId, ok := idx.owners[cfnOwnerKey(resourceType, physicalId)]
+	if !ok {
+		return nil, nil
+	}
+	stack, ok := idx.stacks[stackId]
+	if !ok {
+		return nil, nil
+	}
+	return &stack, nil
 }
