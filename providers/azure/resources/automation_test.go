@@ -38,6 +38,26 @@ func TestDecodeAutomationAccountDetail(t *testing.T) {
 		assert.Empty(t, keyVaultKeyURI(d.Properties.Encryption.KeyVaultProperties.KeyvaultURI, "", ""))
 	})
 
+	t.Run("sku comes from the GET", func(t *testing.T) {
+		// Measured: GET automationAccounts/aa-keep?api-version=2023-11-01,
+		// centralus, 2026-12-12. The list call returns no properties.sku for
+		// the same account.
+		d, err := decodeAutomationAccountDetail([]byte(`{"properties":{"sku":{"capacity":null,"family":null,"name":"Basic"},"state":"Ok"}}`))
+		require.NoError(t, err)
+		require.NotNil(t, d.Properties.SKU)
+		require.NotNil(t, d.Properties.SKU.Name)
+		assert.Equal(t, "Basic", string(*d.Properties.SKU.Name))
+		assert.Nil(t, d.Properties.SKU.Family)
+		assert.Nil(t, d.Properties.SKU.Capacity)
+	})
+
+	t.Run("no sku", func(t *testing.T) {
+		// Synthetic: a body without a sku block; no target showed this.
+		d, err := decodeAutomationAccountDetail([]byte(`{"properties":{"state":"Ok"}}`))
+		require.NoError(t, err)
+		assert.Nil(t, d.Properties.SKU)
+	})
+
 	t.Run("malformed body", func(t *testing.T) {
 		// Synthetic.
 		_, err := decodeAutomationAccountDetail([]byte(`{"properties":`))

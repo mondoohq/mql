@@ -24278,9 +24278,9 @@ azure.subscription.automationService.account @defaults("id name location publicN
   //
   // Deprecated in favor of skuData, which carries the SKU members as
   // typed fields.
-  sku @maturity("deprecated") @replaced_by("azure.subscription.automationService.account.skuData") dict
+  sku() @maturity("deprecated") @replaced_by("azure.subscription.automationService.account.skuData") dict
   // Billable SKU the resource is provisioned at
-  skuData azure.subscription.resourceSku
+  skuData() azure.subscription.resourceSku
   // Managed identity configuration
   //
   // Deprecated in favor of resourceIdentity, which carries the managed
