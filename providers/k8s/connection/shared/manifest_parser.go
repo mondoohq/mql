@@ -517,6 +517,7 @@ func RepositoryPath(root, path string) string {
 // (providers/iac/connection.DefaultIgnore); dist and target are left out here,
 // because rendered manifests are commonly written to them.
 var skippedManifestDirs = map[string]bool{
+	".aws-sam":          true,
 	".git":              true,
 	".terraform":        true,
 	".terragrunt-cache": true,
