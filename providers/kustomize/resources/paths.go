@@ -5,6 +5,7 @@ package resources
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -39,4 +40,31 @@ func resolveContainedPath(baseDir, rel string) (string, bool) {
 		return "", false
 	}
 	return target, true
+}
+
+// isRemoteFile reports whether a file reference is a URL. krusty downloads
+// http and https URLs; any other scheme is no local path either.
+func isRemoteFile(ref string) bool {
+	return strings.Contains(ref, "://")
+}
+
+// scpUserPrefix matches the user part of an SCP-style git URL such as
+// git@example.com:org/repo, as krusty's git URL parser does.
+var scpUserPrefix = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]*@`)
+
+// isRemoteRoot reports whether a resource or component reference is one
+// krusty may treat as a git repository to clone. It covers every form
+// krusty's git URL parser can accept: a URL scheme, the "git::" prefix, an
+// SCP-style user@host, or a github.com host without a scheme. Kustomize tries
+// this parse before it looks for a local directory, so a local path in one of
+// these forms is cloned too.
+func isRemoteRoot(ref string) bool {
+	if isRemoteFile(ref) {
+		return true
+	}
+	lower := strings.ToLower(ref)
+	return strings.HasPrefix(lower, "git::") ||
+		strings.HasPrefix(lower, "github.com/") ||
+		strings.HasPrefix(lower, "github.com:") ||
+		scpUserPrefix.MatchString(ref)
 }

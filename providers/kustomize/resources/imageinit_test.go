@@ -7,7 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -111,4 +114,40 @@ func TestInitKustomizeImageRequiresName(t *testing.T) {
 			assert.Contains(t, err.Error(), `requires a "name"`)
 		})
 	}
+}
+
+// Synthetic: in a scan of a cloned repository, the image reached through
+// kustomize.image(name: ...) and the same image listed by the
+// kustomization's images field are one resource.
+func TestInitKustomizeImageMatchesImagesListInClonedRepo(t *testing.T) {
+	repoDir := t.TempDir()
+	overlay := filepath.Join(repoDir, "overlays", "prod")
+	require.NoError(t, os.MkdirAll(overlay, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(overlay, "kustomization.yaml"), []byte(imagesKustomization), 0o600))
+	repo, err := git.PlainInit(repoDir, false)
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	require.NoError(t, wt.AddWithOptions(&git.AddOptions{All: true}))
+	_, err = wt.Commit("seed", &git.CommitOptions{Author: &object.Signature{Name: "test", Email: "test@example.com", When: time.Unix(0, 0)}})
+	require.NoError(t, err)
+
+	conn, err := connection.NewKustomizeConnection(1, &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{"http-url": "file://" + repoDir, "path": "overlays/prod"},
+	}}}, &inventory.Config{})
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	require.Len(t, conn.Kustomizations(), 1)
+	require.NotEqual(t, conn.Kustomizations()[0].Path, conn.Kustomizations()[0].Dir)
+	rt := plugin.NewRuntime(conn, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+
+	k, err := newMqlKustomization(rt, conn.Kustomizations()[0])
+	require.NoError(t, err)
+	listed, err := k.images()
+	require.NoError(t, err)
+	require.Len(t, listed, 2)
+
+	res, err := NewResource(rt, "kustomize.image", map[string]*llx.RawData{"name": llx.StringData("nginx")})
+	require.NoError(t, err)
+	assert.Equal(t, listed[0].(*mqlKustomizeImage).MqlID(), res.(*mqlKustomizeImage).MqlID())
 }

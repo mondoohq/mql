@@ -73,6 +73,10 @@ type mqlKustomizePatchInternal struct {
 // patch file (with a warning from newMqlKustomizePatch) rather than dumping the
 // filename into `content` as though it were a patch body.
 func strategicMergePatchEntry(kustPath, entry string) kustomizeTypes.Patch {
+	// A URL is a path; an inline body has spaces, braces or line breaks.
+	if !strings.ContainsAny(entry, " \t\n{") && isRemoteFile(entry) {
+		return kustomizeTypes.Patch{Path: entry}
+	}
 	if fi, err := os.Stat(filepath.Join(kustPath, entry)); err == nil && !fi.IsDir() {
 		return kustomizeTypes.Patch{Path: entry}
 	}
@@ -110,7 +114,9 @@ func newMqlKustomizePatch(runtime *plugin.Runtime, kustPath string, index int, p
 	// the `content` field rather than an empty string.
 	raw := []byte(p.Patch)
 	content := p.Patch
-	if len(raw) == 0 && p.Path != "" {
+	// A remote patch is reported by its path alone: it is not fetched during
+	// a scan, and the render refuses it.
+	if len(raw) == 0 && p.Path != "" && !isRemoteFile(p.Path) {
 		// Best-effort read; a missing/unreadable file falls back to
 		// strategic-merge with no operations rather than failing the audit.
 		// The read is constrained to the kustomization directory so a

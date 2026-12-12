@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -375,4 +376,22 @@ func TestRenderedImagesBuildFailure(t *testing.T) {
 	images, err := k.renderedImages()
 	require.Error(t, err)
 	assert.Nil(t, images)
+}
+
+// Synthetic: a ConfigMap whose data has an unquoted integer key. krusty
+// hands its output over as JSON-derived YAML, so the key reads as a string
+// and the resource is created.
+func TestRenderKustomization_IntegerMapKeys(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "kustomization.yaml"), []byte("resources:\n  - cm.yaml\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cm.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: errors\ndata:\n  404: not found\n"), 0o600))
+
+	rendered, err := renderKustomization(dir, filepath.Join(t.TempDir(), "helm"))
+	require.NoError(t, err)
+	require.Len(t, rendered, 1)
+	assert.Equal(t, map[string]any{"404": "not found"}, rendered[0]["data"])
+
+	res, err := newMqlKustomizeResource(newTestRuntime(), dir, 0, rendered[0])
+	require.NoError(t, err)
+	assert.Equal(t, "errors", res.Name.Data)
 }
