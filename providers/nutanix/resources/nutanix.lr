@@ -15,8 +15,20 @@ option root = "nutanix"
 // up those clusters, and the virtual machines running on them, along with disk
 // images, IAM (users, groups, roles, authorization policies, directory
 // services, SAML identity providers), networking (VPCs, subnets, floating
-// IPs), and storage (containers, volume groups).
+// IPs), and storage (containers, volume groups). The `endpoint` field is the
+// Prism Central address and `prismCentral` is the Prism Central cluster record.
 nutanix @root {
+  // Prism Central address
+  //
+  // Hostname or IP address of the Prism Central instance this connection
+  // queries, as given with `--endpoint`.
+  endpoint() string
+  // Prism Central cluster record
+  //
+  // Cluster entry whose functions include PRISM_CENTRAL, carrying the Prism
+  // Central version, network addresses, and remote-support and Pulse
+  // settings. Null when the API lists no such cluster.
+  prismCentral() nutanix.cluster
   // Clusters registered with this Prism Central instance
   clusters() []nutanix.cluster
   // Hypervisor hosts across all registered clusters
@@ -119,6 +131,11 @@ private nutanix.cluster @defaults("name version nodeCount") {
   isRemoteSupportEnabled bool
   // Whether Pulse telemetry is enabled
   pulseEnabled bool
+  // Pulse PII scrubbing level
+  //
+  // One of DEFAULT or ALL. ALL scrubs all personally identifiable information
+  // from the telemetry Pulse sends to Nutanix.
+  pulsePiiScrubbingLevel string
   // Cluster incarnation ID
   incarnationId int
   // Backup eligibility score for domain-manager backups
@@ -142,6 +159,23 @@ private nutanix.cluster @defaults("name version nodeCount") {
   nodes() []nutanix.cluster.node
   // Storage containers on the cluster
   storageContainers() []nutanix.storage.container
+  // Prism Central instance that manages the cluster
+  //
+  // Null on the Prism Central cluster record itself, and when the API lists
+  // no Prism Central cluster.
+  prismCentral() nutanix.cluster
+  // Whether the SNMP agent is enabled on the cluster
+  snmpEnabled() bool
+  // SNMP agent transports
+  //
+  // Protocol and port the SNMP agent listens on. Each entry carries protocol
+  // (UDP, UDP6, TCP, or TCP6) and port.
+  snmpTransports() []dict
+  // SNMPv3 users
+  //
+  // Each entry carries username, authType (MD5 or SHA), and privType (DES or
+  // AES). Authentication and privacy keys are not included.
+  snmpUsers() []dict
 }
 
 // Nutanix cluster network configuration
@@ -185,6 +219,34 @@ private nutanix.cluster.networkConfig @defaults("externalAddress fqdn") {
   //
   // Each entry carries name, ipAddress, port, username, and proxyTypes.
   httpProxies []dict
+  // Targets exempted from the HTTP proxy
+  //
+  // Each entry carries target and targetType (IPV4_ADDRESS, IPV6_ADDRESS,
+  // IPV4_NETWORK_MASK, DOMAIN_NAME_SUFFIX, or HOST_NAME).
+  httpProxyExemptions []dict
+  // SMTP server address (IP or FQDN)
+  smtpServerAddress string
+  // SMTP server port
+  smtpServerPort int
+  // Whether backplane network segmentation is enabled
+  //
+  // Segmentation moves CVM-to-CVM storage traffic onto a separate backplane
+  // network, isolated from the management network.
+  backplaneSegmentationEnabled bool
+  // Backplane network subnet address
+  backplaneSubnet string
+  // Backplane network netmask
+  backplaneNetmask string
+  // VLAN ID of the backplane network
+  backplaneVlanTag int
+  // Type of the external management server the cluster is registered with
+  //
+  // VCENTER for ESXi clusters managed by vCenter; empty when none is set.
+  managementServerType string
+  // IP address of the external management server
+  managementServerAddress string
+  // Whether the cluster is registered with the external management server
+  managementServerRegistered bool
 }
 
 // Nutanix cluster fault-tolerance state
@@ -328,6 +390,10 @@ private nutanix.host @defaults("name cpuModel hypervisorType") {
   ipmi() nutanix.host.ipmiInfo
   // Physical disks attached to the host
   disks() []nutanix.host.disk
+  // Prism Central instance that manages the host's cluster
+  //
+  // Null when the API lists no Prism Central cluster.
+  prismCentral() nutanix.cluster
 }
 
 // Controller VM running on a Nutanix host
