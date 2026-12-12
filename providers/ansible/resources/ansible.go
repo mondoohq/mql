@@ -8,14 +8,17 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/ansible/connection"
 	"go.mondoo.com/mql/providers/ansible/play"
+	"go.mondoo.com/mql/providers/ansible/project"
 	"go.mondoo.com/mql/types"
 )
 
@@ -53,7 +56,7 @@ func newMqlAnsiblePlay(runtime *plugin.Runtime, id, baseDir string, p *play.Play
 		"becomeFlags":       llx.StringData(p.BecomeFlags),
 		"serial":            dictData(p.Serial),
 		"strategy":          llx.StringData(p.Strategy),
-		"maxFailPercentage": llx.IntData(p.MaxFailPercentageValue()),
+		"maxFailPercentage": maxFailPercentageData(p),
 		"ignoreUnreachable": flagData(p.IgnoreUnreachable),
 		"anyErrorsFatal":    flagData(p.AnyErrorsFatal),
 		"gatherFacts":       llx.StringData(p.GatherFacts),
@@ -64,6 +67,7 @@ func newMqlAnsiblePlay(runtime *plugin.Runtime, id, baseDir string, p *play.Play
 		"varsPrompt":        llx.ArrayData(dictSlice(p.VarsPrompt), types.Dict),
 		"environment":       environmentData(p.Environment),
 		"collections":       llx.ArrayData(convert.SliceAnyToInterface(p.Collections), types.String),
+		"importPlaybook":    llx.StringData(p.ImportPlaybook),
 	})
 	if err != nil {
 		return nil, err
@@ -77,6 +81,34 @@ func newMqlAnsiblePlay(runtime *plugin.Runtime, id, baseDir string, p *play.Play
 type mqlAnsiblePlayInternal struct {
 	play    *play.Play
 	baseDir string
+}
+
+// maxFailPercentageData returns the play's max_fail_percentage, null when the
+// play sets none (Ansible then applies no limit) or sets a value that is not
+// a number.
+func maxFailPercentageData(p *play.Play) *llx.RawData {
+	v, ok := p.MaxFailPercentageValue()
+	if !ok {
+		return &llx.RawData{Type: types.Int}
+	}
+	return llx.IntData(v)
+}
+
+// importedPlaybook resolves a play-level import_playbook to the parsed
+// playbook, relative to the importing playbook's directory.
+func (r *mqlAnsiblePlay) importedPlaybook() (*mqlAnsiblePlaybook, error) {
+	ref := ""
+	if r.play != nil {
+		ref = r.play.ImportPlaybook
+	}
+	pb, err := resolveImportedPlaybook(r.MqlRuntime, []string{r.baseDir}, ref)
+	if err != nil {
+		return nil, err
+	}
+	if pb == nil {
+		r.ImportedPlaybook.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return pb, nil
 }
 
 // roleApplications exposes how the play applies each role — the application
@@ -167,7 +199,7 @@ func (r *mqlAnsiblePlay) handlers() ([]any, error) {
 	return newMqlAnsibleHandlers(r.MqlRuntime, r.MqlID(), r.play.Handlers)
 }
 
-func newMqlAnsibleTask(runtime *plugin.Runtime, id, baseDir string, task *play.Task) (*mqlAnsibleTask, error) {
+func newMqlAnsibleTask(runtime *plugin.Runtime, id string, searchDirs []string, task *play.Task) (*mqlAnsibleTask, error) {
 	res, err := CreateResource(runtime, "ansible.task", map[string]*llx.RawData{
 		"__id":            llx.StringData(id),
 		"name":            llx.StringData(task.Name),
@@ -200,15 +232,18 @@ func newMqlAnsibleTask(runtime *plugin.Runtime, id, baseDir string, task *play.T
 	}
 	mqlTask := res.(*mqlAnsibleTask)
 	mqlTask.task = task
-	mqlTask.baseDir = baseDir
+	mqlTask.searchDirs = searchDirs
 	return mqlTask, nil
 }
 
-func newMqlAnsibleTasks(runtime *plugin.Runtime, parentID, group, baseDir string, tasks []*play.Task) ([]any, error) {
+// newMqlAnsibleTasks creates the task resources of one task list. searchDirs
+// are the directories a relative include/import path in these tasks is
+// looked up in, most specific first.
+func newMqlAnsibleTasks(runtime *plugin.Runtime, parentID, group string, searchDirs []string, tasks []*play.Task) ([]any, error) {
 	mqlTasks := make([]any, 0, len(tasks))
 	for i, t := range tasks {
 		id := parentID + "/" + group + "[" + strconv.Itoa(i) + "]"
-		mqlTask, err := newMqlAnsibleTask(runtime, id, baseDir, t)
+		mqlTask, err := newMqlAnsibleTask(runtime, id, searchDirs, t)
 		if err != nil {
 			return nil, err
 		}
@@ -218,8 +253,11 @@ func newMqlAnsibleTasks(runtime *plugin.Runtime, parentID, group, baseDir string
 }
 
 type mqlAnsibleTaskInternal struct {
-	task    *play.Task
-	baseDir string
+	task *play.Task
+	// searchDirs are the directories a relative include/import path is
+	// looked up in, in order: the including file's directory first, then the
+	// role's tasks directory or the playbook's directory.
+	searchDirs []string
 }
 
 func (r *mqlAnsibleTask) module() (string, error) {
@@ -240,98 +278,110 @@ func (r *mqlAnsiblePlay) preTasks() ([]any, error) {
 	if r.play == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "preTasks", r.baseDir, r.play.PreTasks)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "preTasks", []string{r.baseDir}, r.play.PreTasks)
 }
 
 func (r *mqlAnsiblePlay) tasks() ([]any, error) {
 	if r.play == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "tasks", r.baseDir, r.play.Tasks)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "tasks", []string{r.baseDir}, r.play.Tasks)
 }
 
 func (r *mqlAnsiblePlay) postTasks() ([]any, error) {
 	if r.play == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "postTasks", r.baseDir, r.play.PostTasks)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "postTasks", []string{r.baseDir}, r.play.PostTasks)
 }
 
 func (r *mqlAnsibleTask) block() ([]any, error) {
 	if r.task == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "block", r.baseDir, r.task.Block)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "block", r.searchDirs, r.task.Block)
 }
 
 func (r *mqlAnsibleTask) rescue() ([]any, error) {
 	if r.task == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "rescue", r.baseDir, r.task.Rescue)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "rescue", r.searchDirs, r.task.Rescue)
 }
 
 func (r *mqlAnsibleTask) always() ([]any, error) {
 	if r.task == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "always", r.baseDir, r.task.Always)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "always", r.searchDirs, r.task.Always)
 }
 
 // importedTasks resolves a literal import_tasks / include_tasks reference to the
-// parsed tasks of the target file. A Jinja2-templated or unresolvable path
-// yields an empty list; the raw string fields remain authoritative.
+// parsed tasks of the target file. A Jinja2-templated, missing or escaping path
+// yields an empty list; the raw string fields remain authoritative. A target
+// that exists but does not decode is a MalformedData error.
 func (r *mqlAnsibleTask) importedTasks() ([]any, error) {
 	if r.task == nil {
 		return []any{}, nil
 	}
 	ref := firstNonEmpty(string(r.task.ImportTasks), string(r.task.IncludeTasks))
-	path := r.resolveRef(ref)
+	path := resolveRefPath(r.searchDirs, ansibleAnalysisRoot(r.MqlRuntime), ref)
 	if path == "" {
 		return []any{}, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return []any{}, nil
+		return nil, err
 	}
 	tasks, err := play.DecodeTaskList(data)
 	if err != nil {
-		return []any{}, nil
+		return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", path, err))
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "importedTasks", filepath.Dir(path), tasks)
+	// Ansible looks a nested include up relative to this file first, then
+	// where the including task looked.
+	dirs := append([]string{filepath.Dir(path)}, r.searchDirs...)
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "importedTasks", compactDirs(dirs), tasks)
 }
 
 // importedPlaybook resolves a literal import_playbook / include_playbook
-// reference to the parsed playbook. A Jinja2-templated or unresolvable path
-// yields null.
+// reference to the parsed playbook. A Jinja2-templated, missing or escaping
+// path yields null; a target that does not decode is a MalformedData error.
 func (r *mqlAnsibleTask) importedPlaybook() (*mqlAnsiblePlaybook, error) {
-	if r.task == nil {
-		r.ImportedPlaybook.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+	ref := ""
+	var dirs []string
+	if r.task != nil {
+		ref = firstNonEmpty(r.task.ImportPlaybook, r.task.IncludePlaybook)
+		if len(r.searchDirs) > 0 {
+			dirs = r.searchDirs[:1]
+		}
 	}
-	ref := firstNonEmpty(r.task.ImportPlaybook, r.task.IncludePlaybook)
-	path := r.resolveRef(ref)
-	if path == "" {
+	pb, err := resolveImportedPlaybook(r.MqlRuntime, dirs, ref)
+	if err != nil {
+		return nil, err
+	}
+	if pb == nil {
 		r.ImportedPlaybook.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return pb, nil
+}
+
+// resolveImportedPlaybook reads the playbook a literal import reference names.
+// It returns nil, nil when there is nothing to follow: no reference, a
+// template, or a path that is missing or leaves the analysis root.
+func resolveImportedPlaybook(runtime *plugin.Runtime, searchDirs []string, ref string) (*mqlAnsiblePlaybook, error) {
+	path := resolveRefPath(searchDirs, ansibleAnalysisRoot(runtime), ref)
+	if path == "" {
 		return nil, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		r.ImportedPlaybook.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, err
 	}
 	playbook, err := play.DecodePlaybook(data)
 	if err != nil {
-		r.ImportedPlaybook.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", path, err))
 	}
-	return newMqlAnsiblePlaybook(r.MqlRuntime, path, playbook)
-}
-
-// resolveRef resolves a literal include/import reference to an absolute file
-// path, contained within the analysis root.
-func (r *mqlAnsibleTask) resolveRef(ref string) string {
-	return resolveRefPath(r.baseDir, ansibleAnalysisRoot(r.MqlRuntime), ref)
+	return newMqlAnsiblePlaybook(runtime, path, playbook)
 }
 
 // ansibleAnalysisRoot is the directory that include/import resolution is
@@ -345,27 +395,45 @@ func ansibleAnalysisRoot(runtime *plugin.Runtime) string {
 	return conn.BaseDir()
 }
 
-// resolveRefPath turns a literal include/import reference into an absolute file
-// path confined to root. It returns "" for a reference that is empty, a Jinja2
-// expression (which a static analyzer cannot follow), an absolute path, or any
-// path that escapes root via `..` — preventing a crafted playbook from reading
-// arbitrary files on the host (for example `import_tasks: /etc/shadow`).
-func resolveRefPath(baseDir, root, ref string) string {
+// resolveRefPath turns a literal include/import reference into the absolute
+// path of an existing regular file, looking it up in each of searchDirs in
+// order. It returns "" for a reference that is empty, a Jinja2 expression
+// (which a static analyzer cannot follow) or an absolute path, and skips any
+// candidate whose real path, with symlinks resolved, leaves root. That keeps a
+// crafted playbook from reading arbitrary files on the host (for example
+// `import_tasks: /etc/shadow` or a symlink pointing there).
+func resolveRefPath(searchDirs []string, root, ref string) string {
 	if ref == "" || root == "" || strings.Contains(ref, "{{") || filepath.IsAbs(ref) {
 		return ""
 	}
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		return ""
+	for _, dir := range searchDirs {
+		if dir == "" {
+			continue
+		}
+		abs, err := filepath.Abs(filepath.Join(dir, ref))
+		if err != nil {
+			continue
+		}
+		fi, err := os.Stat(abs)
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if project.WithinRoot(root, abs) {
+			return abs
+		}
 	}
-	abs, err := filepath.Abs(filepath.Join(baseDir, ref))
-	if err != nil {
-		return ""
+	return ""
+}
+
+// compactDirs drops repeated directories, keeping the first occurrence.
+func compactDirs(dirs []string) []string {
+	out := make([]string, 0, len(dirs))
+	for _, d := range dirs {
+		if !slices.Contains(out, d) {
+			out = append(out, d)
+		}
 	}
-	if abs != absRoot && !strings.HasPrefix(abs, absRoot+string(os.PathSeparator)) {
-		return ""
-	}
-	return abs
+	return out
 }
 
 func firstNonEmpty(values ...string) string {
@@ -447,6 +515,14 @@ func normalizeDict(v any) any {
 		return int64(x)
 	case float32:
 		return float64(x)
+	case time.Time:
+		// yaml.v3 decodes an explicitly tagged !!timestamp into time.Time,
+		// which the dict conversion rejects. A date without a time of day
+		// keeps its date-only form.
+		if x.Equal(time.Date(x.Year(), x.Month(), x.Day(), 0, 0, 0, 0, time.UTC)) {
+			return x.Format(time.DateOnly)
+		}
+		return x.Format(time.RFC3339Nano)
 	case []any:
 		out := make([]any, len(x))
 		for i := range x {

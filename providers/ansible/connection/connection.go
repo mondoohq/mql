@@ -116,7 +116,9 @@ func loadPlaybookFile(path string) (play.Playbook, error) {
 		// a statement about what the file is. YAML that does not parse at all
 		// is a file that is meant to be one of ours and is broken, which stays
 		// a reported error.
-		if !isYAML(data) {
+		// A list of plays with one defect (a duplicate key, a keyword of the
+		// wrong shape) is a broken playbook too, not a foreign file.
+		if !isYAML(data) || project.LooksLikePlaybook(data) {
 			return nil, fmt.Errorf("ansible: cannot decode playbook %q: %w", path, err)
 		}
 		return nil, fmt.Errorf("ansible: %s is not a playbook: %v: %w", path, err, plugin.ErrNoMatch)

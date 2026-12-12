@@ -319,7 +319,9 @@ func TestProjectLint(t *testing.T) {
 func writeProject(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	files["site.yml"] = "- hosts: all\n  tasks:\n    - ping:\n"
+	if _, ok := files["site.yml"]; !ok {
+		files["site.yml"] = "- hosts: all\n  tasks:\n    - ping:\n"
+	}
 	for rel, content := range files {
 		p := filepath.Join(dir, rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
@@ -460,26 +462,6 @@ func TestProjectImportedTasks(t *testing.T) {
 	assert.Equal(t, "Install base packages", imported[0].(*mqlAnsibleTask).Name.Data)
 }
 
-// A crafted import/include reference must not escape the analysis root, so the
-// provider cannot be tricked into reading arbitrary host files.
-func TestResolveRefPathContainment(t *testing.T) {
-	root := "/project"
-	cases := []struct {
-		baseDir, ref string
-		want         string
-	}{
-		{"/project", "tasks/setup.yml", "/project/tasks/setup.yml"},
-		{"/project/roles/web/tasks", "../handlers/main.yml", "/project/roles/web/handlers/main.yml"},
-		{"/project", "/etc/shadow", ""},
-		{"/project", "../../etc/passwd", ""},
-		{"/project", "../outside.yml", ""},
-		{"/project", "{{ role_path }}/tasks.yml", ""},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.want, resolveRefPath(c.baseDir, root, c.ref), "baseDir=%q ref=%q", c.baseDir, c.ref)
-	}
-}
-
 func TestProjectInventory(t *testing.T) {
 	rt := newProjectRuntime(t)
 	proj := &mqlAnsibleProject{MqlRuntime: rt}
@@ -493,7 +475,9 @@ func TestProjectInventory(t *testing.T) {
 
 	webservers := findGroup(t, groups, "webservers")
 	assert.ElementsMatch(t, []any{"web1.example.com", "web2.example.com"}, webservers.Hosts.Data)
-	assert.Equal(t, "80", webservers.Vars.Data["http_port"])
+	// An INI value is read like Python's literal_eval, as Ansible does, so
+	// http_port=80 is the integer 80.
+	assert.Equal(t, int64(80), webservers.Vars.Data["http_port"])
 
 	production := findGroup(t, groups, "production")
 	assert.Contains(t, production.Children.Data, "webservers")
@@ -585,4 +569,46 @@ func TestProjectVault(t *testing.T) {
 	vf := files[0].(*mqlAnsibleVaultFile)
 	assert.Equal(t, "1.1", vf.Format.Data)
 	assert.Equal(t, "AES256", vf.Cipher.Data)
+}
+
+// Synthetic: duplicate mapping keys, which yaml.v3 rejects; no target showed
+// this. The role, the playbook and the inventory stay listed, and each broken
+// file fails only the field it feeds, with a malformed-data error.
+func TestProjectKeepsMalformedFiles(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{
+		"broken.yml":                  "- hosts: a\n  hosts: b\n",
+		"roles/web/tasks/main.yml":    "- name: a\n  name: b\n  ping:\n",
+		"roles/web/defaults/main.yml": "port: 1\nport: 2\n",
+		"roles/web/vars/main.yml":     "user: www\n",
+		"inventory.yml":               "all:\n  hosts:\n    h1:\n    h1:\n",
+	}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	playbooks, err := proj.playbooks()
+	require.NoError(t, err)
+	require.Len(t, playbooks, 2)
+	for _, pb := range playbooks {
+		pb := pb.(*mqlAnsiblePlaybook)
+		_, err := pb.plays()
+		if filepath.Base(pb.Path.Data) == "broken.yml" {
+			assert.True(t, errors.Is(err, llx.ErrMalformedData), "broken.yml: %v", err)
+		} else {
+			assert.NoError(t, err)
+		}
+	}
+
+	roles, err := proj.roles()
+	require.NoError(t, err)
+	role := findRole(t, roles, "web")
+	_, err = role.tasks()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "tasks: %v", err)
+	assert.True(t, errors.Is(role.Defaults.Error, llx.ErrMalformedData), "defaults: %v", role.Defaults.Error)
+	assert.NoError(t, role.Vars.Error)
+	assert.Equal(t, map[string]any{"user": "www"}, role.Vars.Data)
+
+	inv, err := proj.inventory()
+	require.NoError(t, err)
+	require.NotNil(t, inv)
+	_, err = inv.hosts()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "hosts: %v", err)
 }

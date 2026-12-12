@@ -49,6 +49,7 @@ func (r *mqlAnsibleProject) playbooks() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlPb.parseErr = pf.Err
 		out = append(out, mqlPb)
 	}
 	return out, nil
@@ -336,6 +337,8 @@ func (r *mqlAnsibleProject) vault() (*mqlAnsibleVault, error) {
 type mqlAnsiblePlaybookInternal struct {
 	playbook play.Playbook
 	baseDir  string
+	// parseErr is set when the file looks like a playbook but does not decode.
+	parseErr error
 }
 
 func newMqlAnsiblePlaybook(runtime *plugin.Runtime, path string, playbook play.Playbook) (*mqlAnsiblePlaybook, error) {
@@ -353,6 +356,9 @@ func newMqlAnsiblePlaybook(runtime *plugin.Runtime, path string, playbook play.P
 }
 
 func (r *mqlAnsiblePlaybook) plays() ([]any, error) {
+	if r.parseErr != nil {
+		return nil, llx.MalformedData(r.parseErr)
+	}
 	return newMqlAnsiblePlays(r.MqlRuntime, r.MqlID()+"/", r.baseDir, r.playbook)
 }
 
@@ -367,8 +373,8 @@ func newMqlAnsibleRole(runtime *plugin.Runtime, role *project.Role) (*mqlAnsible
 		"__id":              llx.StringData(role.Path),
 		"name":              llx.StringData(role.Name),
 		"path":              llx.StringData(role.Path),
-		"defaults":          dictMapData(role.Defaults),
-		"vars":              dictMapData(role.Vars),
+		"defaults":          malformedOr(role.DefaultsErr, types.Map(types.String, types.Dict), func() *llx.RawData { return dictMapData(role.Defaults) }),
+		"vars":              malformedOr(role.VarsErr, types.Map(types.String, types.Dict), func() *llx.RawData { return dictMapData(role.Vars) }),
 		"argumentSpecs":     dictData(role.ArgumentSpecs),
 		"templates":         llx.ArrayData(convert.SliceAnyToInterface(role.Templates), types.String),
 		"files":             llx.ArrayData(convert.SliceAnyToInterface(role.Files), types.String),
@@ -390,17 +396,26 @@ func (r *mqlAnsibleRole) tasks() ([]any, error) {
 	if r.role == nil {
 		return []any{}, nil
 	}
-	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "tasks", filepath.Join(r.role.Path, "tasks"), r.role.Tasks)
+	if r.role.TasksErr != nil {
+		return nil, llx.MalformedData(r.role.TasksErr)
+	}
+	return newMqlAnsibleTasks(r.MqlRuntime, r.MqlID(), "tasks", []string{filepath.Join(r.role.Path, "tasks"), r.role.Path}, r.role.Tasks)
 }
 
 func (r *mqlAnsibleRole) handlers() ([]any, error) {
 	if r.role == nil {
 		return []any{}, nil
 	}
+	if r.role.HandlersErr != nil {
+		return nil, llx.MalformedData(r.role.HandlersErr)
+	}
 	return newMqlAnsibleHandlers(r.MqlRuntime, r.MqlID(), r.role.Handlers)
 }
 
 func (r *mqlAnsibleRole) meta() (*mqlAnsibleRoleMeta, error) {
+	if r.role != nil && r.role.MetaErr != nil {
+		return nil, llx.MalformedData(r.role.MetaErr)
+	}
 	if r.role == nil || r.role.Meta == nil {
 		r.Meta.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
@@ -422,6 +437,9 @@ func (r *mqlAnsibleRole) dependencies() ([]any, error) {
 	proj := ansibleProject(r.MqlRuntime)
 	if proj == nil || r.role == nil {
 		return []any{}, nil
+	}
+	if r.role.MetaErr != nil {
+		return nil, llx.MalformedData(r.role.MetaErr)
 	}
 	return newMqlAnsibleRoleRefs(r.MqlRuntime, proj, r.role.DependencyNames)
 }
@@ -445,12 +463,24 @@ func newMqlAnsibleRoleRefs(runtime *plugin.Runtime, proj *project.Project, names
 	return out, nil
 }
 
+// malformedOr returns a null of type t carrying a MalformedData error when err
+// is set, and the value built by data otherwise.
+func malformedOr(err error, t types.Type, data func() *llx.RawData) *llx.RawData {
+	if err != nil {
+		return &llx.RawData{Type: t, Error: llx.MalformedData(err)}
+	}
+	return data()
+}
+
 // --- ansible.inventory ---
 
 func (r *mqlAnsibleInventory) groups() ([]any, error) {
 	proj := ansibleProject(r.MqlRuntime)
 	if proj == nil || proj.Inventory == nil {
 		return []any{}, nil
+	}
+	if proj.Inventory.Err != nil {
+		return nil, llx.MalformedData(proj.Inventory.Err)
 	}
 	out := make([]any, 0, len(proj.Inventory.Groups))
 	for _, g := range proj.Inventory.Groups {
@@ -473,6 +503,9 @@ func (r *mqlAnsibleInventory) hosts() ([]any, error) {
 	proj := ansibleProject(r.MqlRuntime)
 	if proj == nil || proj.Inventory == nil {
 		return []any{}, nil
+	}
+	if proj.Inventory.Err != nil {
+		return nil, llx.MalformedData(proj.Inventory.Err)
 	}
 	out := make([]any, 0, len(proj.Inventory.Hosts))
 	for _, h := range proj.Inventory.Hosts {
@@ -568,7 +601,7 @@ func (r *mqlAnsibleVault) variables() ([]any, error) {
 	out := make([]any, 0, len(proj.VaultVars))
 	for _, vv := range proj.VaultVars {
 		res, err := CreateResource(r.MqlRuntime, "ansible.vault.variable", map[string]*llx.RawData{
-			"__id":    llx.StringData(vv.Path + "#" + vv.Key),
+			"__id":    llx.StringData(vv.Path + "#" + vv.ID),
 			"key":     llx.StringData(vv.Key),
 			"file":    llx.StringData(vv.Path),
 			"format":  llx.StringData(vv.Format),

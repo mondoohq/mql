@@ -219,26 +219,33 @@ func TestTaskDecoding(t *testing.T) {
 	})
 }
 
+// Synthetic: max_fail_percentage shapes from the playbook keyword docs; no
+// target showed these. Absent or unparseable means Ansible applies no limit,
+// which is not the same as 0 (abort on the first failure).
 func TestMaxFailPercentageValue(t *testing.T) {
 	tests := []struct {
-		name string
-		raw  any
-		want int64
+		name   string
+		raw    any
+		want   int64
+		wantOK bool
 	}{
-		{"absent", nil, 0},
-		{"plain int", 30, 30},
-		{"int64", int64(45), 45},
-		{"float", 33.3, 33},
-		{"percent string", "30%", 30},
-		{"percent string with spaces", " 50 % ", 50},
-		{"bare numeric string", "20", 20},
-		{"empty string", "", 0},
-		{"garbage string", "abc", 0},
+		{"absent", nil, 0, false},
+		{"zero", 0, 0, true},
+		{"plain int", 30, 30, true},
+		{"int64", int64(45), 45, true},
+		{"float", 33.3, 33, true},
+		{"percent string", "30%", 30, true},
+		{"percent string with spaces", " 50 % ", 50, true},
+		{"bare numeric string", "20", 20, true},
+		{"empty string", "", 0, false},
+		{"garbage string", "abc", 0, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &Play{MaxFailPercentage: tt.raw}
-			assert.Equal(t, tt.want, p.MaxFailPercentageValue())
+			got, ok := p.MaxFailPercentageValue()
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -251,7 +258,9 @@ func TestMaxFailPercentagePercentStringDecodes(t *testing.T) {
 	pb, err := DecodePlaybook(data)
 	require.NoError(t, err)
 	require.Len(t, pb, 1)
-	assert.Equal(t, int64(30), pb[0].MaxFailPercentageValue())
+	got, ok := pb[0].MaxFailPercentageValue()
+	assert.True(t, ok)
+	assert.Equal(t, int64(30), got)
 }
 
 // Each case is a keyword shape that Ansible accepts and that a strict Go type
@@ -487,4 +496,153 @@ func TestTolerantKeywordsFollowAliases(t *testing.T) {
 	assert.Equal(t, StringList{"restart nginx", "reload firewall"}, p.Tasks[0].Notify)
 	assert.Equal(t, TagList{"restart nginx", "reload firewall"}, p.Tasks[0].Tags)
 	assert.Equal(t, Condition("(a) and (b)"), p.Tasks[0].When)
+}
+
+// Synthetic: the site.yml shape from the playbook reuse docs; no target showed
+// this. A play that only imports another playbook keeps the reference, in the
+// short and the fully qualified spelling.
+func TestPlayImportPlaybook(t *testing.T) {
+	pb, err := DecodePlaybook([]byte(`
+- import_playbook: web.yml
+- ansible.builtin.import_playbook: db.yml
+- ansible.legacy.import_playbook: lb.yml
+- hosts: all
+  tasks: []
+`))
+	require.NoError(t, err)
+	require.Len(t, pb, 4)
+	assert.Equal(t, "web.yml", pb[0].ImportPlaybook)
+	assert.Equal(t, "db.yml", pb[1].ImportPlaybook)
+	assert.Equal(t, "lb.yml", pb[2].ImportPlaybook)
+	assert.Equal(t, "", pb[3].ImportPlaybook)
+}
+
+// Synthetic: FQCN and ansible.legacy spellings of the include/import keywords;
+// no target showed this. They decode into the same fields as the short names
+// and do not count as the task's module.
+func TestTaskFQCNIncludeKeywords(t *testing.T) {
+	tasks, err := DecodeTaskList([]byte(`
+- ansible.builtin.include_tasks: setup.yml
+- ansible.builtin.import_tasks:
+    file: install.yml
+- ansible.legacy.include_tasks: legacy.yml
+- ansible.builtin.import_playbook: other.yml
+- ansible.builtin.include_role:
+    name: common
+`))
+	require.NoError(t, err)
+	require.Len(t, tasks, 5)
+
+	assert.Equal(t, TaskFile("setup.yml"), tasks[0].IncludeTasks)
+	assert.Equal(t, "", tasks[0].Module())
+	assert.Empty(t, tasks[0].Action)
+
+	assert.Equal(t, TaskFile("install.yml"), tasks[1].ImportTasks)
+	assert.Equal(t, "", tasks[1].Module())
+
+	assert.Equal(t, TaskFile("legacy.yml"), tasks[2].IncludeTasks)
+	assert.Equal(t, "other.yml", tasks[3].ImportPlaybook)
+
+	// include_role is a module, not a keyword with its own field.
+	assert.Equal(t, "ansible.builtin.include_role", tasks[4].Module())
+}
+
+// Synthetic: each case pairs a module with a task keyword that sorts before it
+// alphabetically; no target showed this. The keyword must never be reported
+// as the module.
+func TestTaskModuleSkipsKeywords(t *testing.T) {
+	keywords := []string{
+		"any_errors_fatal: true",
+		"async: 45",
+		"become_exe: sudo",
+		"check_mode: true",
+		"collections: [community.general]",
+		"connection: local",
+		"debugger: on_failed",
+		"delay: 5",
+		"delegate_facts: true",
+		"diff: false",
+		"ignore_unreachable: true",
+		"module_defaults: {}",
+		"poll: 0",
+		"port: 2222",
+		"remote_user: admin",
+		"retries: 3",
+		"throttle: 1",
+		"timeout: 30",
+		"until: result is success",
+		"with_dict: \"{{ users }}\"",
+		"with_fileglob: \"*.conf\"",
+		"with_nested: [[1], [2]]",
+	}
+	for _, kw := range keywords {
+		t.Run(kw, func(t *testing.T) {
+			tasks, err := DecodeTaskList([]byte("- " + kw + "\n  zzz_module:\n    name: nginx\n"))
+			require.NoError(t, err)
+			require.Len(t, tasks, 1)
+			assert.Equal(t, "zzz_module", tasks[0].Module())
+			assert.Equal(t, map[string]any{"name": "nginx"}, tasks[0].ModuleArgs())
+		})
+	}
+}
+
+// Synthetic: the action and local_action shorthands from the task keyword
+// docs; no target showed this.
+func TestTaskActionShorthands(t *testing.T) {
+	tests := []struct {
+		name   string
+		doc    string
+		module string
+		args   any
+	}{
+		{"action string", "- action: copy src=a dest=b\n", "copy", "src=a dest=b"},
+		{"action module only", "- action: ping\n", "ping", nil},
+		{"local_action string", "- local_action: shell echo hi\n", "shell", "echo hi"},
+		{"action mapping", "- action:\n    module: copy\n    src: a\n", "copy", map[string]any{"src": "a"}},
+		{"local_action mapping", "- local_action:\n    module: ansible.builtin.command\n    cmd: uptime\n", "ansible.builtin.command", map[string]any{"cmd": "uptime"}},
+		{"local_action mapping without args", "- local_action:\n    module: ping\n", "ping", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tasks, err := DecodeTaskList([]byte(tt.doc))
+			require.NoError(t, err)
+			require.Len(t, tasks, 1)
+			assert.Equal(t, tt.module, tasks[0].Module())
+			assert.Equal(t, tt.args, tasks[0].ModuleArgs())
+		})
+	}
+}
+
+// Synthetic: role application keywords from the role reuse docs; no target
+// showed this. Keywords that apply to the role's tasks are not role vars.
+func TestRoleApplicationKeywordsAreNotVars(t *testing.T) {
+	pb, err := DecodePlaybook([]byte(`
+- hosts: web
+  roles:
+    - role: app
+      app_port: 8080
+      ignore_errors: true
+      no_log: true
+      environment: {HTTP_PROXY: http://proxy}
+      remote_user: deploy
+      connection: ssh
+      port: 2222
+      run_once: true
+      check_mode: false
+      diff: true
+      any_errors_fatal: true
+      ignore_unreachable: true
+      delegate_to: localhost
+      delegate_facts: true
+      become_exe: sudo
+      module_defaults: {}
+      collections: [community.general]
+      debugger: never
+      throttle: 2
+      timeout: 60
+`))
+	require.NoError(t, err)
+	apps := pb[0].RoleApplications()
+	require.Len(t, apps, 1)
+	assert.Equal(t, map[string]any{"app_port": 8080}, apps[0].Vars)
 }

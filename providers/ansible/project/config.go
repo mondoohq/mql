@@ -52,19 +52,32 @@ func loadConfig(path string) *Config {
 	return cfg
 }
 
-// parseINI parses a standard INI document ([section] headers with key = value
-// lines) into per-section maps. Values are kept as strings. Like Ansible's
-// config parser, a `;` preceded by whitespace starts an inline comment.
+// parseINI parses an INI document the way Python's configparser reads
+// ansible.cfg: [section] headers, options separated from their value by the
+// first `=` or `:`, option names lower-cased (section names keep their case),
+// and a line indented deeper than its option continuing that option's value.
+// Values are kept as strings. A `;` preceded by whitespace starts an inline
+// comment.
 func parseINI(data []byte) map[string]map[string]any {
 	sections := map[string]map[string]any{}
 	current := "default"
 	sections[current] = map[string]any{}
 
+	option := ""
+	optionIndent := 0
 	for raw := range strings.SplitSeq(string(data), "\n") {
+		raw = strings.TrimRight(raw, "\r")
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
+		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
+		if option != "" && indent > optionIndent {
+			prev, _ := sections[current][option].(string)
+			sections[current][option] = prev + "\n" + stripInlineComment(line)
+			continue
+		}
+		option = ""
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			current = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, "["), "]"))
 			if _, ok := sections[current]; !ok {
@@ -72,9 +85,16 @@ func parseINI(data []byte) map[string]map[string]any {
 			}
 			continue
 		}
-		if k, v, ok := splitKV(line, "="); ok {
-			sections[current][k] = stripInlineComment(v)
+		idx := strings.IndexAny(line, "=:")
+		if idx <= 0 {
+			continue
 		}
+		key := strings.ToLower(strings.TrimSpace(line[:idx]))
+		if key == "" {
+			continue
+		}
+		sections[current][key] = stripInlineComment(strings.TrimSpace(line[idx+1:]))
+		option, optionIndent = key, indent
 	}
 
 	// Drop the synthetic default section when nothing preceded the first header.
@@ -184,22 +204,54 @@ func sshOptions(args []string) map[string]string {
 // shell does for plain words and single- or double-quoted strings, which is
 // how Ansible splits ssh_args (shlex).
 func splitShellArgs(s string) []string {
+	return shlexSplit(s, false)
+}
+
+// shlexSplit splits s like Python's shlex.split in POSIX mode: whitespace
+// separates words, single quotes are literal, double quotes allow a backslash
+// before `"` or `\`, and outside quotes a backslash escapes the next
+// character. With comments, a `#` outside quotes ends the line.
+func shlexSplit(s string, comments bool) []string {
 	var args []string
 	var cur strings.Builder
 	inArg := false
 	var quote rune
+	escaped := false
 	for _, r := range s {
 		switch {
-		case quote != 0:
+		case escaped:
+			if quote == '"' && r != '"' && r != '\\' {
+				cur.WriteRune('\\')
+			}
+			cur.WriteRune(r)
+			escaped = false
+		case quote == '\'':
 			if r == quote {
 				quote = 0
 			} else {
 				cur.WriteRune(r)
 			}
+		case quote == '"':
+			switch r {
+			case '"':
+				quote = 0
+			case '\\':
+				escaped = true
+			default:
+				cur.WriteRune(r)
+			}
+		case r == '\\':
+			escaped = true
+			inArg = true
 		case r == '\'' || r == '"':
 			quote = r
 			inArg = true
-		case r == ' ' || r == '\t' || r == '\n':
+		case comments && r == '#':
+			if inArg {
+				args = append(args, cur.String())
+			}
+			return args
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
 			if inArg {
 				args = append(args, cur.String())
 				cur.Reset()

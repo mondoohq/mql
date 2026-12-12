@@ -4,15 +4,18 @@
 package resources
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ansible/connection"
+	"gopkg.in/yaml.v3"
 )
 
 func newTestRuntime(t *testing.T, yaml string) *plugin.Runtime {
@@ -330,4 +333,162 @@ func TestTemplatedFlagsAreNull(t *testing.T) {
 	plain := tasks[1].(*mqlAnsibleTask)
 	assert.False(t, plain.Become.IsNull())
 	assert.Equal(t, true, plain.Become.Data)
+}
+
+// Synthetic: unquoted dates in vars; no target showed this. yaml.v3 decodes
+// them into time.Time, which used to fail the dict conversion of the whole map.
+func TestDictMapDataTimestamps(t *testing.T) {
+	var vars map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("release: 2024-01-15\nat: 2024-01-15T10:00:00.5Z\nname: x\n"), &vars))
+
+	raw := dictMapData(vars)
+	res := raw.Result()
+	assert.Empty(t, res.Error)
+	assert.Equal(t, map[string]any{"release": "2024-01-15", "at": "2024-01-15T10:00:00.5Z", "name": "x"}, raw.Value)
+}
+
+// Synthetic: no target showed this. An absent max_fail_percentage is null
+// (no limit), unlike an explicit 0 (abort on the first failed host).
+func TestMaxFailPercentageNullWhenAbsent(t *testing.T) {
+	rt := newTestRuntime(t, "- hosts: a\n- hosts: b\n  max_fail_percentage: 0\n")
+	plays, err := (&mqlAnsible{MqlRuntime: rt}).plays()
+	require.NoError(t, err)
+	require.Len(t, plays, 2)
+	assert.True(t, plays[0].(*mqlAnsiblePlay).MaxFailPercentage.IsNull())
+	p1 := plays[1].(*mqlAnsiblePlay)
+	assert.False(t, p1.MaxFailPercentage.IsNull())
+	assert.Equal(t, int64(0), p1.MaxFailPercentage.Data)
+}
+
+// Synthetic: no target showed this. A reference is looked up in each search
+// directory in order, and never resolves outside the root: not by an absolute
+// path, not by `..`, not by a symlink, not through a template.
+func TestResolveRefPath(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	write := func(rel string) {
+		p := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("- ping:\n"), 0o600))
+	}
+	write("tasks/setup.yml")
+	write("roles/web/tasks/common.yml")
+	write("roles/web/tasks/sub/common.yml")
+	write("roles/web/handlers/main.yml")
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret.yml"), []byte("x: 1\n"), 0o600))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "secret.yml"), filepath.Join(root, "tasks", "link.yml")))
+
+	sub := filepath.Join(root, "roles/web/tasks/sub")
+	roleTasks := filepath.Join(root, "roles/web/tasks")
+	cases := []struct {
+		dirs []string
+		ref  string
+		want string
+	}{
+		{[]string{root}, "tasks/setup.yml", filepath.Join(root, "tasks/setup.yml")},
+		{[]string{roleTasks}, "../handlers/main.yml", filepath.Join(root, "roles/web/handlers/main.yml")},
+		// The including file's directory wins over the role's tasks dir.
+		{[]string{sub, roleTasks}, "common.yml", filepath.Join(sub, "common.yml")},
+		// A file only in the role's tasks dir is found from a nested include.
+		{[]string{sub, roleTasks}, "../../../../tasks/setup.yml", filepath.Join(root, "tasks/setup.yml")},
+		{[]string{filepath.Join(sub, "x"), roleTasks}, "common.yml", filepath.Join(roleTasks, "common.yml")},
+		{[]string{root}, "missing.yml", ""},
+		{[]string{root}, "/etc/passwd", ""},
+		{[]string{root}, "../outside.yml", ""},
+		{[]string{root}, "tasks/link.yml", ""},
+		{[]string{root}, "{{ role_path }}/tasks.yml", ""},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, resolveRefPath(c.dirs, root, c.ref), "dirs=%q ref=%q", c.dirs, c.ref)
+	}
+}
+
+// Synthetic: the site.yml layout from the playbook reuse docs; no target
+// showed this. A play-level import_playbook resolves to the imported playbook,
+// a missing target is null, and a target that does not decode is an error.
+func TestPlayImportedPlaybook(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{
+		"site.yml":         "- import_playbook: web.yml\n- ansible.builtin.import_playbook: playbooks/db.yml\n- import_playbook: missing.yml\n- import_playbook: bad.txt\n- hosts: all\n",
+		"web.yml":          "- hosts: web\n  tasks:\n    - ping:\n",
+		"playbooks/db.yml": "- hosts: db\n",
+		"bad.txt":          "- hosts: a\n  hosts: b\n",
+	}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+	playbooks, err := proj.playbooks()
+	require.NoError(t, err)
+	var site *mqlAnsiblePlaybook
+	for _, pb := range playbooks {
+		if filepath.Base(pb.(*mqlAnsiblePlaybook).Path.Data) == "site.yml" {
+			site = pb.(*mqlAnsiblePlaybook)
+		}
+	}
+	require.NotNil(t, site)
+	plays, err := site.plays()
+	require.NoError(t, err)
+	require.Len(t, plays, 5)
+
+	web := plays[0].(*mqlAnsiblePlay)
+	assert.Equal(t, "web.yml", web.ImportPlaybook.Data)
+	pb, err := web.importedPlaybook()
+	require.NoError(t, err)
+	require.NotNil(t, pb)
+	webPlays, err := pb.plays()
+	require.NoError(t, err)
+	require.Len(t, webPlays, 1)
+	assert.Equal(t, "web", webPlays[0].(*mqlAnsiblePlay).Hosts.Data)
+
+	db := plays[1].(*mqlAnsiblePlay)
+	assert.Equal(t, "playbooks/db.yml", db.ImportPlaybook.Data)
+	pb, err = db.importedPlaybook()
+	require.NoError(t, err)
+	require.NotNil(t, pb)
+
+	missing := plays[2].(*mqlAnsiblePlay)
+	pb, err = missing.importedPlaybook()
+	require.NoError(t, err)
+	assert.Nil(t, pb)
+	assert.True(t, missing.ImportedPlaybook.IsNull())
+
+	_, err = plays[3].(*mqlAnsiblePlay).importedPlaybook()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "bad.txt: %v", err)
+
+	regular := plays[4].(*mqlAnsiblePlay)
+	assert.Equal(t, "", regular.ImportPlaybook.Data)
+	pb, err = regular.importedPlaybook()
+	require.NoError(t, err)
+	assert.Nil(t, pb)
+}
+
+// Synthetic: a role whose tasks include a file from a subdirectory that in
+// turn includes a sibling of main.yml; no target showed this. Ansible finds
+// that file in the role's tasks directory. A target that does not decode is
+// an error, a missing one an empty list.
+func TestImportedTasksSearchPathAndMalformed(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{
+		"roles/web/tasks/main.yml":   "- include_tasks: sub/a.yml\n- import_tasks: broken.yml\n- include_tasks: nowhere.yml\n",
+		"roles/web/tasks/sub/a.yml":  "- ansible.builtin.include_tasks: common.yml\n",
+		"roles/web/tasks/common.yml": "- name: shared\n  ping:\n",
+		"roles/web/tasks/broken.yml": "- name: a\n  name: b\n",
+	}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+	roles, err := proj.roles()
+	require.NoError(t, err)
+	tasks, err := findRole(t, roles, "web").tasks()
+	require.NoError(t, err)
+	require.Len(t, tasks, 3)
+
+	level1, err := tasks[0].(*mqlAnsibleTask).importedTasks()
+	require.NoError(t, err)
+	require.Len(t, level1, 1)
+	level2, err := level1[0].(*mqlAnsibleTask).importedTasks()
+	require.NoError(t, err)
+	require.Len(t, level2, 1)
+	assert.Equal(t, "shared", level2[0].(*mqlAnsibleTask).Name.Data)
+
+	_, err = tasks[1].(*mqlAnsibleTask).importedTasks()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "broken.yml: %v", err)
+
+	missing, err := tasks[2].(*mqlAnsibleTask).importedTasks()
+	require.NoError(t, err)
+	assert.Empty(t, missing)
 }

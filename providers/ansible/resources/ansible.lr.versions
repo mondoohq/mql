@@ -70,6 +70,8 @@ ansible.play.gatherFacts 11.0.120
 ansible.play.handlers 10.0.0
 ansible.play.hosts 10.0.0
 ansible.play.ignoreUnreachable 10.0.0
+ansible.play.importPlaybook 14.2.1
+ansible.play.importedPlaybook 14.2.1
 ansible.play.maxFailPercentage 10.0.0
 ansible.play.name 10.0.0
 ansible.play.postTasks 13.0.13

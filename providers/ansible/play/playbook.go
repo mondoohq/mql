@@ -116,31 +116,77 @@ type Play struct {
 	Handlers []*Handler `yaml:"handlers,omitempty"`
 
 	GatherFacts string `yaml:"gather_facts,omitempty"`
+
+	// ImportPlaybook is the playbook a play-level `import_playbook:` entry
+	// pulls in, the usual shape of a site.yml.
+	// see https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/import_playbook_module.html
+	ImportPlaybook string `yaml:"-"`
+}
+
+// playAlias decodes a play without recursing into Play.UnmarshalYAML.
+type playAlias Play
+
+// UnmarshalYAML decodes a play and reads `import_playbook:` in its short, its
+// ansible.builtin and its ansible.legacy spelling.
+func (p *Play) UnmarshalYAML(node *yaml.Node) error {
+	var a playAlias
+	if err := node.Decode(&a); err != nil {
+		return err
+	}
+	*p = Play(a)
+	if node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if keywordName(node.Content[i].Value) != "import_playbook" || p.ImportPlaybook != "" {
+			continue
+		}
+		var f TaskFile
+		if err := f.UnmarshalYAML(node.Content[i+1]); err != nil {
+			return err
+		}
+		p.ImportPlaybook = string(f)
+	}
+	return nil
+}
+
+// keywordName strips the ansible.builtin. or ansible.legacy. prefix from a
+// key, so a fully qualified keyword such as ansible.builtin.include_tasks
+// matches its short name.
+func keywordName(key string) string {
+	for _, prefix := range []string{"ansible.builtin.", "ansible.legacy."} {
+		if rest, ok := strings.CutPrefix(key, prefix); ok {
+			return rest
+		}
+	}
+	return key
 }
 
 // MaxFailPercentageValue normalizes the play's max_fail_percentage into an
 // integer percentage. Ansible types the field as a percent, so it may arrive
 // from YAML as an int, a float (33.3), or a string with an optional trailing
-// "%" ("30%"). Unrecognized or absent values yield 0, Ansible's default.
-func (p *Play) MaxFailPercentageValue() int64 {
+// "%" ("30%"). The second result is false when the keyword is absent or not a
+// number: Ansible then applies no limit, which differs from 0 (abort on the
+// first failed host).
+func (p *Play) MaxFailPercentageValue() (int64, bool) {
 	switch v := p.MaxFailPercentage.(type) {
 	case int:
-		return int64(v)
+		return int64(v), true
 	case int64:
-		return v
+		return v, true
 	case float64:
-		return int64(v)
+		return int64(v), true
 	case string:
 		s := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(v), "%"))
 		if s == "" {
-			return 0
+			return 0, false
 		}
 		if f, err := strconv.ParseFloat(s, 64); err == nil {
-			return int64(f)
+			return int64(f), true
 		}
-		return 0
+		return 0, false
 	default:
-		return 0
+		return 0, false
 	}
 }
 
@@ -263,6 +309,46 @@ type Task struct {
 	Always []*Task `yaml:"always,omitempty"`
 }
 
+// taskAlias decodes a task without recursing into Task.UnmarshalYAML.
+type taskAlias Task
+
+// UnmarshalYAML decodes a task. The inline action map catches every key that
+// is not a struct field, which includes the fully qualified spellings of the
+// include and import keywords (ansible.builtin.include_tasks,
+// ansible.legacy.import_playbook, ...). Those are moved onto the same fields
+// as their short names, so they are not mistaken for the task's module.
+func (t *Task) UnmarshalYAML(node *yaml.Node) error {
+	var a taskAlias
+	if err := node.Decode(&a); err != nil {
+		return err
+	}
+	*t = Task(a)
+	for key, v := range t.Action {
+		name := keywordName(key)
+		if name == key {
+			continue
+		}
+		switch name {
+		case "import_tasks":
+			if t.ImportTasks == "" {
+				t.ImportTasks = taskFileValue(v)
+			}
+		case "include_tasks":
+			if t.IncludeTasks == "" {
+				t.IncludeTasks = taskFileValue(v)
+			}
+		case "import_playbook":
+			if t.ImportPlaybook == "" {
+				t.ImportPlaybook = string(taskFileValue(v))
+			}
+		default:
+			continue
+		}
+		delete(t.Action, key)
+	}
+	return nil
+}
+
 // Handler is a task that only runs when notified
 // see https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html
 type Handler struct {
@@ -359,11 +445,18 @@ type RoleApplication struct {
 }
 
 // roleApplicationDirectives are the keys of a role mapping that are application
-// directives rather than role parameters. Everything else becomes a role var.
+// keywords rather than role parameters: the attributes of Ansible's role
+// definition (Base, Conditional, Taggable, CollectionSearch) and of
+// Delegatable. Everything else becomes a role var.
 var roleApplicationDirectives = map[string]bool{
 	"role": true, "name": true, "when": true, "tags": true, "vars": true,
 	"become": true, "become_user": true, "become_method": true, "become_flags": true,
-	"delegate_to": true,
+	"become_exe": true, "delegate_to": true, "delegate_facts": true,
+	"connection": true, "port": true, "remote_user": true, "module_defaults": true,
+	"environment": true, "no_log": true, "run_once": true, "ignore_errors": true,
+	"ignore_unreachable": true, "check_mode": true, "diff": true,
+	"any_errors_fatal": true, "throttle": true, "timeout": true, "debugger": true,
+	"collections": true,
 }
 
 // RoleApplications normalizes the play's roles into role applications. A bare
@@ -428,33 +521,29 @@ func roleEntryVars(m map[string]any) map[string]any {
 // source (for example `ansible.builtin.copy` or `command`), or "" when the task
 // is a pure control-flow construct (block, include, etc.).
 func (t *Task) Module() string {
-	if act, ok := t.Action["action"].(string); ok {
-		if fields := strings.Fields(act); len(fields) > 0 {
-			return fields[0]
-		}
+	if module, _, ok := t.actionShorthand(); ok {
+		return module
 	}
 	keys := make([]string, 0, len(t.Action))
 	for k := range t.Action {
-		if !taskInlineDirectives[k] {
+		if !isTaskKeyword(k) {
 			keys = append(keys, k)
 		}
 	}
 	if len(keys) == 0 {
 		return ""
 	}
-	sort.Strings(keys) // deterministic when more than one non-directive key
+	sort.Strings(keys) // deterministic when more than one non-keyword key
 	return keys[0]
 }
 
 // ModuleArgs returns the arguments passed to the task's module: the mapping
-// under the module key, or the free-form argument string for the `action:`
-// shorthand. Returns nil when there is no module.
+// under the module key, or for the `action:` and `local_action:` shorthands
+// the free-form argument string or the mapping without its `module` key.
+// Returns nil when there is no module.
 func (t *Task) ModuleArgs() any {
-	if act, ok := t.Action["action"].(string); ok {
-		if fields := strings.Fields(act); len(fields) > 1 {
-			return strings.Join(fields[1:], " ")
-		}
-		return nil
+	if _, args, ok := t.actionShorthand(); ok {
+		return args
 	}
 	name := t.Module()
 	if name == "" {
@@ -463,14 +552,61 @@ func (t *Task) ModuleArgs() any {
 	return t.Action[name]
 }
 
-// taskInlineDirectives are inline action-map keys that are task directives
-// rather than the module itself. Most directives are explicit struct fields;
-// these are the ones Ansible accepts inline that are not.
+// actionShorthand reads the `action:` or `local_action:` keyword, which names
+// the module either as the first word of a string (`local_action: shell echo
+// hi`) or under the `module` key of a mapping (`action: {module: copy, src:
+// a}`). The last result is false when the task uses neither.
+func (t *Task) actionShorthand() (string, any, bool) {
+	for _, key := range []string{"action", "local_action"} {
+		switch v := t.Action[key].(type) {
+		case string:
+			s := strings.TrimSpace(v)
+			fields := strings.Fields(s)
+			if len(fields) == 0 {
+				return "", nil, true
+			}
+			rest := strings.TrimSpace(strings.TrimPrefix(s, fields[0]))
+			if rest == "" {
+				return fields[0], nil, true
+			}
+			return fields[0], rest, true
+		case map[string]any:
+			module, _ := v["module"].(string)
+			args := make(map[string]any, len(v))
+			for k, val := range v {
+				if k != "module" {
+					args[k] = val
+				}
+			}
+			if len(args) == 0 {
+				return module, nil, true
+			}
+			return module, args, true
+		}
+	}
+	return "", nil, false
+}
+
+// isTaskKeyword reports whether an inline action-map key is a task keyword
+// rather than the module. Every with_<lookup> loop keyword counts.
+func isTaskKeyword(key string) bool {
+	return taskInlineDirectives[key] || strings.HasPrefix(key, "with_")
+}
+
+// taskInlineDirectives are the task keywords that can land in the inline
+// action map because they have no struct field: the attributes of Ansible's
+// Task, Base, Conditional, Taggable, CollectionSearch, Notifiable and
+// Delegatable classes, minus the ones decoded into fields.
+// see https://docs.ansible.com/projects/ansible/latest/reference_appendices/playbooks_keywords.html#task
 var taskInlineDirectives = map[string]bool{
 	"action": true, "args": true, "local_action": true,
-	"with_items": true, "until": true, "retries": true, "delay": true,
+	"until": true, "retries": true, "delay": true,
 	"check_mode": true, "diff": true, "throttle": true, "timeout": true,
 	"poll": true, "async": true,
+	"remote_user": true, "connection": true, "port": true,
+	"delegate_facts": true, "any_errors_fatal": true, "ignore_unreachable": true,
+	"module_defaults": true, "collections": true, "debugger": true,
+	"become_exe": true, "listen": true,
 }
 
 func stringifyCondition(v any) string {
@@ -682,17 +818,24 @@ func (f *TaskFile) UnmarshalYAML(node *yaml.Node) error {
 	if err != nil {
 		return err
 	}
+	*f = taskFileValue(v)
+	return nil
+}
+
+// taskFileValue reads an include/import target from a decoded value: the
+// string itself, or the `file` (or `_raw_params`) key of a mapping.
+func taskFileValue(v any) TaskFile {
 	switch x := v.(type) {
 	case string:
-		*f = TaskFile(x)
+		return TaskFile(x)
 	case map[string]any:
 		if file, ok := x["file"].(string); ok && file != "" {
-			*f = TaskFile(file)
+			return TaskFile(file)
 		} else if raw, ok := x["_raw_params"].(string); ok {
-			*f = TaskFile(raw)
+			return TaskFile(raw)
 		}
 	}
-	return nil
+	return ""
 }
 
 // Flag is a boolean playbook keyword (become, ignore_unreachable,

@@ -295,6 +295,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.play.handlers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlay).GetHandlers()).ToDataRes(types.Array(types.Resource("ansible.handler")))
 	},
+	"ansible.play.importPlaybook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsiblePlay).GetImportPlaybook()).ToDataRes(types.String)
+	},
+	"ansible.play.importedPlaybook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsiblePlay).GetImportedPlaybook()).ToDataRes(types.Resource("ansible.playbook"))
+	},
 	"ansible.task.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleTask).GetName()).ToDataRes(types.String)
 	},
@@ -867,6 +873,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.play.handlers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsiblePlay).Handlers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.play.importPlaybook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsiblePlay).ImportPlaybook, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.play.importedPlaybook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsiblePlay).ImportedPlaybook, ok = plugin.RawToTValue[*mqlAnsiblePlaybook](v.Value, v.Error)
 		return
 	},
 	"ansible.task.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1676,6 +1690,8 @@ type mqlAnsiblePlay struct {
 	Tasks             plugin.TValue[[]any]
 	PostTasks         plugin.TValue[[]any]
 	Handlers          plugin.TValue[[]any]
+	ImportPlaybook    plugin.TValue[string]
+	ImportedPlaybook  plugin.TValue[*mqlAnsiblePlaybook]
 }
 
 // createAnsiblePlay creates a new instance of this resource
@@ -1867,6 +1883,26 @@ func (c *mqlAnsiblePlay) GetHandlers() *plugin.TValue[[]any] {
 		}
 
 		return c.handlers()
+	})
+}
+
+func (c *mqlAnsiblePlay) GetImportPlaybook() *plugin.TValue[string] {
+	return &c.ImportPlaybook
+}
+
+func (c *mqlAnsiblePlay) GetImportedPlaybook() *plugin.TValue[*mqlAnsiblePlaybook] {
+	return plugin.GetOrCompute[*mqlAnsiblePlaybook](&c.ImportedPlaybook, func() (*mqlAnsiblePlaybook, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ansible.play", c.__id, "importedPlaybook")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAnsiblePlaybook), nil
+			}
+		}
+
+		return c.importedPlaybook()
 	})
 }
 

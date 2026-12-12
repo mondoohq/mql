@@ -121,3 +121,33 @@ func TestSplitShellArgs(t *testing.T) {
 	assert.Equal(t, []string{""}, splitShellArgs(`''`))
 	assert.Nil(t, splitShellArgs("  "))
 }
+
+// Synthetic: configparser syntax that Ansible reads from ansible.cfg; no target
+// showed this. A `:` delimiter, an upper-case option name and a continuation
+// line must all reach the typed settings.
+func TestParseINIConfigparserSyntax(t *testing.T) {
+	cfg := writeConfig(t, `[defaults]
+host_key_checking: False
+Remote_User = deploy
+
+[privilege_escalation]
+BECOME = true
+
+[ssh_connection]
+ssh_args = -o ControlMaster=auto
+    -o StrictHostKeyChecking=no ; trailing comment
+`)
+	assert.False(t, cfg.HostKeyChecking)
+	assert.True(t, cfg.Become)
+	assert.Equal(t, "deploy", cfg.Sections["defaults"]["remote_user"])
+	assert.Equal(t, "-o ControlMaster=auto\n-o StrictHostKeyChecking=no", cfg.Sections["ssh_connection"]["ssh_args"])
+}
+
+func TestShlexSplitComments(t *testing.T) {
+	// Synthetic: shlex.split(..., comments=True) behaviour; no target showed this.
+	assert.Equal(t, []string{"web1", "a=b c", "d=e"}, shlexSplit(`web1 a="b c" d=e # note`, true))
+	assert.Equal(t, []string{"h", "x=1"}, shlexSplit(`h x=1#tail`, true))
+	assert.Equal(t, []string{"h", "x=#1"}, shlexSplit(`h x='#1'`, true))
+	assert.Equal(t, []string{`a"b`, `c\d`, "e f"}, shlexSplit(`"a\"b" "c\d" e\ f`, true))
+	assert.Equal(t, []string{"a", "#b"}, shlexSplit(`a #b`, false))
+}

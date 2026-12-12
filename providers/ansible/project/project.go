@@ -50,10 +50,13 @@ type Project struct {
 	LintErr                 error
 }
 
-// PlaybookFile pairs a playbook file path with its parsed plays.
+// PlaybookFile pairs a playbook file path with its parsed plays. Err is set
+// when the file looks like a playbook but does not decode, for example a
+// duplicate mapping key, which yaml.v3 rejects.
 type PlaybookFile struct {
 	Path  string
 	Plays play.Playbook
+	Err   error
 }
 
 // Load walks an Ansible project directory and assembles its static model. A
@@ -197,11 +200,12 @@ func loadPlaybooks(root string) ([]*PlaybookFile, error) {
 			if err != nil || isVaultEncrypted(data) || !LooksLikePlaybook(data) {
 				continue
 			}
+			seen[full] = true
 			pb, err := play.DecodePlaybook(data)
 			if err != nil {
+				out = append(out, &PlaybookFile{Path: full, Err: parseError(full, err)})
 				continue
 			}
-			seen[full] = true
 			out = append(out, &PlaybookFile{Path: full, Plays: pb})
 		}
 	}
@@ -209,22 +213,37 @@ func loadPlaybooks(root string) ([]*PlaybookFile, error) {
 }
 
 // LooksLikePlaybook reports whether the YAML is a list whose entries look like
-// plays (have a `hosts:` selector or an `import_playbook:` statement).
+// plays (have a `hosts:` selector or an `import_playbook:` statement, short or
+// fully qualified).
+//
+// It reads the YAML node tree rather than decoding into Go values, so a
+// playbook with a defect that fails the decode (a duplicate key, a keyword of
+// the wrong shape) is still recognized and its error can be reported.
 //
 // Exported because the connection applies the same rule to a single playbook
 // file it was handed directly. The two have to agree: a file this says no to
 // must not become an asset on one path and be skipped on the other.
 func LooksLikePlaybook(data []byte) bool {
-	var items []map[string]any
-	if err := yaml.Unmarshal(data, &items); err != nil {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return false
 	}
-	for _, item := range items {
-		if _, ok := item["hosts"]; ok {
-			return true
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return false
+	}
+	seq := doc.Content[0]
+	if seq.Kind != yaml.SequenceNode {
+		return false
+	}
+	for _, item := range seq.Content {
+		if item.Kind != yaml.MappingNode {
+			continue
 		}
-		if _, ok := item["import_playbook"]; ok {
-			return true
+		for i := 0; i+1 < len(item.Content); i += 2 {
+			switch item.Content[i].Value {
+			case "hosts", "import_playbook", "ansible.builtin.import_playbook", "ansible.legacy.import_playbook":
+				return true
+			}
 		}
 	}
 	return false
@@ -249,6 +268,12 @@ func firstExisting(candidates ...string) string {
 	return ""
 }
 
+// WithinRoot reports whether path, with symlinks resolved, stays inside root.
+// A path that does not exist is not within root.
+func WithinRoot(root, path string) bool {
+	return withinRoot(root, path)
+}
+
 // withinRoot reports whether path, with symlinks resolved, stays inside root.
 // It keeps inventory and variable files from reading targets outside the
 // project tree via a symlink.
@@ -259,6 +284,14 @@ func withinRoot(root, path string) bool {
 	}
 	realPath, err := filepath.EvalSymlinks(path)
 	if err != nil {
+		return false
+	}
+	// filepath.Rel needs both paths in the same form, and a relative root
+	// (the connection's path as given) would fail against an absolute path.
+	if realRoot, err = filepath.Abs(realRoot); err != nil {
+		return false
+	}
+	if realPath, err = filepath.Abs(realPath); err != nil {
 		return false
 	}
 	rel, err := filepath.Rel(realRoot, realPath)

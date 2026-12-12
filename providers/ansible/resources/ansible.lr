@@ -62,6 +62,9 @@ ansible.play @defaults("name") {
   // `free` (each host runs ahead independently), `host_pinned`, or `debug`.
   strategy string
   // Max percentage of failed hosts before aborting
+  //
+  // Null when the play sets no `max_fail_percentage:`, in which case Ansible
+  // applies no limit. 0 aborts the play on the first failed host.
   maxFailPercentage int
   // Whether to ignore unreachable hosts
   //
@@ -114,6 +117,18 @@ ansible.play @defaults("name") {
   postTasks() []ansible.task
   // Handlers triggered by notify
   handlers() []ansible.handler
+  // Playbook imported by this play entry
+  //
+  // The file named by a play-level `import_playbook:` (or
+  // `ansible.builtin.import_playbook:`), the usual shape of a site.yml that
+  // lists one playbook per tier. Empty for a regular play.
+  importPlaybook string
+  // Playbook imported by this play entry, resolved within the project
+  //
+  // Resolves the file named by `importPlaybook` to its parsed playbook when the
+  // path is a literal. Null when the play imports nothing, the path is a Jinja2
+  // expression, or the file is missing or outside the project.
+  importedPlaybook() ansible.playbook
 }
 
 // Ansible task within a play or block
@@ -228,9 +243,11 @@ ansible.task @defaults("name"){
   // Imported or included task files, resolved within the project
   //
   // Resolves the file referenced by `importTasks` or `includeTasks` to its
-  // parsed tasks when the path is a literal. A path built from a Jinja2
-  // expression cannot be followed during static analysis, so this is empty in
-  // that case and the raw string fields remain the source of truth.
+  // parsed tasks when the path is a literal. The path is looked up relative to
+  // the including file, then the role's tasks directory or the playbook's
+  // directory, as Ansible does. A path built from a Jinja2 expression cannot be
+  // followed during static analysis, so this is empty in that case and the raw
+  // string fields remain the source of truth.
   importedTasks() []ansible.task
   // Playbook imported or included by this task, resolved within the project
   //
