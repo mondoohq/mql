@@ -3524,23 +3524,23 @@ func init() {
 			Create: createWindowsDefenderPreferences,
 		},
 		"windows.defender.scanSettings": {
-			// to override args, implement: initWindowsDefenderScanSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderScanSettings,
 			Create: createWindowsDefenderScanSettings,
 		},
 		"windows.defender.realTimeSettings": {
-			// to override args, implement: initWindowsDefenderRealTimeSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderRealTimeSettings,
 			Create: createWindowsDefenderRealTimeSettings,
 		},
 		"windows.defender.cloudSettings": {
-			// to override args, implement: initWindowsDefenderCloudSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderCloudSettings,
 			Create: createWindowsDefenderCloudSettings,
 		},
 		"windows.defender.signatureSettings": {
-			// to override args, implement: initWindowsDefenderSignatureSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderSignatureSettings,
 			Create: createWindowsDefenderSignatureSettings,
 		},
 		"windows.defender.threatActionSettings": {
-			// to override args, implement: initWindowsDefenderThreatActionSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderThreatActionSettings,
 			Create: createWindowsDefenderThreatActionSettings,
 		},
 		"windows.defender.threatIdAction": {
@@ -3548,23 +3548,23 @@ func init() {
 			Create: createWindowsDefenderThreatIdAction,
 		},
 		"windows.defender.controlledFolderAccess": {
-			// to override args, implement: initWindowsDefenderControlledFolderAccess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderControlledFolderAccess,
 			Create: createWindowsDefenderControlledFolderAccess,
 		},
 		"windows.defender.networkProtectionSettings": {
-			// to override args, implement: initWindowsDefenderNetworkProtectionSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderNetworkProtectionSettings,
 			Create: createWindowsDefenderNetworkProtectionSettings,
 		},
 		"windows.defender.behavioralNetworkBlockSettings": {
-			// to override args, implement: initWindowsDefenderBehavioralNetworkBlockSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderBehavioralNetworkBlockSettings,
 			Create: createWindowsDefenderBehavioralNetworkBlockSettings,
 		},
 		"windows.defender.localSettingOverrides": {
-			// to override args, implement: initWindowsDefenderLocalSettingOverrides(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderLocalSettingOverrides,
 			Create: createWindowsDefenderLocalSettingOverrides,
 		},
 		"windows.defender.remediationSettings": {
-			// to override args, implement: initWindowsDefenderRemediationSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initWindowsDefenderRemediationSettings,
 			Create: createWindowsDefenderRemediationSettings,
 		},
 		"windows.defender.exclusions": {
