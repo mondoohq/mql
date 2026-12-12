@@ -175,8 +175,10 @@ func ParseFiles(paths []string, open OpenFunc, opts *ParseOptions) (*Config, err
 			continue
 		}
 		cfg.Files = append(cfg.Files, path)
-		p.parse(path, r)
-		r.Close()
+		func() {
+			defer r.Close()
+			p.parse(path, r)
+		}()
 	}
 	return cfg, nil
 }
@@ -234,7 +236,7 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 		}
 		head := args[0]
 
-		if strings.HasPrefix(head, ".") && p.conditional(filename, ln.line, head, args[1:], unresolved, &conds) {
+		if strings.HasPrefix(head, ".") && p.conditional(filename, ln.line, text, head, args[1:], unresolved, &conds) {
 			continue
 		}
 		if !conds.active() {
@@ -245,7 +247,7 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 		// alert stops haproxy, so the configuration does not load.
 		switch head {
 		case ".alert":
-			p.errorf(filename, ln.line, "the configuration stops haproxy here: .alert %s", strings.Join(args[1:], " "))
+			p.errorf(filename, ln.line, "the configuration stops haproxy here: %s", text)
 			continue
 		case ".diag", ".notice", ".warning":
 			continue
@@ -305,7 +307,7 @@ func (p *fileParser) parse(filename string, r io.Reader) {
 
 // conditional handles the .if, .elif, .else and .endif lines the way
 // readcfgfile() does, and reports whether the line was one of them.
-func (p *fileParser) conditional(file string, line int, head string, words []string, unresolved bool, c *condStack) bool {
+func (p *fileParser) conditional(file string, line int, raw, head string, words []string, unresolved bool, c *condStack) bool {
 	top := func() condState { return c.levels[len(c.levels)-1] }
 	set := func(s condState) { c.levels[len(c.levels)-1] = s }
 
@@ -320,7 +322,7 @@ func (p *fileParser) conditional(file string, line int, head string, words []str
 			c.levels = append(c.levels, condIfSkip)
 			return true
 		}
-		if p.evaluate(file, line, head, words, unresolved) {
+		if p.evaluate(file, line, raw, head, words, unresolved) {
 			c.levels = append(c.levels, condIfTake)
 		} else {
 			c.levels = append(c.levels, condIfDrop)
@@ -335,7 +337,7 @@ func (p *fileParser) conditional(file string, line int, head string, words []str
 			p.errorf(file, line, "'.elif' after '.else' is not permitted")
 		case top().branchTaken():
 			set(condElifSkip)
-		case p.evaluate(file, line, head, words, unresolved):
+		case p.evaluate(file, line, raw, head, words, unresolved):
 			set(condElifTake)
 		default:
 			set(condElifDrop)
@@ -369,25 +371,27 @@ func (p *fileParser) conditional(file string, line int, head string, words []str
 // evaluate decides whether the branch of a .if or .elif line is taken. A
 // condition that cannot be decided, because it depends on a variable,
 // version or build feature the scan could not read, is not taken and is
-// recorded as an error.
-func (p *fileParser) evaluate(file string, line int, head string, words []string, unresolved bool) bool {
+// recorded as an error. Messages quote the line as written, raw, never the
+// expanded words, which can hold values of the environment.
+func (p *fileParser) evaluate(file string, line int, raw, head string, words []string, unresolved bool) bool {
+	raw = strings.TrimSpace(raw)
 	if unresolved {
-		p.errorf(file, line, "cannot evaluate '%s %s': the environment haproxy starts with is not known", head, strings.Join(words, " "))
+		p.errorf(file, line, "cannot evaluate '%s': the environment haproxy starts with is not known", raw)
 		return false
 	}
 	if p.opts.versionBefore("2.6") && len(words) > 1 {
 		// Before haproxy 2.6 the condition is the first word only, and
 		// any other word is an error.
-		p.errorf(file, line, "unexpected argument '%s' for '%s'", words[1], head)
+		p.errorf(file, line, "unexpected argument %d for '%s' in '%s'", 2, head, raw)
 		words = words[:1]
 	}
 	v, err := p.cond.evalCondition(words)
 	if err != nil {
-		p.errorf(file, line, "%s in '%s'", err.Error(), head)
+		p.errorf(file, line, "%s in '%s'", err.Error(), raw)
 		return false
 	}
 	if v == triUnknown {
-		p.errorf(file, line, "cannot evaluate '%s %s': it depends on the haproxy version or build, which is not known", head, strings.Join(words, " "))
+		p.errorf(file, line, "cannot evaluate '%s': it depends on the haproxy version or build, which is not known", raw)
 		return false
 	}
 	return v == triTrue

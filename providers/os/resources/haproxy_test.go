@@ -359,4 +359,41 @@ frontend www
 	require.NoError(t, backends.Error)
 	require.Len(t, backends.Data, 1)
 	assert.Equal(t, "app", backends.Data[0].(*mqlHaproxyConfigBackend).GetName().Data)
+
+	errs := conf.GetErrors()
+	require.NoError(t, errs.Error)
+	assert.Empty(t, errs.Data)
+}
+
+// Synthetic: with neither a running haproxy, a unit nor a binary, the
+// environment and version are not known. The undecided conditions are
+// reported in errors, quoting the line as written.
+func TestHaproxyConfigErrorsReportUndecidedConditions(t *testing.T) {
+	rt, _ := mockRuntime(t, debianPlatform, map[string]string{
+		"/etc/haproxy/haproxy.cfg": `global
+.if defined(LEGACY_CLIENTS)
+    ssl-default-bind-options ssl-min-ver TLSv1.0
+.endif
+.if version_atleast(2.5)
+    nbthread 4
+.endif
+`,
+	}, nil)
+	o, err := NewResource(rt, "haproxy.config", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	conf := o.(*mqlHaproxyConfig)
+
+	errs := conf.GetErrors()
+	require.NoError(t, errs.Error)
+	require.Len(t, errs.Data, 2)
+	first := errs.Data[0].(*mqlHaproxyConfigError)
+	assert.Equal(t, "/etc/haproxy/haproxy.cfg", first.GetFile().Data)
+	assert.Equal(t, int64(2), first.GetLine().Data)
+	assert.Contains(t, first.GetMessage().Data, "'.if defined(LEGACY_CLIENTS)'")
+	assert.Contains(t, errs.Data[1].(*mqlHaproxyConfigError).GetMessage().Data, "version or build")
+
+	global := conf.GetGlobal()
+	require.NoError(t, global.Error)
+	assert.Empty(t, global.Data.GetSslDefaultBindOptions().Data)
+	assert.Equal(t, int64(0), global.Data.GetNbthread().Data)
 }

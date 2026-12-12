@@ -158,6 +158,25 @@ global
 	assert.Contains(t, cfg.Errors[0].Msg, "cannot evaluate '.if defined(ENABLE_TLS)'")
 }
 
+func TestPreprocess_ErrorsDoNotCarryExpandedValues(t *testing.T) {
+	// Synthetic: an error on a line that expands a variable quotes the
+	// line as written, not the value of the variable.
+	cfg, _ := ParseWithOptions("haproxy.cfg", strings.NewReader(`
+global
+.if streq("$STATS_PASS",x) || version_atleast(2.5)
+.endif
+.if streq("$STATS_PASS" x)
+.endif
+`), &ParseOptions{Env: func(name string) (string, bool) {
+		return "s3cret", name == "STATS_PASS"
+	}})
+	require.Len(t, cfg.Errors, 2)
+	for _, e := range cfg.Errors {
+		assert.NotContains(t, e.Msg, "s3cret")
+		assert.Contains(t, e.Msg, "$STATS_PASS")
+	}
+}
+
 func TestPreprocess_UnknownVersion(t *testing.T) {
 	// Synthetic: without the version, a version condition and its negation
 	// are both not taken.
@@ -182,16 +201,16 @@ func TestPreprocess_ConditionErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"unknown predicate", ".if nosuch(1)\n.endif\n", "unparsable conditional expression"},
-		{"missing paren", ".if (1\n.endif\n", "expected ')'"},
+		{"unknown predicate", ".if nosuch(1)\n.endif\n", "unparsable condition at position 1"},
+		{"missing paren", ".if (1\n.endif\n", "expected ')' at position 3"},
 		{"wrong arg count", ".if streq(a)\n.endif\n", "expects 2 arguments"},
-		{"trailing text", ".if 1 x\n.endif\n", "unexpected character 'x'"},
+		{"trailing text", ".if 1 x\n.endif\n", "unexpected character at position 3"},
 		{"else twice", ".if 1\n.else\n.else\n.endif\n", "'.else' after '.else'"},
 		{"elif after else", ".if 1\n.else\n.elif 1\n.endif\n", "'.elif' after '.else'"},
 		{"stray endif", ".endif\n", "'.endif' with no matching '.if'"},
 		{"missing endif", ".if 1\n", "missing .endif"},
 		{"alert", ".alert \"unsupported\"\n", "stops haproxy"},
-		{"predicate newer than the version", ".if strstr(ab,b)\n.endif\n", "unparsable conditional expression"},
+		{"predicate newer than the version", ".if strstr(ab,b)\n.endif\n", "unparsable condition"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -215,7 +234,7 @@ global
 	require.Len(t, cfg.Sections, 1)
 	require.Len(t, cfg.Sections[0].Directives, 1)
 	require.Len(t, cfg.Errors, 1)
-	assert.Contains(t, cfg.Errors[0].Msg, "unexpected argument '&&'")
+	assert.Contains(t, cfg.Errors[0].Msg, "unexpected argument 2 for '.if'")
 }
 
 func TestPreprocess_ServerVerifyNone(t *testing.T) {

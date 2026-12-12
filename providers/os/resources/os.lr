@@ -6369,6 +6369,25 @@ haproxy.config {
   peers(file) []haproxy.config.peersSection
   // Every parsed section in source order, including types not exposed as dedicated resources
   sections(file) []haproxy.config.section
+  // Problems reading the configuration
+  //
+  // One entry per problem: a configuration file that can't be read, an
+  // unterminated quote, an unbalanced `.if` block, an `.alert` line that stops
+  // haproxy, or a condition that can't be decided because it depends on the
+  // environment, version or build of haproxy, which the scan could not read.
+  // The branch of a condition that can't be decided is left out, so a
+  // configuration with errors may load differently than reported.
+  errors(file) []haproxy.config.error
+}
+
+// Problem reading an HAProxy configuration file, located by file and line
+private haproxy.config.error @defaults("file line message") {
+  // File where the problem was found
+  file string
+  // 1-based line of the problem, 0 when it concerns the whole file
+  line int
+  // Description of the problem
+  message string
 }
 
 // HAProxy configuration section (raw view)

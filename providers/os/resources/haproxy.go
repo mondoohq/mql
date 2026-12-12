@@ -485,6 +485,27 @@ func (s *mqlHaproxyConfig) markParseErrors(err error) {
 	s.Peers = errVal
 	s.Sections = errVal
 	s.Files = errVal
+	s.Errors = errVal
+}
+
+func (s *mqlHaproxyConfig) errors(file *mqlFile) ([]any, error) {
+	if err := s.parse(file); err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(s.cfg.Errors))
+	for i, e := range s.cfg.Errors {
+		o, err := CreateResource(s.MqlRuntime, "haproxy.config.error", map[string]*llx.RawData{
+			"__id":    llx.StringData(fmt.Sprintf("%s#error%d", s.__id, i)),
+			"file":    llx.StringData(e.File),
+			"line":    llx.IntData(int64(e.Line)),
+			"message": llx.StringData(e.Msg),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, o)
+	}
+	return res, nil
 }
 
 func (s *mqlHaproxyConfig) files(file *mqlFile) ([]any, error) {

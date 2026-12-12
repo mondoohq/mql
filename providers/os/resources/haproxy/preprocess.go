@@ -289,7 +289,7 @@ func (e *condEvaluator) evalCondition(words []string) (tri, error) {
 	}
 	p.skipSpaces()
 	if p.i < len(p.s) {
-		return triFalse, fmt.Errorf("unexpected character '%c' at the end of conditional expression '%s'", p.s[p.i], text)
+		return triFalse, fmt.Errorf("unexpected character at position %d of the condition", p.i+1)
 	}
 	return v, nil
 }
@@ -385,7 +385,7 @@ func (p *condParser) term(depth int) (tri, error) {
 	p.skipSpaces()
 	start := p.i
 	if p.i >= len(p.s) {
-		return triFalse, fmt.Errorf("unparsable conditional expression '%s'", p.s)
+		return triFalse, fmt.Errorf("unparsable condition at position %d", p.i+1)
 	}
 	neg := false
 	for p.i < len(p.s) && p.s[p.i] == '!' {
@@ -406,7 +406,7 @@ func (p *condParser) term(depth int) (tri, error) {
 		}
 		p.skipSpaces()
 		if p.i >= len(p.s) || p.s[p.i] != ')' {
-			return triFalse, fmt.Errorf("expected ')' after conditional expression '%s'", p.s[start:])
+			return triFalse, fmt.Errorf("expected ')' at position %d of the condition", p.i+1)
 		}
 		p.i++
 		v = inner
@@ -417,7 +417,7 @@ func (p *condParser) term(depth int) (tri, error) {
 		}
 		nargs, ok := condPredicates[name]
 		if !ok || (predicateSince[name] != "" && p.e.opts.versionBefore(predicateSince[name])) {
-			return triFalse, fmt.Errorf("unparsable conditional expression '%s'", p.s[start:])
+			return triFalse, fmt.Errorf("unparsable condition at position %d", start+1)
 		}
 		p.i += len(name)
 		args, err := p.predicateArgs(name, nargs)
