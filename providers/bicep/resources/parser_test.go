@@ -1537,3 +1537,53 @@ func TestSplitExtensionRef(t *testing.T) {
 		assert.Equal(t, tc.version, version, tc.ref)
 	}
 }
+
+// A string nested inside a `${...}` interpolation hole is part of the
+// expression, not the end of the outer string. Reading its quotes as the outer
+// string's close turned the rest of the line into code, so a `//`, `/*`, or an
+// opening bracket in the nested string swallowed the next declaration.
+func TestParseBicep_NestedStringInInterpolation(t *testing.T) {
+	cases := []struct {
+		name  string
+		inner string
+	}{
+		// Synthetic: `//` inside a nested string; no target showed this.
+		{"line comment marker", `'${replace(url, 'https://', '')}'`},
+		// Synthetic: `/*` inside a nested string; no target showed this.
+		{"block comment marker", `'${replace(path, '/*', '')}'`},
+		// Synthetic: unbalanced `[` and `{` inside a nested string; no target showed this.
+		{"open brackets", `'${replace(path, '[{(', '')}'`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "resource a 'Microsoft.Web/sites@2023-01-01' = {\n" +
+				"  name: 'a'\n" +
+				"  properties: {\n" +
+				"    host: " + tc.inner + "\n" +
+				"    enabled: true\n" +
+				"  }\n" +
+				"}\n" +
+				"\n" +
+				"resource b 'Microsoft.Storage/storageAccounts@2023-01-01' = {\n" +
+				"  name: 'b'\n" +
+				"}\n"
+			result := parseBicep(src)
+			require.Len(t, result.resources, 2)
+			assert.Equal(t, "a", result.resources[0].symbolicName)
+			assert.Equal(t, "b", result.resources[1].symbolicName)
+			assert.Empty(t, result.resources[0].nested)
+			props := parseBicepObject(extractFieldBlock(result.resources[0].body, "properties"))
+			assert.Equal(t, strings.Trim(tc.inner, "'"), props["host"])
+			assert.Equal(t, true, props["enabled"])
+		})
+	}
+}
+
+func TestSplitTopLevelEntries_NestedStringInInterpolation(t *testing.T) {
+	// Synthetic: a comma and comment marker inside a nested string; no target showed this.
+	body := "a: '${replace(x, ', //', '')}'\nb: 2"
+	entries := splitTopLevelEntries(body)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "a: '${replace(x, ', //', '')}'", entries[0])
+	assert.Equal(t, "b: 2", entries[1])
+}

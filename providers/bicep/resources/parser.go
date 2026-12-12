@@ -1436,7 +1436,7 @@ func extractBlock(lines []string, startIdx int) (string, int) {
 		line := lines[i]
 		for j := 0; j < len(line); {
 			j = st.stepAt(line, j)
-			if st.brace > 0 {
+			if st.brace > 0 && !st.inInterp() {
 				started = true
 			}
 		}
@@ -1465,7 +1465,7 @@ func bodyObjectInner(body string) string {
 		before := st.brace
 		next := st.stepAt(body, i)
 		switch {
-		case open == -1 && st.brace == before+1:
+		case open == -1 && st.brace == before+1 && !st.inInterp():
 			open = i
 		case open >= 0 && st.brace == 0:
 			return body[open+1 : i]
@@ -1606,6 +1606,36 @@ type scanState struct {
 	inStr   byte // 0, '\'', or '"' — single-line string
 	inMulti bool // true while inside a `'''…'''` multi-line string
 	inCmt   bool // true while inside a `/*…*/` block comment
+	// interp holds one frame per open `${...}` hole of a single-quoted string,
+	// innermost last. Inside a hole the source is code again: a nested string
+	// such as the `'https://'` in `'${replace(url, 'https://', '')}'` opens and
+	// closes without ending the outer string, and its `//` is not a comment.
+	// Each frame records the depths at the point the hole opened; the hole's
+	// own `{` counts as one brace, so every top-level test sees a hole as
+	// nested and never splits inside it.
+	interp []scanDepth
+}
+
+// scanDepth is a snapshot of the delimiter depths of a scanState.
+type scanDepth struct {
+	paren, bracket, brace int
+}
+
+// inInterp reports whether the cursor sits inside a `${...}` hole.
+func (s *scanState) inInterp() bool { return len(s.interp) > 0 }
+
+// dropInterp abandons any open interpolation holes, restoring the depths from
+// before the outermost one opened. A single-quoted string cannot span lines,
+// so a hole still open at a line break is malformed and must not keep the
+// rest of the file nested.
+func (s *scanState) dropInterp() {
+	if len(s.interp) == 0 {
+		return
+	}
+	d := s.interp[0]
+	s.paren, s.bracket, s.brace = d.paren, d.bracket, d.brace
+	s.interp = s.interp[:0]
+	s.inStr = 0
 }
 
 func (s *scanState) totalDepth() int { return s.paren + s.bracket + s.brace }
@@ -1671,6 +1701,7 @@ func (s *scanState) stepAt(body string, i int) int {
 		// resource's properties read as empty.
 		if ch == '\n' {
 			s.inStr = 0
+			s.dropInterp()
 			return i + 1
 		}
 		// Bicep string escapes: `\\`, `\'`, `\n`, `\$`, etc. The next
@@ -1678,9 +1709,21 @@ func (s *scanState) stepAt(body string, i int) int {
 		if ch == '\\' && i+1 < len(body) {
 			return i + 2
 		}
+		// `${` opens an interpolation hole in a single-quoted string. The
+		// hole is code up to its matching `}`, after which the string resumes.
+		if s.inStr == '\'' && ch == '$' && i+1 < len(body) && body[i+1] == '{' {
+			s.interp = append(s.interp, scanDepth{s.paren, s.bracket, s.brace})
+			s.brace++
+			s.inStr = 0
+			return i + 2
+		}
 		if ch == s.inStr {
 			s.inStr = 0
 		}
+		return i + 1
+	}
+	if ch == '\n' && len(s.interp) > 0 {
+		s.dropInterp()
 		return i + 1
 	}
 	// `// …` line comment — skip to end of line.
@@ -1718,6 +1761,12 @@ func (s *scanState) stepAt(body string, i int) int {
 		s.brace++
 	case '}':
 		s.brace--
+		// The `}` that brings the depth back to where a hole opened closes
+		// that hole and resumes the enclosing string.
+		if n := len(s.interp); n > 0 && s.brace == s.interp[n-1].brace {
+			s.interp = s.interp[:n-1]
+			s.inStr = '\''
+		}
 	}
 	return i + 1
 }
@@ -1730,6 +1779,7 @@ func (s *scanState) feed(line string) {
 	// an unterminated single-quoted string is not part of line. Reset for
 	// the same reason stepAt resets at an explicit newline. inMulti and
 	// inCmt are deliberately preserved: those constructs do span lines.
+	s.dropInterp()
 	s.inStr = 0
 	for i := 0; i < len(line); {
 		i = s.stepAt(line, i)
@@ -1786,7 +1836,7 @@ func stripBlockComments(content string) string {
 // every other character so subsequent calls keep their depth context.
 func (s *scanState) scanForBodyBrace(line string) int {
 	for i := 0; i < len(line); {
-		if s.inStr == 0 && !s.inMulti && line[i] == '{' && s.paren == 0 && s.bracket == 0 {
+		if s.inStr == 0 && !s.inMulti && !s.inCmt && !s.inInterp() && line[i] == '{' && s.paren == 0 && s.bracket == 0 {
 			return i
 		}
 		i = s.stepAt(line, i)
@@ -1989,8 +2039,9 @@ func splitTopLevelEntries(body string) []string {
 		// newline closes an unterminated one. Without this, one stray quote
 		// merged every following entry into the malformed one and the
 		// object's remaining keys disappeared.
-		if body[i] == '\n' && st.inStr != 0 && !st.inMulti && !st.inCmt {
+		if body[i] == '\n' && (st.inStr != 0 || st.inInterp()) && !st.inMulti && !st.inCmt {
 			st.inStr = 0
+			st.dropInterp()
 		}
 		// Special cases only fire when we're not inside any string,
 		// and only at top-level depth so nested object/array entries
