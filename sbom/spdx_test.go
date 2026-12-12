@@ -226,3 +226,23 @@ func TestSpdxJsonDecoder_YoctoCpeOnly(t *testing.T) {
 	require.NotNil(t, sbomReport.Asset.Platform)
 	assert.Equal(t, "yocto", sbomReport.Asset.Platform.Name)
 }
+
+// TestSpdxJsonDecoder_Alpine_trivy pins that the package Trivy marks as the
+// operating system names the platform. Trivy's Alpine purls carry only the
+// version in the distro qualifier (`distro=3.25.0`), which on its own read as
+// a platform named "3.25.0" with no family.
+func TestSpdxJsonDecoder_Alpine_trivy(t *testing.T) {
+	f, err := os.Open("testdata/alpine-3.25.trivy.spdx.json")
+	require.NoError(t, err)
+
+	decoder := sbom.NewSPDX(sbom.FormatSpdxJSON)
+
+	sbomReport, err := decoder.Parse(f)
+	require.NoError(t, err)
+	require.NotNil(t, sbomReport)
+	assert.Equal(t, "alpine-3.25.0", sbomReport.Asset.Name)
+	assert.Equal(t, "alpine", sbomReport.Asset.Platform.Name)
+	assert.Equal(t, "3.25.0", sbomReport.Asset.Platform.Version)
+	assert.Equal(t, "aarch64", sbomReport.Asset.Platform.Arch)
+	assert.Equal(t, []string{"linux", "unix", "os"}, sbomReport.Asset.Platform.Family)
+}
