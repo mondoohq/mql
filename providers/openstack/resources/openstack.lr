@@ -20,13 +20,26 @@ option root = "openstack"
 // block-storage posture of the project; and the Neutron, FWaaS v2, VPNaaS v2,
 // Octavia, and Barbican collections cover the networking, perimeter
 // firewalling, site-to-site VPN, load-balancing, and secret-management surface
-// most relevant to security review. The `authUrl`, `projectId`, and `region`
-// fields identify the connection scope every other resource is read against.
+// most relevant to security review. The `authUrl`, `scope`, `scopedProject`,
+// `scopedDomain`, and `region` fields identify the connection scope every
+// other resource is read against.
 openstack @root {
   // Keystone auth URL the connection is bound to
   authUrl string
   // Scoped project ID
-  projectId string
+  //
+  // Deprecated in favor of scopedProject, whose id holds the same value.
+  projectId @maturity("deprecated") string
+  // Scope the connection's token is bound to
+  //
+  // One of project (a single project), domain (a whole domain), or system (the deployment as a whole, also reported for an unscoped token).
+  scope string
+  // Project the connection is scoped to; null for a domain or system scope
+  scopedProject() openstack.project
+  // Domain the connection is scoped to
+  //
+  // For a project scope this is the domain that owns the project. Null for a system scope.
+  scopedDomain() openstack.domain
   // Region the connection is targeting
   region() openstack.identity.region
 
@@ -228,6 +241,10 @@ private openstack.project @defaults("id name enabled") {
   isDomain bool
   // Tags
   tags []string
+  // Whether the project is immutable (Keystone resource option `immutable`)
+  //
+  // An immutable project cannot be updated or deleted until the option is cleared.
+  immutable bool
   // Domain this project belongs to
   domain() openstack.domain
   // Parent project; null for top-level projects
@@ -332,6 +349,8 @@ private openstack.domain @defaults("id name enabled") {
   enabled bool
   // Groups in this domain
   groups() []openstack.group
+  // Projects in this domain
+  projects() []openstack.project
 }
 
 // OpenStack Keystone group
@@ -959,12 +978,20 @@ private openstack.securityGroup @defaults("id name") {
   stateful bool
   // Tags
   tags []string
+  // Whether the security group is shared with the requesting project through an RBAC policy (Neutron `shared`)
+  //
+  // An RBAC policy can share a group with one project or with every project. Null when the cloud does not report the attribute.
+  shared bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
   updatedAt time
   // Project that owns this security group
   project() openstack.project
+  // Neutron ports the security group is attached to
+  ports() []openstack.port
+  // Servers with a port the security group is attached to
+  servers() []openstack.compute.server
   // Embedded rules
   rules []openstack.securityGroup.rule
   // Whether the ingress rules open some port to the internet
@@ -974,6 +1001,11 @@ private openstack.securityGroup @defaults("id name") {
   // (0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1 in one rule plus
   // 128.0.0.0/1 in another). An unscoped rule matches any source.
   allowsPublicIngress() bool
+  // Whether the security group opens a port to the internet on a port that can be reached from it
+  //
+  // True when allowsPublicIngress is true and the group is attached to a public
+  // port: one with a floating IP, or one on an external network.
+  internetReachable() bool
 }
 
 // OpenStack Neutron security group rule

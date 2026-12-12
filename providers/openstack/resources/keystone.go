@@ -49,8 +49,28 @@ func initOpenstackProject(runtime *plugin.Runtime, args map[string]*llx.RawData)
 			return args, p, nil
 		}
 	}
-	initSyntheticID("openstack.project", "id", args)
-	return args, nil, nil
+
+	// A project-scoped token usually may not list projects, but it may read
+	// its own project. Read it directly so the scoped project reports its
+	// fields instead of a bare id.
+	client, err := conn(runtime).IdentityClient()
+	if err != nil {
+		initSyntheticID("openstack.project", "id", args)
+		return args, nil, nil
+	}
+	p, err := projects.Get(ctx(), client, id).Extract()
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			initSyntheticID("openstack.project", "id", args)
+			return args, nil, nil
+		}
+		return nil, nil, err
+	}
+	res, err := newMqlOpenstackProject(runtime, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, res, nil
 }
 
 func (o *mqlOpenstack) projects() ([]any, error) {
@@ -91,6 +111,7 @@ func newMqlOpenstackProject(runtime *plugin.Runtime, p *projects.Project) (*mqlO
 		"enabled":     llx.BoolData(p.Enabled),
 		"isDomain":    llx.BoolData(p.IsDomain),
 		"tags":        stringSliceData(p.Tags),
+		"immutable":   llx.BoolData(projectImmutable(p.Options)),
 	})
 	if err != nil {
 		return nil, err
@@ -99,6 +120,13 @@ func newMqlOpenstackProject(runtime *plugin.Runtime, p *projects.Project) (*mqlO
 	mqlProject.cacheDomainID = p.DomainID
 	mqlProject.cacheParentID = p.ParentID
 	return mqlProject, nil
+}
+
+// projectImmutable reads Keystone's `immutable` resource option. An unset
+// option means the project can be changed.
+func projectImmutable(options map[projects.Option]any) bool {
+	v, ok := options[projects.Immutable].(bool)
+	return ok && v
 }
 
 func (r *mqlOpenstackProject) domain() (*mqlOpenstackDomain, error) {
@@ -377,8 +405,28 @@ func initOpenstackDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 			return args, d, nil
 		}
 	}
-	initSyntheticID("openstack.domain", "id", args)
-	return args, nil, nil
+
+	// Listing domains is usually admin-only, but a token scoped to a domain,
+	// or to a project in it, may read that domain. Read it directly so it
+	// reports its fields instead of a bare id.
+	client, err := conn(runtime).IdentityClient()
+	if err != nil {
+		initSyntheticID("openstack.domain", "id", args)
+		return args, nil, nil
+	}
+	d, err := domains.Get(ctx(), client, id).Extract()
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			initSyntheticID("openstack.domain", "id", args)
+			return args, nil, nil
+		}
+		return nil, nil, err
+	}
+	res, err := newMqlOpenstackDomain(runtime, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, res, nil
 }
 
 func (o *mqlOpenstack) domains() ([]any, error) {
@@ -400,14 +448,51 @@ func (o *mqlOpenstack) domains() ([]any, error) {
 	}
 
 	out := make([]any, 0, len(items))
-	for _, d := range items {
-		res, err := CreateResource(o.MqlRuntime, "openstack.domain", map[string]*llx.RawData{
-			"__id":        llx.StringData("openstack.domain/" + d.ID),
-			"id":          llx.StringData(d.ID),
-			"name":        llx.StringData(d.Name),
-			"description": llx.StringData(d.Description),
-			"enabled":     llx.BoolData(d.Enabled),
-		})
+	for i := range items {
+		res, err := newMqlOpenstackDomain(o.MqlRuntime, &items[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func newMqlOpenstackDomain(runtime *plugin.Runtime, d *domains.Domain) (*mqlOpenstackDomain, error) {
+	res, err := CreateResource(runtime, "openstack.domain", map[string]*llx.RawData{
+		"__id":        llx.StringData("openstack.domain/" + d.ID),
+		"id":          llx.StringData(d.ID),
+		"name":        llx.StringData(d.Name),
+		"description": llx.StringData(d.Description),
+		"enabled":     llx.BoolData(d.Enabled),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOpenstackDomain), nil
+}
+
+// projects lists the projects that belong to this domain.
+func (r *mqlOpenstackDomain) projects() ([]any, error) {
+	c := conn(r.MqlRuntime)
+	client, err := c.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	pages, err := projects.List(client, projects.ListOpts{DomainID: r.Id.Data}).AllPages(ctx())
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			return []any{}, nil
+		}
+		return nil, err
+	}
+	items, err := projects.ExtractProjects(pages)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(items))
+	for i := range items {
+		res, err := newMqlOpenstackProject(r.MqlRuntime, &items[i])
 		if err != nil {
 			return nil, err
 		}
