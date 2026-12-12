@@ -620,6 +620,8 @@ func buildSecretsManagerInstance(runtime *plugin.Runtime, inst *secretsmanager.I
 		"secretCount":                llx.IntData(int64(inst.GetSecretCount())),
 		"creationStartedAt":          llx.TimeDataPtr(parseDnsTime(inst.GetCreationStartDate())),
 		"creationFinishedAt":         llx.TimeDataPtr(parseDnsTime(inst.GetCreationFinishedDate())),
+		"updateStartedAt":            llx.TimeDataPtr(parseDnsTime(inst.GetUpdateStartDate())),
+		"updateFinishedAt":           llx.TimeDataPtr(parseDnsTime(inst.GetUpdateFinishedDate())),
 		"encryptionKeyVersionNumber": llx.IntData(keyVersion),
 	})
 	if err != nil {
@@ -897,6 +899,48 @@ func (r *mqlStackitObservabilityInstance) parameters() (any, error) {
 		return map[string]any{}, nil
 	}
 	return stringPtrMap(*params), nil
+}
+
+// observabilityEndpoint reads one endpoint URL from the instance record of
+// the GetInstance response. The record also carries the Grafana admin
+// password, which is never lifted onto the resource.
+func (r *mqlStackitObservabilityInstance) observabilityEndpoint(pick func(*observability.InstanceSensitiveData) (*string, bool), field *plugin.TValue[string]) (string, error) {
+	d, err := r.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if d == nil {
+		return nullString(field)
+	}
+	inst, ok := d.GetInstanceOk()
+	if !ok || inst == nil {
+		return nullString(field)
+	}
+	v := presentString(pick(inst))
+	if v == nil {
+		return nullString(field)
+	}
+	return *v, nil
+}
+
+func (r *mqlStackitObservabilityInstance) grafanaUrl() (string, error) {
+	return r.observabilityEndpoint((*observability.InstanceSensitiveData).GetGrafanaUrlOk, &r.GrafanaUrl)
+}
+
+func (r *mqlStackitObservabilityInstance) metricsUrl() (string, error) {
+	return r.observabilityEndpoint((*observability.InstanceSensitiveData).GetMetricsUrlOk, &r.MetricsUrl)
+}
+
+func (r *mqlStackitObservabilityInstance) pushMetricsUrl() (string, error) {
+	return r.observabilityEndpoint((*observability.InstanceSensitiveData).GetPushMetricsUrlOk, &r.PushMetricsUrl)
+}
+
+func (r *mqlStackitObservabilityInstance) logsPushUrl() (string, error) {
+	return r.observabilityEndpoint((*observability.InstanceSensitiveData).GetLogsPushUrlOk, &r.LogsPushUrl)
+}
+
+func (r *mqlStackitObservabilityInstance) alertingUrl() (string, error) {
+	return r.observabilityEndpoint((*observability.InstanceSensitiveData).GetAlertingUrlOk, &r.AlertingUrl)
 }
 
 func (r *mqlStackitObservabilityInstance) isUpdatable() (bool, error) {

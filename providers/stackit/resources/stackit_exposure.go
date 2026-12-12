@@ -666,3 +666,47 @@ func (c *mqlStackitLogMeInstance) internetReachable() (bool, error) {
 	}
 	return dbaasInstanceReachable(params.Data), nil
 }
+
+// aclInternetReachable judges an allow-list whose empty form the service does
+// not document. known is false for an empty (or all-blank) list, so the
+// caller reports null rather than guessing; otherwise reachable says whether
+// the entries together admit every internet address.
+func aclInternetReachable(ranges []string) (reachable, known bool) {
+	entries := make([]string, 0, len(ranges))
+	for _, r := range ranges {
+		if strings.TrimSpace(r) != "" {
+			entries = append(entries, r)
+		}
+	}
+	if len(entries) == 0 {
+		return false, false
+	}
+	return netx.CoversInternet(entries...), true
+}
+
+// aclFieldReachable applies aclInternetReachable to an ACL list field that has
+// already been resolved, and sets the predicate null when the list is empty.
+func aclFieldReachable(acl *plugin.TValue[[]any], field *plugin.TValue[bool]) (bool, error) {
+	if acl.Error != nil {
+		return false, acl.Error
+	}
+	ranges := make([]string, 0, len(acl.Data))
+	for _, a := range acl.Data {
+		if s, ok := a.(string); ok {
+			ranges = append(ranges, s)
+		}
+	}
+	reachable, known := aclInternetReachable(ranges)
+	if !known {
+		return nullBool(field)
+	}
+	return reachable, nil
+}
+
+func (c *mqlStackitSecretsManagerInstance) internetReachable() (bool, error) {
+	return aclFieldReachable(c.GetAcls(), &c.InternetReachable)
+}
+
+func (c *mqlStackitObservabilityInstance) internetReachable() (bool, error) {
+	return aclFieldReachable(c.GetAcl(), &c.InternetReachable)
+}

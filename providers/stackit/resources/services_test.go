@@ -103,10 +103,16 @@ func TestFlexV3Fields(t *testing.T) {
 	if len(f.labels) != 1 || f.labels["env"] != "prod" {
 		t.Fatalf("labels = %v", f.labels)
 	}
+	if f.connectionHost == nil || *f.connectionHost != "db.example.com" || f.connectionPort == nil || *f.connectionPort != 5432 {
+		t.Fatalf("connection = %v:%v", f.connectionHost, f.connectionPort)
+	}
+	if f.instanceAddress != nil || f.routerAddress != nil {
+		t.Fatalf("addresses the record leaves out must read null, got %v/%v", f.instanceAddress, f.routerAddress)
+	}
 
 	var sq sqlserverflexv3.GetInstanceResponse
 	if err := json.Unmarshal([]byte(`{"id": "i-2", "name": "mssql", "backupSchedule": "0 0 * * *", "edition": "standard", "flavorId": "f", "isDeletable": true, "retentionDays": 30, "state": "READY", "version": "2022",
-	  "replicas": 1, "storage": {}, "network": {"accessScope": "PUBLIC"}}`), &sq); err != nil {
+	  "replicas": 1, "storage": {}, "network": {"accessScope": "PUBLIC", "instanceAddress": "198.51.100.20", "routerAddress": "198.51.100.1"}}`), &sq); err != nil {
 		t.Fatalf("decoding sqlserver v3 instance: %v", err)
 	}
 	f = sqlServerFlexV3Fields(&sq)
@@ -115,6 +121,13 @@ func TestFlexV3Fields(t *testing.T) {
 	}
 	if f.kekKeyID != "" || f.kekVersion != nil {
 		t.Fatalf("platform-managed encryption should carry no key, got %+v", f)
+	}
+	if f.instanceAddress == nil || *f.instanceAddress != "198.51.100.20" || f.routerAddress == nil || *f.routerAddress != "198.51.100.1" {
+		t.Fatalf("addresses = %v/%v", f.instanceAddress, f.routerAddress)
+	}
+	var addr plugin.TValue[string]
+	if _, err := flexOptString(nil, func(f *flexV3Fields) *string { return f.instanceAddress }, &addr); err != nil || addr.State&plugin.StateIsNull == 0 {
+		t.Fatalf("an unread record should mark the address null, state %v", addr.State)
 	}
 	var version plugin.TValue[int64]
 	if _, err := flexEncryptionKeyVersion(f, &version); err != nil || version.State&plugin.StateIsNull == 0 {

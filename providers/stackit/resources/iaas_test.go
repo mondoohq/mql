@@ -12,6 +12,7 @@ import (
 
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -466,5 +467,36 @@ func assertRawData(t *testing.T, name string, got *llx.RawData, wantType types.T
 	}
 	if got.Value != want {
 		t.Fatalf("%s = %v, want %v", name, got.Value, want)
+	}
+}
+
+func TestBuildServerRegionAndAffinityGroup(t *testing.T) {
+	// Synthetic: server records after the SDK's Server model; no live account was checked.
+	runtime, _ := fakeRuntime(t, nil)
+	var s iaas.Server
+	if err := json.Unmarshal([]byte(`{"id":"srv-1","name":"web","machineType":"c1.2","availabilityZone":"eu01-1","affinityGroup":"ag-1"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	res, err := buildServer(runtime, &s, "eu01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := res.(*mqlStackitServer)
+	if srv.Region.Data != "eu01" || srv.cacheAffinityGroupID != "ag-1" {
+		t.Fatalf("region/affinityGroup = %q/%q", srv.Region.Data, srv.cacheAffinityGroupID)
+	}
+
+	var bare iaas.Server
+	if err := json.Unmarshal([]byte(`{"id":"srv-2","name":"db","machineType":"c1.2"}`), &bare); err != nil {
+		t.Fatal(err)
+	}
+	res, err = buildServer(runtime, &bare, "eu01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv2 := res.(*mqlStackitServer)
+	ag, err := srv2.affinityGroup()
+	if err != nil || ag != nil || srv2.AffinityGroup.State&plugin.StateIsNull == 0 {
+		t.Fatalf("no affinity group: got (%v, %v, state %v), want null", ag, err, srv2.AffinityGroup.State)
 	}
 }

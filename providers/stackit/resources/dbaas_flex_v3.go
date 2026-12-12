@@ -32,6 +32,10 @@ type flexV3Fields struct {
 	labels            map[string]string
 	deletable         *bool
 	retentionDays     *int64
+	instanceAddress   *string
+	routerAddress     *string
+	connectionHost    *string
+	connectionPort    *int64
 }
 
 // flexV3Detail memoizes the v3 record of one instance.
@@ -97,11 +101,22 @@ func stringPtrValues(in map[string]*string) map[string]string {
 
 func postgresFlexV3Fields(resp *postgresflexv3.GetInstanceResponse) *flexV3Fields {
 	f := &flexV3Fields{labels: stringPtrValues(resp.GetLabels())}
+	if ci, ok := resp.GetConnectionInfoOk(); ok && ci != nil {
+		if w, ok := ci.GetWriteOk(); ok && w != nil {
+			f.connectionHost = presentString(w.GetHostOk())
+			if port, ok := w.GetPortOk(); ok && port != nil && *port > 0 {
+				v := int64(*port)
+				f.connectionPort = &v
+			}
+		}
+	}
 	if n, ok := resp.GetNetworkOk(); ok && n != nil {
 		if s, ok := n.GetAccessScopeOk(); ok && s != nil {
 			v := string(*s)
 			f.accessScope = &v
 		}
+		f.instanceAddress = presentString(n.GetInstanceAddressOk())
+		f.routerAddress = presentString(n.GetRouterAddressOk())
 	}
 	if e, ok := resp.GetEncryptionOk(); ok && e != nil {
 		f.kekKeyID = e.GetKekKeyId()
@@ -124,6 +139,8 @@ func sqlServerFlexV3Fields(resp *sqlserverflexv3.GetInstanceResponse) *flexV3Fie
 			v := string(*s)
 			f.accessScope = &v
 		}
+		f.instanceAddress = presentString(n.GetInstanceAddressOk())
+		f.routerAddress = presentString(n.GetRouterAddressOk())
 	}
 	if e, ok := resp.GetEncryptionOk(); ok && e != nil {
 		f.kekKeyID = e.GetKekKeyId()
@@ -137,6 +154,23 @@ func sqlServerFlexV3Fields(resp *sqlserverflexv3.GetInstanceResponse) *flexV3Fie
 		f.retentionDays = &v
 	}
 	return f
+}
+
+// presentString returns the string an SDK getter reported, or nil when it is
+// absent or blank, so an address the service leaves out reads as null.
+func presentString(v *string, ok bool) *string {
+	if !ok || v == nil || strings.TrimSpace(*v) == "" {
+		return nil
+	}
+	return v
+}
+
+// flexOptString reads one optional string of the v3 record onto its field.
+func flexOptString(f *flexV3Fields, pick func(*flexV3Fields) *string, field *plugin.TValue[string]) (string, error) {
+	if f == nil || pick(f) == nil {
+		return nullString(field)
+	}
+	return *pick(f), nil
 }
 
 // nullString reports an absent string on the given field as null.
@@ -356,4 +390,57 @@ func (r *mqlStackitSqlServerFlexInstance) deletable() (bool, error) {
 		return false, err
 	}
 	return flexDeletable(f, &r.Deletable)
+}
+
+// ---- network endpoints, both engines ----
+
+func (r *mqlStackitPostgresFlexInstance) instanceAddress() (string, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return "", err
+	}
+	return flexOptString(f, func(f *flexV3Fields) *string { return f.instanceAddress }, &r.InstanceAddress)
+}
+
+func (r *mqlStackitPostgresFlexInstance) routerAddress() (string, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return "", err
+	}
+	return flexOptString(f, func(f *flexV3Fields) *string { return f.routerAddress }, &r.RouterAddress)
+}
+
+func (r *mqlStackitPostgresFlexInstance) connectionHost() (string, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return "", err
+	}
+	return flexOptString(f, func(f *flexV3Fields) *string { return f.connectionHost }, &r.ConnectionHost)
+}
+
+func (r *mqlStackitPostgresFlexInstance) connectionPort() (int64, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return 0, err
+	}
+	if f == nil || f.connectionPort == nil {
+		return nullInt(&r.ConnectionPort)
+	}
+	return *f.connectionPort, nil
+}
+
+func (r *mqlStackitSqlServerFlexInstance) instanceAddress() (string, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return "", err
+	}
+	return flexOptString(f, func(f *flexV3Fields) *string { return f.instanceAddress }, &r.InstanceAddress)
+}
+
+func (r *mqlStackitSqlServerFlexInstance) routerAddress() (string, error) {
+	f, err := r.fetchV3()
+	if err != nil {
+		return "", err
+	}
+	return flexOptString(f, func(f *flexV3Fields) *string { return f.routerAddress }, &r.RouterAddress)
 }

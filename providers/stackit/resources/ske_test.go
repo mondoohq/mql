@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	ske "github.com/stackitcloud/stackit-sdk-go/services/ske/v2api"
@@ -125,7 +126,7 @@ func TestSkeClusterStatusErrors(t *testing.T) {
 	runtime, _ := fakeRuntime(t, nil)
 	c := decodeCluster(t, `{"name":"c1","kubernetes":{"version":"1.30.5"},"nodepools":[],"status":{"errors":[`+
 		`{"code":"SKE_INFRA_SNA_NETWORK_NOT_FOUND","message":"network gone"},{"code":"SKE_QUOTA_EXCEEDED"}]}}`)
-	res, err := buildSkeCluster(runtime, c)
+	res, err := buildSkeCluster(runtime, c, "eu01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,4 +145,43 @@ func TestSkeClusterStatusErrors(t *testing.T) {
 	if second.Code.Data != "SKE_QUOTA_EXCEEDED" {
 		t.Fatalf("second error code = %q, the two errors collided", second.Code.Data)
 	}
+}
+
+func TestSkeClusterAddressRangesAndRegion(t *testing.T) {
+	// Synthetic: status shape after the SDK's ClusterStatus model; no live account was checked.
+	runtime, _ := fakeRuntime(t, nil)
+	c := decodeCluster(t, `{"name":"c2","kubernetes":{"version":"1.31.1"},"nodepools":[],"status":{`+
+		`"podAddressRanges":["100.64.0.0/12"],"nodeAddressRanges":["10.250.0.0/16"],"serviceAddressRanges":["100.82.0.0/16","100.83.0.0/16"]}}`)
+	res, err := buildSkeCluster(runtime, c, "eu02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := res.(*mqlStackitSkeCluster)
+	if cl.Region.Data != "eu02" {
+		t.Fatalf("region = %q, want eu02", cl.Region.Data)
+	}
+	if !slices.Equal(anyStrings(cl.NodeAddressRanges.Data), []string{"10.250.0.0/16"}) {
+		t.Fatalf("nodeAddressRanges = %v", cl.NodeAddressRanges.Data)
+	}
+	if !slices.Equal(anyStrings(cl.ServiceAddressRanges.Data), []string{"100.82.0.0/16", "100.83.0.0/16"}) {
+		t.Fatalf("serviceAddressRanges = %v", cl.ServiceAddressRanges.Data)
+	}
+
+	// Synthetic: a cluster still being created reports no ranges.
+	res, err = buildSkeCluster(runtime, decodeCluster(t, `{"name":"c3","kubernetes":{"version":"1.31.1"},"nodepools":[]}`), "eu01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(res.(*mqlStackitSkeCluster).NodeAddressRanges.Data); n != 0 {
+		t.Fatalf("no status: got %d node ranges, want 0", n)
+	}
+}
+
+func anyStrings(in []any) []string {
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		s, _ := v.(string)
+		out = append(out, s)
+	}
+	return out
 }

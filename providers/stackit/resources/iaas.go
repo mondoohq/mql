@@ -35,7 +35,7 @@ func (r *mqlStackit) servers() ([]any, error) {
 	items, _ := resp.GetItemsOk()
 	out := make([]any, 0, len(items))
 	for i := range items {
-		res, err := buildServer(r.MqlRuntime, &items[i])
+		res, err := buildServer(r.MqlRuntime, &items[i], c.Region())
 		if err != nil {
 			return nil, err
 		}
@@ -55,6 +55,15 @@ type mqlStackitServerInternal struct {
 	// cacheBootVolumeID is the volume the server boots from, resolved by
 	// bootVolume(). Empty when the server boots straight from an image.
 	cacheBootVolumeID string
+	// cacheAffinityGroupID is the affinity group the server is placed in,
+	// resolved by affinityGroup(). Empty when it is in none.
+	cacheAffinityGroupID string
+}
+
+// affinityGroup resolves the affinity group the server was placed in. Null
+// when the server is in none, or when the group no longer exists.
+func (r *mqlStackitServer) affinityGroup() (*mqlStackitAffinityGroup, error) {
+	return refByKey(r.MqlRuntime, "stackit.affinityGroup", "id", r.cacheAffinityGroupID, &r.AffinityGroup)
 }
 
 // bootVolume resolves the volume that holds the server's root disk, so a
@@ -131,7 +140,7 @@ func serverBootVolumeDeleteOnTermination(s *iaas.Server) *bool {
 	return deleteOnTermination
 }
 
-func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, error) {
+func buildServer(runtime *plugin.Runtime, s *iaas.Server, region string) (plugin.Resource, error) {
 	nics := []any{}
 	if v, ok := s.GetNicsOk(); ok {
 		for _, n := range v {
@@ -167,6 +176,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"powerStatus":      llx.StringData(s.GetPowerStatus()),
 		"machineType":      llx.StringData(s.GetMachineType()),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
+		"region":           llx.StringData(region),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"launchedAt":       llx.TimeDataPtr(timeOrNil(launchedAt, ok2)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok3)),
@@ -194,6 +204,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 	}
 	mqlServer.cacheServiceAccountMails = s.GetServiceAccountMails()
 	mqlServer.cacheNics = nics
+	mqlServer.cacheAffinityGroupID = s.GetAffinityGroup()
 	return res, nil
 }
 
@@ -218,7 +229,7 @@ func initStackitServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := buildServer(runtime, s)
+	res, err := buildServer(runtime, s, c.Region())
 	if err != nil {
 		return nil, nil, err
 	}

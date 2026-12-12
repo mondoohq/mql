@@ -29,7 +29,7 @@ func (r *mqlStackitSke) clusters() ([]any, error) {
 	items, _ := resp.GetItemsOk()
 	out := make([]any, 0, len(items))
 	for i := range items {
-		res, err := buildSkeCluster(r.MqlRuntime, &items[i])
+		res, err := buildSkeCluster(r.MqlRuntime, &items[i], c.Region())
 		if err != nil {
 			return nil, err
 		}
@@ -118,7 +118,7 @@ func skeAutoUpdate(cluster *ske.Cluster) (kubernetes *bool, machineImage *bool) 
 	return maintenance.AutoUpdate.KubernetesVersion, maintenance.AutoUpdate.MachineImageVersion
 }
 
-func buildSkeCluster(runtime *plugin.Runtime, cluster *ske.Cluster) (plugin.Resource, error) {
+func buildSkeCluster(runtime *plugin.Runtime, cluster *ske.Cluster, region string) (plugin.Resource, error) {
 	var aggregated string
 	var creationTime *time.Time
 	var credRotPhase, saIssuer string
@@ -127,6 +127,8 @@ func buildSkeCluster(runtime *plugin.Runtime, cluster *ske.Cluster) (plugin.Reso
 	npExpiration := map[string]ske.ExpirationStatusNodepool{}
 	egressRanges := []string{}
 	podRanges := []string{}
+	nodeRanges := []string{}
+	serviceRanges := []string{}
 	statusDict := toDict(cluster.GetStatus())
 	if status, ok := cluster.GetStatusOk(); ok {
 		if exp, ok := status.GetExpirationOk(); ok && exp != nil {
@@ -155,6 +157,12 @@ func buildSkeCluster(runtime *plugin.Runtime, cluster *ske.Cluster) (plugin.Reso
 		}
 		if r, ok := status.GetPodAddressRangesOk(); ok {
 			podRanges = r
+		}
+		if r, ok := status.GetNodeAddressRangesOk(); ok {
+			nodeRanges = r
+		}
+		if r, ok := status.GetServiceAddressRangesOk(); ok {
+			serviceRanges = r
 		}
 		saIssuer = status.GetServiceAccountIssuer()
 	}
@@ -240,6 +248,9 @@ func buildSkeCluster(runtime *plugin.Runtime, cluster *ske.Cluster) (plugin.Reso
 		"credentialsRotationLastCompleted": llx.TimeDataPtr(credRotCompleted),
 		"egressAddressRanges":              strSliceData(egressRanges),
 		"podAddressRanges":                 strSliceData(podRanges),
+		"nodeAddressRanges":                strSliceData(nodeRanges),
+		"serviceAddressRanges":             strSliceData(serviceRanges),
+		"region":                           llx.StringData(region),
 		"serviceAccountIssuer":             llx.StringData(saIssuer),
 		"auditEnabled":                     llx.BoolData(auditEnabled),
 		"idpEnabled":                       llx.BoolData(idpEnabled),
@@ -414,7 +425,7 @@ func initStackitSkeCluster(runtime *plugin.Runtime, args map[string]*llx.RawData
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := buildSkeCluster(runtime, cluster)
+	res, err := buildSkeCluster(runtime, cluster, c.Region())
 	if err != nil {
 		return nil, nil, err
 	}

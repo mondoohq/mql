@@ -374,3 +374,48 @@ func TestKnownAccessScope(t *testing.T) {
 		t.Errorf("failed scope read: got %v, want nil", *got)
 	}
 }
+
+func TestAclInternetReachable(t *testing.T) {
+	// Synthetic: ACL lists; no live account was checked.
+	cases := []struct {
+		name             string
+		ranges           []string
+		reachable, known bool
+	}{
+		{"empty list is unknown", nil, false, false},
+		{"blank entries are unknown", []string{"", " "}, false, false},
+		{"private range only", []string{"10.0.0.0/8", "192.168.0.0/16"}, false, true},
+		{"single office address", []string{"203.0.113.10/32"}, false, true},
+		{"any address", []string{"0.0.0.0/0"}, true, true},
+		{"two halves cover the internet", []string{"0.0.0.0/1", "128.0.0.0/1"}, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reachable, known := aclInternetReachable(tc.ranges)
+			if reachable != tc.reachable || known != tc.known {
+				t.Fatalf("aclInternetReachable(%v) = (%v, %v), want (%v, %v)", tc.ranges, reachable, known, tc.reachable, tc.known)
+			}
+		})
+	}
+}
+
+func TestAclFieldReachable(t *testing.T) {
+	// Synthetic: resolved ACL fields; no live account was checked.
+	var field plugin.TValue[bool]
+	got, err := aclFieldReachable(&plugin.TValue[[]any]{Data: []any{"0.0.0.0/0"}, State: plugin.StateIsSet}, &field)
+	if err != nil || !got {
+		t.Fatalf("open ACL: got (%v, %v), want (true, nil)", got, err)
+	}
+
+	field = plugin.TValue[bool]{}
+	got, err = aclFieldReachable(&plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}, &field)
+	if err != nil || got || field.State&plugin.StateIsNull == 0 {
+		t.Fatalf("empty ACL: got (%v, %v, state %v), want null", got, err, field.State)
+	}
+
+	field = plugin.TValue[bool]{}
+	boom := errors.New("acl read failed")
+	if _, err := aclFieldReachable(&plugin.TValue[[]any]{Error: boom}, &field); !errors.Is(err, boom) {
+		t.Fatalf("failed ACL read: got %v, want %v", err, boom)
+	}
+}
