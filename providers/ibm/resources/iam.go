@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/IBM/platform-services-go-sdk/accountmanagementv4"
 	"github.com/IBM/platform-services-go-sdk/iamaccessgroupsv2"
 	"github.com/IBM/platform-services-go-sdk/iamidentityv1"
 	"github.com/IBM/platform-services-go-sdk/iampolicymanagementv1"
@@ -546,30 +545,13 @@ func (r *mqlIbm) iamUsers() ([]any, error) {
 	return out, nil
 }
 
-// accountOwnerIamID reads the IAM ID of the account's owner.
-func accountOwnerIamID(svc *accountmanagementv4.AccountManagementV4, accountID string) (string, error) {
-	res, _, err := svc.GetAccount(&accountmanagementv4.GetAccountOptions{AccountID: &accountID})
-	if err != nil {
-		return "", classifyError(err, "")
-	}
-	return derefStr(res.OwnerIamid), nil
-}
-
-// accountOwner compares the user with the account's owner, which is read once
-// per connection.
+// accountOwner compares the user with the account's owner.
 func (r *mqlIbmIamUser) accountOwner() (bool, error) {
-	c := conn(r.MqlRuntime)
-	v, err := c.Memo("accountOwnerIamId", func() (any, error) {
-		svc, err := c.AccountManagement()
-		if err != nil {
-			return nil, err
-		}
-		return accountOwnerIamID(svc, c.AccountID())
-	})
+	a, err := accountDetails(r.MqlRuntime)
 	if err != nil {
 		return false, err
 	}
-	return isAccountOwner(r.IamId.Data, v.(string)), nil
+	return isAccountOwner(r.IamId.Data, derefStr(a.OwnerIamid)), nil
 }
 
 func isAccountOwner(iamID, ownerIamID string) bool {

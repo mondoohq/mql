@@ -31,6 +31,14 @@ option root = "ibm"
 ibm @root {
   // Account ID
   accountId string
+  // Account name
+  accountName() string
+  // Account type, for example TRIAL, PAYG, or SUBSCRIPTION
+  accountType() string
+  // Account status, for example ACTIVE or SUSPENDED
+  accountStatus() string
+  // User who owns the account; null when the user is not listed in iamUsers
+  accountOwner() ibm.iam.user
   // IAM settings of the account
   iamAccountSettings() ibm.iam.accountSettings
   // Resource groups
@@ -228,6 +236,8 @@ private ibm.resourceInstance @defaults("name service region state") {
   updatedAt time
   // IAM ID of the identity that created the instance
   createdBy string
+  // IAM ID of the identity that last updated the instance
+  updatedBy string
   // Resource group the instance belongs to
   resourceGroup() ibm.resourceGroup
   // User tags, for example env:prod
@@ -554,10 +564,18 @@ private ibm.vpc.instance @defaults("name zone status") {
   metadataServiceProtocol string
   // Hop limit for metadata service responses; 1 keeps them on the instance
   metadataServiceResponseHopLimit int
+  // Health state: ok, degraded, faulted, or inapplicable
+  healthState string
+  // Primary private IP addresses of the instance's network interfaces and attachments
+  privateIpAddresses []string
   // Creation timestamp
   createdAt time
   // VPC the instance runs in
   vpc() ibm.vpc
+  // Subnets the instance's network interfaces and attachments are in
+  subnets() []ibm.vpc.subnet
+  // Boot volume of the instance
+  bootVolume() ibm.vpc.volume
   // Resource group of the instance
   resourceGroup() ibm.resourceGroup
   // Volumes attached to the instance
@@ -624,6 +642,21 @@ private ibm.vpc.securityGroup @defaults("name region") {
   resourceGroup() ibm.resourceGroup
   // Inbound and outbound rules
   rules() []ibm.vpc.securityGroup.rule
+  // Virtual server instances whose network interfaces the group is attached to
+  instances() []ibm.vpc.instance
+  // Load balancers the group is attached to
+  loadBalancers() []ibm.vpc.loadBalancer
+  // Whether the group's inbound rules admit traffic from the internet on some port
+  //
+  // The group's inbound rules are judged together per protocol and port: a
+  // port is open when the remote CIDRs of the rules covering it, taken
+  // together, admit the internet (0.0.0.0/0, ::/0, or ranges as wide).
+  allowsInternetIngress() bool
+  // Inbound rules that open the group to the internet
+  //
+  // Every rule whose remote CIDR is part of an open port's union, as judged
+  // for `allowsInternetIngress`.
+  openIngressRules() []ibm.vpc.securityGroup.rule
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1216,12 +1249,20 @@ private ibm.power.workspace @defaults("name zone state") {
   state string
   // Creation timestamp
   createdAt time
+  // IAM ID of the identity that created the workspace
+  createdBy string
+  // Last update timestamp
+  updatedAt time
+  // IAM ID of the identity that last updated the workspace
+  updatedBy string
   // Resource group of the workspace
   resourceGroup() ibm.resourceGroup
   // Virtual server instances in the workspace
   instances() []ibm.power.instance
   // Networks in the workspace
   networks() []ibm.power.network
+  // Public networks (type pub-vlan) in the workspace, which give the instances attached to them an external IP address
+  publicNetworks() []ibm.power.network
   // Storage volumes in the workspace
   volumes() []ibm.power.volume
   // Boot images available in the workspace
@@ -1277,10 +1318,16 @@ private ibm.power.instance @defaults("name status osType") {
   externalIps []string
   // Creation timestamp
   createdAt time
+  // Last update timestamp
+  updatedAt time
   // Boot image of the instance
   image() ibm.power.image
   // Networks the instance is attached to
   networks() []ibm.power.network
+  // Public networks (type pub-vlan) the instance is attached to
+  publicNetworks() []ibm.power.network
+  // Network security groups the instance's network interfaces are members of
+  networkSecurityGroups() []ibm.power.networkSecurityGroup
   // Volumes attached to the instance
   volumes() []ibm.power.volume
   // User tags, for example env:prod

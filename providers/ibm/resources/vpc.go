@@ -228,6 +228,8 @@ type mqlIbmVpcInstanceInternal struct {
 	cacheResourceGroupID string
 	cacheVolumeIDs       []string
 	cacheInterfaceIDs    []string
+	cacheSubnetIDs       []string
+	cacheBootVolumeID    string
 }
 
 func (r *mqlIbmVpcInstance) id() (string, error) {
@@ -275,6 +277,10 @@ func listVpcInstances(runtime *plugin.Runtime) ([]any, error) {
 		m.cacheVpcID = vpcID(it.item.VPC)
 		m.cacheResourceGroupID = resourceGroupID(it.item.ResourceGroup)
 		m.cacheInterfaceIDs = instanceInterfaceIDs(it.item)
+		m.cacheSubnetIDs, _ = instanceSubnetsAndIPs(it.item)
+		if b := it.item.BootVolumeAttachment; b != nil && b.Volume != nil {
+			m.cacheBootVolumeID = derefStr(b.Volume.ID)
+		}
 		for _, a := range it.item.VolumeAttachments {
 			if a.Volume != nil && a.Volume.ID != nil {
 				m.cacheVolumeIDs = append(m.cacheVolumeIDs, *a.Volume.ID)
@@ -304,8 +310,12 @@ func instanceArgs(region string, i vpcv1.Instance) map[string]*llx.RawData {
 		"metadataServiceEnabled":          llx.NilData,
 		"metadataServiceProtocol":         llx.NilData,
 		"metadataServiceResponseHopLimit": llx.NilData,
+		"healthState":                     strData(i.HealthState),
+		"privateIpAddresses":              llx.NilData,
 		"createdAt":                       dateTimeData(i.CreatedAt),
 	}
+	_, ips := instanceSubnetsAndIPs(i)
+	args["privateIpAddresses"] = stringsData(ips)
 	if i.Profile != nil {
 		args["profile"] = strData(i.Profile.Name)
 	}
@@ -392,6 +402,51 @@ func instanceInterfaceIDs(i vpcv1.Instance) []string {
 	return out
 }
 
+// instanceSubnetsAndIPs collects the subnet ids and primary private IP
+// addresses of the instance's network interfaces and network attachments,
+// each once. An instance on network attachments also lists read-only network
+// interfaces that repeat them.
+func instanceSubnetsAndIPs(i vpcv1.Instance) (subnets []string, ips []string) {
+	subnets, ips = []string{}, []string{}
+	add := func(subnet *vpcv1.SubnetReference, ip *vpcv1.ReservedIPReference) {
+		if subnet != nil && subnet.ID != nil && *subnet.ID != "" && !slices.Contains(subnets, *subnet.ID) {
+			subnets = append(subnets, *subnet.ID)
+		}
+		if ip != nil && ip.Address != nil && *ip.Address != "" && !slices.Contains(ips, *ip.Address) {
+			ips = append(ips, *ip.Address)
+		}
+	}
+	if n := i.PrimaryNetworkInterface; n != nil {
+		add(n.Subnet, n.PrimaryIP)
+	}
+	for _, n := range i.NetworkInterfaces {
+		add(n.Subnet, n.PrimaryIP)
+	}
+	if a := i.PrimaryNetworkAttachment; a != nil {
+		add(a.Subnet, a.PrimaryIP)
+	}
+	for _, a := range i.NetworkAttachments {
+		add(a.Subnet, a.PrimaryIP)
+	}
+	return subnets, ips
+}
+
+func (r *mqlIbmVpcInstance) subnets() ([]any, error) {
+	return subnetsByID(r.MqlRuntime, r.cacheSubnetIDs)
+}
+
+func (r *mqlIbmVpcInstance) bootVolume() (*mqlIbmVpcVolume, error) {
+	if r.cacheBootVolumeID == "" {
+		nullResource(&r.BootVolume)
+		return nil, nil
+	}
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return resolveOne(&r.BootVolume, ns.GetVpcVolumes(), r.cacheBootVolumeID, func(v *mqlIbmVpcVolume) string { return v.Id.Data })
+}
+
 func (r *mqlIbmVpcInstance) securityGroups() ([]any, error) {
 	all, err := allVpcSecurityGroups(r.MqlRuntime)
 	if err != nil {
@@ -437,28 +492,16 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 	}
 	// The instance's groups apply together, so their inbound rules are judged
 	// together per protocol and port.
-	var inbound []*mqlIbmVpcSecurityGroupRule
-	var portRules []inboundPortRule
+	var rules []any
 	for _, e := range sgs.Data {
 		sg := e.(*mqlIbmVpcSecurityGroup)
-		rules := sg.GetRules()
-		if rules.Error != nil {
-			return nil, rules.Error
+		list := sg.GetRules()
+		if list.Error != nil {
+			return nil, list.Error
 		}
-		for _, re := range rules.Data {
-			rule := re.(*mqlIbmVpcSecurityGroupRule)
-			if rule.Direction.Data != "inbound" {
-				continue
-			}
-			inbound = append(inbound, rule)
-			portRules = append(portRules, newInboundPortRule(rule.Protocol.Data,
-				portBound(&rule.PortMin), portBound(&rule.PortMax), rule.RemoteCidr.Data))
-		}
+		rules = append(rules, list.Data...)
 	}
-	openRules := []any{}
-	for _, i := range openInboundRuleIndexes(portRules) {
-		openRules = append(openRules, inbound[i])
-	}
+	openRules := openIngressRulesOf(rules)
 	hasPublicIP := len(fips.Data) > 0
 	sgAllows := len(openRules) > 0
 	res, err := CreateResource(r.MqlRuntime, "ibm.network.exposure", map[string]*llx.RawData{
@@ -472,6 +515,27 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 		return nil, err
 	}
 	return res.(*mqlIbmNetworkExposure), nil
+}
+
+// openIngressRulesOf returns the inbound rules, of groups that apply together,
+// that open some protocol and port to the internet.
+func openIngressRulesOf(rules []any) []any {
+	var inbound []*mqlIbmVpcSecurityGroupRule
+	var portRules []inboundPortRule
+	for _, re := range rules {
+		rule := re.(*mqlIbmVpcSecurityGroupRule)
+		if rule.Direction.Data != "inbound" {
+			continue
+		}
+		inbound = append(inbound, rule)
+		portRules = append(portRules, newInboundPortRule(rule.Protocol.Data,
+			portBound(&rule.PortMin), portBound(&rule.PortMax), rule.RemoteCidr.Data))
+	}
+	out := []any{}
+	for _, i := range openInboundRuleIndexes(portRules) {
+		out = append(out, inbound[i])
+	}
+	return out
 }
 
 // portBound reads a rule's portMin or portMax; -1 when it is null, which IBM
@@ -828,6 +892,58 @@ func securityGroupRuleArgs(key string, rule securityGroupRule) map[string]*llx.R
 
 func (r *mqlIbmVpcSecurityGroupRule) remoteSecurityGroup() (*mqlIbmVpcSecurityGroup, error) {
 	return securityGroupByID(r.MqlRuntime, r.cacheRemoteSecurityGroupID, &r.RemoteSecurityGroup)
+}
+
+func (r *mqlIbmVpcSecurityGroup) openIngressRules() ([]any, error) {
+	rules := r.GetRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	return openIngressRulesOf(rules.Data), nil
+}
+
+func (r *mqlIbmVpcSecurityGroup) allowsInternetIngress() (bool, error) {
+	open := r.GetOpenIngressRules()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	return len(open.Data) > 0, nil
+}
+
+// instances scans every instance for the ones whose network interfaces the
+// group is attached to.
+func (r *mqlIbmVpcSecurityGroup) instances() ([]any, error) {
+	all, err := allVpcInstances(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, e := range all {
+		if i := e.(*mqlIbmVpcInstance); sharesID(r.cacheTargetIDs, i.cacheInterfaceIDs) {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+// loadBalancers scans the listed load balancers for the ones the group is
+// attached to.
+func (r *mqlIbmVpcSecurityGroup) loadBalancers() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetVpcLoadBalancers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, e := range list.Data {
+		if lb := e.(*mqlIbmVpcLoadBalancer); slices.Contains(lb.cacheSecurityGroupIDs, r.Id.Data) {
+			out = append(out, lb)
+		}
+	}
+	return out, nil
 }
 
 func securityGroupsByID(runtime *plugin.Runtime, ids []string) ([]any, error) {

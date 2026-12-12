@@ -69,6 +69,9 @@ func listPowerWorkspaces(runtime *plugin.Runtime) ([]any, error) {
 			"zone":      strData(ri.RegionID),
 			"state":     strData(ri.State),
 			"createdAt": dateTimeData(ri.CreatedAt),
+			"createdBy": strData(ri.CreatedBy),
+			"updatedAt": dateTimeData(ri.UpdatedAt),
+			"updatedBy": strData(ri.UpdatedBy),
 		})
 		if err != nil {
 			return nil, err
@@ -146,6 +149,7 @@ func (r *mqlIbmPowerWorkspace) instances() ([]any, error) {
 		m := res.(*mqlIbmPowerInstance)
 		m.cacheWorkspace = r
 		m.cacheImageID = derefStr(p.ImageID)
+		m.cacheNsgRefs = newPowerNsgRefs(p.Networks)
 		for _, n := range p.Networks {
 			if n != nil && n.NetworkID != "" {
 				m.cacheNetworkIDs = append(m.cacheNetworkIDs, n.NetworkID)
@@ -191,6 +195,28 @@ func (r *mqlIbmPowerWorkspace) networks() ([]any, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// powerNetworkTypePublic is the type of a public Power Virtual Server network.
+const powerNetworkTypePublic = "pub-vlan"
+
+// publicNetworks narrows networks to the public ones.
+func publicNetworks(networks []any) []any {
+	out := []any{}
+	for _, e := range networks {
+		if n := e.(*mqlIbmPowerNetwork); n.Type.Data == powerNetworkTypePublic {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (r *mqlIbmPowerWorkspace) publicNetworks() ([]any, error) {
+	list := r.GetNetworks()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return publicNetworks(list.Data), nil
 }
 
 func (r *mqlIbmPowerWorkspace) volumes() ([]any, error) {
@@ -275,6 +301,61 @@ type mqlIbmPowerInstanceInternal struct {
 	cacheWorkspace  *mqlIbmPowerWorkspace
 	cacheImageID    string
 	cacheNetworkIDs []string
+	cacheNsgRefs    powerNsgRefs
+}
+
+// powerNsgRefs is what ties an instance to network security groups: the
+// groups its network interfaces name, and the interface ids and IP addresses
+// a group lists as its members.
+type powerNsgRefs struct {
+	groupIDs     []string
+	interfaceIDs []string
+	ips          []string
+}
+
+func newPowerNsgRefs(networks []*models.PVMInstanceNetwork) powerNsgRefs {
+	var refs powerNsgRefs
+	for _, n := range networks {
+		if n == nil {
+			continue
+		}
+		refs.groupIDs = append(refs.groupIDs, n.NetworkSecurityGroupIDs...)
+		if n.NetworkInterfaceID != "" {
+			refs.interfaceIDs = append(refs.interfaceIDs, n.NetworkInterfaceID)
+		}
+		if n.IPAddress != "" {
+			refs.ips = append(refs.ips, n.IPAddress)
+		}
+	}
+	return refs
+}
+
+// covers reports whether the group applies to the instance: the instance
+// names the group, or the group lists one of the instance's network
+// interfaces or IP addresses as a member.
+func (refs powerNsgRefs) covers(g *models.NetworkSecurityGroup) bool {
+	if g == nil {
+		return false
+	}
+	if g.ID != nil && slices.Contains(refs.groupIDs, *g.ID) {
+		return true
+	}
+	for _, m := range g.Members {
+		if m == nil || m.Target == nil || *m.Target == "" {
+			continue
+		}
+		switch derefStr(m.Type) {
+		case "network-interface":
+			if slices.Contains(refs.interfaceIDs, *m.Target) {
+				return true
+			}
+		case "ipv4-address":
+			if slices.Contains(refs.ips, *m.Target) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func powerInstanceArgs(p *models.PVMInstanceReference) map[string]*llx.RawData {
@@ -306,6 +387,7 @@ func powerInstanceArgs(p *models.PVMInstanceReference) map[string]*llx.RawData {
 		"ipAddresses":     stringsData(ips),
 		"externalIps":     stringsData(external),
 		"createdAt":       powerTime(p.CreationDate),
+		"updatedAt":       powerTime(p.UpdatedDate),
 	}
 }
 
@@ -335,6 +417,33 @@ func (r *mqlIbmPowerInstance) networks() ([]any, error) {
 		return nil, list.Error
 	}
 	return pickByID(list.Data, r.cacheNetworkIDs, func(n *mqlIbmPowerNetwork) string { return n.Id.Data }), nil
+}
+
+func (r *mqlIbmPowerInstance) publicNetworks() ([]any, error) {
+	list := r.GetNetworks()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return publicNetworks(list.Data), nil
+}
+
+// networkSecurityGroups scans the workspace's network security groups for the
+// ones that apply to the instance.
+func (r *mqlIbmPowerInstance) networkSecurityGroups() ([]any, error) {
+	if r.cacheWorkspace == nil {
+		return []any{}, nil
+	}
+	list := r.cacheWorkspace.GetNetworkSecurityGroups()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, e := range list.Data {
+		if g := e.(*mqlIbmPowerNetworkSecurityGroup); r.cacheNsgRefs.covers(g.cacheGroup) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
 }
 
 // volumes scans the workspace's volumes for the ones attached here.
