@@ -670,3 +670,59 @@ func (a *mqlDigitaloceanApp) isPublic() (bool, error) {
 	}
 	return false, nil
 }
+
+// openIngressRules lists this firewall's ingress rules that admit traffic from
+// any address once this firewall's own deny rules are applied
+// (ingressRulesOpenAfterDeny). Deny rules on other firewalls attached to the
+// same droplet are not considered; a droplet's exposure applies them.
+func (f *mqlDigitaloceanFirewall) openIngressRules() ([]any, error) {
+	ingress := f.GetIngressRules()
+	if ingress.Error != nil {
+		return nil, ingress.Error
+	}
+	var rules []*mqlDigitaloceanFirewallIngressRule
+	var views []ingressRuleView
+	for _, r := range ingress.Data {
+		rule, ok := r.(*mqlDigitaloceanFirewallIngressRule)
+		if !ok {
+			continue
+		}
+		rules = append(rules, rule)
+		views = append(views, ingressRuleView{
+			protocol:  rule.Protocol.Data,
+			ports:     rule.Ports.Data,
+			action:    rule.Action.Data,
+			addresses: stringEntries(rule.SourceAddresses.Data),
+		})
+	}
+	open := []any{}
+	for i, isOpen := range ingressRulesOpenAfterDeny(views) {
+		if isOpen {
+			open = append(open, rules[i])
+		}
+	}
+	return open, nil
+}
+
+// isPublic reports whether any function in the namespace can be invoked by
+// anyone on the internet (see the function's own isPublic).
+func (n *mqlDigitaloceanFunctionNamespace) isPublic() (bool, error) {
+	functions := n.GetFunctions()
+	if functions.Error != nil {
+		return false, functions.Error
+	}
+	for _, f := range functions.Data {
+		action, ok := f.(*mqlDigitaloceanFunctionAction)
+		if !ok {
+			continue
+		}
+		public := action.GetIsPublic()
+		if public.Error != nil {
+			return false, public.Error
+		}
+		if public.Data {
+			return true, nil
+		}
+	}
+	return false, nil
+}

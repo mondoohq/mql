@@ -254,6 +254,11 @@ digitalocean.droplet @defaults("id name status") {
   vpc() digitalocean.vpc
   // VPC subnet the droplet is placed in; null when the droplet is not placed in a subnet
   subnet() digitalocean.vpc.subnet
+  // Project the droplet is assigned to
+  //
+  // Read from the project assignments, because the droplet API does not
+  // report a project. Null when no project lists the droplet.
+  project() digitalocean.project
   // Features (e.g., monitoring, backups)
   features []string
   // Backup enabled
@@ -1057,6 +1062,13 @@ digitalocean.firewall @defaults("id name status") {
   ingressRules() []digitalocean.firewall.ingressRule
   // Egress rules controlling outgoing traffic from protected droplets
   egressRules() []digitalocean.firewall.egressRule
+  // Ingress rules of this firewall that admit traffic from any address
+  //
+  // Allow rules open to the internet that no deny rule on this firewall
+  // overrides. A deny rule on another firewall attached to the same droplet
+  // can still close one of these; a droplet's `exposure` applies the deny
+  // rules of every firewall it carries.
+  openIngressRules() []digitalocean.firewall.ingressRule
   // Droplets covered by this firewall (by direct ID or matching tag)
   droplets() []digitalocean.droplet
   // Tags used to target droplets
@@ -2321,6 +2333,11 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   serviceSubnet string
   // VPC the cluster is attached to
   vpc() digitalocean.vpc
+  // Project the cluster is assigned to
+  //
+  // Read from the project assignments, because the Kubernetes API does not
+  // report a project. Null when no project lists the cluster.
+  project() digitalocean.project
   // Auto-upgrade enabled
   autoUpgrade bool
   // Surge upgrade enabled
@@ -2879,6 +2896,12 @@ digitalocean.app @defaults("id name") {
   createdAt time
   // Time the resource was last updated
   updatedAt time
+  // Time the most recent deployment was created; null when the app has never deployed
+  lastDeploymentCreatedAt time
+  // Time the most recent deployment became active; null when no deployment has gone live
+  lastDeploymentActiveAt time
+  // UUID of the account or team that owns the app
+  ownerUuid string
   // Active deployment status
   activeDeploymentStatus string
   // App component layout
@@ -3610,22 +3633,6 @@ digitalocean.spacesKey @defaults("name accessKey") {
   createdAt time
 }
 
-// DigitalOcean Spaces bucket
-//
-// Object storage bucket in DigitalOcean Spaces, the S3-compatible
-// storage service. The resolved access posture (anonymous and
-// authenticated-read ACLs and the bucket policy, combined by
-// `isPublic`), at-rest encryption settings, versioning state, CORS
-// rules, and lifecycle rules make this the place to catch publicly
-// readable or writable buckets, unencrypted data, missing versioning,
-// and overly permissive CORS or lifecycle configuration. Spaces
-// implements a subset of S3, so controls S3 offers but Spaces does not
-// read as null rather than as a setting that is switched off; see
-// `publicAccessBlocked`. Auditing requires
-// Spaces credentials supplied via the `DIGITALOCEAN_SPACES_KEY` and
-// `DIGITALOCEAN_SPACES_SECRET` environment variables; an optional
-// `DIGITALOCEAN_SPACES_REGION` scopes the listing to one region,
-// otherwise the provider iterates the known Spaces regions.
 // Permission binding on a DigitalOcean Spaces access key
 //
 // One grant on a Spaces access key, pairing the bucket it applies to
@@ -3654,6 +3661,22 @@ private digitalocean.spacesKey.grant @defaults("bucketName permission") {
   bucket() digitalocean.spacesBucket
 }
 
+// DigitalOcean Spaces bucket
+//
+// Object storage bucket in DigitalOcean Spaces, the S3-compatible
+// storage service. The resolved access posture (anonymous and
+// authenticated-read ACLs and the bucket policy, combined by
+// `isPublic`), at-rest encryption settings, versioning state, CORS
+// rules, and lifecycle rules make this the place to catch publicly
+// readable or writable buckets, unencrypted data, missing versioning,
+// and overly permissive CORS or lifecycle configuration. Spaces
+// implements a subset of S3, so controls S3 offers but Spaces does not
+// read as null rather than as a setting that is switched off; see
+// `publicAccessBlocked`. Auditing requires
+// Spaces credentials supplied via the `DIGITALOCEAN_SPACES_KEY` and
+// `DIGITALOCEAN_SPACES_SECRET` environment variables; an optional
+// `DIGITALOCEAN_SPACES_REGION` scopes the listing to one region,
+// otherwise the provider iterates the known Spaces regions.
 digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningStatus") {
   // Bucket name (globally unique within DigitalOcean Spaces)
   name string
@@ -3661,6 +3684,22 @@ digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningSta
   region string
   // Time the bucket was created
   createdAt time
+  // HTTPS endpoint the bucket is served from (https://<name>.<region>.digitaloceanspaces.com)
+  //
+  // The address objects are requested from. Whether a request without
+  // credentials is answered depends on `isPublic`.
+  endpoint() string
+  // CDN endpoints that serve the bucket's objects from edge locations
+  //
+  // Each CDN whose origin is this bucket's endpoint. A CDN publishes the
+  // objects that anonymous requests can read under its own hostname and
+  // any custom domain. Empty when no CDN fronts the bucket.
+  cdnEndpoints() []digitalocean.cdn
+  // Project the bucket is assigned to
+  //
+  // Read from the project assignments, because the Spaces API does not
+  // report a project. Null when no project lists the bucket.
+  project() digitalocean.project
   // Whether the bucket-level public-access block is fully in effect
   //
   // True when all four block-public-access controls are set on the
@@ -3920,6 +3959,11 @@ digitalocean.function.namespace @defaults("namespace label region") {
   functions() []digitalocean.function.action
   // Access keys issued for the namespace's Functions API (secret values are never exposed)
   accessKeys() []digitalocean.function.accessKey
+  // Whether anyone on the internet can invoke a function in the namespace
+  //
+  // True when at least one function is web-exported without requiring an
+  // API key. Each function's `isPublic` says which.
+  isPublic() bool
 }
 
 // DigitalOcean Functions access key
@@ -4496,6 +4540,14 @@ digitalocean.gradientai.agent @defaults("uuid name region") {
   deploymentUrl string
   // Deployment UUID
   deploymentUuid string
+  // Time the agent's deployment was created; null when the agent has no deployment
+  deploymentCreatedAt time
+  // Time the agent's deployment was last updated; null when the agent has no deployment
+  deploymentUpdatedAt time
+  // UUID of the workspace the agent belongs to; empty when the API reports no workspace
+  workspaceUuid string
+  // Name of the workspace the agent belongs to; empty when the API reports no workspace
+  workspaceName string
   // Chatbot widget configuration
   //
   // Keys: `name`, `primaryColor`, `secondaryColor`, `startingMessage`,

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -46,6 +47,106 @@ func parseDropletID(s string) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// resourceURN builds the URN DigitalOcean uses to list a resource among a
+// project's assignments, "do:<type>:<id>" (for example do:kubernetes:<uuid>
+// or do:space:<bucket-name>). Empty when the id is empty, so a lookup with no
+// id never matches.
+func resourceURN(kind, id string) string {
+	if kind == "" || id == "" {
+		return ""
+	}
+	return "do:" + kind + ":" + id
+}
+
+// addProjectURNs records every URN in urns as belonging to project, skipping
+// blank entries. A resource is assigned to one project at a time, so the
+// first project that lists a URN keeps it.
+func addProjectURNs[P any](idx map[string]P, project P, urns []string) {
+	for _, urn := range urns {
+		urn = strings.TrimSpace(urn)
+		if urn == "" {
+			continue
+		}
+		if _, ok := idx[urn]; !ok {
+			idx[urn] = project
+		}
+	}
+}
+
+// projectByResourceURN resolves the project a resource is assigned to from
+// the project assignments, for resources whose own API reports no project
+// (droplets, Kubernetes clusters, Spaces buckets). The assignments of every
+// project are read once and cached. A project whose assignments cannot be
+// read is skipped, so its resources resolve to no project.
+func (r *mqlDigitalocean) projectByResourceURN(urn string) (*mqlDigitaloceanProject, error) {
+	r.projectByURNOnce.Do(func() {
+		projects := r.GetProjects()
+		if projects.Error != nil {
+			r.projectByURNErr = projects.Error
+			return
+		}
+		idx := map[string]*mqlDigitaloceanProject{}
+		for _, p := range projects.Data {
+			project, ok := p.(*mqlDigitaloceanProject)
+			if !ok {
+				continue
+			}
+			assigned := project.GetResources()
+			if assigned.Error != nil {
+				log.Debug().Err(assigned.Error).Str("project", project.Id.Data).Msg("digitalocean> skipping project resources")
+				continue
+			}
+			urns := make([]string, 0, len(assigned.Data))
+			for _, a := range assigned.Data {
+				if res, ok := a.(*mqlDigitaloceanProjectResource); ok {
+					urns = append(urns, res.Urn.Data)
+				}
+			}
+			addProjectURNs(idx, project, urns)
+		}
+		r.projectByURN = idx
+	})
+	if r.projectByURNErr != nil {
+		return nil, r.projectByURNErr
+	}
+	return r.projectByURN[urn], nil
+}
+
+// projectByURNRef resolves the project assigned the resource with the given
+// URN, setting StateIsSet|StateIsNull when the URN is empty or no project
+// lists it.
+func projectByURNRef(runtime *plugin.Runtime, urn string, target *plugin.TValue[*mqlDigitaloceanProject]) (*mqlDigitaloceanProject, error) {
+	if urn == "" {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(runtime)
+	if err != nil {
+		return nil, err
+	}
+	project, err := parent.projectByResourceURN(urn)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return project, nil
+}
+
+func (r *mqlDigitaloceanDroplet) project() (*mqlDigitaloceanProject, error) {
+	return projectByURNRef(r.MqlRuntime, resourceURN("droplet", strconv.FormatInt(r.Id.Data, 10)), &r.Project)
+}
+
+func (r *mqlDigitaloceanKubernetesCluster) project() (*mqlDigitaloceanProject, error) {
+	return projectByURNRef(r.MqlRuntime, resourceURN("kubernetes", r.Id.Data), &r.Project)
+}
+
+func (r *mqlDigitaloceanSpacesBucket) project() (*mqlDigitaloceanProject, error) {
+	return projectByURNRef(r.MqlRuntime, resourceURN("space", r.Name.Data), &r.Project)
 }
 
 // volumeRef resolves a single volume by id from the parent's cached
