@@ -342,6 +342,10 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) vm() (*mqlAzureSubscriptio
 type effectiveNsgGroup struct {
 	nsgID string
 	rules []map[string]any
+	// adminRules marks an entry that holds Azure Virtual Network Manager
+	// security admin rules rather than a network security group: Azure lists
+	// it with an empty networkSecurityGroup and a networkManager association.
+	adminRules bool
 }
 
 // effectiveNsgGroupsCached fetches the NIC's effective NSGs, memoizing the
@@ -529,16 +533,35 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) fetchEffectiveNsgGroups() 
 		return nil, false, fmt.Errorf("effective NSG list returned %d: %s", httpResp.StatusCode, string(body))
 	}
 
+	groups, err := decodeEffectiveNsgGroups(httpResp.Body)
+	if err != nil {
+		return nil, false, err
+	}
+	return groups, true, nil
+}
+
+// decodeEffectiveNsgGroups reads the body of a NIC's
+// effectiveNetworkSecurityGroups call. Besides one entry per network security
+// group on the subnet and the NIC, Azure lists the security admin rules an
+// Azure Virtual Network Manager applies as an entry of their own, with an empty
+// networkSecurityGroup and a networkManager association; such an entry is
+// marked adminRules.
+func decodeEffectiveNsgGroups(body io.Reader) ([]effectiveNsgGroup, error) {
 	var payload struct {
 		Value []struct {
 			NetworkSecurityGroup struct {
 				ID string `json:"id"`
 			} `json:"networkSecurityGroup"`
+			Association struct {
+				NetworkManager *struct {
+					ID string `json:"id"`
+				} `json:"networkManager"`
+			} `json:"association"`
 			EffectiveSecurityRules []map[string]any `json:"effectiveSecurityRules"`
 		} `json:"value"`
 	}
-	if err := json.NewDecoder(httpResp.Body).Decode(&payload); err != nil {
-		return nil, false, err
+	if err := json.NewDecoder(body).Decode(&payload); err != nil {
+		return nil, err
 	}
 
 	groups := make([]effectiveNsgGroup, 0, len(payload.Value))
@@ -550,9 +573,13 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) fetchEffectiveNsgGroups() 
 			}
 			rules = append(rules, rule)
 		}
-		groups = append(groups, effectiveNsgGroup{nsgID: ensg.NetworkSecurityGroup.ID, rules: rules})
+		groups = append(groups, effectiveNsgGroup{
+			nsgID:      ensg.NetworkSecurityGroup.ID,
+			rules:      rules,
+			adminRules: ensg.NetworkSecurityGroup.ID == "" && ensg.Association.NetworkManager != nil,
+		})
 	}
-	return groups, true, nil
+	return groups, nil
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceWatcher) flowLogs() ([]any, error) {

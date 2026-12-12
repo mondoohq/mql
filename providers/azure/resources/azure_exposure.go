@@ -797,8 +797,9 @@ func rawOpenIngressRules(openRules []any, nsgsEvaluated bool) *llx.RawData {
 // Deny rule shadows a lower-priority Allow-from-internet rule when it covers the
 // same protocol, destination ports, and destination (see nsgAllowsInternetIngress).
 //
-// Limitation: AVNM security-admin rules, which override NSGs tenant-wide, are
-// not folded into this evaluation.
+// Azure Virtual Network Manager security admin rules are not evaluated: a NIC
+// whose admin rules include inbound rules gets an undetermined verdict, and one
+// whose admin rules are all outbound is judged by its NSGs (nicIngressVerdict).
 func (a *mqlAzureSubscriptionComputeServiceVm) exposure() (*mqlAzureSubscriptionNetworkServiceExposure, error) {
 	publicIps := a.GetPublicIpAddresses()
 	if publicIps.Error != nil {
@@ -830,26 +831,18 @@ func (a *mqlAzureSubscriptionComputeServiceVm) exposure() (*mqlAzureSubscription
 			nsgsEvaluated = false
 			continue
 		}
-		if len(groups) == 0 {
+		verdict := nicIngressVerdict(groups)
+		switch {
+		case verdict.noNsg:
 			// Azure answered, and the NIC has no NSG on itself or its subnet.
 			// Whether that admits the internet depends on the SKU of the
 			// public path, decided once the load balancers are known.
 			nicWithoutNsg = true
-			continue
-		}
-		nicAdmits := true
-		var nicRules []map[string]any
-		for _, g := range groups {
-			allows, surviving := nsgAllowsInternetIngress(g.rules)
-			if !allows {
-				nicAdmits = false
-				break
-			}
-			nicRules = append(nicRules, surviving...)
-		}
-		if nicAdmits {
+		case !verdict.known:
+			nsgsEvaluated = false
+		case verdict.admits:
 			securityGroupAllowsIngress = true
-			for _, r := range nicRules {
+			for _, r := range verdict.rules {
 				openRules = append(openRules, r)
 			}
 		}
@@ -1116,4 +1109,64 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) anonymousBlobAccess(field *p
 		return false, allowBlobPublic.Error
 	}
 	return storageAccountIsPublic(pna.Data, defaultAction.Data, allowBlobPublic.Data), nil
+}
+
+// nicIngress is the inbound verdict of one NIC's effective network security
+// groups.
+type nicIngress struct {
+	// noNsg is set when no network security group applies to the NIC.
+	noNsg bool
+	// known is false when the verdict depends on rules this evaluation does
+	// not read.
+	known  bool
+	admits bool
+	// rules are the Allow rules through which the NIC admits the internet.
+	rules []map[string]any
+}
+
+// nicIngressVerdict judges a NIC's effective groups. Inbound traffic must be
+// admitted by every network security group in the chain, so the NIC admits the
+// internet only when each group does.
+//
+// An entry of Virtual Network Manager security admin rules is not a network
+// security group and is not required to allow anything: an admin Allow only
+// hands the traffic on to the groups, an admin Deny drops it, and an
+// AlwaysAllow admits it whatever the groups say. An admin entry with no inbound
+// rule, such as the DefaultIPv6OutboundDeny Azure applies, leaves inbound
+// traffic to the groups and is skipped. One with inbound rules makes the
+// verdict unknown, since those rules are not evaluated here.
+func nicIngressVerdict(groups []effectiveNsgGroup) nicIngress {
+	var nsgs []effectiveNsgGroup
+	for _, g := range groups {
+		if !g.adminRules {
+			nsgs = append(nsgs, g)
+			continue
+		}
+		if hasInboundRule(g.rules) {
+			return nicIngress{}
+		}
+	}
+	if len(nsgs) == 0 {
+		return nicIngress{noNsg: true, known: true}
+	}
+	var rules []map[string]any
+	for _, g := range nsgs {
+		allows, surviving := nsgAllowsInternetIngress(g.rules)
+		if !allows {
+			return nicIngress{known: true}
+		}
+		rules = append(rules, surviving...)
+	}
+	return nicIngress{known: true, admits: true, rules: rules}
+}
+
+// hasInboundRule reports whether any of the rules applies to inbound traffic.
+func hasInboundRule(rules []map[string]any) bool {
+	for _, r := range rules {
+		dir, _ := r["direction"].(string)
+		if strings.EqualFold(strings.TrimSpace(dir), "Inbound") {
+			return true
+		}
+	}
+	return false
 }
