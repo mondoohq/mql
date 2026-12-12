@@ -41,6 +41,10 @@ type DigitaloceanConnection struct {
 	databaseOptions     DatabaseOptions
 	databaseOptionsErr  error
 	databaseOptionsOnce sync.Once
+
+	projectScope     *ProjectScope
+	projectScopeErr  error
+	projectScopeOnce sync.Once
 }
 
 // AccountUUID returns the owning account's UUID, fetching it once and

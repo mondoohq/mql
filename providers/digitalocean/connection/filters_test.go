@@ -11,17 +11,21 @@ import (
 
 func TestDiscoveryFiltersFromOpts(t *testing.T) {
 	f := DiscoveryFiltersFromOpts(map[string]string{
-		"regions":         "nyc1,sfo3",
-		"exclude:regions": "ams3",
-		"tags":            "production,web",
-		"exclude:tags":    "temporary",
-		"unrelated":       "ignored",
+		"regions":          "nyc1,sfo3",
+		"exclude:regions":  "ams3",
+		"tags":             "production,web",
+		"exclude:tags":     "temporary",
+		"projects":         "web,4e1bfbc3-dc3e-41f2-a18f-1b4d7ba71679",
+		"exclude:projects": "data",
+		"unrelated":        "ignored",
 	}).General
 
 	assert.Equal(t, []string{"nyc1", "sfo3"}, f.Regions)
 	assert.Equal(t, []string{"ams3"}, f.ExcludeRegions)
 	assert.Equal(t, []string{"production", "web"}, f.Tags)
 	assert.Equal(t, []string{"temporary"}, f.ExcludeTags)
+	assert.Equal(t, []string{"web", "4e1bfbc3-dc3e-41f2-a18f-1b4d7ba71679"}, f.Projects)
+	assert.Equal(t, []string{"data"}, f.ExcludeProjects)
 }
 
 func TestGeneralDiscoveryFiltersHasFilters(t *testing.T) {
@@ -30,6 +34,9 @@ func TestGeneralDiscoveryFiltersHasFilters(t *testing.T) {
 	assert.True(t, GeneralDiscoveryFilters{ExcludeRegions: []string{"nyc1"}}.HasFilters())
 	assert.True(t, GeneralDiscoveryFilters{Tags: []string{"web"}}.HasFilters())
 	assert.True(t, GeneralDiscoveryFilters{ExcludeTags: []string{"web"}}.HasFilters())
+	assert.True(t, GeneralDiscoveryFilters{Projects: []string{"web"}}.HasFilters())
+	assert.True(t, GeneralDiscoveryFilters{ExcludeProjects: []string{"web"}}.HasFilters())
+	assert.False(t, GeneralDiscoveryFilters{Regions: []string{"nyc1"}}.HasProjects())
 }
 
 func TestIsFilteredOut(t *testing.T) {

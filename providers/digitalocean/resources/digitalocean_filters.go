@@ -79,3 +79,73 @@ func skipFunctionNamespace(f connection.GeneralDiscoveryFilters, ns *godo.Functi
 func skipSpacesBucket(f connection.GeneralDiscoveryFilters, region string) bool {
 	return f.IsFilteredOut(region, nil)
 }
+
+// objectFilter combines the region and tag filters with the resolved project
+// scope. Discovery and the MQL listers both build one with newObjectFilter and
+// call the same method per object, so a filtered scan and a plain query keep
+// returning the same resources once projects are part of the decision.
+type objectFilter struct {
+	general  connection.GeneralDiscoveryFilters
+	projects *connection.ProjectScope
+}
+
+// newObjectFilter resolves the project filter, which costs API calls only when
+// one is set. Its error must stop the listing: dropping it would report the
+// whole account for a scan that asked for one project.
+func newObjectFilter(conn *connection.DigitaloceanConnection) (objectFilter, error) {
+	scope, err := conn.ProjectScope()
+	if err != nil {
+		return objectFilter{}, err
+	}
+	return objectFilter{general: conn.Filters.General, projects: scope}, nil
+}
+
+// The objects below that carry a project_id are matched on it. Kubernetes
+// clusters and Spaces buckets carry none and are matched on their URN in the
+// project assignments instead.
+
+func (f objectFilter) skipDatabase(db *godo.Database) bool {
+	return skipDatabase(f.general, db) || !f.projects.Admits(db.ProjectID, "")
+}
+
+func (f objectFilter) skipKubernetesCluster(c *godo.KubernetesCluster) bool {
+	if c == nil {
+		return false
+	}
+	return skipKubernetesCluster(f.general, c) || !f.projects.Admits("", resourceURN("kubernetes", c.ID))
+}
+
+func (f objectFilter) skipLoadBalancer(lb *godo.LoadBalancer) bool {
+	return skipLoadBalancer(f.general, lb) || !f.projects.Admits(lb.ProjectID, "")
+}
+
+// skipFirewall: cloud firewalls are account-global and cannot be assigned to a
+// project, so an include-project filter drops them.
+func (f objectFilter) skipFirewall(fw *godo.Firewall) bool {
+	return skipFirewall(f.general, fw) || !f.projects.Admits("", "")
+}
+
+func (f objectFilter) skipGradientaiAgent(a *godo.Agent) bool {
+	return skipGradientaiAgent(f.general, a) || !f.projects.Admits(a.ProjectId, "")
+}
+
+func (f objectFilter) skipApp(app *godo.App) bool {
+	return skipApp(f.general, app) || !f.projects.Admits(app.ProjectID, "")
+}
+
+// skipFunctionNamespace: namespaces cannot be assigned to a project, so an
+// include-project filter drops them.
+func (f objectFilter) skipFunctionNamespace(ns *godo.FunctionsNamespace) bool {
+	return skipFunctionNamespace(f.general, ns) || !f.projects.Admits("", "")
+}
+
+// skipSpacesBucketRegion decides a whole region before its buckets are listed.
+// Projects cannot be decided there, so they are checked per bucket by
+// skipSpacesBucket.
+func (f objectFilter) skipSpacesBucketRegion(region string) bool {
+	return skipSpacesBucket(f.general, region)
+}
+
+func (f objectFilter) skipSpacesBucket(name string) bool {
+	return !f.projects.Admits("", resourceURN("space", name))
+}
