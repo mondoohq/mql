@@ -297,6 +297,27 @@ func (o *mqlOciObjectStorageBucket) publicAccessType() (string, error) {
 	return string(bucketInfo.PublicAccessType), nil
 }
 
+func (o *mqlOciObjectStorageBucket) isPublic() (bool, error) {
+	bucketInfo, err := o.getBucketDetails()
+	if err != nil {
+		return false, err
+	}
+	return ociBucketAccessIsPublic(bucketInfo.PublicAccessType), nil
+}
+
+// ociBucketAccessIsPublic reports whether a bucket's public access type lets
+// anyone read its objects without authenticating. Both ObjectRead and
+// ObjectReadWithoutList serve object contents anonymously; the latter only
+// hides the listing. An unknown future value is not assumed public.
+func ociBucketAccessIsPublic(t objectstorage.BucketPublicAccessTypeEnum) bool {
+	switch t {
+	case objectstorage.BucketPublicAccessTypeObjectread, objectstorage.BucketPublicAccessTypeObjectreadwithoutlist:
+		return true
+	default:
+		return false
+	}
+}
+
 func (o *mqlOciObjectStorageBucket) storageTier() (string, error) {
 	bucketInfo, err := o.getBucketDetails()
 	if err != nil {

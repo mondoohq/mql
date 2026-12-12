@@ -559,3 +559,8 @@ func ociReadSecretRules(rules []vault.SecretRule) ociSecretRules {
 	}
 	return res
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciVaultSecret) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}

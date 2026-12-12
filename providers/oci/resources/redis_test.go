@@ -126,3 +126,24 @@ func TestOciRedactRedisACL(t *testing.T) {
 		assert.Equal(t, "", ociRedactRedisACL("   "))
 	})
 }
+
+func TestOciRedisNodes(t *testing.T) {
+	// Synthetic: a node collection shaped after the GetRedisCluster response;
+	// no live cluster was read.
+	fqdn := "node1.example.redis.us-ashburn-1.oci.oraclecloud.com"
+	ip := "10.0.1.17"
+	nodes := ociRedisNodes(&redis.NodeCollection{Items: []redis.Node{
+		{DisplayName: new("node1"), PrivateEndpointFqdn: &fqdn, PrivateEndpointIpAddress: &ip},
+		{DisplayName: new("node2")},
+	}})
+	require.Len(t, nodes, 2)
+	assert.Equal(t, map[string]any{
+		"name": "node1", "privateEndpointFqdn": fqdn, "privateEndpointIpAddress": ip,
+	}, nodes[0])
+	assert.Equal(t, map[string]any{
+		"name": "node2", "privateEndpointFqdn": nil, "privateEndpointIpAddress": nil,
+	}, nodes[1], "absent endpoint values are null, not empty strings")
+
+	assert.Empty(t, ociRedisNodes(nil))
+	assert.NotNil(t, ociRedisNodes(nil), "no collection is an empty list, not null")
+}

@@ -1312,3 +1312,8 @@ func ociObjectStorageSource(v *generativeai.ObjectStorageObject) ociImportedMode
 func (o *mqlOciAiGenerativeAiEndpoint) region() (*mqlOciRegion, error) {
 	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciAiGenerativeAiEndpoint) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}

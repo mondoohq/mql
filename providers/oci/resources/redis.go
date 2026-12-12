@@ -480,3 +480,41 @@ func ociRedactRedisACL(acl string) string {
 	}
 	return strings.Join(out, " ")
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciRedisCluster) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// nodes reads the cluster's node list, which only GetRedisCluster returns.
+func (o *mqlOciRedisCluster) nodes() ([]any, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.RedisClusterClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetRedisCluster(context.Background(), redis.GetRedisClusterRequest{
+		RedisClusterId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociRedisNodes(resp.NodeCollection), nil
+}
+
+// ociRedisNodes flattens a cluster's node collection into one dict per node.
+// Absent values stay null rather than becoming empty strings.
+func ociRedisNodes(nodes *redis.NodeCollection) []any {
+	res := []any{}
+	if nodes == nil {
+		return res
+	}
+	for _, n := range nodes.Items {
+		res = append(res, map[string]any{
+			"name":                     ociStringOrNil(n.DisplayName),
+			"privateEndpointFqdn":      ociStringOrNil(n.PrivateEndpointFqdn),
+			"privateEndpointIpAddress": ociStringOrNil(n.PrivateEndpointIpAddress),
+		})
+	}
+	return res
+}

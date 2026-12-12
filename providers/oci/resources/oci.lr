@@ -43,6 +43,16 @@ oci.tenancy @defaults("name") {
   // The region where the tenancy was created, where IAM changes are made
   // before they replicate to the other subscribed regions.
   homeRegion() oci.region
+  // Root compartment of the tenancy
+  //
+  // The compartment whose OCID is the tenancy OCID. Every other compartment
+  // sits beneath it, and policies attached to it apply tenancy-wide.
+  rootCompartment() oci.compartment
+  // When the tenancy was created
+  //
+  // The creation time of the root compartment, which OCI creates with the
+  // tenancy.
+  created() time
   // Event retention period duration
   retentionPeriod() time
   // Free-form tags for resource management
@@ -975,6 +985,14 @@ private oci.identity.user @defaults("name") {
   description string
   // User creation time
   created time
+  // Principal that created the user, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // User lifecycle state (CREATING, ACTIVE, INACTIVE, DELETING, DELETED)
   state string
   // Whether multi-factor authentication is enabled
@@ -1126,6 +1144,14 @@ private oci.identity.policy @defaults("name description") {
   description string
   // Policy creation time
   created time
+  // Principal that created the policy, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Policy lifecycle state (CREATING, ACTIVE, INACTIVE, DELETING, DELETED)
   state string
   // Detailed status of an INACTIVE policy
@@ -1705,9 +1731,9 @@ private oci.compute.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Virtual network interface cards attached to the instance
   vnics() []oci.compute.vnic
@@ -1936,9 +1962,9 @@ private oci.compute.vnic @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2022,9 +2048,9 @@ private oci.compute.blockVolume @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2069,9 +2095,9 @@ private oci.compute.bootVolume @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2255,9 +2281,9 @@ private oci.network.vcn @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Subnets carved out of the VCN address space
   subnets() []oci.network.subnet
@@ -2358,9 +2384,9 @@ private oci.network.subnet @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Subnet flow logs (OCI logs with service=flowlogs whose resource is this subnet)
   flowLogs() []oci.logging.log
@@ -2371,8 +2397,9 @@ private oci.network.subnet @defaults("name") {
 // Subnet-level firewall applied to every VNIC in the subnets that reference
 // it. `ingressSecurityRules` and `egressSecurityRules` hold the allowed
 // traffic; audits check these for rules that admit `0.0.0.0/0` or expose
-// sensitive ports, and `hasStatelessRules` flags stateless rules that bypass
-// connection tracking.
+// sensitive ports, `internetIngressRules` returns the ingress rules that open
+// a port to the internet, and `hasStatelessRules` flags stateless rules that
+// bypass connection tracking.
 private oci.network.securityList @defaults("name") {
   // Security list OCID
   id string
@@ -2384,6 +2411,14 @@ private oci.network.securityList @defaults("name") {
   name string
   // Security list creation time
   created time
+  // Principal that created the security list, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Security list lifecycle state (e.g., PROVISIONING, AVAILABLE, TERMINATING, TERMINATED)
   state string
   // Egress security rule dicts
@@ -2401,6 +2436,17 @@ private oci.network.securityList @defaults("name") {
   ingressRules []oci.network.securityRule
   // Outbound rules the security list permits
   egressRules []oci.network.securityRule
+  // Ingress rules of this security list that admit traffic from the internet
+  //
+  // The rules covering a port whose source CIDR blocks, taken together, admit
+  // the internet (`0.0.0.0/0`, `::/0`, or ranges as wide). ICMP rules do not
+  // count. The list is judged on its own: a subnet that uses several security
+  // lists can open a port between them, which the subnet's exposure reports.
+  internetIngressRules() []oci.network.securityRule
+  // Whether this security list admits inbound traffic from the internet
+  //
+  // True when internetIngressRules is not empty.
+  allowsInternetIngress() bool
   // Whether any rule (ingress or egress) is stateless
   hasStatelessRules() bool
   // VCN that this security list belongs to
@@ -2415,9 +2461,9 @@ private oci.network.securityList @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2466,9 +2512,9 @@ private oci.network.networkSecurityGroup @defaults("name") {
   attachedVnics() []oci.compute.vnic
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2575,9 +2621,9 @@ private oci.network.internetGateway @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -2646,9 +2692,9 @@ private oci.network.routeTable @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3260,9 +3306,9 @@ private oci.logging.logGroup @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3308,9 +3354,9 @@ private oci.logging.log @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3498,6 +3544,13 @@ private oci.objectStorage.bucket {
   createdByUser() oci.identity.user
   // Public access type (NoPublicAccess, ObjectRead, ObjectReadWithoutList)
   publicAccessType() string
+  // Whether anyone on the internet can read objects without authenticating
+  //
+  // True when publicAccessType is ObjectRead or ObjectReadWithoutList. False
+  // for NoPublicAccess. Pre-authenticated requests are separate links that
+  // grant access without making the bucket public; see
+  // preauthenticatedRequests.
+  isPublic() bool
   // Storage tier (Standard or Archive)
   storageTier() string
   // Auto-tiering status (Disabled or InfrequentAccess)
@@ -3696,9 +3749,9 @@ private oci.fileStorage.fileSystem @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3797,9 +3850,9 @@ private oci.fileStorage.mountTarget @defaults("name state availabilityDomain") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3933,9 +3986,9 @@ private oci.fileStorage.snapshot @defaults("name snapshotType state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -3969,9 +4022,9 @@ private oci.fileStorage.snapshotPolicy @defaults("name state availabilityDomain"
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4055,9 +4108,9 @@ private oci.fileStorage.replication @defaults("name state replicationInterval") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4105,9 +4158,9 @@ private oci.fileStorage.outboundConnector @defaults("name connectorType state") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4306,9 +4359,9 @@ private oci.cloudGuard.target @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4340,9 +4393,9 @@ private oci.cloudGuard.detectorRecipe @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4525,9 +4578,9 @@ private oci.cloudGuard.securityZone @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4555,9 +4608,9 @@ private oci.cloudGuard.securityZoneRecipe @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4589,9 +4642,9 @@ private oci.cloudGuard.securityPolicy @defaults("name category") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -4634,9 +4687,9 @@ private oci.cloudGuard.responderRecipe @defaults("name owner state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5148,9 +5201,9 @@ private oci.serviceConnectorHub.connector @defaults("name sourceKind targetKind 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5216,9 +5269,9 @@ private oci.bastion.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5425,15 +5478,23 @@ private oci.vault.secret @defaults("name") {
   secretVersions() []oci.vault.secretVersion
   // Creation time
   created time
+  // Principal that created the secret, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -5616,15 +5677,23 @@ private oci.loadBalancer.loadBalancer @defaults("name") {
   ruleSets() []oci.loadBalancer.ruleSet
   // Creation time
   created time
+  // Principal that created the load balancer, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6080,9 +6149,9 @@ private oci.networkLoadBalancer.loadBalancer @defaults("name isPrivate state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6344,9 +6413,9 @@ private oci.resourceManager.stack @defaults("name state terraformVersion") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6573,9 +6642,9 @@ private oci.queue.queue @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6646,9 +6715,9 @@ private oci.kafka.cluster @defaults("name kafkaVersion clusterType state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6762,9 +6831,9 @@ private oci.mysql.dbSystem @defaults("name version state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6918,9 +6987,9 @@ private oci.postgresql.dbSystem @defaults("name dbVersion state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -6980,9 +7049,9 @@ private oci.nosql.table @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7166,9 +7235,9 @@ private oci.opensearch.cluster @defaults("name softwareVersion securityMode stat
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7287,9 +7356,9 @@ private oci.goldenGate.deployment @defaults("name isPublic state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7552,9 +7621,9 @@ private oci.networkFirewall.firewall @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -7580,9 +7649,9 @@ private oci.networkFirewall.policy @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // SSL/TLS decryption profiles
   //
@@ -8118,6 +8187,12 @@ private oci.oke.cluster @defaults("name") {
   createdByUser() oci.identity.user
   // Last time the cluster was updated
   timeUpdated time
+  // User that last updated the cluster
+  //
+  // Null when the cluster was never updated after creation, or when the
+  // updating principal is not an IAM user, for example an instance principal
+  // or a federated identity.
+  updatedByUser() oci.identity.user
   // Expiry of the cluster's own credentials
   //
   // The point at which the control plane certificates the cluster issued to
@@ -8134,15 +8209,23 @@ private oci.oke.cluster @defaults("name") {
   addons() []oci.oke.addon
   // Creation time
   created time
+  // Principal that created the cluster, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Zero Trust Packet Routing security attributes on the cluster API endpoint
   //
@@ -8260,9 +8343,9 @@ private oci.oke.nodePool @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8366,9 +8449,9 @@ private oci.waf.firewall @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8420,9 +8503,9 @@ private oci.waf.policy @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -8801,9 +8884,9 @@ private oci.containerInstances.instance @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Containers running on this instance
   containers() []oci.containerInstances.container
@@ -8893,9 +8976,9 @@ private oci.containerInstances.container @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9283,9 +9366,9 @@ private oci.database.dbSystem @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9327,9 +9410,9 @@ private oci.database.dbHome @defaults("name dbVersion") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Databases running from the home
   databases() []oci.database.database
@@ -9423,9 +9506,9 @@ private oci.database.database @defaults("name dbUniqueName state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Backups taken of the database
   backups() []oci.database.backup
@@ -9763,9 +9846,9 @@ private oci.database.autonomousDatabase @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Backups taken of this autonomous database
   backups() []oci.database.autonomousDatabaseBackup
@@ -9843,9 +9926,9 @@ private oci.apigateway.gateway @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -9916,6 +9999,14 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   routes() []oci.apigateway.deployment.route
   // Creation time
   created time
+  // Principal that created the deployment, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -9924,9 +10015,9 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10008,9 +10099,9 @@ private oci.apigateway.certificate @defaults("name") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10243,12 +10334,25 @@ private oci.redis.cluster @defaults("name softwareVersion state") {
   discoveryFqdn string
   // Private IP of the sharded cluster discovery endpoint
   discoveryEndpointIpAddress string
+  // Nodes of the cluster
+  //
+  // Each entry: {name, privateEndpointFqdn, privateEndpointIpAddress}. Every
+  // node endpoint is a private address in the cluster's subnet.
+  nodes() []dict
   // Cluster lifecycle state (e.g., CREATING, UPDATING, ACTIVE, DELETING, DELETED, FAILED)
   state string
   // Detail message describing the current lifecycle state
   lifecycleDetails string
   // Creation time
   created time
+  // Principal that created the cluster, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -10257,9 +10361,9 @@ private oci.redis.cluster @defaults("name softwareVersion state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10303,9 +10407,9 @@ private oci.redis.user @defaults("name authenticationType status") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10397,9 +10501,9 @@ private oci.integration.instance @defaults("name integrationInstanceType state n
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10478,9 +10582,9 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -10598,9 +10702,9 @@ private oci.dataSafe.targetDatabase @defaults("displayName databaseType lifecycl
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -12649,6 +12753,14 @@ private oci.ai.generativeAi.endpoint @defaults("name state") {
   lifecycleDetails string
   // Creation time
   created time
+  // Principal that created the endpoint, from the `Oracle-Tags.CreatedBy` tag
+  //
+  // The value the `CreatedBy` tag default of the `Oracle-Tags` namespace
+  // recorded when the resource was created: the principal name, such as
+  // `<identity domain>/<user name>`, or the OCID of a resource principal.
+  // Null when the tenancy has no such tag default or the tag was removed.
+  // Anyone allowed to tag the resource can change the value.
+  createdBy() string
   // Last update time
   timeUpdated time
   // Free-form tags for resource management
@@ -12657,9 +12769,9 @@ private oci.ai.generativeAi.endpoint @defaults("name state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13619,9 +13731,9 @@ private oci.artifacts.containerRepository @defaults("name isPublic imageCount") 
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
   // Repository type
   //
@@ -13710,9 +13822,9 @@ private oci.artifacts.containerImage @defaults("name digest state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -13761,9 +13873,9 @@ private oci.artifacts.containerImageSignature @defaults("name signingAlgorithm")
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14067,9 +14179,9 @@ private oci.delegateAccessControl.delegationControl @defaults("name resourceType
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14104,9 +14216,9 @@ private oci.delegateAccessControl.delegationSubscription @defaults("name subscri
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14167,9 +14279,9 @@ private oci.delegateAccessControl.accessRequest @defaults("name resourceName sta
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14206,9 +14318,9 @@ private oci.delegateAccessControl.serviceProvider @defaults("name serviceProvide
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14257,9 +14369,9 @@ private oci.apiAccessControl.privilegedApiControl @defaults("name resourceType n
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14317,9 +14429,9 @@ private oci.apiAccessControl.privilegedApiRequest @defaults("name resourceName s
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14385,9 +14497,9 @@ private oci.lockbox.lockbox @defaults("name lockboxPartner state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14426,9 +14538,9 @@ private oci.lockbox.approvalTemplate @defaults("name autoApprovalState state") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 
@@ -14472,9 +14584,9 @@ private oci.lockbox.accessRequest @defaults("name state accessDuration") {
   definedTags map[string]map[string]string
   // System tags
   //
-  // Tags applied automatically by Oracle, keyed by namespace. The
-  // `Oracle-Tags` namespace records the creating principal in `CreatedBy`
-  // and the creation time in `CreatedOn`.
+  // Tags applied automatically by Oracle, keyed by namespace, such as
+  // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
+  // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/oci/connection"
@@ -23,6 +24,15 @@ import (
 func stringValue(s *string) string {
 	if s == nil {
 		return ""
+	}
+	return *s
+}
+
+// ociStringOrNil returns the string for a dict value, or nil so an absent
+// value reads as null rather than as an empty string.
+func ociStringOrNil(s *string) any {
+	if s == nil {
+		return nil
 	}
 	return *s
 }
@@ -183,6 +193,39 @@ func strMapToAny(in map[string]string) map[string]any {
 // definedTagsToAny converts the OCI defined-tags shape (namespace -> key -> value)
 // to map[string]any (namespace -> map[string]any), preserving string values and
 // passing through anything non-string unchanged.
+// ociOracleTagsNamespace and ociOracleTagsCreatedByKey name the tag that OCI's
+// default tag defaults fill with the creating principal. It is a defined tag,
+// so it arrives in DefinedTags, never in SystemTags.
+const (
+	ociOracleTagsNamespace    = "Oracle-Tags"
+	ociOracleTagsCreatedByKey = "CreatedBy"
+)
+
+// ociOracleTagsCreatedBy returns the principal recorded under
+// Oracle-Tags.CreatedBy in a resource's defined tags, in the shape
+// definedTagsToAny produces. Nil when the namespace or the key is absent or
+// the value is not a non-empty string.
+func ociOracleTagsCreatedBy(definedTags map[string]any) *string {
+	ns, ok := definedTags[ociOracleTagsNamespace].(map[string]any)
+	if !ok {
+		return nil
+	}
+	v, ok := ns[ociOracleTagsCreatedByKey].(string)
+	if !ok || v == "" {
+		return nil
+	}
+	return &v
+}
+
+// ociCreatedByFromTags answers a computed createdBy field from the resource's
+// defined tags, marking the field null when no creator was recorded.
+func ociCreatedByFromTags(definedTags *plugin.TValue[map[string]any], field *plugin.TValue[string]) (string, error) {
+	if definedTags.Error != nil {
+		return "", definedTags.Error
+	}
+	return ociStringOrNull(ociOracleTagsCreatedBy(definedTags.Data), field)
+}
+
 func definedTagsToAny(in map[string]map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
 	for ns, kv := range in {

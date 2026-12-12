@@ -1304,3 +1304,13 @@ func (o *mqlOciIdentityAuthenticationPolicy) networkSources() ([]any, error) {
 		return ns.Id.Data, "", true
 	}), nil
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityUser) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityPolicy) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}

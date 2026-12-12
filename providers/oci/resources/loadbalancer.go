@@ -757,3 +757,8 @@ func (o *mqlOciLoadBalancerIpAddress) reservedIp() (*mqlOciNetworkPublicIp, erro
 func (o *mqlOciLoadBalancerLoadBalancer) region() (*mqlOciRegion, error) {
 	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciLoadBalancerLoadBalancer) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
