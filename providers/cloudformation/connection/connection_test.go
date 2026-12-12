@@ -55,6 +55,15 @@ func TestHasTemplateMarker(t *testing.T) {
 		"\xef\xbb\xbfResources:\n":                 true,
 		"{\n  \"Resources\": {}\n}":                true,
 		"  {\"Parameters\":{}}":                    true,
+		// Synthetic: YAML flow mappings with plain and single-quoted keys,
+		// and explicit block keys.
+		"{Resources: {B: {Type: AWS::S3::Bucket}}}":   true,
+		"{'Resources': {B: {Type: AWS::S3::Bucket}}}": true,
+		"{ AWSTemplateFormatVersion : 2010-09-09 }":   true,
+		"? Resources\n: B: {Type: AWS::S3::Bucket}\n": true,
+		"? 'Outputs' : {}\n":                          true,
+		"Resources\nkind: Pod\n":                      false,
+		"{\"ResourcesList\": []}":                     false,
 		// Synthetic: the words, but not as a top-level key.
 		"# Resources: none\nkind: Pod\n":                      false,
 		"spec:\n  Resources:\n    cpu: 1\n":                   false,
@@ -79,6 +88,23 @@ func TestDisplayPath(t *testing.T) {
 
 	conn = &CloudformationConnection{path: "/elsewhere/app.yaml", cloneRoot: root}
 	assert.Equal(t, "/elsewhere/app.yaml", conn.DisplayPath())
+}
+
+// Synthetic: the flow and explicit-key forms of a template connect.
+func TestCloudformationAcceptsFlowAndExplicitKeyTemplates(t *testing.T) {
+	for _, body := range []string{
+		"{Resources: {B: {Type: AWS::S3::Bucket}}}\n",
+		"{'Resources': {B: {Type: AWS::S3::Bucket}}}\n",
+		"? Resources\n: B:\n    Type: AWS::S3::Bucket\n",
+	} {
+		path := filepath.Join(t.TempDir(), "stack.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+		asset := &inventory.Asset{Connections: []*inventory.Config{{
+			Options: map[string]string{"path": path},
+		}}}
+		_, err := NewCloudformationConnection(0, asset, &inventory.Config{})
+		assert.NoError(t, err, "%q", body)
+	}
 }
 
 // Synthetic: the AWS::LanguageExtensions short forms rain does not wrap.

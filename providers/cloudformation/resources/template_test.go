@@ -364,3 +364,33 @@ func TestFlowEndLine(t *testing.T) {
 	n := tmpl.Node.Content[0].Content[1]
 	assert.Equal(t, 3, flowEndLine(n, strings.Split(src, "\n")))
 }
+
+// Synthetic: nested Fn::ForEach loops whose bodies are aliases of the loop
+// above would list 2^20 entries if every alias were followed again.
+func TestForEachAliasAmplificationIsBounded(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("Transform: AWS::LanguageExtensions\nX0: &l0\n  Fn::ForEach::L0:\n    - i\n    - [a]\n    - R${i}:\n        Type: AWS::S3::Bucket\n")
+	for i := 1; i <= 20; i++ {
+		fmt.Fprintf(&sb, "X%d: &l%d\n  Fn::ForEach::A%d: [i, [a], *l%d]\n  Fn::ForEach::B%d: [i, [a], *l%d]\n", i, i, i, i-1, i, i-1)
+	}
+	sb.WriteString("Resources: *l20\n")
+
+	tpl := loadTemplateFromString(t, sb.String())
+	start := time.Now()
+	byName := resourcesByName(t, tpl)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Equal(t, []string{"R${i}"}, keys(byName))
+}
+
+// Synthetic: a section past the entry cap is malformed.
+func TestSectionMembersCapped(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("Resources:\n")
+	for i := 0; i <= maxSectionMembers; i++ {
+		fmt.Fprintf(&sb, "  R%d:\n    Type: AWS::SNS::Topic\n", i)
+	}
+	tpl := loadTemplateFromString(t, sb.String())
+	res := tpl.GetResources()
+	require.Error(t, res.Error)
+	assert.True(t, errors.Is(res.Error, llx.ErrMalformedData), res.Error)
+}

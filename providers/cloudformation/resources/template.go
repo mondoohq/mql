@@ -237,6 +237,11 @@ const forEachPrefix = "Fn::ForEach::"
 // levels; the bound only keeps a hand-built tree from recursing without end.
 const maxForEachDepth = 32
 
+// maxSectionMembers bounds the entries one section lists. CloudFormation
+// accepts at most 500 resources and 200 outputs, so a section past this is
+// not a template CloudFormation would deploy.
+const maxSectionMembers = 5000
+
 // sectionMembers lists the entries of a Resources or Outputs section. An
 // `Fn::ForEach::<Loop>` entry (AWS::LanguageExtensions) is a loop, not an
 // entry: its third item is the template of the entries the loop creates, keyed
@@ -245,24 +250,42 @@ const maxForEachDepth = 32
 // policies see the resource type and properties every expanded copy shares. A
 // loop that is not shaped like one (three items, a mapping last) is listed as
 // an ordinary entry.
-func sectionMembers(body *yaml.Node) []sectionMember {
+//
+// A loop body reached a second time (through a YAML alias) is listed once:
+// following it again would let nested loops of aliases multiply the list
+// exponentially. A section with more than maxSectionMembers entries is a
+// MalformedData error.
+func sectionMembers(body *yaml.Node) ([]sectionMember, error) {
 	var out []sectionMember
-	var walk func(n *yaml.Node, prefix string, depth int)
-	walk = func(n *yaml.Node, prefix string, depth int) {
+	visited := map[*yaml.Node]struct{}{}
+	var walk func(n *yaml.Node, prefix string, depth int) error
+	walk = func(n *yaml.Node, prefix string, depth int) error {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, value := n.Content[i], n.Content[i+1]
 			id := prefix + sectionMemberID(key.Value, i)
 			if strings.HasPrefix(key.Value, forEachPrefix) && depth < maxForEachDepth {
 				if tmpl := forEachTemplate(value); tmpl != nil {
-					walk(tmpl, id+"/", depth+1)
+					if _, seen := visited[tmpl]; seen {
+						continue
+					}
+					visited[tmpl] = struct{}{}
+					if err := walk(tmpl, id+"/", depth+1); err != nil {
+						return err
+					}
 					continue
 				}
 			}
+			if len(out) >= maxSectionMembers {
+				return llx.MalformedData(fmt.Errorf("the section declares more than %d entries", maxSectionMembers))
+			}
 			out = append(out, sectionMember{key: key, value: value, id: id})
 		}
+		return nil
 	}
-	walk(body, "", 0)
-	return out
+	if err := walk(body, "", 0); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // forEachTemplate returns the output template of an Fn::ForEach loop body
@@ -292,7 +315,11 @@ func (r *mqlCloudformationTemplate) resources() ([]any, error) {
 	}
 
 	result := make([]any, 0)
-	for _, member := range sectionMembers(resources) {
+	members, err := sectionMembers(resources)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
 		keyNode := member.key
 		valueNode := member.value
 
@@ -610,7 +637,11 @@ func (r *mqlCloudformationTemplate) outputs() ([]any, error) {
 	}
 
 	result := make([]any, 0)
-	for _, member := range sectionMembers(outputs) {
+	members, err := sectionMembers(outputs)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
 		keyNode := member.key
 		valueNode := member.value
 
@@ -759,7 +790,10 @@ func (r *mqlCloudformationTemplate) types() ([]any, error) {
 	// work-in-progress entry, or one whose Type arrives through a merge key
 	// it does not resolve), and does not look inside Fn::ForEach loops. One
 	// such entry must not empty the list.
-	members := sectionMembers(body)
+	members, err := sectionMembers(body)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]any, 0, len(members))
 	seen := make(map[string]struct{}, len(members))
 	for _, member := range members {

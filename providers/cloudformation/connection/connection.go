@@ -212,13 +212,15 @@ func wrapLanguageExtensionTags(n *yaml.Node, depth int) {
 	}
 }
 
-// Top-level section keys. A YAML key starts at column 0 (quoted or not), so
-// the word in a comment, in a CRD description or in a nested key does not
-// count. JSON carries no layout, so a JSON document matches the quoted key
-// anywhere.
+// Top-level section keys. A YAML block key starts at column 0, quoted or
+// not, or follows an explicit-key `? ` there, so the word in a comment, in a
+// CRD description or in a nested key does not count. A flow document (JSON,
+// or YAML written as `{Resources: ...}`) carries no layout, so it matches the
+// key, quoted or not, anywhere. Both stay generous: isTemplate on the parsed
+// document is the real gate.
 var (
-	yamlSectionKey = regexp.MustCompile(`(?m)^["']?(` + sectionAlternation() + `)["']?[ \t]*:`)
-	jsonSectionKey = regexp.MustCompile(`"(` + sectionAlternation() + `)"\s*:`)
+	yamlSectionKey = regexp.MustCompile(`(?m)^(["']?(` + sectionAlternation() + `)["']?[ \t]*:|\?[ \t]+["']?(` + sectionAlternation() + `)["']?[ \t]*(:|$))`)
+	flowSectionKey = regexp.MustCompile(`["']?\b(` + sectionAlternation() + `)\b["']?\s*:`)
 )
 
 func sectionAlternation() string {
@@ -242,7 +244,7 @@ func sectionAlternation() string {
 func hasTemplateMarker(data []byte) bool {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if trimmed := bytes.TrimLeft(data, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '{' {
-		return jsonSectionKey.Match(data)
+		return flowSectionKey.Match(data)
 	}
 	return yamlSectionKey.Match(data)
 }
