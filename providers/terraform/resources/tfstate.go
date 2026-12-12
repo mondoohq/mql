@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync/atomic"
 
 	"go.mondoo.com/mql/llx"
@@ -62,8 +64,13 @@ func (t *mqlTerraformState) outputs() ([]any, error) {
 	}
 
 	list := []any{}
-	for k := range state.Values.Outputs {
+	// Sorted: the outputs are a map, so ranging it directly listed them in a
+	// different order on every scan.
+	for _, k := range slices.Sorted(maps.Keys(state.Values.Outputs)) {
 		output := state.Values.Outputs[k]
+		if output == nil {
+			continue
+		}
 
 		r, err := CreateResource(t.MqlRuntime, "terraform.state.output", map[string]*llx.RawData{
 			"identifier": llx.StringData(k),
@@ -246,26 +253,27 @@ func (t *mqlTerraformStateOutput) id() (string, error) {
 
 func (t *mqlTerraformStateOutput) value() (any, error) {
 	output := t.output.Load()
-	if output == nil {
+	if output == nil || len(output.Value) == 0 {
 		return nil, nil
 	}
 
 	var value any
 	if err := json.Unmarshal(output.Value, &value); err != nil {
-		return nil, err
+		return nil, llx.MalformedData(err)
 	}
 	return value, nil
 }
 
 func (t *mqlTerraformStateOutput) compute_type() (any, error) {
+	// State written before Terraform 1.1 has no output type.
 	output := t.output.Load()
-	if output == nil {
+	if output == nil || len(output.Type) == 0 {
 		return nil, nil
 	}
 
 	var typ any
 	if err := json.Unmarshal([]byte(output.Type), &typ); err != nil {
-		return nil, err
+		return nil, llx.MalformedData(err)
 	}
 	return typ, nil
 }

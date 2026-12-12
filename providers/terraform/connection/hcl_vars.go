@@ -4,6 +4,11 @@
 package connection
 
 import (
+	"maps"
+	"path/filepath"
+	"slices"
+	"sort"
+
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
@@ -22,8 +27,23 @@ func HCLEvalFunctions() map[string]function.Function {
 	}
 }
 
-// VariableEvalContext lazily builds and caches an hcl.EvalContext that resolves
-// var.* and local.* references for this connection.
+// VariableEvalContext returns the evaluation context of the root module: the
+// scanned directory, or the directory of the scanned file. See
+// VariableEvalContextForDir.
+//
+// It returns nil for assets without an HCL parser (plan/state).
+func (c *Connection) VariableEvalContext() *hcl.EvalContext {
+	return c.VariableEvalContextForDir(c.RootDir())
+}
+
+// VariableEvalContextForDir lazily builds and caches an hcl.EvalContext that
+// resolves var.* and local.* references for the module in directory dir.
+//
+// Each directory is its own Terraform module, with its own variables and
+// locals: a root module and a child module may both declare `variable "acl"`
+// with different defaults, and a .tfvars file sets the variables of the
+// directory it sits in only. So the context holds the variables, locals and
+// .tfvars values of dir alone.
 //
 // Variable values come from `variable` block defaults, overridden by values in
 // .tfvars / .tfvars.json (Terraform precedence). Locals are then evaluated from
@@ -34,28 +54,52 @@ func HCLEvalFunctions() map[string]function.Function {
 // caller falls back to surfacing them as reference strings.
 //
 // It returns nil for assets without an HCL parser (plan/state).
-func (c *Connection) VariableEvalContext() *hcl.EvalContext {
-	c.varCtxOnce.Do(func() {
-		c.varCtx = c.buildVariableEvalContext()
-	})
-	return c.varCtx
-}
-
-func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
+func (c *Connection) VariableEvalContextForDir(dir string) *hcl.EvalContext {
 	if c.parsed == nil {
 		return nil
 	}
+	dir = filepath.Clean(dir)
+	c.varCtxLock.Lock()
+	defer c.varCtxLock.Unlock()
+	if ctx, ok := c.varCtx[dir]; ok {
+		return ctx
+	}
+	if c.varCtx == nil {
+		c.varCtx = map[string]*hcl.EvalContext{}
+	}
+	ctx := c.buildVariableEvalContext(dir)
+	c.varCtx[dir] = ctx
+	return ctx
+}
 
-	// base context used to evaluate variable defaults and tfvars; these must not
-	// reference other vars/locals, so an empty (functions-only) context is right.
-	baseCtx := &hcl.EvalContext{Functions: HCLEvalFunctions()}
+// tfVarsForDir returns the .tfvars values that apply to the module in dir.
+func (c *Connection) tfVarsForDir(dir string) map[string]*hcl.Attribute {
+	if c.tfVarsByDir == nil {
+		// A connection built without per-directory values (a single file).
+		return c.tfVars
+	}
+	return c.tfVarsByDir[dir]
+}
 
+func (c *Connection) buildVariableEvalContext(dir string) *hcl.EvalContext {
 	vars := map[string]cty.Value{}
 	localExprs := map[string]hcl.Expression{}
 
 	// The merged view, so a variable default or a local set in an override
-	// file is the value used, as it is in Terraform.
-	for _, file := range c.ModuleFiles() {
+	// file is the value used, as it is in Terraform. Sorted, so a variable
+	// declared twice (which Terraform rejects) resolves the same way on every
+	// scan.
+	files := c.ModuleFiles()
+	paths := make([]string, 0, len(files))
+	for path := range files {
+		if filepath.Dir(path) == dir {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+
+	for _, path := range paths {
+		file := files[path]
 		var blocks []*hcl.Block
 		switch body := file.Body.(type) {
 		case *hclsyntax.Body:
@@ -67,7 +111,7 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 			blocks = body.blocks
 		default:
 			// .tf.json and .tofu.json files declare variables and locals too.
-			collectJSONVariablesAndLocals(file.Body, baseCtx, vars, localExprs)
+			collectJSONVariablesAndLocals(file.Body, vars, localExprs)
 			continue
 		}
 		for _, block := range blocks {
@@ -76,9 +120,15 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 				if len(block.Labels) == 0 {
 					continue
 				}
-				attrs, _ := block.Body.JustAttributes()
-				if attr, ok := attrs["default"]; ok {
-					if v, diags := attr.Expr.Value(baseCtx); !diags.HasErrors() {
+				vc, _, _ := block.Body.PartialContent(variableDefaultSchema)
+				if vc == nil {
+					continue
+				}
+				if attr, ok := vc.Attributes["default"]; ok {
+					// Terraform decodes a default without an evaluation
+					// context: it may not reference anything or call a
+					// function.
+					if v, diags := attr.Expr.Value(nil); !diags.HasErrors() {
 						vars[block.Labels[0]] = v
 					}
 				}
@@ -91,9 +141,11 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 		}
 	}
 
-	// .tfvars values override variable defaults.
-	for name, attr := range c.tfVars {
-		if v, diags := attr.Expr.Value(baseCtx); !diags.HasErrors() {
+	// .tfvars values override variable defaults. Terraform reads them without
+	// an evaluation context (LoadValuesFile), so a JSON string such as
+	// "${var.x}" is the literal string, not a template.
+	for name, attr := range c.tfVarsForDir(dir) {
+		if v, diags := attr.Expr.Value(nil); !diags.HasErrors() {
 			vars[name] = v
 		}
 	}
@@ -110,14 +162,15 @@ func (c *Connection) buildVariableEvalContext() *hcl.EvalContext {
 	// not-yet-resolved locals against the context built so far, adding any that
 	// now succeed. We stop early once a pass makes no progress. The pass cap
 	// (number of locals) bounds even a fully chained set of locals.
+	names := slices.Sorted(maps.Keys(localExprs))
 	locals := map[string]cty.Value{}
 	for pass := 0; pass < len(localExprs); pass++ {
 		progress := false
-		for name, expr := range localExprs {
+		for _, name := range names {
 			if _, done := locals[name]; done {
 				continue
 			}
-			if v, diags := expr.Value(ctx); !diags.HasErrors() {
+			if v, diags := localExprs[name].Value(ctx); !diags.HasErrors() {
 				locals[name] = v
 				progress = true
 			}
@@ -141,7 +194,7 @@ var variableDefaultSchema = &hcl.BodySchema{
 // collectJSONVariablesAndLocals adds the variable defaults and the local
 // expressions of a JSON-syntax file body to vars and localExprs, the same way
 // the native-syntax walk does.
-func collectJSONVariablesAndLocals(body hcl.Body, baseCtx *hcl.EvalContext, vars map[string]cty.Value, localExprs map[string]hcl.Expression) {
+func collectJSONVariablesAndLocals(body hcl.Body, vars map[string]cty.Value, localExprs map[string]hcl.Expression) {
 	content, _, _ := body.PartialContent(TerraformSchema_1)
 	if content == nil {
 		return
@@ -157,7 +210,7 @@ func collectJSONVariablesAndLocals(body hcl.Body, baseCtx *hcl.EvalContext, vars
 				continue
 			}
 			if attr, ok := vc.Attributes["default"]; ok {
-				if v, diags := attr.Expr.Value(baseCtx); !diags.HasErrors() {
+				if v, diags := attr.Expr.Value(nil); !diags.HasErrors() {
 					vars[block.Labels[0]] = v
 				}
 			}

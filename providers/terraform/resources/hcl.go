@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,9 +59,10 @@ func (t *mqlTerraform) files() ([]any, error) {
 		return []any{}, nil
 	}
 
-	var mqlTerraformFiles []any
-	files := parser.Files()
-	for path := range files {
+	mqlTerraformFiles := []any{}
+	// Sorted: the parser holds the files in a map, so ranging it directly
+	// listed them in a different order on every scan.
+	for _, path := range slices.Sorted(maps.Keys(parser.Files())) {
 		mqlTerraformFile, err := CreateResource(t.MqlRuntime, "terraform.file", map[string]*llx.RawData{
 			"path": llx.StringData(conn.RepositoryPath(path)),
 		})
@@ -75,11 +77,12 @@ func (t *mqlTerraform) files() ([]any, error) {
 
 func (t *mqlTerraform) tfvars() (any, error) {
 	conn := t.MqlRuntime.Connection.(*connection.Connection)
-	// .tfvars files hold the raw input values for variables, so they are
-	// surfaced verbatim here — we intentionally pass a nil eval context rather
-	// than resolving var.*/local.* references. (Variable resolution against
-	// these values happens in arguments() via the connection's eval context.)
-	return hclAttributesToDict(conn.TfVars(), nil)
+	// .tfvars files hold the raw input values for variables. Terraform reads
+	// them without an evaluation context, so they are surfaced the same way: a
+	// JSON string such as "${var.x}" is that literal string, and nothing is
+	// resolved or called. (Variable resolution against these values happens
+	// in arguments() via the connection's eval context.)
+	return hclLiteralAttributesToDict(conn.TfVars())
 }
 
 func (t *mqlTerraform) modules() ([]any, error) {
@@ -101,6 +104,7 @@ func (t *mqlTerraform) modules() ([]any, error) {
 		}
 
 		r, err := CreateResource(t.MqlRuntime, "terraform.module", map[string]*llx.RawData{
+			"__id":    llx.StringData(moduleRecordID(record)),
 			"key":     llx.StringData(record.Key),
 			"source":  llx.StringData(record.SourceAddr),
 			"version": llx.StringData(record.Version),
@@ -439,15 +443,80 @@ func extractHclCodeSnippet(file *hcl.File, fileRange hcl.Range) string {
 	return sb.String()
 }
 
+// blockID is the __id of a terraform.block: the file and position of the
+// block's type keyword. In native syntax that position is unique to the block.
+//
+// In JSON syntax it is not: every block under one property shares the range of
+// that property, so all resources of a .tf.json file had the position of its
+// "resource" key and the resource cache returned the first one for all of
+// them. A JSON block also carries the position of its own body, the closing
+// brace of the object that holds it, which tells it apart from every other
+// block of the file. Native ids stay as they were, so they are stable across
+// versions.
+func blockID(conn *connection.Connection, block *hcl.Block) string {
+	id := "terraform.block/" + conn.RepositoryPath(block.TypeRange.Filename) + "/" +
+		strconv.Itoa(block.TypeRange.Start.Line) + "/" + strconv.Itoa(block.TypeRange.Start.Column)
+	base := connection.BaseBody(block.Body)
+	if _, native := base.(*hclsyntax.Body); native {
+		return id
+	}
+	body := base.MissingItemRange()
+	return id + "/body/" + strconv.Itoa(body.Start.Line) + "/" + strconv.Itoa(body.Start.Column)
+}
+
+// blockEnd is the position just past the block's body: the closing brace in
+// both syntaxes. It falls back to the end of the block header when the body
+// does not say where it ends.
+func blockEnd(block *hcl.Block) hcl.Pos {
+	switch body := connection.BaseBody(block.Body).(type) {
+	case *hclsyntax.Body:
+		if body.SrcRange.Filename == block.DefRange.Filename {
+			return body.SrcRange.End
+		}
+	case nil:
+	default:
+		// A JSON object body's missing-item range is its closing brace.
+		r := body.MissingItemRange()
+		if r.Filename == block.DefRange.Filename && r.End.Byte >= block.DefRange.Start.Byte {
+			return r.End
+		}
+	}
+	return block.DefRange.End
+}
+
+// sourceFile returns the parsed file at path, as read from disk.
+func sourceFile(conn *connection.Connection, path string) *hcl.File {
+	parser := conn.Parser()
+	if parser == nil {
+		return nil
+	}
+	return parser.Files()[path]
+}
+
 func newMqlHclBlock(runtime *plugin.Runtime, block *hcl.Block, file *hcl.File) (plugin.Resource, error) {
-	start, end, err := newFilePosRange(runtime, block.TypeRange)
+	conn := runtime.Connection.(*connection.Connection)
+	// A nested block merged in from an override file is in that file, not in
+	// the file of the block that holds it.
+	if f := sourceFile(conn, block.DefRange.Filename); f != nil {
+		file = f
+	}
+
+	// The block starts at its header: the type keyword in native syntax, and
+	// the opening brace of its object in JSON syntax, where the type is a
+	// property shared by every block of that type.
+	start, end, err := newFilePosRange(runtime, hcl.Range{
+		Filename: block.DefRange.Filename,
+		Start:    block.DefRange.Start,
+		End:      blockEnd(block),
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	snippet := extractHclCodeSnippet(file, block.TypeRange)
+	snippet := extractHclCodeSnippet(file, block.DefRange)
 
 	res, err := CreateResource(runtime, "terraform.block", map[string]*llx.RawData{
+		"__id":    llx.StringData(blockID(conn, block)),
 		"type":    llx.StringData(block.Type),
 		"labels":  llx.ArrayData(llx.TArr2Raw(block.Labels), types.String),
 		"start":   llx.ResourceData(start, "terraform.fileposition"),
@@ -551,14 +620,8 @@ func (g *mqlTerraformBlock) context() (*mqlTerraformContext, error) {
 		return nil, errors.New("failed to get contents for terraform file '" + block.DefRange.Filename + "'")
 	}
 
-	endLine := block.DefRange.End.Line
-	endColumn := block.DefRange.End.Column
-	if body, ok := block.Body.(*hclsyntax.Body); ok && body != nil {
-		if body.SrcRange.Filename == block.DefRange.Filename {
-			endLine = body.SrcRange.End.Line
-			endColumn = body.SrcRange.End.Column
-		}
-	}
+	end := blockEnd(block)
+	endLine, endColumn := end.Line, end.Column
 
 	rnge := llx.NewRange().AddLineColumnRange(uint32(block.DefRange.Start.Line), uint32(endLine), uint32(block.DefRange.Start.Column), uint32(endColumn))
 	content := rnge.ExtractString(string(file.Bytes), llx.DefaultExtractConfig)
@@ -750,6 +813,10 @@ func (t *mqlTerraformBlock) evalContext() *hcl.EvalContext {
 	if !ok || conn == nil {
 		return nil
 	}
+	// Each directory is a module with its own variables and locals.
+	if t.block.State == plugin.StateIsSet && t.block.Data != nil {
+		return conn.VariableEvalContextForDir(t.blockDir())
+	}
 	return conn.VariableEvalContext()
 }
 
@@ -804,11 +871,13 @@ func (t *mqlTerraformBlock) argumentReferences() (map[string]any, error) {
 	return hclResolvedAttributesToDict(attributes, nil)
 }
 
-// jsonBlocksOnlySchema returns the nested-block part of the JSON schema for
-// blockType, or nil when its nested blocks aren't known. The attributes of the
-// schema are left out so that PartialContent leaves them in the remaining body.
-func jsonBlocksOnlySchema(blockType string) *hcl.BodySchema {
-	schema := connection.JSONChildSchema(blockType)
+// childBlocksOnlySchema returns the nested-block part of the schema that splits
+// a body of blockType that is not native syntax, or nil when its nested blocks
+// aren't known. The attributes of the schema are left out so that
+// PartialContent leaves them in the remaining body. See
+// connection.ChildBlockSchema.
+func childBlocksOnlySchema(blockType string, body hcl.Body) *hcl.BodySchema {
+	schema := connection.ChildBlockSchema(blockType, body)
 	if schema == nil || len(schema.Blocks) == 0 {
 		return nil
 	}
@@ -824,7 +893,7 @@ func jsonBlocksOnlySchema(blockType string) *hcl.BodySchema {
 func blockAttributes(hb *hcl.Block) hcl.Attributes {
 	body := hb.Body
 	if _, native := body.(*hclsyntax.Body); !native {
-		if schema := jsonBlocksOnlySchema(hb.Type); schema != nil {
+		if schema := childBlocksOnlySchema(hb.Type, body); schema != nil {
 			if _, remain, _ := body.PartialContent(schema); remain != nil {
 				body = remain
 			}
@@ -835,11 +904,21 @@ func blockAttributes(hb *hcl.Block) hcl.Attributes {
 	return attributes
 }
 
-// jsonBodyToValuesDict is hclBodyToValuesDict for a JSON-syntax body: the
-// nested blocks known for blockType become lists of maps keyed by block type,
-// like in native syntax, and everything else is an argument.
+// bodyToValuesDict folds a block body of either syntax into the values dict.
+func bodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalContext) (map[string]any, error) {
+	if _, native := rawBody.(*hclsyntax.Body); native {
+		return hclBodyToValuesDict(rawBody, ctx)
+	}
+	return jsonBodyToValuesDict(rawBody, blockType, ctx)
+}
+
+// jsonBodyToValuesDict is hclBodyToValuesDict for a body that is not native
+// syntax (a JSON-syntax body, or a block merged with an override file in the
+// other syntax): the nested blocks known for blockType become lists of maps
+// keyed by block type, like in native syntax, and everything else is an
+// argument.
 func jsonBodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalContext) (map[string]any, error) {
-	schema := jsonBlocksOnlySchema(blockType)
+	schema := childBlocksOnlySchema(blockType, rawBody)
 	if schema == nil {
 		attributes, _ := rawBody.JustAttributes()
 		return hclResolvedAttributesToDict(attributes, ctx)
@@ -850,13 +929,15 @@ func jsonBodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalConte
 	if err != nil {
 		return nil, err
 	}
-	for _, nb := range content.Blocks {
-		child, err := jsonBodyToValuesDict(nb.Body, nb.Type, ctx)
-		if err != nil {
-			return nil, err
+	for _, b := range content.Blocks {
+		for _, nb := range normalizeHclBlock(b) {
+			child, err := bodyToValuesDict(nb.Body, nb.Type, ctx)
+			if err != nil {
+				return nil, err
+			}
+			existing, _ := dict[nb.Type].([]any)
+			dict[nb.Type] = append(existing, child)
 		}
-		existing, _ := dict[nb.Type].([]any)
-		dict[nb.Type] = append(existing, child)
 	}
 	return dict, nil
 }
@@ -917,10 +998,7 @@ func (t *mqlTerraformBlock) values() (map[string]any, error) {
 		}
 		return nil, errors.New("cannot get hcl block")
 	}
-	if _, native := t.block.Data.Body.(*hclsyntax.Body); !native {
-		return jsonBodyToValuesDict(t.block.Data.Body, t.block.Data.Type, t.evalContext())
-	}
-	return hclBodyToValuesDict(t.block.Data.Body, t.evalContext())
+	return bodyToValuesDict(t.block.Data.Body, t.block.Data.Type, t.evalContext())
 }
 
 // hclEvalContextOrDefault returns ctx when it carries resolved variable/local
@@ -953,6 +1031,21 @@ func hclAttributesToDict(attributes map[string]*hcl.Attribute, ctx *hcl.EvalCont
 		}
 	}
 
+	return dict, nil
+}
+
+// hclLiteralAttributesToDict is hclAttributesToDict without an evaluation
+// context, the way Terraform reads a .tfvars file: no variable is resolved and
+// no function is called, and a JSON string is never a template.
+func hclLiteralAttributesToDict(attributes map[string]*hcl.Attribute) (map[string]any, error) {
+	dict := map[string]any{}
+	for k := range attributes {
+		val, _ := attributes[k].Expr.Value(nil)
+		dict[k] = map[string]any{
+			"value": getCtyValue(attributes[k].Expr, nil),
+			"type":  typeexpr.TypeString(val.Type()),
+		}
+	}
 	return dict, nil
 }
 
@@ -1375,25 +1468,25 @@ func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File, parentT
 			}
 		}
 	case hcl.Body:
-		// Native-syntax .tf files (where `dynamic "x" {}` blocks are written)
-		// always parse to *hclsyntax.Body above, so normalizeHclSyntaxBlock only
-		// needs to run there. This branch handles JSON-syntax HCL and plan/state
-		// bodies, which do not carry native `dynamic` blocks (JSON encodes them
-		// differently and PartialContent's typed schema would not surface them),
-		// so no normalization is applied here. A JSON body only splits into
-		// blocks against the schema of its owning block type, so a block type
-		// without a known schema (resource, data, ...) has no nested blocks.
-		schema := connection.JSONChildSchema(parentType)
+		// JSON-syntax bodies, and blocks merged with an override file in the
+		// other syntax. Such a body only splits into blocks against a schema:
+		// the one known for its owning block type, plus the nested block types
+		// the native parts of a merged block declare. A JSON block type without
+		// a known schema (resource, data, ...) has no nested blocks. A native
+		// part can hold `dynamic` blocks, which are expanded as above.
+		schema := connection.ChildBlockSchema(parentType, body)
 		if schema == nil {
 			return []any{}, nil
 		}
 		content, _, _ := body.PartialContent(schema)
 		for i := range content.Blocks {
-			mqlBlock, err := newMqlHclBlock(runtime, content.Blocks[i], file)
-			if err != nil {
-				return nil, err
+			for _, hb := range normalizeHclBlock(content.Blocks[i]) {
+				mqlBlock, err := newMqlHclBlock(runtime, hb, file)
+				if err != nil {
+					return nil, err
+				}
+				mqlHclBlocks = append(mqlHclBlocks, mqlBlock)
 			}
-			mqlHclBlocks = append(mqlHclBlocks, mqlBlock)
 		}
 	default:
 		return nil, errors.New("unsupported hcl block type")
@@ -1428,6 +1521,30 @@ func normalizeHclSyntaxBlock(block *hclsyntax.Block) []*hcl.Block {
 	}
 	if len(out) == 0 {
 		return []*hcl.Block{block.AsHCLBlock()}
+	}
+	return out
+}
+
+// normalizeHclBlock is normalizeHclSyntaxBlock for a block reached through a
+// schema. Only a block with a native-syntax body can be a `dynamic` block to
+// expand; any other block is returned unchanged.
+func normalizeHclBlock(block *hcl.Block) []*hcl.Block {
+	body, native := block.Body.(*hclsyntax.Body)
+	if !native || block.Type != "dynamic" || len(block.Labels) != 1 {
+		return []*hcl.Block{block}
+	}
+	var out []*hcl.Block
+	for _, inner := range body.Blocks {
+		if inner.Type != "content" {
+			continue
+		}
+		hb := inner.AsHCLBlock()
+		hb.Type = block.Labels[0]
+		hb.Labels = nil
+		out = append(out, hb)
+	}
+	if len(out) == 0 {
+		return []*hcl.Block{block}
 	}
 	return out
 }
@@ -1505,22 +1622,62 @@ func (t *mqlTerraformFile) blocks() ([]any, error) {
 	files := conn.ModuleFiles()
 	file, ok := files[conn.SourcePath(p)]
 	if !ok || file == nil {
-		// The requested path isn't a parsed HCL file (unknown path, .tf.json,
-		// or case mismatch); there are no blocks to list rather than a panic.
-		return []any{}, nil
+		// The requested path isn't a configuration file of this asset (an
+		// unknown path, a case mismatch). An empty list would read as a file
+		// that declares nothing, which every "no block in this file does X"
+		// check passes.
+		return nil, llx.NotFound(fmt.Errorf("terraform.file %q is not a configuration file of this asset", p))
 	}
 	return listHclBlocks(t.MqlRuntime, file.Body, file, "")
 }
 
 func (t *mqlTerraformModule) id() (string, error) {
-	// FIXME: Do we need to check .Error first?
 	k := t.Key.Data
 	v := t.Version.Data
 	return "terraform.module/key/" + k + "/version/" + v, nil
 }
 
+// moduleRecordID is the __id of the terraform.module for a modules.json
+// record. A monorepo holds one manifest per root module, and two of them may
+// both call a module "vpc", so a record outside the scanned directory's own
+// manifest is qualified by the root module it belongs to. A record of the
+// scanned directory keeps the id id() computes.
+func moduleRecordID(record connection.Record) string {
+	id := "terraform.module/key/" + record.Key + "/version/" + record.Version
+	if record.ManifestDir == "" || record.ManifestDir == "." {
+		return id
+	}
+	return "terraform.module/root/" + record.ManifestDir + "/key/" + record.Key + "/version/" + record.Version
+}
+
+// moduleCallDir returns the directory that holds the `module` block calling
+// the module record describes, and the name of that block. Keys of nested
+// module calls are dotted ("network.subnets"): the block is `module
+// "subnets"` in the directory of the module "network" of the same root
+// module.
+func moduleCallDir(conn *connection.Connection, records []connection.Record, record connection.Record) (string, string, bool) {
+	root := filepath.Join(conn.RootDir(), filepath.FromSlash(record.ManifestDir))
+	parentKey, name := "", record.Key
+	if i := strings.LastIndex(record.Key, "."); i >= 0 {
+		parentKey, name = record.Key[:i], record.Key[i+1:]
+	}
+	if parentKey == "" {
+		return filepath.Clean(root), name, true
+	}
+	for _, parent := range records {
+		if parent.ManifestDir != record.ManifestDir || parent.Key != parentKey {
+			continue
+		}
+		dir := filepath.FromSlash(parent.Dir)
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		return filepath.Clean(dir), name, true
+	}
+	return "", "", false
+}
+
 func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
-	key := t.Key.Data
 	conn := t.MqlRuntime.Connection.(*connection.Connection)
 
 	// plan and state assets have no HCL parser; there is no backing block.
@@ -1530,33 +1687,52 @@ func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
 		return nil, nil
 	}
 
-	files := conn.ModuleFiles()
-
-	var mqlHclBlock *mqlTerraformBlock
-	for k := range files {
-		f := files[k]
-		blocks, err := listHclBlocks(t.MqlRuntime, f.Body, f, "")
-		if err != nil {
-			return nil, err
-		}
-
-		for i := range blocks {
-			b := blocks[i].(*mqlTerraformBlock)
-			blockType := b.Type.Data
-			namedlabel := b.NameLabel.Data
-
-			if blockType == "module" && namedlabel == key {
-				mqlHclBlock = b
-			}
+	// Find the manifest record this module was created from, which says which
+	// root module it belongs to.
+	var records []connection.Record
+	if manifest := conn.ModulesManifest(); manifest != nil {
+		records = manifest.Records
+	}
+	record := connection.Record{Key: t.Key.Data, Version: t.Version.Data, ManifestDir: "."}
+	for i := range records {
+		if moduleRecordID(records[i]) == t.__id {
+			record = records[i]
+			break
 		}
 	}
 
-	if mqlHclBlock == nil {
+	dir, name, ok := moduleCallDir(conn, records, record)
+	if !ok {
 		t.Block.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
 
-	return mqlHclBlock, nil
+	o, err := CreateResource(t.MqlRuntime, "terraform", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	tf := o.(*mqlTerraform)
+	if err := tf.ensureCache(); err != nil {
+		return nil, err
+	}
+	tf.lock.Lock()
+	blocks := tf.allBlocks
+	tf.lock.Unlock()
+
+	// The block list is sorted by file, so the first match is the same block
+	// on every scan.
+	for i := range blocks {
+		b := blocks[i].(*mqlTerraformBlock)
+		if b.Type.Data != "module" || b.blockDir() != dir {
+			continue
+		}
+		if labels := b.blockLabels(); len(labels) > 0 && labels[0] == name {
+			return b, nil
+		}
+	}
+
+	t.Block.State = plugin.StateIsNull | plugin.StateIsSet
+	return nil, nil
 }
 
 func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1584,10 +1760,30 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 		}, nil
 	}
 
-	// The block `terraform {}` can be defined multiple times but we don't support that yet,
-	// we will point to the first block and collect all the settings from all blocks to give
-	// as much information as possible back
-	args["block"] = llx.ResourceData(blocks[0], "terraform.block")
+	// A module can split its settings over several `terraform {}` blocks, and
+	// the walk also finds those of child modules and other stacks. The settings
+	// block and the backend both come from the root module: the scanned
+	// directory, or the first directory by path that has a terraform block when
+	// the scanned directory has none. Terraform ignores the backend of a child
+	// module. The blocks are sorted by file, so the choice is the same on every
+	// scan. The required providers of every block are listed.
+	settingsDir := blocks[0].blockDir()
+	if conn, ok := runtime.Connection.(*connection.Connection); ok && conn != nil {
+		rootDir := filepath.Clean(conn.RootDir())
+		for _, b := range blocks {
+			if b.blockDir() == rootDir {
+				settingsDir = rootDir
+				break
+			}
+		}
+	}
+	for _, b := range blocks {
+		if b.blockDir() == settingsDir {
+			args["block"] = llx.ResourceData(b, "terraform.block")
+			break
+		}
+	}
+	backendSet := false
 	requiredProviders := []any{}
 	// The same requirement declared in several files (the root and a local
 	// module both pinning hashicorp/aws "~> 5.0") would show up as identical
@@ -1598,8 +1794,9 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 	for _, settingsBlock := range blocks {
 		if settingsBlock.block.State == plugin.StateIsSet {
 			hb := settingsBlock.block.Data
-			requireProviderBlock := getBlockByName(hb, "required_providers")
-			if requireProviderBlock != nil {
+			// Each required_providers block of a terraform block counts, not
+			// just the first.
+			for _, requireProviderBlock := range getBlocksByName(hb, "required_providers") {
 				attributes, _ := requireProviderBlock.Body.JustAttributes()
 				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(requireProviderBlock))
 				if err != nil {
@@ -1647,7 +1844,8 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 			}
 
 			backendBlock := getBlockByName(hb, "backend")
-			if backendBlock != nil {
+			if backendBlock != nil && !backendSet && settingsBlock.blockDir() == settingsDir {
+				backendSet = true
 				attributes, _ := backendBlock.Body.JustAttributes()
 				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(backendBlock))
 				if err != nil {
@@ -1670,13 +1868,23 @@ func (r *mqlTerraformSettingsRequiredProvider) id() (string, error) {
 }
 
 func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
+	if blocks := getBlocksByName(hb, name); len(blocks) > 0 {
+		return blocks[0]
+	}
+	return nil
+}
+
+// getBlocksByName returns every nested block of hb with the given type, in
+// declaration order.
+func getBlocksByName(hb *hcl.Block, name string) []*hcl.Block {
+	var res []*hcl.Block
 	rawBody := hb.Body
 	switch body := rawBody.(type) {
 	case *hclsyntax.Body:
 		for i := range body.Blocks {
 			b := body.Blocks[i].AsHCLBlock()
 			if b.Type == name {
-				return b
+				res = append(res, b)
 			}
 		}
 	case hcl.Body:
@@ -1689,7 +1897,7 @@ func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
 		// the schema of hb's own type: the top-level file schema has no
 		// required_providers or backend block, so it found neither in a JSON
 		// `terraform {}` block.
-		schema := connection.JSONChildSchema(hb.Type)
+		schema := connection.ChildBlockSchema(hb.Type, body)
 		if schema == nil {
 			return nil
 		}
@@ -1697,11 +1905,11 @@ func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
 		for i := range content.Blocks {
 			b := content.Blocks[i]
 			if b.Type == name {
-				return b
+				res = append(res, b)
 			}
 		}
 	}
-	return nil
+	return res
 }
 
 // initTerraformBlock provides initialization for terraform.block resource

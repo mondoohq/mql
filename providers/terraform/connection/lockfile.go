@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/rs/zerolog/log"
 	"github.com/zclconf/go-cty/cty"
+	"go.mondoo.com/mql/llx"
 )
 
 // LockFileName is the dependency lock file `terraform init` and `tofu init`
@@ -97,12 +98,12 @@ func readLockFile(dir string) (*LockFile, error) {
 func ParseLockFile(src []byte, path string) (*LockFile, error) {
 	file, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos)
 	if diags.HasErrors() {
-		return nil, diags
+		return nil, llx.MalformedData(diags)
 	}
 
 	content, _, diags := file.Body.PartialContent(lockFileSchema)
 	if diags.HasErrors() {
-		return nil, diags
+		return nil, llx.MalformedData(diags)
 	}
 
 	lf := &LockFile{Path: path, Providers: []LockedProvider{}, WrittenBy: lockFileWriter(src)}

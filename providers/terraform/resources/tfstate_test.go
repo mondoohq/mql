@@ -495,3 +495,56 @@ func TestTerraformStateModule_NoResourcesIsEmptyList(t *testing.T) {
 	assert.NotNil(t, children)
 	assert.Empty(t, children)
 }
+
+// Synthetic: state outputs without a type (state written before Terraform
+// 1.1), without a value, and null; no target showed this. A missing type was
+// a decode error instead of null, and a null output panicked.
+func TestTerraformStateOutputs_AbsentTypeAndOrder(t *testing.T) {
+	rt := newRuntimeForStateJSON(t, `{"format_version":"0.2","values":{"outputs":{
+  "c": {"value": "x"},
+  "a": {"value": 1, "type": "number"},
+  "n": null,
+  "b": {"sensitive": true}
+}}}`)
+	s := &mqlTerraformState{MqlRuntime: rt}
+	list, err := s.outputs()
+	require.NoError(t, err)
+	var names []string
+	for _, o := range list {
+		names = append(names, o.(*mqlTerraformStateOutput).Identifier.Data)
+	}
+	assert.Equal(t, []string{"a", "b", "c"}, names, "sorted, and the null output skipped")
+
+	c := list[2].(*mqlTerraformStateOutput)
+	typ, err := c.compute_type()
+	require.NoError(t, err)
+	assert.Nil(t, typ)
+	v, err := c.value()
+	require.NoError(t, err)
+	assert.Equal(t, "x", v)
+
+	b := list[1].(*mqlTerraformStateOutput)
+	v, err = b.value()
+	require.NoError(t, err)
+	assert.Nil(t, v)
+
+	a := list[0].(*mqlTerraformStateOutput)
+	typ, err = a.compute_type()
+	require.NoError(t, err)
+	assert.Equal(t, "number", typ)
+}
+
+// Synthetic: null modules and resources in a state; no target showed this.
+func TestTerraformState_NullModulesAndResourcesDoNotPanic(t *testing.T) {
+	rt := newRuntimeForStateJSON(t, `{"format_version":"1.0","values":{"root_module":{
+  "resources": [null, {"address": "aws_s3_bucket.a", "type": "aws_s3_bucket", "name": "a"}],
+  "child_modules": [null, {"address": "module.m", "resources": [null]}]
+}}}`)
+	s := &mqlTerraformState{MqlRuntime: rt}
+	resources, err := s.resources()
+	require.NoError(t, err)
+	assert.Len(t, resources, 1)
+	modules, err := s.modules()
+	require.NoError(t, err)
+	assert.Len(t, modules, 2)
+}

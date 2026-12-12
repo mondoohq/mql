@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Measured: `terraform init` against a local filesystem mirror holding
@@ -71,6 +72,7 @@ func TestReadLockFile_RegistryHashesAndMissingConstraints(t *testing.T) {
 func TestParseLockFile_InvalidHCL(t *testing.T) {
 	_, err := ParseLockFile([]byte(`provider "x" {`), LockFileName)
 	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err))
 }
 
 // Synthetic: one entry with a non-literal version and unknown attributes and

@@ -275,7 +275,7 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 	}
 	err = json.Unmarshal(data, &tfPlan)
 	if err != nil {
-		return nil, err
+		return nil, classifyDecodeError(err)
 	}
 
 	return &Connection{

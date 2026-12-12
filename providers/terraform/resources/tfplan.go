@@ -5,7 +5,9 @@ package resources
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -183,7 +185,7 @@ func newPlanResourceChange(runtime *plugin.Runtime, rc connection.ResourceChange
 	var replacePaths []any
 	if rc.Change.ReplacePaths != nil {
 		if err := json.Unmarshal(rc.Change.ReplacePaths, &replacePaths); err != nil {
-			return nil, err
+			return nil, llx.MalformedData(err)
 		}
 	}
 
@@ -482,15 +484,16 @@ func (t *mqlTerraformPlanConfiguration) providerConfig() ([]any, error) {
 
 	pc := PlanConfiguration{}
 	if err = json.Unmarshal(plan.Configuration, &pc); err != nil {
-		return nil, err
+		return nil, llx.MalformedData(err)
 	}
 
 	res := []any{}
-	for i := range pc.ProviderConfig {
+	// Sorted by the configuration's key, for a stable order.
+	for _, i := range slices.Sorted(maps.Keys(pc.ProviderConfig)) {
 		config := pc.ProviderConfig[i]
 		var entry any
 		if err := json.Unmarshal([]byte(config), &entry); err != nil {
-			return nil, err
+			return nil, llx.MalformedData(err)
 		}
 		res = append(res, entry)
 	}
@@ -516,7 +519,7 @@ func (t *mqlTerraformPlanConfiguration) resources() ([]any, error) {
 
 	pc := PlanConfiguration{}
 	if err = json.Unmarshal(plan.Configuration, &pc); err != nil {
-		return nil, err
+		return nil, llx.MalformedData(err)
 	}
 
 	res := []any{}
@@ -524,7 +527,7 @@ func (t *mqlTerraformPlanConfiguration) resources() ([]any, error) {
 		config := pc.RootModule.Resources[i]
 		var entry any
 		if err := json.Unmarshal([]byte(config), &entry); err != nil {
-			return nil, err
+			return nil, llx.MalformedData(err)
 		}
 		res = append(res, entry)
 	}
@@ -547,14 +550,18 @@ func planTimestamp(ts string) *time.Time {
 
 func variablesToArrayInterface(runtime *plugin.Runtime, variables connection.Variables) []any {
 	list := []any{}
-	for k, v := range variables {
+	// Sorted: the variables are a map, so ranging it directly listed them in
+	// a different order on every scan.
+	for _, k := range slices.Sorted(maps.Keys(variables)) {
+		v := variables[k]
 		// Variable.Value is a json.RawMessage with omitempty, so a variable
 		// serialized as {} arrives as nil and json.Unmarshal(nil, ...) fails.
 		// Skipping it dropped the variable from the list entirely, so an audit
 		// asserting "every declared variable has a value" could not see the one
 		// that does not. Emit it with a null value instead.
+		// A null entry (`"x": null`) has no value either.
 		var value any
-		if len(v.Value) > 0 {
+		if v != nil && len(v.Value) > 0 {
 			if err := json.Unmarshal(v.Value, &value); err != nil {
 				log.Warn().Str("variable", k).Err(err).Msg("cannot decode terraform plan variable value")
 				value = nil

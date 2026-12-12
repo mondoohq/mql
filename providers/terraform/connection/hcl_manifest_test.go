@@ -406,3 +406,45 @@ func TestHclConnectionIgnoresTofuvars(t *testing.T) {
 	require.False(t, diags.HasErrors())
 	assert.Equal(t, "fromtfvars", v.AsString())
 }
+
+// Synthetic: two stacks whose manifests both record the key "vpc", at
+// different versions; no target showed this. Deduplicating on the key alone
+// dropped the second stack's module.
+func TestModuleManifestsKeepSameKeyInEachStack(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "main.tf"), `resource "aws_s3_bucket" "b" {}`)
+	writeFile(t, filepath.Join(root, "stacks", "a", ".terraform", "modules", "modules.json"),
+		`{"Modules":[{"Key":"vpc","Source":"registry.terraform.io/x/vpc/aws","Version":"1.0.0","Dir":".terraform/modules/vpc"}]}`)
+	writeFile(t, filepath.Join(root, "stacks", "b", ".terraform", "modules", "modules.json"),
+		`{"Modules":[{"Key":"vpc","Source":"registry.terraform.io/x/vpc/aws","Version":"2.0.0","Dir":".terraform/modules/vpc"},{"Key":"vpc","Version":"9.9.9"}]}`)
+	writeFile(t, filepath.Join(root, ".terraform", "modules", "modules.json"),
+		`{"Modules":[{"Key":"","Source":"","Dir":"."}]}`)
+
+	conn, err := NewHclConnection(0, hclAsset(root))
+	require.NoError(t, err)
+	var got []string
+	for _, r := range conn.ModulesManifest().Records {
+		got = append(got, r.ManifestDir+" "+r.Key+" "+r.Version)
+	}
+	assert.ElementsMatch(t, []string{".  ", "stacks/a vpc 1.0.0", "stacks/b vpc 2.0.0"}, got)
+}
+
+// Synthetic: the scan root is a symlink to the configuration directory; no
+// target showed this. WalkDir does not follow a symlinked root, so the scan
+// found no configuration at all.
+func TestSymlinkedScanRootIsWalked(t *testing.T) {
+	real := t.TempDir()
+	writeFile(t, filepath.Join(real, "main.tf"), `resource "aws_s3_bucket" "b" {}`)
+	writeFile(t, filepath.Join(real, "terraform.tfvars"), `acl = "x"`)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(real, link))
+
+	conn, err := NewHclConnection(0, hclAsset(link))
+	require.NoError(t, err)
+	var paths []string
+	for p := range conn.Parser().Files() {
+		paths = append(paths, p)
+	}
+	assert.Equal(t, []string{filepath.Join(link, "main.tf")}, paths, "paths stay under the root the user gave")
+	assert.Equal(t, "x", conn.VariableEvalContext().Variables["var"].GetAttr("acl").AsString())
+}

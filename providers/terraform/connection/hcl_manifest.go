@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -179,7 +181,11 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 	// hcl files
 	loader := NewHCLFileLoader()
 	tfVars := make(map[string]*hcl.Attribute)
+	tfVarsByDir := map[string]map[string]*hcl.Attribute{}
 	var manifestRecords []Record
+	// A monorepo has one module cache per stack, and two stacks may both call
+	// a module "vpc" (at different versions). A record is therefore one key
+	// within one root module.
 	seenModuleKeys := map[string]struct{}{}
 
 	assetType = configurationfiles
@@ -195,6 +201,8 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		return nil, errors.Wrapf(err, "cannot read %s", path)
 	}
 
+	path = filepath.Clean(path)
+
 	// Candidate paths are collected first and parsed afterwards. OpenTofu's
 	// precedence rules are per directory and per file name, so whether main.tf
 	// should be read cannot be decided until the walk has also seen whether
@@ -202,10 +210,25 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 	var candidates []string
 
 	if stat.IsDir() {
+		// WalkDir does not follow a symlink, the root included: a root that is
+		// a symlink to a directory is walked as a single non-directory entry,
+		// and the scan found no configuration at all. Walk the directory it
+		// points to, and report every path under the root the user gave, so
+		// file paths and the asset stay what they were.
+		walkRoot := path
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			walkRoot = resolved
+		}
 		// NOTE: the return value of WalkDir is deliberately captured. It used to
 		// be discarded, which silently swallowed every HCL parse error raised
 		// below and turned a malformed configuration into an empty one.
-		walkErr := filepath.WalkDir(path, func(entryPath string, d fs.DirEntry, err error) error {
+		walkErr := filepath.WalkDir(walkRoot, func(walkPath string, d fs.DirEntry, err error) error {
+			entryPath := walkPath
+			if walkRoot != path {
+				if rel, relErr := filepath.Rel(walkRoot, walkPath); relErr == nil {
+					entryPath = filepath.Join(path, rel)
+				}
+			}
 			if err != nil {
 				// A subdirectory we cannot read must not abort discovery of
 				// everything else in the tree.
@@ -255,11 +278,15 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 						// A monorepo has one module cache per stack. Merging
 						// their records keeps every stack's modules visible;
 						// overwriting reported only the last one walked.
+						// The manifest sits at <root module>/.terraform/modules.
+						moduleRoot := pathpkg.Dir(pathpkg.Dir(pathpkg.Dir(rel)))
 						for _, record := range manifest.Records {
-							if _, seen := seenModuleKeys[record.Key]; seen {
+							key := moduleRoot + "\x00" + record.Key
+							if _, seen := seenModuleKeys[key]; seen {
 								continue
 							}
-							seenModuleKeys[record.Key] = struct{}{}
+							seenModuleKeys[key] = struct{}{}
+							record.ManifestDir = moduleRoot
 							manifestRecords = append(manifestRecords, record)
 						}
 					}
@@ -277,6 +304,17 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 
 			if d.IsDir() {
 				return nil
+			}
+
+			// A symlinked directory below the root is not followed: following
+			// links needs cycle protection, and a link can point out of the
+			// tree being scanned. Say so, rather than skipping it silently.
+			if d.Type()&fs.ModeSymlink != 0 {
+				if info, statErr := os.Stat(entryPath); statErr == nil && info.IsDir() {
+					log.Warn().Str("path", entryPath).
+						Msg("not following symlinked directory during terraform discovery; scan it directly to include it")
+					return nil
+				}
 			}
 
 			// Collected rather than parsed here: OpenTofu's precedence is decided
@@ -367,9 +405,17 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 	})
 
 	for _, varFile := range varFiles {
-		if err := ReadTfVarsFromFile(varFile.path, tfVars); err != nil {
+		values := map[string]*hcl.Attribute{}
+		if err := ReadTfVarsFromFile(varFile.path, values); err != nil {
 			log.Warn().Err(err).Str("path", varFile.path).Msg("could not parse tfvars file; skipping")
+			continue
 		}
+		maps.Copy(tfVars, values)
+		dir := filepath.Dir(varFile.path)
+		if tfVarsByDir[dir] == nil {
+			tfVarsByDir[dir] = map[string]*hcl.Attribute{}
+		}
+		maps.Copy(tfVarsByDir[dir], values)
 	}
 
 	// Connecting an empty configuration would pass every policy on a project
@@ -420,6 +466,8 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 
 		parsed:          loader.GetParser(),
 		tfVars:          tfVars,
+		tfVarsByDir:     tfVarsByDir,
+		rootDir:         lockFileDir,
 		modulesManifest: modulesManifest,
 		dialect:         dialect,
 		lockFileDir:     lockFileDir,
