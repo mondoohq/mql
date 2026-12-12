@@ -446,3 +446,68 @@ data:
 	// directive recognized (end is filtered to "" by classifyDirective).
 	assert.Len(t, dirs, 1, "expected exactly one classified directive, got %d", len(dirs))
 }
+
+// Synthetic: lookup calls in the forms charts write them, and lookup text
+// outside a call; no target showed this.
+func TestTemplateUsesLookupForms(t *testing.T) {
+	for name, tc := range map[string]struct {
+		raw  string
+		want bool
+	}{
+		"field of a parenthesized call": {`data: {{ (lookup "v1" "Secret" "ns" "s").data }}`, true},
+		"no space after the delimiter":  {`data: {{lookup "v1" "Secret" "ns" "s" | toYaml}}`, true},
+		"inside a template call":        {`{{ template "x" (lookup "v1" "Secret" "ns" "s") }}`, true},
+		"in a YAML comment":             {"# do a lookup here later\nkind: ConfigMap\n", false},
+		"in a template comment":         {`{{/* lookup "v1" */}}kind: ConfigMap`, false},
+		// unknownFn makes the parser fail, so these take the fallback.
+		"fallback: call without space": {`{{lookup "v1" "Secret" "ns" "s" | unknownFn}}`, true},
+		"fallback: YAML comment":       {"# lookup secrets\n{{ unknownFn .Values }}", false},
+		"fallback: template comment":   {`{{/* lookup */}}{{ unknownFn .Values }}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, templateUsesLookup("t.yaml", tc.raw))
+		})
+	}
+}
+
+// Synthetic: a template with several defines; no target showed this.
+func TestExtractDirectivesOrderAndIDs(t *testing.T) {
+	raw := `{{ define "a.one" }}{{ if .x }}{{ end }}{{ end }}
+{{ define "b.two" }}{{ range .y }}{{ end }}{{ end }}
+{{ define "c.three" }}{{ with .z }}{{ end }}{{ end }}
+{{ define "d.four" }}{{ if .w }}{{ end }}{{ end }}
+{{ if .Values.top }}{{ end }}`
+
+	expressions := func(ds []any) []string {
+		var out []string
+		for _, d := range ds {
+			out = append(out, d.(*mqlHelmDirective).Expression.Data)
+		}
+		return out
+	}
+
+	first, err := extractDirectives(newTestRuntime(), "helm.chart:a/template:t.yaml", raw)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"{{if .Values.top}}{{end}}",
+		"{{if .x}}{{end}}",
+		"{{range .y}}{{end}}",
+		"{{with .z}}{{end}}",
+		"{{if .w}}{{end}}",
+	}, expressions(first))
+	for range 20 {
+		again, err := extractDirectives(newTestRuntime(), "helm.chart:a/template:t.yaml", raw)
+		require.NoError(t, err)
+		assert.Equal(t, expressions(first), expressions(again))
+	}
+
+	// The same define in another chart's template is a directive of its own.
+	rt := newTestRuntime()
+	a, err := extractDirectives(rt, "helm.chart:a/template:t.yaml", raw)
+	require.NoError(t, err)
+	b, err := extractDirectives(rt, "helm.chart:b/template:t.yaml", raw)
+	require.NoError(t, err)
+	for i := range a {
+		assert.NotSame(t, a[i], b[i])
+	}
+}

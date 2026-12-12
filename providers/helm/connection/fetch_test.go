@@ -52,50 +52,89 @@ func TestHttpGetBytesSizeLimit(t *testing.T) {
 	})
 }
 
-// latestChartVersion must pick the highest SEMVER entry, not the first-listed
-// one and not the lexically-largest one (1.10.0 > 1.3.0 in semver but "1.10.0"
-// < "1.3.0" as strings). Non-semver entries are ignored for ranking, and a
-// repository whose versions are all non-semver still resolves to the first.
-func TestLatestChartVersion(t *testing.T) {
+// Synthetic: index entries in the orders and forms repositories publish;
+// no target showed this. Selection follows helm's repo.IndexFile.Get.
+func TestSelectRepoChartVersion(t *testing.T) {
+	pick := func(t *testing.T, version string, versions ...string) (string, error) {
+		t.Helper()
+		var entries []repoChartVersion
+		for _, v := range versions {
+			entries = append(entries, repoChartVersion{Version: v})
+		}
+		got, err := selectRepoChartVersion(entries, version)
+		return got.Version, err
+	}
+
 	t.Run("highest semver wins regardless of order", func(t *testing.T) {
-		got := latestChartVersion([]repoChartVersion{
-			{Version: "1.2.0"},
-			{Version: "1.10.0"},
-			{Version: "1.3.0"},
-		})
-		assert.Equal(t, "1.10.0", got.Version)
+		got, err := pick(t, "", "1.2.0", "1.10.0", "1.3.0")
+		require.NoError(t, err)
+		assert.Equal(t, "1.10.0", got)
 	})
+	t.Run("no version skips prereleases", func(t *testing.T) {
+		got, err := pick(t, "", "1.9.0", "2.0.0-rc.1")
+		require.NoError(t, err)
+		assert.Equal(t, "1.9.0", got)
+	})
+	t.Run("non-semver entries are skipped", func(t *testing.T) {
+		got, err := pick(t, "", "not-a-version", "0.1.0")
+		require.NoError(t, err)
+		assert.Equal(t, "0.1.0", got)
+	})
+	t.Run("caret constraint", func(t *testing.T) {
+		got, err := pick(t, "^1.2", "1.2.0", "1.5.1", "2.0.0", "1.1.9")
+		require.NoError(t, err)
+		assert.Equal(t, "1.5.1", got)
+	})
+	t.Run("tilde constraint", func(t *testing.T) {
+		got, err := pick(t, "~1.2.0", "1.2.0", "1.2.7", "1.3.0")
+		require.NoError(t, err)
+		assert.Equal(t, "1.2.7", got)
+	})
+	t.Run("exact match first, prerelease included", func(t *testing.T) {
+		got, err := pick(t, "2.0.0-rc.1", "1.9.0", "2.0.0-rc.1")
+		require.NoError(t, err)
+		assert.Equal(t, "2.0.0-rc.1", got)
+	})
+	t.Run("exact match on a non-semver version", func(t *testing.T) {
+		got, err := pick(t, "latest", "latest", "1.0.0")
+		require.NoError(t, err)
+		assert.Equal(t, "latest", got)
+	})
+	t.Run("nothing matches", func(t *testing.T) {
+		_, err := pick(t, "^3", "1.0.0", "2.0.0")
+		require.Error(t, err)
+		_, err = pick(t, "", "latest", "stable")
+		require.Error(t, err)
+		_, err = pick(t, "")
+		require.Error(t, err)
+	})
+}
 
-	t.Run("prerelease ranks below its release", func(t *testing.T) {
-		got := latestChartVersion([]repoChartVersion{
-			{Version: "2.0.0-rc.1"},
-			{Version: "2.0.0"},
-		})
-		assert.Equal(t, "2.0.0", got.Version)
-	})
+// Synthetic: registry tag lists; no target showed this. Selection follows
+// `helm pull` for an OCI chart.
+func TestSelectOCITag(t *testing.T) {
+	tags := []string{"1.9.0", "2.0.0-rc.1", "1.10.0", "1.2.3"}
+	for version, want := range map[string]string{
+		"":           "1.10.0",
+		"^1.2":       "1.10.0",
+		"~1.2.0":     "1.2.3",
+		"1.9.0":      "1.9.0",
+		"2.0.0-rc.1": "2.0.0-rc.1",
+	} {
+		got, err := selectOCITag(tags, version)
+		require.NoError(t, err, version)
+		assert.Equal(t, want, got, version)
+	}
+	_, err := selectOCITag(tags, "^3")
+	require.Error(t, err)
+	_, err = selectOCITag(nil, "")
+	require.Error(t, err)
+}
 
-	t.Run("non-semver entries are skipped for ranking", func(t *testing.T) {
-		got := latestChartVersion([]repoChartVersion{
-			{Version: "not-a-version"},
-			{Version: "0.1.0"},
-		})
-		assert.Equal(t, "0.1.0", got.Version)
-	})
-
-	t.Run("all non-semver falls back to the first entry", func(t *testing.T) {
-		got := latestChartVersion([]repoChartVersion{
-			{Version: "latest"},
-			{Version: "stable"},
-		})
-		assert.Equal(t, "latest", got.Version)
-	})
-
-	t.Run("empty slice returns the zero value without panicking", func(t *testing.T) {
-		assert.NotPanics(t, func() {
-			got := latestChartVersion(nil)
-			assert.Equal(t, repoChartVersion{}, got)
-		})
-	})
+// Synthetic: archive URLs with and without a query; no target showed this.
+func TestProvenanceURL(t *testing.T) {
+	assert.Equal(t, "https://charts.example.com/app-1.0.0.tgz.prov", provenanceURL("https://charts.example.com/app-1.0.0.tgz"))
+	assert.Equal(t, "https://charts.example.com/app-1.0.0.tgz.prov?token=abc", provenanceURL("https://charts.example.com/app-1.0.0.tgz?token=abc"))
 }
 
 // resolveChartInRepo maps a chart name (+ optional version) from a repository's

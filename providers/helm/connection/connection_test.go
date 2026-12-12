@@ -136,3 +136,29 @@ func TestLoadChartsFromFile(t *testing.T) {
 	_, err := newTestConnection("../testdata/mychart/Chart.yaml")
 	assert.Error(t, err, "loading a non-archive file should fail")
 }
+
+// Synthetic: mistyped render inputs; no target showed this. They fail the
+// connection instead of every rendered field later.
+func TestConnectionRejectsBadValueInputs(t *testing.T) {
+	for name, opts := range map[string]map[string]string{
+		"missing values file": {OptionValues: EncodeStringList([]string{"../testdata/does-not-exist.yaml"})},
+		"malformed --set":     {OptionSet: EncodeStringList([]string{"a[=1"})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts[OptionPath] = "../testdata/mychart"
+			_, err := NewHelmConnection(0, &inventory.Asset{
+				Connections: []*inventory.Config{{Options: opts}},
+			}, nil)
+			require.Error(t, err)
+		})
+	}
+
+	conn, err := NewHelmConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: map[string]string{
+			OptionPath: "../testdata/mychart",
+			OptionSet:  EncodeStringList([]string{"replicaCount=5"}),
+		}}},
+	}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"replicaCount": int64(5)}, conn.UserValues())
+}

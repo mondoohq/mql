@@ -464,3 +464,238 @@ func TestChartSourceFieldsAndRegistryRef(t *testing.T) {
 		assert.True(t, c.SourceType.IsNull())
 	})
 }
+
+// newSubchartTree builds a parent chart with two subcharts: "sub", enabled,
+// whose values the parent overrides, and "off", disabled by its condition.
+// The parent and "sub" both ship crds/same.yaml.
+func newSubchartTree() *chart.Chart {
+	crd := func(name string) []byte {
+		return []byte("apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: " + name + "\n")
+	}
+	sub := &chart.Chart{
+		Metadata: &chart.Metadata{Name: "sub", Version: "1.0.0", APIVersion: "v2"},
+		Values:   map[string]any{"msg": "sub-default", "image": "sub:1"},
+		Templates: []*chart.File{{
+			Name: "templates/cm.yaml",
+			Data: []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-sub\ndata:\n  msg: {{ .Values.msg | quote }}\n  global: {{ .Values.global.region | quote }}\n  revision: {{ .Release.Revision | quote }}\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: {{ .Release.Name }}-sub-pod\nspec:\n  containers:\n    - name: c\n      image: {{ .Values.image }}\n"),
+		}, {
+			Name: "templates/NOTES.txt",
+			Data: []byte("sub notes for {{ .Release.Name }}"),
+		}},
+		Files: []*chart.File{{Name: "crds/same.yaml", Data: crd("subs.example.com")}},
+	}
+	off := &chart.Chart{
+		Metadata: &chart.Metadata{Name: "off", Version: "1.0.0", APIVersion: "v2"},
+		Values:   map[string]any{"msg": "off-default"},
+		Templates: []*chart.File{{
+			Name: "templates/cm.yaml",
+			Data: []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: off\n"),
+		}},
+		Files: []*chart.File{{Name: "crds/off.yaml", Data: crd("offs.example.com")}},
+	}
+	parent := &chart.Chart{
+		Metadata: &chart.Metadata{
+			Name: "parent", Version: "1.0.0", APIVersion: "v2",
+			Dependencies: []*chart.Dependency{
+				{Name: "sub", Version: "1.0.0"},
+				{Name: "off", Version: "1.0.0", Condition: "off.enabled"},
+			},
+		},
+		Values: map[string]any{
+			"global": map[string]any{"region": "eu"},
+			"sub":    map[string]any{"msg": "from-parent"},
+			"off":    map[string]any{"enabled": false},
+		},
+		Templates: []*chart.File{{
+			Name: "templates/cm.yaml",
+			Data: []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-parent\n"),
+		}},
+		Files: []*chart.File{{Name: "crds/same.yaml", Data: crd("parents.example.com")}},
+	}
+	parent.SetDependencies(sub, off)
+	return parent
+}
+
+func subchartsByName(t *testing.T, c *mqlHelmChart) map[string]*mqlHelmChart {
+	t.Helper()
+	subs, err := c.subcharts()
+	require.NoError(t, err)
+	out := map[string]*mqlHelmChart{}
+	for _, s := range subs {
+		out[s.(*mqlHelmChart).Name.Data] = s.(*mqlHelmChart)
+	}
+	return out
+}
+
+// Synthetic: a subchart renders as part of its parent, with the values the
+// parent passes down, the globals and the parent's release; no target
+// showed this. Rendering it as a chart of its own gave it its own defaults
+// and its own name as the release name.
+func TestSubchartRendersWithParentValues(t *testing.T) {
+	parent, err := newMqlHelmChart(newTestRuntime(), newSubchartTree(), "/repo/parent", nil)
+	require.NoError(t, err)
+	subs := subchartsByName(t, parent)
+	sub := subs["sub"]
+
+	vals, err := sub.renderedValues()
+	require.NoError(t, err)
+	valsMap := vals.(map[string]any)
+	assert.Equal(t, "from-parent", valsMap["msg"])
+	assert.Equal(t, map[string]any{"region": "eu"}, valsMap["global"])
+
+	res, err := sub.resources()
+	require.NoError(t, err)
+	require.Len(t, res, 2)
+	cm := res[0].(*mqlHelmResource)
+	assert.Equal(t, "parent-sub", cm.Name.Data)
+	data := cm.Manifest.Data.(map[string]any)["data"].(map[string]any)
+	assert.Equal(t, "from-parent", data["msg"])
+	assert.Equal(t, "eu", data["global"])
+	assert.Equal(t, "1", data["revision"], "helm renders revision 1")
+
+	images, err := sub.images()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"sub:1"}, images)
+
+	notes, err := sub.notes()
+	require.NoError(t, err)
+	assert.Equal(t, "sub notes for parent", notes)
+
+	tmpls, err := sub.templates()
+	require.NoError(t, err)
+	var rendered []string
+	for _, tpl := range tmpls {
+		r, err := tpl.(*mqlHelmTemplate).rendered()
+		require.NoError(t, err)
+		rendered = append(rendered, r)
+	}
+	assert.Contains(t, rendered[0], "from-parent")
+
+	// A disabled subchart renders nothing.
+	off := subs["off"]
+	offRes, err := off.resources()
+	require.NoError(t, err)
+	assert.Empty(t, offRes)
+	offVals, err := off.renderedValues()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{}, offVals)
+}
+
+// Measured: `helm template with-subchart ./testdata/with-subchart` (helm
+// v4.3.3, 2026-12-11) renders the subchart's Service as
+// "with-subchart-mysubchart": the parent's release name. The provider
+// releases a chart under its own name when no release name is given.
+func TestSubchartTestdataRendersUnderParentRelease(t *testing.T) {
+	c, err := loader.LoadDir("../testdata/with-subchart")
+	require.NoError(t, err)
+	parent, err := newMqlHelmChart(newTestRuntime(), c, "../testdata/with-subchart", nil)
+	require.NoError(t, err)
+	sub := subchartsByName(t, parent)["mysubchart"]
+
+	res, err := sub.resources()
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	assert.Equal(t, "with-subchart-mysubchart", res[0].(*mqlHelmResource).Name.Data)
+
+	vals, err := sub.renderedValues()
+	require.NoError(t, err)
+	// enabled comes from the parent's values.yaml, subImage from the subchart's.
+	assert.Equal(t, true, vals.(map[string]any)["enabled"])
+	assert.Contains(t, vals.(map[string]any), "subImage")
+}
+
+// Synthetic: a resource the parent's chart-wide list renders from a
+// subchart template links back to that template; no target showed this.
+func TestResourceTemplateResolvesSubchartTemplate(t *testing.T) {
+	parent, err := newMqlHelmChart(newTestRuntime(), newSubchartTree(), "/repo/parent", nil)
+	require.NoError(t, err)
+	res, err := parent.resources()
+	require.NoError(t, err)
+
+	var fromSub *mqlHelmResource
+	for _, r := range res {
+		if hr := r.(*mqlHelmResource); hr.Name.Data == "parent-sub" {
+			fromSub = hr
+		}
+	}
+	require.NotNil(t, fromSub)
+	tpl, err := fromSub.template()
+	require.NoError(t, err)
+	require.NotNil(t, tpl)
+	assert.Equal(t, "templates/cm.yaml", tpl.Name.Data)
+
+	subTemplates, err := subchartsByName(t, parent)["sub"].templates()
+	require.NoError(t, err)
+	assert.Same(t, subTemplates[0], tpl)
+}
+
+// Synthetic: CRDs follow the dependency conditions and keep one resource per
+// file even when a parent and a subchart ship the same crds/ path; no
+// target showed this.
+func TestChartCRDsFollowConditionsAndStayDistinct(t *testing.T) {
+	parent, err := newMqlHelmChart(newTestRuntime(), newSubchartTree(), "/repo/parent", nil)
+	require.NoError(t, err)
+
+	crds, err := parent.crds()
+	require.NoError(t, err)
+	var names []string
+	for _, r := range crds {
+		names = append(names, r.(*mqlHelmResource).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"parents.example.com", "subs.example.com"}, names)
+
+	subCRDs, err := subchartsByName(t, parent)["sub"].crds()
+	require.NoError(t, err)
+	require.Len(t, subCRDs, 1)
+	assert.Equal(t, "subs.example.com", subCRDs[0].(*mqlHelmResource).Name.Data)
+}
+
+// Synthetic: a NOTES.txt whose text happens to read as a manifest; no target
+// showed this. Helm prints NOTES.txt and never applies it.
+func TestChartResourcesSkipNotes(t *testing.T) {
+	c := &chart.Chart{
+		Metadata: &chart.Metadata{Name: "notes", Version: "1.0.0", APIVersion: "v2"},
+		Templates: []*chart.File{
+			{Name: "templates/NOTES.txt", Data: []byte("kind: Notice\nmetadata:\n  name: n\n")},
+			{Name: "templates/cm.yaml", Data: []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n")},
+		},
+	}
+	mqlChart, err := newMqlHelmChart(newTestRuntime(), c, "", nil)
+	require.NoError(t, err)
+	res, err := mqlChart.resources()
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	assert.Equal(t, "ConfigMap", res[0].(*mqlHelmResource).Kind.Data)
+
+	tmpls, err := mqlChart.templates()
+	require.NoError(t, err)
+	for _, tpl := range tmpls {
+		if mt := tpl.(*mqlHelmTemplate); mt.Name.Data == "templates/NOTES.txt" {
+			notesRes, err := mt.resources()
+			require.NoError(t, err)
+			assert.Empty(t, notesRes)
+		}
+	}
+}
+
+// Synthetic: Chart.lock entries as Helm writes them for aliased and
+// same-named dependencies, plus a null entry; no target showed this.
+func TestDependencyResolvedVersion(t *testing.T) {
+	c := &chart.Chart{
+		Metadata: &chart.Metadata{Name: "app", Version: "1.0.0", Dependencies: []*chart.Dependency{
+			{Name: "redis", Version: "^1", Repository: "https://b.example.com", Alias: "cache"},
+		}},
+		Lock: &chart.Lock{Dependencies: []*chart.Dependency{
+			nil,
+			{Name: "redis", Version: "1.0.0", Repository: "https://a.example.com"},
+			{Name: "redis", Version: "1.4.2", Repository: "https://b.example.com"},
+		}},
+	}
+	mqlChart, err := newMqlHelmChart(newTestRuntime(), c, "/repo/app", nil)
+	require.NoError(t, err)
+	deps, err := mqlChart.dependencies()
+	require.NoError(t, err)
+	v, err := deps[0].(*mqlHelmDependency).resolvedVersion()
+	require.NoError(t, err)
+	assert.Equal(t, "1.4.2", v)
+}

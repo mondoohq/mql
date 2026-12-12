@@ -51,7 +51,7 @@ spec:
 		assert.Equal(t, "Deployment", res.Kind.Data)
 		assert.Equal(t, "my-app", res.Name.Data)
 		assert.Equal(t, "production", res.Namespace.Data)
-		assert.Equal(t, "mychart:templates/deployment.yaml", res.cacheTemplateKey)
+		assert.Equal(t, "mychart/templates/deployment.yaml", res.cacheTemplateKey)
 	})
 
 	t.Run("multi-document YAML", func(t *testing.T) {
@@ -145,7 +145,7 @@ kind: Namespace`
 		assert.Equal(t, "", res.Namespace.Data)
 	})
 
-	t.Run("template key separator conversion", func(t *testing.T) {
+	t.Run("template key is the render key", func(t *testing.T) {
 		yaml := `apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -157,8 +157,7 @@ metadata:
 		require.Len(t, resources, 1)
 
 		res := resources[0].(*mqlHelmResource)
-		// The "/" between chart name and template path should be converted to ":"
-		assert.Equal(t, "my-chart:templates/cm.yaml", res.cacheTemplateKey)
+		assert.Equal(t, "my-chart/templates/cm.yaml", res.cacheTemplateKey)
 	})
 
 	t.Run("empty content", func(t *testing.T) {
@@ -569,5 +568,83 @@ func TestManifestCertificates(t *testing.T) {
 		}
 		assert.Empty(t, manifestCertificates(manifest))
 		assert.Empty(t, manifestCertificates(nil))
+	})
+}
+
+// Synthetic: document separators, mapping keys and list objects as a
+// rendered template can emit them; no target showed this.
+func TestParseK8sResourcesStreamShapes(t *testing.T) {
+	names := func(t *testing.T, content string) []string {
+		t.Helper()
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/x.yaml", content, false)
+		require.NoError(t, err)
+		var out []string
+		for _, r := range resources {
+			out = append(out, r.(*mqlHelmResource).Name.Data)
+		}
+		return out
+	}
+
+	t.Run("CRLF separators split", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\r\nmetadata:\r\n  name: a\r\n---\r\nkind: ConfigMap\r\nmetadata:\r\n  name: b\r\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("separator with a comment splits", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\nmetadata:\n  name: a\n--- # Source: mychart/templates/x.yaml\nkind: ConfigMap\nmetadata:\n  name: b\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("separator with a document start marker in content", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\nmetadata:\n  name: a\n--- !!map\nkind: ConfigMap\nmetadata:\n  name: b\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("numeric mapping key keeps the resource", func(t *testing.T) {
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/x.yaml", "kind: ConfigMap\nmetadata:\n  name: tcp\ndata:\n  8080: default/web:80\n  true: yes-key\n", false)
+		require.NoError(t, err)
+		require.Len(t, resources, 1)
+		data := resources[0].(*mqlHelmResource).Manifest.Data.(map[string]any)["data"]
+		assert.Equal(t, map[string]any{"8080": "default/web:80", "true": "yes-key"}, data)
+	})
+
+	t.Run("list items become resources", func(t *testing.T) {
+		content := `apiVersion: v1
+kind: List
+items:
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: one
+    spec:
+      template:
+        spec:
+          containers:
+            - name: c
+              image: one:1
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: two
+    spec:
+      template:
+        spec:
+          containers:
+            - name: c
+              image: two:2
+`
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/list.yaml", content, false)
+		require.NoError(t, err)
+		require.Len(t, resources, 2)
+		var images []any
+		for _, r := range resources {
+			hr := r.(*mqlHelmResource)
+			assert.Equal(t, "Deployment", hr.Kind.Data)
+			got, err := hr.images()
+			require.NoError(t, err)
+			images = append(images, got...)
+		}
+		assert.Equal(t, []any{"one:1", "two:2"}, images)
+		assert.NotEqual(t, resources[0].(*mqlHelmResource).__id, resources[1].(*mqlHelmResource).__id)
 	})
 }
