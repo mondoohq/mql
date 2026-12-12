@@ -106,8 +106,9 @@ func (p *iacProber) Close() {
 // directory, holding only that file.
 //
 // It exists so a file target reaches both kinds of opt-in -- a PerFile one
-// takes the file, a directory one takes the containing folder -- without the
-// rest of that folder joining the scan, which the user did not ask for.
+// takes the file, a directory one takes the containing folder -- and so no
+// other file in that folder starts a candidate of its own. A directory opt-in
+// that matched still reads the whole folder it is handed.
 type singleFileFS struct {
 	dir  fs.FS
 	name string

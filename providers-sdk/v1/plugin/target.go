@@ -60,6 +60,10 @@ type Matcher struct {
 // what gets offered to the provider, so `roles/*/tasks/main.yml` offers the
 // project directory rather than the task file. The root of the tree is "".
 //
+// Case is ignored: nothing stops a template being saved as stack.YAML or a
+// chart's manifest as CHART.YAML, and a false negative drops an asset where a
+// false positive costs one probe.
+//
 // path.Match, not filepath.Match: every path here comes from an fs.FS walk or
 // a forge's tree API, both of which are always slash-separated, and
 // filepath.Match on Windows takes the separator to be `\` -- so a glob like
@@ -69,23 +73,24 @@ func (m Matcher) Match(relPath string) (site string, ok bool) {
 		return "", false
 	}
 
-	if !strings.Contains(m.Glob, "/") {
+	glob := strings.ToLower(m.Glob)
+	if !strings.Contains(glob, "/") {
 		// path.Match only errors on a malformed pattern, which is an authoring
 		// mistake in a config, not a property of the path. Treat it as "does
 		// not match" rather than propagating an error into the walk.
-		if matched, err := path.Match(m.Glob, path.Base(relPath)); err != nil || !matched {
+		if matched, err := path.Match(glob, strings.ToLower(path.Base(relPath))); err != nil || !matched {
 			return "", false
 		}
 		return dirOf(relPath), true
 	}
 
-	depth := strings.Count(m.Glob, "/") + 1
+	depth := strings.Count(glob, "/") + 1
 	segs := strings.Split(relPath, "/")
 	if len(segs) < depth {
 		return "", false
 	}
 	tail := strings.Join(segs[len(segs)-depth:], "/")
-	if matched, err := path.Match(m.Glob, tail); err != nil || !matched {
+	if matched, err := path.Match(glob, strings.ToLower(tail)); err != nil || !matched {
 		return "", false
 	}
 	return strings.Join(segs[:len(segs)-depth], "/"), true
