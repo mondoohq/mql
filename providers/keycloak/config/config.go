@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "keycloak",
 	ID:      "go.mondoo.com/mql/providers/keycloak",
-	Version: "14.1.0",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042). Parsed
 	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{
