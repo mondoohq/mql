@@ -190,8 +190,11 @@ var (
 	// The value may contain an escaped quote (`@description('The VM\\'s name')`),
 	// so the capture accepts escape pairs. A bare `[^']*` class stopped at the
 	// backslash and then failed to anchor, blanking the whole description.
-	descDecRe   = regexp.MustCompile(decNS + `description\('((?:[^'\\]|\\.)*)'\)`)
-	secureDecRe = regexp.MustCompile(decNS + `secure\(\)`)
+	descDecRe = regexp.MustCompile(decNS + `description\(\s*'((?:[^'\\]|\\.)*)'\s*\)`)
+	// descMultiDecRe matches a description written as a triple-quoted string,
+	// whose contents are verbatim and may span lines.
+	descMultiDecRe = regexp.MustCompile(decNS + `description\(\s*'''([\s\S]*?)'''\s*\)`)
+	secureDecRe    = regexp.MustCompile(decNS + `secure\(\)`)
 	// allowedDecOpenRe locates the decorator; the argument list is then
 	// delimited with the string-aware scanner. A `[^\]]*` class stopped at the
 	// first `]`, so an allowed value containing one (`'a]b'`) failed the match
@@ -205,7 +208,7 @@ var (
 
 	// discriminatorDecRe captures the key argument of an
 	// `@discriminator('<key>')` decorator on a tagged-union type.
-	discriminatorDecRe = regexp.MustCompile(decNS + `discriminator\(\s*'([^']*)'\s*\)`)
+	discriminatorDecRe = regexp.MustCompile(decNS + `discriminator\(\s*'((?:[^'\\]|\\.)*)'\s*\)`)
 
 	// typeRe matches the header of a `type Name = <definition>` statement.
 	// The definition (everything after the first `=`) is captured raw;
@@ -222,7 +225,7 @@ var (
 	// metadataRe matches a `metadata <name> = '<literal>'` entry. Only
 	// literal single-quoted values are captured; expression-/object-valued
 	// metadata is skipped (mirrors the tag-extraction behavior).
-	metadataRe = regexp.MustCompile(`(?m)^metadata\s+(\w+)\s*=\s*'([^']*)'\s*$`)
+	metadataRe = regexp.MustCompile(`(?m)^metadata\s+(\w+)\s*=\s*'((?:[^'\\]|\\.)*)'\s*$`)
 
 	// usingRe matches the `using '<target>'` statement at the head of a
 	// `.bicepparam` file. The target is the referenced template
@@ -263,7 +266,9 @@ func parseBicepParam(content string) (string, map[string]string) {
 		if stmt.keyword != "param" {
 			continue
 		}
-		stmtLines := strings.Split(stmt.text, "\n")
+		// Inline `// ...` comments are dropped line by line first: once the
+		// lines are joined, a comment would run to the end of the value.
+		stmtLines := strings.Split(stripLineComments(stmt.text), "\n")
 		// Reassemble multi-line values (object/array RHS) into one line with
 		// runs of whitespace collapsed, mirroring parseVariableDecl.
 		combined := strings.Join(strings.Fields(strings.Join(stmtLines, " ")), " ")
@@ -303,13 +308,25 @@ func parseBicep(content string) *parsedBicepFile {
 		// construct, splitting it and starting at index 0 yields exactly the
 		// lines the helper would have seen in the old line-walking loop.
 		stmtLines := strings.Split(stmt.text, "\n")
-		firstLine := strings.TrimSpace(stmtLines[0])
 
 		// startLine/endLine bound the statement's source span (1-based); the
 		// tokenizer records the start and stmt.text carries every line, so the
 		// end is the start plus the additional lines.
 		startLine := stmt.startLine
 		endLine := stmt.startLine + len(stmtLines) - 1
+
+		// Value-bearing declarations drop their inline `// ...` comments line
+		// by line before the value is read. Left in, a trailing comment became
+		// part of the value, and once continuation lines were joined a comment
+		// on an inner line ran to the end of the value. Resource and module
+		// bodies keep their text: their readers skip comments themselves, and
+		// the body is exposed as written.
+		switch stmt.keyword {
+		case "var", "output", "type", "func", "metadata":
+			stmt.text = stripLineComments(stmt.text)
+			stmtLines = strings.Split(stmt.text, "\n")
+		}
+		firstLine := strings.TrimSpace(stmtLines[0])
 
 		switch stmt.keyword {
 		case "param":
@@ -425,6 +442,31 @@ func reassembleParamStatement(lines []string) string {
 	return strings.Join(parts, " ")
 }
 
+// stripLineComments removes every `// ...` line comment from text, keeping the
+// newline that ends it. The walk shares scanState, so a `//` inside a string
+// (a URL, or a nested string in an interpolation) or a triple-quoted string is
+// kept, and the number of lines is unchanged.
+func stripLineComments(text string) string {
+	if !strings.Contains(text, "//") {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	st := scanState{}
+	for i := 0; i < len(text); {
+		if st.inStr == 0 && !st.inMulti && !st.inCmt && text[i] == '/' && i+1 < len(text) && text[i+1] == '/' {
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		next := st.stepAt(text, i)
+		b.WriteString(text[i:next])
+		i = next
+	}
+	return b.String()
+}
+
 // stripInlineComment returns s truncated at a trailing `// ...` line comment,
 // honoring string literals via the shared scanState so a `//` inside a string
 // (e.g. 'http://example.com') is left intact. st is advanced through s so the
@@ -469,7 +511,7 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 		// `'prod' == env ? 'Premium' : 'Standard'`, is an expression, and removing
 		// its outer quotes corrupted it into an unbalanced string.
 		if isSingleQuotedLiteral(def) {
-			def = def[1 : len(def)-1]
+			def = unescapeBicepString(def[1 : len(def)-1])
 		}
 		p.defaultValue = def
 	} else {
@@ -480,9 +522,7 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 	}
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		p.description = m[1]
-	}
+	p.description = decoratorDescription(decText)
 	p.secure = secureDecRe.MatchString(decText)
 	p.allowed = extractAllowedValues(decText)
 	p.minLength = parseIntDecorator(decText, minLengthDecRe)
@@ -491,6 +531,75 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 	p.maxValue = parseIntDecorator(decText, maxValueDecRe)
 
 	return p, true
+}
+
+// decoratorDescription returns the text of an `@description(...)` decorator
+// with its escapes resolved, or "" when there is none. A triple-quoted
+// description is taken verbatim, the way Bicep reads it.
+func decoratorDescription(decText string) string {
+	if m := descMultiDecRe.FindStringSubmatch(decText); len(m) > 1 {
+		return m[1]
+	}
+	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
+		return unescapeBicepString(m[1])
+	}
+	return ""
+}
+
+// unescapeBicepString resolves the escape sequences of a single-quoted Bicep
+// string body (`\'`, `\\`, `\n`, `\r`, `\t`, `\$`, `\u{...}`). A body that
+// interpolates (`${...}`) is not a plain value, so it is returned as written:
+// resolving `\$` there would make literal text read as interpolation. An
+// unknown or malformed escape is kept as written.
+func unescapeBicepString(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == '$' && s[i+1] == '{' {
+			return s
+		}
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			b.WriteByte(c)
+			continue
+		}
+		switch s[i+1] {
+		case '\'', '\\', '$':
+			b.WriteByte(s[i+1])
+			i++
+		case 'n':
+			b.WriteByte('\n')
+			i++
+		case 'r':
+			b.WriteByte('\r')
+			i++
+		case 't':
+			b.WriteByte('\t')
+			i++
+		case 'u':
+			end := strings.IndexByte(s[i:], '}')
+			if i+2 < len(s) && s[i+2] == '{' && end > 3 {
+				if r, err := strconv.ParseUint(s[i+3:i+end], 16, 32); err == nil && r <= 0x10FFFF {
+					b.WriteRune(rune(r))
+					i += end
+					continue
+				}
+			}
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // parseIntDecorator matches a decorator like `@minLength(8)` and returns the
@@ -510,7 +619,7 @@ func parseIntDecorator(decText string, re *regexp.Regexp) *int64 {
 }
 
 // allowedValueRe matches individual quoted values like 'foo' or "foo".
-var allowedValueRe = regexp.MustCompile(`'([^']*)'`)
+var allowedValueRe = regexp.MustCompile(`'((?:[^'\\]|\\.)*)'`)
 
 // extractAllowedValues returns the values of an `@allowed([...])` decorator.
 // The closing parenthesis is found with the string-aware scanner so a `]` or
@@ -536,7 +645,7 @@ func parseAllowedValues(raw string) []string {
 	matches := allowedValueRe.FindAllStringSubmatch(raw, -1)
 	var vals []string
 	for _, m := range matches {
-		vals = append(vals, m[1])
+		vals = append(vals, unescapeBicepString(m[1]))
 	}
 	return vals
 }
@@ -560,9 +669,7 @@ func parseVariableMultiline(text string, decorators []string) parsedVariable {
 	v.expression = strings.TrimSpace(text[loc[1]:])
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		v.description = m[1]
-	}
+	v.description = decoratorDescription(decText)
 	return v
 }
 
@@ -585,9 +692,7 @@ func parseVariable(line string, decorators []string) parsedVariable {
 		}
 	}
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		v.description = m[1]
-	}
+	v.description = decoratorDescription(decText)
 	return v
 }
 
@@ -873,9 +978,7 @@ func parseModuleDecl(lines []string, startIdx int, decorators []string) (*parsed
 	mod.scope = extractFieldValue(body, "scope")
 
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		mod.description = dm[1]
-	}
+	mod.description = decoratorDescription(decText)
 
 	return mod, endIdx
 }
@@ -914,9 +1017,7 @@ func parseOutput(line string, decorators []string) (parsedOutput, bool) {
 	}
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		o.description = m[1]
-	}
+	o.description = decoratorDescription(decText)
 	return o, true
 }
 
@@ -937,12 +1038,10 @@ func parseTypeDecl(text string, decorators []string) (parsedType, bool) {
 		decorators: decorators,
 	}
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		t.description = dm[1]
-	}
+	t.description = decoratorDescription(decText)
 	t.exported = exportDecRe.MatchString(decText)
 	if dm := discriminatorDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		t.discriminator = dm[1]
+		t.discriminator = unescapeBicepString(dm[1])
 	}
 
 	// Decompose the definition into a kind plus (for objects/unions) its
@@ -1104,9 +1203,7 @@ func parseFunctionDecl(text string, decorators []string) (parsedFunction, bool) 
 		decorators: decorators,
 	}
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		fn.description = dm[1]
-	}
+	fn.description = decoratorDescription(decText)
 	return fn, true
 }
 
@@ -1418,7 +1515,7 @@ func parseMetadataDecl(text string) (string, string, bool) {
 	if len(m) < 3 {
 		return "", "", false
 	}
-	return m[1], m[2], true
+	return m[1], unescapeBicepString(m[2]), true
 }
 
 // extractBlock extracts a brace-delimited block starting from startIdx by
@@ -1932,7 +2029,7 @@ func parseBicepValueDepth(v string, depth int) any {
 			return v[3 : len(v)-3]
 		}
 		if len(v) >= 2 && v[len(v)-1] == v[0] {
-			return v[1 : len(v)-1]
+			return unescapeBicepString(v[1 : len(v)-1])
 		}
 	}
 	// Bare `true`/`false` and numeric literals become typed values so policies
@@ -2101,7 +2198,7 @@ func extractTags(body string) map[string]string {
 		if !isSingleQuotedLiteral(value) {
 			continue
 		}
-		tags[unquoteBicepKey(strings.TrimSpace(key))] = value[1 : len(value)-1]
+		tags[unquoteBicepKey(strings.TrimSpace(key))] = unescapeBicepString(value[1 : len(value)-1])
 	}
 	if len(tags) == 0 {
 		return nil

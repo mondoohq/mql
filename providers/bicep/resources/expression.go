@@ -581,8 +581,9 @@ func isSingleQuotedLiteral(s string) bool {
 	st := scanState{}
 	i := st.stepAt(s, 0) // consume the opening quote -> inStr set
 	for i < len(s) {
-		// The string closing before the final byte means s is not a lone literal.
-		if st.inStr == 0 && !st.inMulti && i < len(s)-1 {
+		// The string closing before the final byte means s is not a lone
+		// literal. Inside a `${...}` hole the string is still open.
+		if st.inStr == 0 && !st.inMulti && !st.inInterp() && i < len(s)-1 {
 			return false
 		}
 		i = st.stepAt(s, i)

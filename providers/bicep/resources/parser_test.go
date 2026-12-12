@@ -977,7 +977,7 @@ func TestParseBicepObject(t *testing.T) {
   other: 'plain'
 `
 		obj := parseBicepObject(body)
-		assert.Equal(t, `it\'s here`, obj["message"])
+		assert.Equal(t, "it's here", obj["message"])
 		assert.Equal(t, "plain", obj["other"])
 	})
 
@@ -1586,4 +1586,129 @@ func TestSplitTopLevelEntries_NestedStringInInterpolation(t *testing.T) {
 	require.Len(t, entries, 2)
 	assert.Equal(t, "a: '${replace(x, ', //', '')}'", entries[0])
 	assert.Equal(t, "b: 2", entries[1])
+}
+
+func TestParseBicep_InlineCommentsInValues(t *testing.T) {
+	// Synthetic: trailing and inner `//` comments on each value-bearing
+	// declaration; no target showed this.
+	src := `var a = 'x' // trailing
+var url = 'https://example.com' // keeps the URL
+var obj = {
+  name: 'n' // inner note
+  enabled: true
+}
+output o string = a // trailing
+type t = string // trailing
+func f() string => 'v' // trailing
+metadata owner = 'team' // trailing
+`
+	result := parseBicep(src)
+	vars := map[string]string{}
+	for _, v := range result.variables {
+		vars[v.name] = v.expression
+	}
+	assert.Equal(t, "'x'", vars["a"])
+	assert.Equal(t, "'https://example.com'", vars["url"])
+	assert.Equal(t, "{ name: 'n' enabled: true }", vars["obj"])
+	require.Len(t, result.outputs, 1)
+	assert.Equal(t, "a", result.outputs[0].expression)
+	require.Len(t, result.types, 1)
+	assert.Equal(t, "string", result.types[0].definition)
+	assert.Equal(t, "primitive", result.types[0].kind)
+	require.Len(t, result.functions, 1)
+	assert.Equal(t, "'v'", result.functions[0].expression)
+	assert.Equal(t, map[string]string{"owner": "team"}, result.metadata)
+	// Line spans are unchanged by dropping comments.
+	assert.Equal(t, 3, result.variables[2].startLine)
+	assert.Equal(t, 6, result.variables[2].endLine)
+}
+
+func TestParseBicepParam_InlineComments(t *testing.T) {
+	// Synthetic: comments in .bicepparam values; no target showed this.
+	using, params := parseBicepParam(`using './main.bicep' // template
+param a = 'x' // trailing
+param obj = {
+  name: 'n' // inner note
+  tier: 'Standard'
+}
+`)
+	assert.Equal(t, "./main.bicep", using)
+	assert.Equal(t, "'x'", params["a"])
+	assert.Equal(t, "{ name: 'n' tier: 'Standard' }", params["obj"])
+}
+
+func TestStripLineComments(t *testing.T) {
+	// Synthetic: comment markers in and out of strings; no target showed this.
+	cases := []struct{ in, want string }{
+		{"a // c\nb", "a \nb"},
+		{"'http://x' // c", "'http://x' "},
+		{"'${replace(u, '//', '')}' // c", "'${replace(u, '//', '')}' "},
+		{"'''\n// kept\n''' // c", "'''\n// kept\n''' "},
+		{"no comment", "no comment"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, stripLineComments(tc.in), tc.in)
+	}
+}
+
+func TestUnescapeBicepString(t *testing.T) {
+	// Synthetic: Bicep escape sequences; no target showed this.
+	cases := []struct{ in, want string }{
+		{`O\'Brien`, "O'Brien"},
+		{`a\\b`, `a\b`},
+		{`line\nnext\ttab\r`, "line\nnext\ttab\r"},
+		{`\$5`, "$5"},
+		{`\u{1F600}`, "\U0001F600"},
+		{`\u{zz}`, `\u{zz}`},
+		{`\q`, `\q`},
+		{`trailing\`, `trailing\`},
+		// An interpolating body is returned as written.
+		{`${name}\'s`, `${name}\'s`},
+		{`plain`, "plain"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, unescapeBicepString(tc.in), tc.in)
+	}
+}
+
+func TestParseBicep_EscapedQuotesInLiterals(t *testing.T) {
+	// Synthetic: escaped quotes in literal values; no target showed this.
+	src := `metadata owner = 'O\'Brien'
+
+@description('The VM\'s name')
+@allowed([
+  'it\'s'
+  'plain'
+])
+param p string = 'O\'Brien'
+
+@description('''
+Multi-line
+description''')
+param q string
+
+@discriminator('ki\'nd')
+type u = { kind: 'a' } | { kind: 'b' }
+
+resource r 'Microsoft.Storage/storageAccounts@2023-01-01' = {
+  name: 'r'
+  tags: {
+    owner: 'O\'Brien'
+    env: '${env}\'s'
+  }
+}
+`
+	result := parseBicep(src)
+	assert.Equal(t, "O'Brien", result.metadata["owner"])
+	require.Len(t, result.parameters, 2)
+	p := result.parameters[0]
+	assert.Equal(t, "The VM's name", p.description)
+	assert.Equal(t, []string{"it's", "plain"}, p.allowed)
+	assert.Equal(t, "O'Brien", p.defaultValue)
+	assert.Equal(t, "\nMulti-line\ndescription", result.parameters[1].description)
+	require.Len(t, result.types, 1)
+	assert.Equal(t, "ki'nd", result.types[0].discriminator)
+	require.Len(t, result.resources, 1)
+	assert.Equal(t, "O'Brien", result.resources[0].tags["owner"])
+	assert.Equal(t, `${env}\'s`, result.resources[0].tags["env"])
 }

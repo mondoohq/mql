@@ -357,3 +357,13 @@ func TestParseExpressionTernaryInsideInterpolation(t *testing.T) {
 	assert.Equal(t, exprKindInterpolation, node.args[1].kind)
 	assert.Equal(t, "'z'", node.args[2].raw)
 }
+
+func TestIsSingleQuotedLiteral(t *testing.T) {
+	// Synthetic: interpolated strings and concatenations; no target showed this.
+	assert.True(t, isSingleQuotedLiteral("'plain'"))
+	assert.True(t, isSingleQuotedLiteral("'${prefix}-sa'"))
+	assert.True(t, isSingleQuotedLiteral("'${replace(u, 'a', 'b')}'"))
+	assert.False(t, isSingleQuotedLiteral("'${a}' + 'b'"))
+	assert.False(t, isSingleQuotedLiteral("'a' + 'b'"))
+	assert.False(t, isSingleQuotedLiteral("'${a"))
+}
