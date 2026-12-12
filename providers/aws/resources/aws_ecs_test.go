@@ -7,9 +7,14 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestValidateAndParseARN(t *testing.T) {
@@ -178,4 +183,64 @@ func TestEcsContainerTaskArn(t *testing.T) {
 	assert.Error(t, err)
 	_, err = ecsContainerTaskArn("arn:aws:s3:::bucket")
 	assert.Error(t, err)
+}
+
+// Regression: aws.ecs.instance had no init, so `aws.ecs.instance.tags` on any
+// asset that is not an ECS container instance (an account, a bucket, an EC2
+// instance...) created an empty resource whose fields were never set, and the
+// runtime logged "provider returned no data and no error" for every asset.
+// Resolving it outside a container instance asset must fail with an error,
+// like every other ARN-keyed resource.
+func TestInitAwsEcsInstanceWithoutArn(t *testing.T) {
+	for _, platform := range []string{connection.PlatformEcsInstance, "aws-account", "aws-s3-bucket", ""} {
+		t.Run(platform, func(t *testing.T) {
+			// Synthetic: an asset with no ARN of its own, or one that is not
+			// an ECS container instance.
+			runtime := testAwsIdentifierRuntime(platform, "asset", []string{"//platformid.api.mondoo.app/runtime/aws/accounts/123456789012"})
+			runtime.Resources = &syncx.Map[plugin.Resource]{}
+			res, err := NewResource(runtime, ResourceAwsEcsInstance, map[string]*llx.RawData{})
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "arn required")
+			assert.Nil(t, res)
+		})
+	}
+}
+
+func TestEcsContainerInstanceCluster(t *testing.T) {
+	cases := map[string]string{
+		"arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9": "prod",
+		"arn:aws:ecs:us-west-2:123456789012:container-instance/0a1b2c3d-1111-2222-3333-444455556666":  "",
+		"arn:aws:ecs:us-west-2:123456789012:cluster/prod":                                             "",
+	}
+	for in, want := range cases {
+		parsed, err := arn.Parse(in)
+		require.NoError(t, err)
+		assert.Equal(t, want, ecsContainerInstanceCluster(parsed), in)
+	}
+}
+
+// Every non-computed field must be set, including for an instance without
+// tags or an EC2 id, so no field reports "no data and no error".
+func TestEcsContainerInstanceArgs(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	// Synthetic: an external (non-EC2) instance with no tags.
+	args, err := ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Ec2InstanceId:        aws.String("mi-0123456789abcdef0"),
+	}, "us-west-2", "123456789012")
+	require.NoError(t, err)
+
+	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices", "ec2Instance"} {
+		assert.Contains(t, args, field)
+	}
+	assert.Equal(t, map[string]any{}, args["tags"].Value)
+	assert.Nil(t, args["ec2Instance"].Value)
+	assert.Equal(t, "us-west-2", args["region"].Value)
+
+	args, err = ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Tags:                 []ecstypes.Tag{{Key: aws.String("Owner"), Value: aws.String("team-a")}},
+	}, "us-west-2", "123456789012")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"Owner": "team-a"}, args["tags"].Value)
 }
