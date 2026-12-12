@@ -32,7 +32,6 @@ import (
 type mqlPortsInternal struct {
 	processes2ports plugin.TValue[map[int64]*mqlProcess]
 	lock            sync.Mutex
-	tlsPrefetch     sync.Once
 }
 
 func (p *mqlPorts) list() ([]any, error) {
@@ -1475,115 +1474,11 @@ func remoteTLSDialTarget(address string, proto string, host string) (string, str
 	return host, proto, nil
 }
 
+// tls connects only to the port it is read on. Never probe other listening
+// ports ahead of the query: a connection to a systemd socket or an inetd
+// service starts that service, so a scan would change the state it reports.
 func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
-	// The prefetch starts only after this port's tls exists. Creating it starts
-	// and connects the network provider, and the runtime makes a provider
-	// visible before its connection is up: probes racing the first start
-	// failed with "no connection to provider", this port's included.
-	res, err := s.tlsResource(address, port, proto)
-	if err != nil {
-		return nil, err
-	}
-	s.prefetchListeningTLS()
-	return res, nil
-}
-
-// The prefetch bounds the TLS probes it runs at once. Each probe opens up to
-// nine connections, one per protocol version and per key exchange group
-// probe. On a local scan they stay on the loopback, and a host with 200
-// listening sockets finished its probes in a third of the time with 64
-// workers than with 16. Over SSH or WinRM the scanner probes the target
-// across the network, where hundreds of connections at once look like a port
-// scan to rate limiters and intrusion detection.
-const (
-	tlsPrefetchWorkersLocal  = 64
-	tlsPrefetchWorkersRemote = 16
-)
-
-// tlsPrefetchWorkers returns how many TLS probes run at once for a
-// connection of type t.
-func tlsPrefetchWorkers(t shared.ConnectionType) int {
-	if t == shared.Type_Local {
-		return tlsPrefetchWorkersLocal
-	}
-	return tlsPrefetchWorkersRemote
-}
-
-// prefetchListeningTLS starts the TLS probes of every listening port the
-// first time tls is read on one of them. A query reads tls one port after
-// another, and every port that does not answer a ClientHello costs a full
-// probe deadline, so a host with many such sockets spent minutes waiting.
-// The probes run in the background through the network provider, which
-// caches each port's result and makes a later read of the same port wait for
-// the probe in flight instead of starting another.
-func (s *mqlPort) prefetchListeningTLS() {
-	obj, err := CreateResource(s.MqlRuntime, "ports", map[string]*llx.RawData{})
-	if err != nil {
-		return
-	}
-	ports := obj.(*mqlPorts)
-	targets := tlsPrefetchTargets(ports, s)
-	if targets == nil {
-		return
-	}
-	workers := tlsPrefetchWorkers(s.MqlRuntime.Connection.(shared.Connection).Type())
-	ports.tlsPrefetch.Do(func() {
-		go prefetchTLS(targets, workers, (*mqlPort).probeTLS)
-	})
-}
-
-// tlsPrefetchTargets returns the listening ports to probe when tls is read on
-// port, or nil when port is not one of them: a port from ports.list or a
-// query that never listed the listening ports starts no probes.
-func tlsPrefetchTargets(ports *mqlPorts, port *mqlPort) []*mqlPort {
-	if !ports.Listening.IsSet() || ports.Listening.Error != nil {
-		return nil
-	}
-	res := make([]*mqlPort, 0, len(ports.Listening.Data))
-	found := false
-	for _, x := range ports.Listening.Data {
-		p, ok := x.(*mqlPort)
-		if !ok {
-			continue
-		}
-		if p == port {
-			found = true
-		}
-		res = append(res, p)
-	}
-	if !found {
-		return nil
-	}
-	return res
-}
-
-// prefetchTLS runs probe on every port, at most workers at a time, and
-// returns when all are done.
-func prefetchTLS(ports []*mqlPort, workers int, probe func(*mqlPort)) {
-	queue := make(chan *mqlPort)
-	var wg sync.WaitGroup
-	for range min(workers, len(ports)) {
-		wg.Go(func() {
-			for p := range queue {
-				probe(p)
-			}
-		})
-	}
-	for _, p := range ports {
-		queue <- p
-	}
-	close(queue)
-	wg.Wait()
-}
-
-// probeTLS reads the port's TLS params, which runs the handshake probes in
-// the network provider. Errors are left to the read that asks for them.
-func (s *mqlPort) probeTLS() {
-	res, err := s.tlsResource(s.Address.Data, s.Port.Data, s.Protocol.Data)
-	if err != nil {
-		return
-	}
-	_, _ = s.MqlRuntime.GetSharedData("tls", res.MqlID(), "params")
+	return s.tlsResource(address, port, proto)
 }
 
 func (s *mqlPort) tlsResource(address string, port int64, proto string) (plugin.Resource, error) {
