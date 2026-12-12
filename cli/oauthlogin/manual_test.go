@@ -205,14 +205,72 @@ func TestManualLogin_BrowserOpenFails(t *testing.T) {
 	assert.Empty(t, m.f.deviceCode, "the device flow is not used")
 }
 
-func TestManualLogin_NotInteractiveUsesDeviceFlow(t *testing.T) {
+// Without a terminal the code cannot be pasted. The login ends and says how
+// to log in with a one-time code; it does not switch to the device flow.
+func TestManualLogin_NotInteractiveDoesNotUseDeviceFlow(t *testing.T) {
 	m := newManualLogin(t, func(*fakeAS, string) error { return errors.New("no opener available") })
 	m.opts.Interactive = false
 	m.start()
 	m.wait(t)
-	require.NoError(t, m.err)
-	assert.Contains(t, m.out.String(), "! First copy your one-time code: WDJB-MJHT")
+	require.Error(t, m.err)
+	assert.Contains(t, m.err.Error(), "pasting the code needs a terminal")
+	assert.Contains(t, m.err.Error(), "--no-browser")
+	assert.Empty(t, m.f.deviceCode, "the device flow is not used")
+	assert.NotContains(t, m.out.String(), "one-time code")
 	assert.NotContains(t, m.out.String(), "Paste the code")
+}
+
+// Where no browser on this machine is plausible, the default login does not
+// open one and does not use the device flow: it shows the URL whose redirect
+// is the console's code page, and waits for the pasted code.
+func TestManualLogin_NoLocalBrowserPastesTheCode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		goos string
+	}{
+		"over SSH":                {env: map[string]string{"SSH_CONNECTION": "203.0.113.24 50000 192.0.2.10 22"}, goos: "darwin"},
+		"over SSH with a display": {env: map[string]string{"SSH_TTY": "/dev/pts/0", "DISPLAY": ":0"}, goos: "linux"},
+		"Linux without a display": {env: map[string]string{}, goos: "linux"},
+		"an unknown OS":           {env: map[string]string{}, goos: "plan9"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opened := false
+			m := newManualLogin(t, func(*fakeAS, string) error { opened = true; return nil })
+			m.opts.Mode = ModeAuto
+			m.opts.GOOS = tc.goos
+			m.opts.Getenv = func(k string) string { return tc.env[k] }
+			m.start()
+			m.waitForOutput(t, pastePrompt, 1)
+
+			got := m.out.String()
+			assert.Equal(t, "Open this URL in a browser to log in:\n\n  "+m.manualURL(t).String()+"\n\n"+pastePrompt, got)
+			assert.Equal(t, testManualRedirect, m.manualURL(t).Query().Get("redirect_uri"))
+
+			pasted, err := m.f.consoleAuthorize(m.manualURL(t).String())
+			require.NoError(t, err)
+			m.paste(t, pasted)
+			m.wait(t)
+			require.NoError(t, m.err)
+			assertResult(t, m.f, m.res)
+			assert.False(t, opened, "no browser is opened on this machine")
+			assert.Empty(t, m.f.deviceCode, "the device flow is not used")
+			assert.Equal(t, testManualRedirect, m.f.tokenForms[0].Get("redirect_uri"))
+		})
+	}
+}
+
+// Where a local browser is plausible, the default login opens it, and still
+// offers the URL to paste from.
+func TestManualLogin_LocalBrowserIsOpened(t *testing.T) {
+	m := newManualLogin(t, func(f *fakeAS, u string) error { return f.authorize(u, nil) })
+	m.opts.Mode = ModeAuto
+	m.opts.GOOS = "darwin"
+	m.start()
+	m.wait(t)
+	require.NoError(t, m.err)
+	assertResult(t, m.f, m.res)
+	assert.NotEmpty(t, m.opened, "the browser is opened")
+	assert.Empty(t, m.f.deviceCode, "the device flow is not used")
 }
 
 func TestParsePastedCode(t *testing.T) {

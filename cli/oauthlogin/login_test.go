@@ -108,15 +108,15 @@ func TestDiscover_TrailingSlashEndpoint(t *testing.T) {
 	assert.True(t, md.AuthorizationResponseIssParameterSupported)
 }
 
-func TestDetectMode(t *testing.T) {
+func TestBrowserPlausible(t *testing.T) {
 	env := func(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
-	assert.Equal(t, ModeBrowser, DetectMode(noEnv, "darwin"))
-	assert.Equal(t, ModeBrowser, DetectMode(noEnv, "windows"))
-	assert.Equal(t, ModeDevice, DetectMode(noEnv, "linux"))
-	assert.Equal(t, ModeBrowser, DetectMode(env(map[string]string{"DISPLAY": ":0"}), "linux"))
-	assert.Equal(t, ModeBrowser, DetectMode(env(map[string]string{"WAYLAND_DISPLAY": "wayland-0"}), "linux"))
-	assert.Equal(t, ModeDevice, DetectMode(env(map[string]string{"SSH_CONNECTION": "1 2 3 4"}), "darwin"))
-	assert.Equal(t, ModeDevice, DetectMode(env(map[string]string{"SSH_TTY": "/dev/pts/0", "DISPLAY": ":0"}), "linux"))
+	assert.True(t, BrowserPlausible(noEnv, "darwin"))
+	assert.True(t, BrowserPlausible(noEnv, "windows"))
+	assert.False(t, BrowserPlausible(noEnv, "linux"))
+	assert.True(t, BrowserPlausible(env(map[string]string{"DISPLAY": ":0"}), "linux"))
+	assert.True(t, BrowserPlausible(env(map[string]string{"WAYLAND_DISPLAY": "wayland-0"}), "linux"))
+	assert.False(t, BrowserPlausible(env(map[string]string{"SSH_CONNECTION": "1 2 3 4"}), "darwin"))
+	assert.False(t, BrowserPlausible(env(map[string]string{"SSH_TTY": "/dev/pts/0", "DISPLAY": ":0"}), "linux"))
 }
 
 func TestDeviceFlow(t *testing.T) {
@@ -201,10 +201,10 @@ func TestLoopbackFlow_Output(t *testing.T) {
 }
 
 // Without a manual redirect URI in the metadata, a browser that cannot be
-// opened switches the login to the device flow.
-func TestLoopbackFlow_BrowserOpenFailsUsesDeviceFlow(t *testing.T) {
+// opened ends the login. It does not switch to the device flow, which is only
+// used when asked for; the error says how to ask.
+func TestLoopbackFlow_BrowserOpenFailsWithoutPaste(t *testing.T) {
 	f := newFakeAS(t)
-	f.devicePollReplies = []string{"authorization_pending"}
 	opts := testOptions(f, ModeBrowser)
 	out := &syncBuffer{}
 	opts.Out = out
@@ -225,15 +225,16 @@ func TestLoopbackFlow_BrowserOpenFailsUsesDeviceFlow(t *testing.T) {
 		return errors.New("no opener available")
 	}
 
-	res, err := Login(context.Background(), opts)
-	require.NoError(t, err)
-	assertResult(t, f, res)
+	_, err := Login(context.Background(), opts)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "could not open a browser: no opener available")
+	assert.Contains(t, err.Error(), "the server does not offer pasting the code")
+	assert.Contains(t, err.Error(), "--no-browser")
+	assert.Empty(t, f.deviceCode, "the device flow is not used")
+	assert.Empty(t, f.tokenForms)
 
 	got := out.String()
-	assert.Contains(t, got, "! First copy your one-time code: WDJB-MJHT")
-	assert.Contains(t, got, "Open https://console.example.com/activate in a browser and enter the code.")
-	assert.NotContains(t, got, "press Enter", "a browser could not be opened, so none is offered")
-	assert.NotContains(t, got, "Opening your browser")
+	assert.NotContains(t, got, "one-time code")
 	assert.NotContains(t, got, "/oauth/authorize")
 	assert.NotContains(t, got, "127.0.0.1")
 
