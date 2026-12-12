@@ -200,6 +200,9 @@ type mqlProcessesInternal struct {
 
 func (p *mqlProcesses) list() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(shared.Connection)
+	if hasNoRunningSystem(conn) {
+		return nil, llx.NotApplicable(errors.New("processes need a running system, and this asset is a filesystem without one"))
+	}
 	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")

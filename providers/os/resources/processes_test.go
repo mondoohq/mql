@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -158,4 +160,15 @@ func TestIndexSockets(t *testing.T) {
 		3: {Data: []int64{30}},
 	})
 	assert.Equal(t, map[int64]*mqlProcess{10: p1, 11: p1}, res)
+}
+
+// Synthetic: a container image has no processes. Without the check the Linux
+// process manager failed on the missing /proc and the scan logged it as a
+// warning for every image.
+func TestProcessesListWithoutRunningSystem(t *testing.T) {
+	pf := &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}
+	procs := &mqlProcesses{MqlRuntime: memFSRuntimeOn(t, afero.NewMemMapFs(), pf)}
+
+	_, err := procs.list()
+	assert.ErrorIs(t, err, llx.ErrNotApplicable)
 }
