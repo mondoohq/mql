@@ -173,6 +173,7 @@ bicep.template.resource.copyCount 13.1.2
 bicep.template.resource.copyMode 13.1.2
 bicep.template.resource.copyName 13.1.2
 bicep.template.resource.dependsOn 13.0.0
+bicep.template.resource.existing 14.1.1
 bicep.template.resource.linkedTemplate 13.1.2
 bicep.template.resource.location 13.0.0
 bicep.template.resource.manifest 13.0.0

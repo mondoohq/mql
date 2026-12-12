@@ -280,3 +280,90 @@ func TestParseExpressionDeepNestingTerminates(t *testing.T) {
 		})
 	}
 }
+
+func TestParseExpressionResourceMethodCall(t *testing.T) {
+	// Synthetic: a resource method call followed by an access chain; no target showed this.
+	node := parseExpression("sa.listKeys().keys[0].value")
+	require.Equal(t, exprKindPropertyAccess, node.kind)
+	assert.Equal(t, []string{"keys", "0", "value"}, node.path)
+	require.Len(t, node.args, 1)
+	call := node.args[0]
+	require.Equal(t, exprKindFunctionCall, call.kind)
+	assert.Equal(t, "listKeys", call.functionName)
+	assert.Equal(t, "sa", call.target)
+	assert.Empty(t, call.path)
+	assert.Empty(t, call.args)
+	assert.Equal(t, "sa.listKeys()", call.raw)
+
+	// Synthetic: a method reached through a property path with an argument.
+	node = parseExpression("stg.properties.listSas('2023-01-01')")
+	require.Equal(t, exprKindFunctionCall, node.kind)
+	assert.Equal(t, "listSas", node.functionName)
+	assert.Equal(t, "stg", node.target)
+	assert.Equal(t, []string{"properties"}, node.path)
+	require.Len(t, node.args, 1)
+	assert.Equal(t, "'2023-01-01'", node.args[0].raw)
+
+	// Synthetic: an index result cannot be called.
+	assert.Equal(t, exprKindUnknown, parseExpression("a[0]()").kind)
+}
+
+func TestParseExpressionNamespacedCall(t *testing.T) {
+	// Synthetic: namespace-qualified built-ins; no target showed this.
+	node := parseExpression("az.resourceGroup().location")
+	require.Equal(t, exprKindPropertyAccess, node.kind)
+	assert.Equal(t, []string{"location"}, node.path)
+	require.Len(t, node.args, 1)
+	assert.Equal(t, exprKindFunctionCall, node.args[0].kind)
+	assert.Equal(t, "resourceGroup", node.args[0].functionName)
+	assert.Equal(t, "az", node.args[0].target)
+
+	node = parseExpression("sys.concat('a', b)")
+	require.Equal(t, exprKindFunctionCall, node.kind)
+	assert.Equal(t, "concat", node.functionName)
+	assert.Equal(t, "sys", node.target)
+	require.Len(t, node.args, 2)
+}
+
+func TestParseExpressionNullSafeAccess(t *testing.T) {
+	// Synthetic: null-safe member access; no target showed this.
+	node := parseExpression("settings.?tier")
+	require.Equal(t, exprKindPropertyAccess, node.kind)
+	assert.Equal(t, "settings", node.target)
+	assert.Equal(t, []string{"tier"}, node.path)
+
+	// Synthetic: a null-safe `?` is not a ternary marker.
+	node = parseExpression("useProd ? settings.?tier : 'basic'")
+	require.Equal(t, exprKindTernary, node.kind)
+	require.Len(t, node.args, 3)
+	assert.Equal(t, "settings.?tier", node.args[1].raw)
+	assert.Equal(t, exprKindPropertyAccess, node.args[1].kind)
+}
+
+func TestParseExpressionTernaryInsideInterpolation(t *testing.T) {
+	// Synthetic: a ternary inside an interpolation hole whose branches are
+	// strings; no target showed this. The `?` and `:` belong to the hole, so
+	// the whole value is one interpolation, not a ternary.
+	node := parseExpression("'${isProd ? 'p' : 'd'}-sa'")
+	require.Equal(t, exprKindInterpolation, node.kind)
+	require.Len(t, node.segments, 3)
+	assert.Equal(t, exprKindTernary, node.segments[1].kind)
+	assert.Equal(t, "-sa", node.segments[2].raw)
+
+	// Synthetic: a ternary whose branch is an interpolation holding `:`.
+	node = parseExpression("cond ? '${replace(u, 'a:b', '')}' : 'z'")
+	require.Equal(t, exprKindTernary, node.kind)
+	require.Len(t, node.args, 3)
+	assert.Equal(t, exprKindInterpolation, node.args[1].kind)
+	assert.Equal(t, "'z'", node.args[2].raw)
+}
+
+func TestIsSingleQuotedLiteral(t *testing.T) {
+	// Synthetic: interpolated strings and concatenations; no target showed this.
+	assert.True(t, isSingleQuotedLiteral("'plain'"))
+	assert.True(t, isSingleQuotedLiteral("'${prefix}-sa'"))
+	assert.True(t, isSingleQuotedLiteral("'${replace(u, 'a', 'b')}'"))
+	assert.False(t, isSingleQuotedLiteral("'${a}' + 'b'"))
+	assert.False(t, isSingleQuotedLiteral("'a' + 'b'"))
+	assert.False(t, isSingleQuotedLiteral("'${a"))
+}

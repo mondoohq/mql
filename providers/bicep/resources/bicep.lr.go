@@ -708,6 +708,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bicep.template.resource.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplateResource).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"bicep.template.resource.existing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplateResource).GetExisting()).ToDataRes(types.Bool)
+	},
 	"bicep.template.resource.dependsOn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplateResource).GetDependsOn()).ToDataRes(types.Array(types.String))
 	},
@@ -1535,6 +1538,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bicep.template.resource.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepTemplateResource).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"bicep.template.resource.existing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplateResource).Existing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"bicep.template.resource.dependsOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3849,6 +3856,7 @@ type mqlBicepTemplateResource struct {
 	Location       plugin.TValue[string]
 	Properties     plugin.TValue[any]
 	Tags           plugin.TValue[map[string]any]
+	Existing       plugin.TValue[bool]
 	DependsOn      plugin.TValue[[]any]
 	Condition      plugin.TValue[string]
 	CopyName       plugin.TValue[string]
@@ -3914,6 +3922,10 @@ func (c *mqlBicepTemplateResource) GetProperties() *plugin.TValue[any] {
 
 func (c *mqlBicepTemplateResource) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlBicepTemplateResource) GetExisting() *plugin.TValue[bool] {
+	return &c.Existing
 }
 
 func (c *mqlBicepTemplateResource) GetDependsOn() *plugin.TValue[[]any] {

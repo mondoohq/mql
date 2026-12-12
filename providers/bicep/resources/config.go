@@ -4,10 +4,10 @@
 package resources
 
 import (
-	"bytes"
 	"encoding/json"
 
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/bicep/connection"
 )
 
 // bicepConfig is the part of a `bicepconfig.json` that bicep.config exposes.
@@ -42,7 +42,7 @@ type bicepConfigJSON struct {
 // rejects trailing commas.
 func parseBicepConfig(data []byte) (*bicepConfig, error) {
 	var raw bicepConfigJSON
-	if err := json.Unmarshal(stripJSONComments(data), &raw); err != nil {
+	if err := json.Unmarshal(connection.StripJSONComments(data), &raw); err != nil {
 		return nil, err
 	}
 
@@ -95,49 +95,6 @@ func parseBicepConfig(data []byte) (*bicepConfig, error) {
 	}
 
 	return cfg, nil
-}
-
-// stripJSONComments returns data with every `//` line comment and `/* */`
-// block comment replaced by spaces. Comment markers inside JSON strings are
-// left alone, and so is an unterminated block comment. Newlines are kept, so
-// a JSON syntax error still reports the line it is on.
-func stripJSONComments(data []byte) []byte {
-	out := make([]byte, len(data))
-	copy(out, data)
-	inStr := false
-	for i := 0; i < len(out); i++ {
-		c := out[i]
-		switch {
-		case inStr:
-			switch c {
-			case '\\':
-				i++
-			case '"':
-				inStr = false
-			}
-		case c == '"':
-			inStr = true
-		case c == '/' && i+1 < len(out) && out[i+1] == '/':
-			for ; i < len(out) && out[i] != '\n'; i++ {
-				out[i] = ' '
-			}
-		case c == '/' && i+1 < len(out) && out[i+1] == '*':
-			end := bytes.Index(out[i+2:], []byte("*/"))
-			if end < 0 {
-				// Unterminated: left in place, so the JSON decode fails on
-				// it the way Bicep does.
-				return out
-			}
-			stop := i + 2 + end + 2
-			for j := i; j < stop; j++ {
-				if out[j] != '\n' {
-					out[j] = ' '
-				}
-			}
-			i = stop - 1
-		}
-	}
-	return out
 }
 
 // extensionSource renders one value of the extensions map: the string Bicep

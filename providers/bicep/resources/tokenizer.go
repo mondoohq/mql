@@ -16,6 +16,10 @@ type bicepStatement struct {
 	keyword    string   // "targetScope" | "param" | "var" | "resource" | "module" | "output" | "type" | "func" | "import" | "metadata" | "extension" | "provider" | "" (unknown)
 	text       string   // the full statement source, multi-line, from keyword to the end of its body
 	startLine  int      // 1-based, for diagnostics/future use
+	// unterminated is true when the file ended before the statement's
+	// brackets, parens, braces or triple-quoted string closed, so the
+	// statement swallowed every line after its start.
+	unterminated bool
 }
 
 // knownKeywords maps a leading token to the canonical statement keyword.
@@ -153,10 +157,11 @@ func tokenizeBicep(content string) []bicepStatement {
 		keyword := classifyKeyword(strings.TrimSpace(bodyLines[0]))
 
 		statements = append(statements, bicepStatement{
-			decorators: decorators,
-			keyword:    keyword,
-			text:       text,
-			startLine:  startLine,
+			decorators:   decorators,
+			keyword:      keyword,
+			text:         text,
+			startLine:    startLine,
+			unterminated: st.open(),
 		})
 	}
 

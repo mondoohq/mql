@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,6 +23,11 @@ type parsedBicepFile struct {
 	imports     []parsedImport
 	extensions  []parsedExtension
 	metadata    map[string]string
+	// malformed is set when the file ends inside an open construct (an
+	// unclosed bracket, brace, paren, triple-quoted string or block comment).
+	// Everything after the construct's start was read as part of it, so the
+	// declarations the file holds past that point are unknown.
+	malformed error
 }
 
 type parsedParameter struct {
@@ -190,8 +196,11 @@ var (
 	// The value may contain an escaped quote (`@description('The VM\\'s name')`),
 	// so the capture accepts escape pairs. A bare `[^']*` class stopped at the
 	// backslash and then failed to anchor, blanking the whole description.
-	descDecRe   = regexp.MustCompile(decNS + `description\('((?:[^'\\]|\\.)*)'\)`)
-	secureDecRe = regexp.MustCompile(decNS + `secure\(\)`)
+	descDecRe = regexp.MustCompile(decNS + `description\(\s*'((?:[^'\\]|\\.)*)'\s*\)`)
+	// descMultiDecRe matches a description written as a triple-quoted string,
+	// whose contents are verbatim and may span lines.
+	descMultiDecRe = regexp.MustCompile(decNS + `description\(\s*'''([\s\S]*?)'''\s*\)`)
+	secureDecRe    = regexp.MustCompile(decNS + `secure\(\)`)
 	// allowedDecOpenRe locates the decorator; the argument list is then
 	// delimited with the string-aware scanner. A `[^\]]*` class stopped at the
 	// first `]`, so an allowed value containing one (`'a]b'`) failed the match
@@ -205,7 +214,7 @@ var (
 
 	// discriminatorDecRe captures the key argument of an
 	// `@discriminator('<key>')` decorator on a tagged-union type.
-	discriminatorDecRe = regexp.MustCompile(decNS + `discriminator\(\s*'([^']*)'\s*\)`)
+	discriminatorDecRe = regexp.MustCompile(decNS + `discriminator\(\s*'((?:[^'\\]|\\.)*)'\s*\)`)
 
 	// typeRe matches the header of a `type Name = <definition>` statement.
 	// The definition (everything after the first `=`) is captured raw;
@@ -222,7 +231,7 @@ var (
 	// metadataRe matches a `metadata <name> = '<literal>'` entry. Only
 	// literal single-quoted values are captured; expression-/object-valued
 	// metadata is skipped (mirrors the tag-extraction behavior).
-	metadataRe = regexp.MustCompile(`(?m)^metadata\s+(\w+)\s*=\s*'([^']*)'\s*$`)
+	metadataRe = regexp.MustCompile(`(?m)^metadata\s+(\w+)\s*=\s*'((?:[^'\\]|\\.)*)'\s*$`)
 
 	// usingRe matches the `using '<target>'` statement at the head of a
 	// `.bicepparam` file. The target is the referenced template
@@ -263,7 +272,9 @@ func parseBicepParam(content string) (string, map[string]string) {
 		if stmt.keyword != "param" {
 			continue
 		}
-		stmtLines := strings.Split(stmt.text, "\n")
+		// Inline `// ...` comments are dropped line by line first: once the
+		// lines are joined, a comment would run to the end of the value.
+		stmtLines := strings.Split(stripLineComments(stmt.text), "\n")
 		// Reassemble multi-line values (object/array RHS) into one line with
 		// runs of whitespace collapsed, mirroring parseVariableDecl.
 		combined := strings.Join(strings.Fields(strings.Join(stmtLines, " ")), " ")
@@ -283,7 +294,10 @@ func parseBicep(content string) *parsedBicepFile {
 	// Blank out `/*…*/` comments before anything reads the source. Offsets and
 	// line numbers are preserved, so this is invisible to every consumer other
 	// than removing content that isn't part of the deployment.
-	content = stripBlockComments(content)
+	content, openComment := stripBlockCommentsState(content)
+	if openComment >= 0 {
+		result.malformed = fmt.Errorf("block comment opened at line %d is not closed", openComment)
+	}
 
 	// Target scope. A file without a `targetScope` statement deploys at
 	// resource group scope, which is Bicep's default.
@@ -298,18 +312,33 @@ func parseBicep(content string) *parsedBicepFile {
 	// the per-construct helpers receive the whole body rather than re-walking
 	// the raw line slice.
 	for _, stmt := range tokenizeBicep(content) {
+		if stmt.unterminated && result.malformed == nil {
+			result.malformed = fmt.Errorf("statement at line %d is not closed before the end of the file", stmt.startLine)
+		}
 		// The Decl helpers still operate on a line slice indexed from the
 		// start of the statement. Because `stmt.text` is already a complete
 		// construct, splitting it and starting at index 0 yields exactly the
 		// lines the helper would have seen in the old line-walking loop.
 		stmtLines := strings.Split(stmt.text, "\n")
-		firstLine := strings.TrimSpace(stmtLines[0])
 
 		// startLine/endLine bound the statement's source span (1-based); the
 		// tokenizer records the start and stmt.text carries every line, so the
 		// end is the start plus the additional lines.
 		startLine := stmt.startLine
 		endLine := stmt.startLine + len(stmtLines) - 1
+
+		// Value-bearing declarations drop their inline `// ...` comments line
+		// by line before the value is read. Left in, a trailing comment became
+		// part of the value, and once continuation lines were joined a comment
+		// on an inner line ran to the end of the value. Resource and module
+		// bodies keep their text: their readers skip comments themselves, and
+		// the body is exposed as written.
+		switch stmt.keyword {
+		case "var", "output", "type", "func", "metadata":
+			stmt.text = stripLineComments(stmt.text)
+			stmtLines = strings.Split(stmt.text, "\n")
+		}
+		firstLine := strings.TrimSpace(stmtLines[0])
 
 		switch stmt.keyword {
 		case "param":
@@ -328,6 +357,7 @@ func parseBicep(content string) *parsedBicepFile {
 			result.variables = append(result.variables, v)
 		case "resource":
 			if res, _ := parseResourceDecl(stmtLines, 0, stmt.decorators); res != nil {
+				qualifyNestedResources(res)
 				res.startLine, res.endLine = startLine, endLine
 				result.resources = append(result.resources, *res)
 			}
@@ -425,6 +455,31 @@ func reassembleParamStatement(lines []string) string {
 	return strings.Join(parts, " ")
 }
 
+// stripLineComments removes every `// ...` line comment from text, keeping the
+// newline that ends it. The walk shares scanState, so a `//` inside a string
+// (a URL, or a nested string in an interpolation) or a triple-quoted string is
+// kept, and the number of lines is unchanged.
+func stripLineComments(text string) string {
+	if !strings.Contains(text, "//") {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	st := scanState{}
+	for i := 0; i < len(text); {
+		if st.inStr == 0 && !st.inMulti && !st.inCmt && text[i] == '/' && i+1 < len(text) && text[i+1] == '/' {
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		next := st.stepAt(text, i)
+		b.WriteString(text[i:next])
+		i = next
+	}
+	return b.String()
+}
+
 // stripInlineComment returns s truncated at a trailing `// ...` line comment,
 // honoring string literals via the shared scanState so a `//` inside a string
 // (e.g. 'http://example.com') is left intact. st is advanced through s so the
@@ -469,7 +524,7 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 		// `'prod' == env ? 'Premium' : 'Standard'`, is an expression, and removing
 		// its outer quotes corrupted it into an unbalanced string.
 		if isSingleQuotedLiteral(def) {
-			def = def[1 : len(def)-1]
+			def = unescapeBicepString(def[1 : len(def)-1])
 		}
 		p.defaultValue = def
 	} else {
@@ -480,9 +535,7 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 	}
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		p.description = m[1]
-	}
+	p.description = decoratorDescription(decText)
 	p.secure = secureDecRe.MatchString(decText)
 	p.allowed = extractAllowedValues(decText)
 	p.minLength = parseIntDecorator(decText, minLengthDecRe)
@@ -491,6 +544,75 @@ func parseParameter(line string, decorators []string) (parsedParameter, bool) {
 	p.maxValue = parseIntDecorator(decText, maxValueDecRe)
 
 	return p, true
+}
+
+// decoratorDescription returns the text of an `@description(...)` decorator
+// with its escapes resolved, or "" when there is none. A triple-quoted
+// description is taken verbatim, the way Bicep reads it.
+func decoratorDescription(decText string) string {
+	if m := descMultiDecRe.FindStringSubmatch(decText); len(m) > 1 {
+		return m[1]
+	}
+	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
+		return unescapeBicepString(m[1])
+	}
+	return ""
+}
+
+// unescapeBicepString resolves the escape sequences of a single-quoted Bicep
+// string body (`\'`, `\\`, `\n`, `\r`, `\t`, `\$`, `\u{...}`). A body that
+// interpolates (`${...}`) is not a plain value, so it is returned as written:
+// resolving `\$` there would make literal text read as interpolation. An
+// unknown or malformed escape is kept as written.
+func unescapeBicepString(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == '$' && s[i+1] == '{' {
+			return s
+		}
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			b.WriteByte(c)
+			continue
+		}
+		switch s[i+1] {
+		case '\'', '\\', '$':
+			b.WriteByte(s[i+1])
+			i++
+		case 'n':
+			b.WriteByte('\n')
+			i++
+		case 'r':
+			b.WriteByte('\r')
+			i++
+		case 't':
+			b.WriteByte('\t')
+			i++
+		case 'u':
+			end := strings.IndexByte(s[i:], '}')
+			if i+2 < len(s) && s[i+2] == '{' && end > 3 {
+				if r, err := strconv.ParseUint(s[i+3:i+end], 16, 32); err == nil && r <= 0x10FFFF {
+					b.WriteRune(rune(r))
+					i += end
+					continue
+				}
+			}
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // parseIntDecorator matches a decorator like `@minLength(8)` and returns the
@@ -510,7 +632,7 @@ func parseIntDecorator(decText string, re *regexp.Regexp) *int64 {
 }
 
 // allowedValueRe matches individual quoted values like 'foo' or "foo".
-var allowedValueRe = regexp.MustCompile(`'([^']*)'`)
+var allowedValueRe = regexp.MustCompile(`'((?:[^'\\]|\\.)*)'`)
 
 // extractAllowedValues returns the values of an `@allowed([...])` decorator.
 // The closing parenthesis is found with the string-aware scanner so a `]` or
@@ -536,7 +658,7 @@ func parseAllowedValues(raw string) []string {
 	matches := allowedValueRe.FindAllStringSubmatch(raw, -1)
 	var vals []string
 	for _, m := range matches {
-		vals = append(vals, m[1])
+		vals = append(vals, unescapeBicepString(m[1]))
 	}
 	return vals
 }
@@ -560,9 +682,7 @@ func parseVariableMultiline(text string, decorators []string) parsedVariable {
 	v.expression = strings.TrimSpace(text[loc[1]:])
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		v.description = m[1]
-	}
+	v.description = decoratorDescription(decText)
 	return v
 }
 
@@ -585,9 +705,7 @@ func parseVariable(line string, decorators []string) parsedVariable {
 		}
 	}
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		v.description = m[1]
-	}
+	v.description = decoratorDescription(decText)
 	return v
 }
 
@@ -672,7 +790,17 @@ func splitDeclAtEquals(s string) (before, after string, ok bool) {
 	return "", "", false
 }
 
+// maxNestedResourceDepth bounds how deep child resources declared inside a
+// resource body are parsed. Azure resource types nest a handful of levels; the
+// cap keeps an adversarial file from driving one recursion level, and one
+// copy of the remaining body, per nesting level.
+const maxNestedResourceDepth = 64
+
 func parseResourceDecl(lines []string, startIdx int, decorators []string) (*parsedResource, int) {
+	return parseResourceDeclDepth(lines, startIdx, decorators, 0)
+}
+
+func parseResourceDeclDepth(lines []string, startIdx int, decorators []string, depth int) (*parsedResource, int) {
 	line := strings.TrimSpace(lines[startIdx])
 	m := resourceRe.FindStringSubmatch(line)
 	if len(m) < 4 {
@@ -694,7 +822,6 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	}
 
 	r.existing = len(m) > 4 && strings.TrimSpace(m[4]) == "existing"
-	r.condition = extractCondition(joinDeclHeader(lines, startIdx))
 
 	// endIdx is where the next statement begins; with the tokenizer feeding a
 	// single complete statement it is the end of the slice.
@@ -703,7 +830,9 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	// When deployed via a `for`-loop the body object lives inside
 	// `[for <hdr>: { ... }]`. Detect the loop and parse the per-iteration
 	// object body the same way a plain resource body is parsed.
-	r.loop = detectLoop(declValueAfterEquals(lines, startIdx))
+	value := declValueAfterEquals(lines, startIdx)
+	r.loop = detectLoop(value)
+	r.condition = declCondition(value, r.loop)
 	bodyLines := lines
 	bodyStart := startIdx
 	if r.loop.isLoop {
@@ -725,9 +854,44 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 	// A resource may declare child resources inside its body. Each nested
 	// declaration is parsed with the same logic as a top-level resource and
 	// has its `parent` set to this resource's symbolic name.
-	r.nested = extractNestedResources(body, r.symbolicName)
+	if depth < maxNestedResourceDepth {
+		r.nested = extractNestedResources(body, r.symbolicName, depth+1)
+	}
 
 	return r, endIdx
+}
+
+// qualifyNestedResources rewrites the type of every child resource declared
+// inside r's body to its full form and fills in an omitted API version, the
+// way Bicep reads them: `resource blob 'blobServices' = {...}` inside a
+// `Microsoft.Storage/storageAccounts@2023-01-01` is a
+// `Microsoft.Storage/storageAccounts/blobServices` at `2023-01-01`. It runs once
+// on a top-level resource, after its whole tree is parsed, so each level is
+// qualified against its parent's already-qualified type.
+func qualifyNestedResources(r *parsedResource) {
+	for i := range r.nested {
+		child := &r.nested[i]
+		child.typ = qualifyChildType(r.typ, child.typ)
+		if child.apiVersion == "" {
+			child.apiVersion = r.apiVersion
+		}
+		qualifyNestedResources(child)
+	}
+}
+
+// qualifyChildType returns the full resource type of a child declared inside
+// a parent of parentType. A child type is relative (`blobServices`) unless its
+// first segment is a resource provider namespace, which always holds a dot
+// (`Microsoft.Storage/storageAccounts/blobServices`).
+func qualifyChildType(parentType, childType string) string {
+	if parentType == "" || childType == "" {
+		return childType
+	}
+	ns, _, _ := strings.Cut(childType, "/")
+	if strings.Contains(ns, ".") {
+		return childType
+	}
+	return parentType + "/" + childType
 }
 
 // extractNestedResources finds `resource <sym> '<type>'( existing)? =`
@@ -737,7 +901,7 @@ func parseResourceDecl(lines []string, startIdx int, decorators []string) (*pars
 // passed in is the parent's full `{ ... }` block including its outer braces,
 // so child declarations live at brace depth 1. The parent's symbolic name is
 // recorded on each child's `parent` field.
-func extractNestedResources(body, parentSymbolic string) []parsedResource {
+func extractNestedResources(body, parentSymbolic string, depth int) []parsedResource {
 	var nested []parsedResource
 	st := scanState{}
 	for i := 0; i < len(body); {
@@ -752,7 +916,7 @@ func extractNestedResources(body, parentSymbolic string) []parsedResource {
 			stmtEnd := scanStatementEnd(body[i:]) + i
 			stmt := body[i:stmtEnd]
 			stmtLines := strings.Split(stmt, "\n")
-			if child, _ := parseResourceDecl(stmtLines, 0, nil); child != nil {
+			if child, _ := parseResourceDeclDepth(stmtLines, 0, nil, depth); child != nil {
 				child.parent = parentSymbolic
 				nested = append(nested, *child)
 			}
@@ -854,13 +1018,14 @@ func parseModuleDecl(lines []string, startIdx int, decorators []string) (*parsed
 		decorators:     decorators,
 	}
 
-	mod.condition = extractCondition(joinDeclHeader(lines, startIdx))
 	_, endIdx := extractBlock(lines, startIdx)
 
 	// As with resources, a looped module wraps its body object in
 	// `[for <hdr>: { ... }]`; feed the loop body to the body parser so
 	// `name`/`scope`/`params` extraction still works.
-	mod.loop = detectLoop(declValueAfterEquals(lines, startIdx))
+	value := declValueAfterEquals(lines, startIdx)
+	mod.loop = detectLoop(value)
+	mod.condition = declCondition(value, mod.loop)
 	bodyLines := lines
 	bodyStart := startIdx
 	if mod.loop.isLoop {
@@ -873,9 +1038,7 @@ func parseModuleDecl(lines []string, startIdx int, decorators []string) (*parsed
 	mod.scope = extractFieldValue(body, "scope")
 
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		mod.description = dm[1]
-	}
+	mod.description = decoratorDescription(decText)
 
 	return mod, endIdx
 }
@@ -914,9 +1077,7 @@ func parseOutput(line string, decorators []string) (parsedOutput, bool) {
 	}
 
 	decText := strings.Join(decorators, "\n")
-	if m := descDecRe.FindStringSubmatch(decText); len(m) > 1 {
-		o.description = m[1]
-	}
+	o.description = decoratorDescription(decText)
 	return o, true
 }
 
@@ -937,12 +1098,10 @@ func parseTypeDecl(text string, decorators []string) (parsedType, bool) {
 		decorators: decorators,
 	}
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		t.description = dm[1]
-	}
+	t.description = decoratorDescription(decText)
 	t.exported = exportDecRe.MatchString(decText)
 	if dm := discriminatorDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		t.discriminator = dm[1]
+		t.discriminator = unescapeBicepString(dm[1])
 	}
 
 	// Decompose the definition into a kind plus (for objects/unions) its
@@ -1104,9 +1263,7 @@ func parseFunctionDecl(text string, decorators []string) (parsedFunction, bool) 
 		decorators: decorators,
 	}
 	decText := strings.Join(decorators, "\n")
-	if dm := descDecRe.FindStringSubmatch(decText); len(dm) > 1 {
-		fn.description = dm[1]
-	}
+	fn.description = decoratorDescription(decText)
 	return fn, true
 }
 
@@ -1418,7 +1575,7 @@ func parseMetadataDecl(text string) (string, string, bool) {
 	if len(m) < 3 {
 		return "", "", false
 	}
-	return m[1], m[2], true
+	return m[1], unescapeBicepString(m[2]), true
 }
 
 // extractBlock extracts a brace-delimited block starting from startIdx by
@@ -1436,7 +1593,7 @@ func extractBlock(lines []string, startIdx int) (string, int) {
 		line := lines[i]
 		for j := 0; j < len(line); {
 			j = st.stepAt(line, j)
-			if st.brace > 0 {
+			if st.brace > 0 && !st.inInterp() {
 				started = true
 			}
 		}
@@ -1465,7 +1622,7 @@ func bodyObjectInner(body string) string {
 		before := st.brace
 		next := st.stepAt(body, i)
 		switch {
-		case open == -1 && st.brace == before+1:
+		case open == -1 && st.brace == before+1 && !st.inInterp():
 			open = i
 		case open >= 0 && st.brace == 0:
 			return body[open+1 : i]
@@ -1521,48 +1678,45 @@ func extractFieldValue(body string, fieldName string) string {
 	return topLevelFieldValue(body, fieldName)
 }
 
-// joinDeclHeader reassembles the declaration header — everything from
-// startIdx up to but not including the body's opening `{` — into a
-// single line. This lets extractCondition see the whole `if (...)`
-// clause even when it spans several source lines, e.g.:
-//
-//	resource foo 'Type@ver' = if (
-//	  expr1 &&
-//	  expr2
-//	) { ... }
-//
-// The `{` is only counted as the body opener when paren/bracket depth
-// is zero and the cursor isn't inside a string literal.
-func joinDeclHeader(lines []string, startIdx int) string {
-	var parts []string
-	st := scanState{}
-	for i := startIdx; i < len(lines); i++ {
-		line := lines[i]
-		end := st.scanForBodyBrace(line)
-		if end >= 0 {
-			parts = append(parts, line[:end])
-			break
-		}
-		parts = append(parts, line)
+// declCondition returns the `if (...)` condition of a resource or module
+// declaration from the text after its `=`: either the value itself
+// (`= if (cond) {...}`) or, for a loop, the per-iteration body
+// (`= [for x in xs: if (x.enabled) {...}]`). Only the start of the value is
+// read, so the condition of a child resource declared inside the body is
+// never taken for the declaration's own.
+func declCondition(value string, loop loopInfo) string {
+	if loop.isLoop {
+		value = loop.body
 	}
-	return strings.Join(parts, " ")
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "if") || len(value) < 3 || isIdentPart(value[2]) {
+		return ""
+	}
+	rest := strings.TrimSpace(value[2:])
+	if !strings.HasPrefix(rest, "(") {
+		return ""
+	}
+	closeIdx := matchingParenIndex(rest, 0)
+	if closeIdx <= 0 {
+		return ""
+	}
+	// A condition split over several lines reads as one, with each line's
+	// indentation and inline comment dropped.
+	lines := strings.Split(stripLineComments(rest[1:closeIdx]), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(l)
+	}
+	return strings.TrimSpace(strings.Join(lines, " "))
 }
 
-func extractCondition(line string) string {
-	// condition is expressed as: resource foo 'Type@ver' = if (expr) { ... }
-	if _, after, ok := strings.Cut(line, "= if"); ok {
-		rest := strings.TrimSpace(after)
-		// Extract the condition expression in parens
-		// matchingParenIndex shares the string-aware lexer, so a `)` inside a
-		// quoted value (`if (tag == 'a)b')`) no longer closes the condition
-		// early and truncate the expression.
-		if strings.HasPrefix(rest, "(") {
-			if closeIdx := matchingParenIndex(rest, 0); closeIdx > 0 {
-				return rest[1:closeIdx]
-			}
-		}
+// extractCondition returns the `if (...)` condition of a whole resource or
+// module declaration, or "" when it has none.
+func extractCondition(decl string) string {
+	_, after, ok := splitDeclAtEquals(decl)
+	if !ok {
+		return ""
 	}
-	return ""
+	return declCondition(after, detectLoop(after))
 }
 
 // extractFieldBlock extracts the brace-delimited block for a top-level field
@@ -1606,6 +1760,36 @@ type scanState struct {
 	inStr   byte // 0, '\'', or '"' — single-line string
 	inMulti bool // true while inside a `'''…'''` multi-line string
 	inCmt   bool // true while inside a `/*…*/` block comment
+	// interp holds one frame per open `${...}` hole of a single-quoted string,
+	// innermost last. Inside a hole the source is code again: a nested string
+	// such as the `'https://'` in `'${replace(url, 'https://', '')}'` opens and
+	// closes without ending the outer string, and its `//` is not a comment.
+	// Each frame records the depths at the point the hole opened; the hole's
+	// own `{` counts as one brace, so every top-level test sees a hole as
+	// nested and never splits inside it.
+	interp []scanDepth
+}
+
+// scanDepth is a snapshot of the delimiter depths of a scanState.
+type scanDepth struct {
+	paren, bracket, brace int
+}
+
+// inInterp reports whether the cursor sits inside a `${...}` hole.
+func (s *scanState) inInterp() bool { return len(s.interp) > 0 }
+
+// dropInterp abandons any open interpolation holes, restoring the depths from
+// before the outermost one opened. A single-quoted string cannot span lines,
+// so a hole still open at a line break is malformed and must not keep the
+// rest of the file nested.
+func (s *scanState) dropInterp() {
+	if len(s.interp) == 0 {
+		return
+	}
+	d := s.interp[0]
+	s.paren, s.bracket, s.brace = d.paren, d.bracket, d.brace
+	s.interp = s.interp[:0]
+	s.inStr = 0
 }
 
 func (s *scanState) totalDepth() int { return s.paren + s.bracket + s.brace }
@@ -1671,6 +1855,7 @@ func (s *scanState) stepAt(body string, i int) int {
 		// resource's properties read as empty.
 		if ch == '\n' {
 			s.inStr = 0
+			s.dropInterp()
 			return i + 1
 		}
 		// Bicep string escapes: `\\`, `\'`, `\n`, `\$`, etc. The next
@@ -1678,9 +1863,21 @@ func (s *scanState) stepAt(body string, i int) int {
 		if ch == '\\' && i+1 < len(body) {
 			return i + 2
 		}
+		// `${` opens an interpolation hole in a single-quoted string. The
+		// hole is code up to its matching `}`, after which the string resumes.
+		if s.inStr == '\'' && ch == '$' && i+1 < len(body) && body[i+1] == '{' {
+			s.interp = append(s.interp, scanDepth{s.paren, s.bracket, s.brace})
+			s.brace++
+			s.inStr = 0
+			return i + 2
+		}
 		if ch == s.inStr {
 			s.inStr = 0
 		}
+		return i + 1
+	}
+	if ch == '\n' && len(s.interp) > 0 {
+		s.dropInterp()
 		return i + 1
 	}
 	// `// …` line comment — skip to end of line.
@@ -1718,6 +1915,12 @@ func (s *scanState) stepAt(body string, i int) int {
 		s.brace++
 	case '}':
 		s.brace--
+		// The `}` that brings the depth back to where a hole opened closes
+		// that hole and resumes the enclosing string.
+		if n := len(s.interp); n > 0 && s.brace == s.interp[n-1].brace {
+			s.interp = s.interp[:n-1]
+			s.inStr = '\''
+		}
 	}
 	return i + 1
 }
@@ -1730,6 +1933,7 @@ func (s *scanState) feed(line string) {
 	// an unterminated single-quoted string is not part of line. Reset for
 	// the same reason stepAt resets at an explicit newline. inMulti and
 	// inCmt are deliberately preserved: those constructs do span lines.
+	s.dropInterp()
 	s.inStr = 0
 	for i := 0; i < len(line); {
 		i = s.stepAt(line, i)
@@ -1752,15 +1956,27 @@ func (s *scanState) feed(line string) {
 // whitespace, and an unbalanced delimiter inside a comment can no longer fool
 // the depth counter into consuming the rest of the file.
 func stripBlockComments(content string) string {
+	out, _ := stripBlockCommentsState(content)
+	return out
+}
+
+// stripBlockCommentsState is stripBlockComments that also reports the 1-based
+// line of a block comment still open at the end of the content, or -1 when
+// every comment closes.
+func stripBlockCommentsState(content string) (string, int) {
 	if !strings.Contains(content, "/*") {
-		return content
+		return content, -1
 	}
+	openAt := -1
 
 	out := []byte(content)
 	st := scanState{}
 	for i := 0; i < len(content); {
 		openBefore := st.inCmt
 		next := st.stepAt(content, i)
+		if !openBefore && st.inCmt {
+			openAt = i
+		}
 		if next <= i {
 			// Defensive: stepAt always advances, but a non-advancing step
 			// here would hang the scan on user-supplied input.
@@ -1776,22 +1992,10 @@ func stripBlockComments(content string) string {
 		}
 		i = next
 	}
-	return string(out)
-}
-
-// scanForBodyBrace advances the state through one line and returns the
-// byte index of the first `{` that lands outside any string and at
-// paren/bracket depth 0 — i.e., the opener of a resource/module body.
-// Returns -1 if no such brace is on the line. The state still tracks
-// every other character so subsequent calls keep their depth context.
-func (s *scanState) scanForBodyBrace(line string) int {
-	for i := 0; i < len(line); {
-		if s.inStr == 0 && !s.inMulti && line[i] == '{' && s.paren == 0 && s.bracket == 0 {
-			return i
-		}
-		i = s.stepAt(line, i)
+	if !st.inCmt {
+		return string(out), -1
 	}
-	return -1
+	return string(out), strings.Count(content[:openAt], "\n") + 1
 }
 
 // parseBicepObject takes the body of a Bicep object (text between the
@@ -1870,6 +2074,9 @@ func parseBicepValueDepth(v string, depth int) any {
 		}
 		return v
 	case '[':
+		if loop := detectLoop(v); loop.isLoop {
+			return []any{parseBicepLoopValue(loop, depth+1)}
+		}
 		if inner := stripOuter(v, '[', ']'); len(inner) < len(v) {
 			return parseBicepArrayDepth(inner, depth+1)
 		}
@@ -1882,7 +2089,7 @@ func parseBicepValueDepth(v string, depth int) any {
 			return v[3 : len(v)-3]
 		}
 		if len(v) >= 2 && v[len(v)-1] == v[0] {
-			return v[1 : len(v)-1]
+			return unescapeBicepString(v[1 : len(v)-1])
 		}
 	}
 	// Bare `true`/`false` and numeric literals become typed values so policies
@@ -1899,6 +2106,49 @@ func parseBicepValueDepth(v string, depth int) any {
 		return n
 	}
 	return v
+}
+
+// parseBicepLoopValue describes a `[for ...]` value inside an object as the
+// single element of the array it builds, since the elements themselves are
+// only known at deployment:
+//
+//	{"for": "s", "in": "subnets", "body": {"name": "s.name"}}
+//
+// `index` holds the index variable of the `(item, index)` form and `if` the
+// filter condition of `[for s in xs: if (cond) {...}]`; both are left out
+// when absent. `body` is the per-iteration value, parsed like any other value.
+func parseBicepLoopValue(loop loopInfo, depth int) map[string]any {
+	out := map[string]any{
+		"for": loop.iterator,
+		"in":  loop.expression,
+	}
+	if loop.indexVar != "" {
+		out["index"] = loop.indexVar
+	}
+	body := loopBodyValue(loop)
+	if cond := declCondition(loop.body, loopInfo{}); cond != "" {
+		out["if"] = cond
+	}
+	out["body"] = parseBicepValueDepth(body, depth)
+	return out
+}
+
+// loopBodyValue returns a loop's per-iteration value with any leading
+// `if (...)` filter removed.
+func loopBodyValue(loop loopInfo) string {
+	body := strings.TrimSpace(loop.body)
+	if !strings.HasPrefix(body, "if") || len(body) < 3 || isIdentPart(body[2]) {
+		return body
+	}
+	rest := strings.TrimSpace(body[2:])
+	if !strings.HasPrefix(rest, "(") {
+		return body
+	}
+	closeIdx := matchingParenIndex(rest, 0)
+	if closeIdx <= 0 {
+		return body
+	}
+	return strings.TrimSpace(rest[closeIdx+1:])
 }
 
 // parseBicepNumber parses a bare integer or float literal into a float64 (the
@@ -1989,8 +2239,9 @@ func splitTopLevelEntries(body string) []string {
 		// newline closes an unterminated one. Without this, one stray quote
 		// merged every following entry into the malformed one and the
 		// object's remaining keys disappeared.
-		if body[i] == '\n' && st.inStr != 0 && !st.inMulti && !st.inCmt {
+		if body[i] == '\n' && (st.inStr != 0 || st.inInterp()) && !st.inMulti && !st.inCmt {
 			st.inStr = 0
+			st.dropInterp()
 		}
 		// Special cases only fire when we're not inside any string,
 		// and only at top-level depth so nested object/array entries
@@ -2050,7 +2301,7 @@ func extractTags(body string) map[string]string {
 		if !isSingleQuotedLiteral(value) {
 			continue
 		}
-		tags[unquoteBicepKey(strings.TrimSpace(key))] = value[1 : len(value)-1]
+		tags[unquoteBicepKey(strings.TrimSpace(key))] = unescapeBicepString(value[1 : len(value)-1])
 	}
 	if len(tags) == 0 {
 		return nil

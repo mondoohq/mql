@@ -125,18 +125,3 @@ func TestParseBicepConfigMalformed(t *testing.T) {
 		assert.Error(t, err, data)
 	}
 }
-
-func TestStripJSONComments(t *testing.T) {
-	// Synthetic: comment markers in and out of strings, escaped quotes, and an
-	// unterminated block comment.
-	cases := []struct{ in, want string }{
-		{"{\"a\": 1} // c\n", "{\"a\": 1}     \n"},
-		{"{/* x\ny */\"a\": 1}", "{    \n    \"a\": 1}"},
-		{`{"a": "//not", "b": "/*not*/"}`, `{"a": "//not", "b": "/*not*/"}`},
-		{`{"a": "q\"//"} //c`, `{"a": "q\"//"}    `},
-		{"1 /* open", "1 /* open"},
-	}
-	for _, tc := range cases {
-		assert.Equal(t, tc.want, string(stripJSONComments([]byte(tc.in))), tc.in)
-	}
-}

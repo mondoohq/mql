@@ -5,6 +5,7 @@ package resources
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -977,7 +978,7 @@ func TestParseBicepObject(t *testing.T) {
   other: 'plain'
 `
 		obj := parseBicepObject(body)
-		assert.Equal(t, `it\'s here`, obj["message"])
+		assert.Equal(t, "it's here", obj["message"])
 		assert.Equal(t, "plain", obj["other"])
 	})
 
@@ -1404,9 +1405,10 @@ func TestParseBicepNestedResources(t *testing.T) {
 		require.Len(t, sa.nested, 1)
 		blob := sa.nested[0]
 		assert.Equal(t, "blob", blob.symbolicName)
-		assert.Equal(t, "blobServices", blob.typ)
-		// relative child type inherits no apiVersion when omitted
-		assert.Equal(t, "", blob.apiVersion)
+		// A relative child type is qualified with the parent's type, and an
+		// omitted apiVersion is inherited from the parent.
+		assert.Equal(t, "Microsoft.Storage/storageAccounts/blobServices", blob.typ)
+		assert.Equal(t, "2023-01-01", blob.apiVersion)
 		assert.Equal(t, "'default'", blob.name)
 		assert.Equal(t, "sa", blob.parent)
 	})
@@ -1416,7 +1418,7 @@ func TestParseBicepNestedResources(t *testing.T) {
 		require.Len(t, blob.nested, 1)
 		container := blob.nested[0]
 		assert.Equal(t, "container", container.symbolicName)
-		assert.Equal(t, "containers", container.typ)
+		assert.Equal(t, "Microsoft.Storage/storageAccounts/blobServices/containers", container.typ)
 		assert.Equal(t, "2023-01-01", container.apiVersion)
 		assert.Equal(t, "'data'", container.name)
 		assert.Equal(t, "blob", container.parent)
@@ -1536,4 +1538,274 @@ func TestSplitExtensionRef(t *testing.T) {
 		assert.Equal(t, tc.name, name, tc.ref)
 		assert.Equal(t, tc.version, version, tc.ref)
 	}
+}
+
+// A string nested inside a `${...}` interpolation hole is part of the
+// expression, not the end of the outer string. Reading its quotes as the outer
+// string's close turned the rest of the line into code, so a `//`, `/*`, or an
+// opening bracket in the nested string swallowed the next declaration.
+func TestParseBicep_NestedStringInInterpolation(t *testing.T) {
+	cases := []struct {
+		name  string
+		inner string
+	}{
+		// Synthetic: `//` inside a nested string; no target showed this.
+		{"line comment marker", `'${replace(url, 'https://', '')}'`},
+		// Synthetic: `/*` inside a nested string; no target showed this.
+		{"block comment marker", `'${replace(path, '/*', '')}'`},
+		// Synthetic: unbalanced `[` and `{` inside a nested string; no target showed this.
+		{"open brackets", `'${replace(path, '[{(', '')}'`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "resource a 'Microsoft.Web/sites@2023-01-01' = {\n" +
+				"  name: 'a'\n" +
+				"  properties: {\n" +
+				"    host: " + tc.inner + "\n" +
+				"    enabled: true\n" +
+				"  }\n" +
+				"}\n" +
+				"\n" +
+				"resource b 'Microsoft.Storage/storageAccounts@2023-01-01' = {\n" +
+				"  name: 'b'\n" +
+				"}\n"
+			result := parseBicep(src)
+			require.Len(t, result.resources, 2)
+			assert.Equal(t, "a", result.resources[0].symbolicName)
+			assert.Equal(t, "b", result.resources[1].symbolicName)
+			assert.Empty(t, result.resources[0].nested)
+			props := parseBicepObject(extractFieldBlock(result.resources[0].body, "properties"))
+			assert.Equal(t, strings.Trim(tc.inner, "'"), props["host"])
+			assert.Equal(t, true, props["enabled"])
+		})
+	}
+}
+
+func TestSplitTopLevelEntries_NestedStringInInterpolation(t *testing.T) {
+	// Synthetic: a comma and comment marker inside a nested string; no target showed this.
+	body := "a: '${replace(x, ', //', '')}'\nb: 2"
+	entries := splitTopLevelEntries(body)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "a: '${replace(x, ', //', '')}'", entries[0])
+	assert.Equal(t, "b: 2", entries[1])
+}
+
+func TestParseBicep_InlineCommentsInValues(t *testing.T) {
+	// Synthetic: trailing and inner `//` comments on each value-bearing
+	// declaration; no target showed this.
+	src := `var a = 'x' // trailing
+var url = 'https://example.com' // keeps the URL
+var obj = {
+  name: 'n' // inner note
+  enabled: true
+}
+output o string = a // trailing
+type t = string // trailing
+func f() string => 'v' // trailing
+metadata owner = 'team' // trailing
+`
+	result := parseBicep(src)
+	vars := map[string]string{}
+	for _, v := range result.variables {
+		vars[v.name] = v.expression
+	}
+	assert.Equal(t, "'x'", vars["a"])
+	assert.Equal(t, "'https://example.com'", vars["url"])
+	assert.Equal(t, "{ name: 'n' enabled: true }", vars["obj"])
+	require.Len(t, result.outputs, 1)
+	assert.Equal(t, "a", result.outputs[0].expression)
+	require.Len(t, result.types, 1)
+	assert.Equal(t, "string", result.types[0].definition)
+	assert.Equal(t, "primitive", result.types[0].kind)
+	require.Len(t, result.functions, 1)
+	assert.Equal(t, "'v'", result.functions[0].expression)
+	assert.Equal(t, map[string]string{"owner": "team"}, result.metadata)
+	// Line spans are unchanged by dropping comments.
+	assert.Equal(t, 3, result.variables[2].startLine)
+	assert.Equal(t, 6, result.variables[2].endLine)
+}
+
+func TestParseBicepParam_InlineComments(t *testing.T) {
+	// Synthetic: comments in .bicepparam values; no target showed this.
+	using, params := parseBicepParam(`using './main.bicep' // template
+param a = 'x' // trailing
+param obj = {
+  name: 'n' // inner note
+  tier: 'Standard'
+}
+`)
+	assert.Equal(t, "./main.bicep", using)
+	assert.Equal(t, "'x'", params["a"])
+	assert.Equal(t, "{ name: 'n' tier: 'Standard' }", params["obj"])
+}
+
+func TestStripLineComments(t *testing.T) {
+	// Synthetic: comment markers in and out of strings; no target showed this.
+	cases := []struct{ in, want string }{
+		{"a // c\nb", "a \nb"},
+		{"'http://x' // c", "'http://x' "},
+		{"'${replace(u, '//', '')}' // c", "'${replace(u, '//', '')}' "},
+		{"'''\n// kept\n''' // c", "'''\n// kept\n''' "},
+		{"no comment", "no comment"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, stripLineComments(tc.in), tc.in)
+	}
+}
+
+func TestUnescapeBicepString(t *testing.T) {
+	// Synthetic: Bicep escape sequences; no target showed this.
+	cases := []struct{ in, want string }{
+		{`O\'Brien`, "O'Brien"},
+		{`a\\b`, `a\b`},
+		{`line\nnext\ttab\r`, "line\nnext\ttab\r"},
+		{`\$5`, "$5"},
+		{`\u{1F600}`, "\U0001F600"},
+		{`\u{zz}`, `\u{zz}`},
+		{`\q`, `\q`},
+		{`trailing\`, `trailing\`},
+		// An interpolating body is returned as written.
+		{`${name}\'s`, `${name}\'s`},
+		{`plain`, "plain"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, unescapeBicepString(tc.in), tc.in)
+	}
+}
+
+func TestParseBicep_EscapedQuotesInLiterals(t *testing.T) {
+	// Synthetic: escaped quotes in literal values; no target showed this.
+	src := `metadata owner = 'O\'Brien'
+
+@description('The VM\'s name')
+@allowed([
+  'it\'s'
+  'plain'
+])
+param p string = 'O\'Brien'
+
+@description('''
+Multi-line
+description''')
+param q string
+
+@discriminator('ki\'nd')
+type u = { kind: 'a' } | { kind: 'b' }
+
+resource r 'Microsoft.Storage/storageAccounts@2023-01-01' = {
+  name: 'r'
+  tags: {
+    owner: 'O\'Brien'
+    env: '${env}\'s'
+  }
+}
+`
+	result := parseBicep(src)
+	assert.Equal(t, "O'Brien", result.metadata["owner"])
+	require.Len(t, result.parameters, 2)
+	p := result.parameters[0]
+	assert.Equal(t, "The VM's name", p.description)
+	assert.Equal(t, []string{"it's", "plain"}, p.allowed)
+	assert.Equal(t, "O'Brien", p.defaultValue)
+	assert.Equal(t, "\nMulti-line\ndescription", result.parameters[1].description)
+	require.Len(t, result.types, 1)
+	assert.Equal(t, "ki'nd", result.types[0].discriminator)
+	require.Len(t, result.resources, 1)
+	assert.Equal(t, "O'Brien", result.resources[0].tags["owner"])
+	assert.Equal(t, `${env}\'s`, result.resources[0].tags["env"])
+}
+
+func TestParseBicep_LoopAndNestedConditions(t *testing.T) {
+	// Synthetic: a loop filter, and a looped parent whose child is
+	// conditional; no target showed this.
+	src := `resource subnets 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' = [for s in items: if (s.enabled) {
+  name: s.name
+}]
+
+resource sites 'Microsoft.Web/sites@2023-01-01' = [for n in names: {
+  name: n
+  resource cfg 'config' = if (enableLogs) {
+    name: 'logs'
+  }
+}]
+
+resource plain 'Microsoft.Web/sites@2023-01-01' = {
+  name: 'p'
+  resource cfg 'config@2022-09-01' = if (enableLogs) {
+    name: 'logs'
+  }
+}
+
+module m './m.bicep' = [for n in names: if (n != 'skip') {
+  name: n
+}]
+`
+	result := parseBicep(src)
+	require.Len(t, result.resources, 3)
+	assert.Equal(t, "s.enabled", result.resources[0].condition)
+	assert.True(t, result.resources[0].loop.isLoop)
+	assert.Equal(t, "s.name", result.resources[0].name)
+
+	sites := result.resources[1]
+	assert.Equal(t, "", sites.condition)
+	require.Len(t, sites.nested, 1)
+	assert.Equal(t, "enableLogs", sites.nested[0].condition)
+	assert.Equal(t, "Microsoft.Web/sites/config", sites.nested[0].typ)
+	assert.Equal(t, "2023-01-01", sites.nested[0].apiVersion)
+
+	plain := result.resources[2]
+	assert.Equal(t, "", plain.condition)
+	require.Len(t, plain.nested, 1)
+	assert.Equal(t, "enableLogs", plain.nested[0].condition)
+	assert.Equal(t, "2022-09-01", plain.nested[0].apiVersion)
+
+	require.Len(t, result.modules, 1)
+	assert.Equal(t, "n != 'skip'", result.modules[0].condition)
+}
+
+func TestQualifyChildType(t *testing.T) {
+	// Synthetic: relative and fully qualified child types; no target showed this.
+	assert.Equal(t, "Microsoft.Sql/servers/firewallRules", qualifyChildType("Microsoft.Sql/servers", "firewallRules"))
+	assert.Equal(t, "Microsoft.Sql/servers/firewallRules", qualifyChildType("Microsoft.Sql/servers", "Microsoft.Sql/servers/firewallRules"))
+	assert.Equal(t, "firewallRules", qualifyChildType("", "firewallRules"))
+	assert.Equal(t, "", qualifyChildType("Microsoft.Sql/servers", ""))
+}
+
+func TestParseBicep_NestedResourceDepthIsBounded(t *testing.T) {
+	// Synthetic: child resources nested far deeper than any Azure type.
+	const levels = maxNestedResourceDepth + 20
+	var b strings.Builder
+	b.WriteString("resource r0 'Microsoft.Test/a@2020-01-01' = {\n")
+	for i := 1; i < levels; i++ {
+		b.WriteString("resource r" + strconv.Itoa(i) + " 'c' = {\n")
+	}
+	for i := 0; i < levels; i++ {
+		b.WriteString("}\n")
+	}
+	result := parseBicep(b.String())
+	require.Len(t, result.resources, 1)
+	depth := 0
+	for r := &result.resources[0]; len(r.nested) > 0; r = &r.nested[0] {
+		depth++
+	}
+	assert.Equal(t, maxNestedResourceDepth, depth)
+}
+
+func TestParseBicep_UnterminatedConstructIsMalformed(t *testing.T) {
+	// Synthetic: files that end inside an open construct; no target showed this.
+	cases := map[string]string{
+		"open brace":            "resource a 'T@v' = {\n  name: 'a'\n\nresource b 'T@v' = {\n  name: 'b'\n}\n",
+		"open triple string":    "var s = '''\nnever closed\n",
+		"open block comment":    "param p string\n/* never closed\nresource b 'T@v' = {}\n",
+		"open interpolated arg": "var x = concat(\n'a'\n",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Error(t, parseBicep(src).malformed)
+		})
+	}
+
+	// Synthetic: balanced files, including delimiters inside strings and comments.
+	ok := "resource a 'T@v' = {\n  name: '{['\n  // }\n}\n/* { */\nvar u = '${replace(x, '(', '')}'\n"
+	assert.NoError(t, parseBicep(ok).malformed)
 }
