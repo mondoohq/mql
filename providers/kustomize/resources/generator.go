@@ -43,6 +43,11 @@ func newMqlKustomizeGenerator(runtime *plugin.Runtime, kustPath string, genType 
 	literals := convert.SliceAnyToInterface(g.LiteralSources)
 	files := convert.SliceAnyToInterface(g.FileSources)
 	envs := convert.SliceAnyToInterface(g.EnvSources)
+	// kustomize creates the object when behavior is unset.
+	behavior := g.Behavior
+	if behavior == "" {
+		behavior = kustomizeTypes.BehaviorCreate.String()
+	}
 
 	res, err := CreateResource(runtime, "kustomize.generator", map[string]*llx.RawData{
 		"__id":       llx.StringData(id),
@@ -51,7 +56,7 @@ func newMqlKustomizeGenerator(runtime *plugin.Runtime, kustPath string, genType 
 		"literals":   llx.ArrayData(literals, types.String),
 		"files":      llx.ArrayData(files, types.String),
 		"envs":       llx.ArrayData(envs, types.String),
-		"behavior":   llx.StringData(g.Behavior),
+		"behavior":   llx.StringData(behavior),
 		"namespace":  llx.StringData(g.Namespace),
 		"secretType": llx.StringData(secretType),
 	})

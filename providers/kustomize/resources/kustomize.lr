@@ -286,6 +286,9 @@ private kustomize.generator @defaults("name type") {
   // Env file sources
   envs []string
   // Behavior: "create", "replace", or "merge"
+  //
+  // How the generated object combines with an existing one of the same name.
+  // "create" when the generator doesn't set it, as kustomize does.
   behavior string
   // Namespace
   namespace string
