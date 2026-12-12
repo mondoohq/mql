@@ -269,7 +269,8 @@ func listVpcInstances(runtime *plugin.Runtime) ([]any, error) {
 	}
 	out := make([]any, 0, len(items))
 	for _, it := range items {
-		res, err := CreateResource(runtime, "ibm.vpc.instance", instanceArgs(it.region, it.item))
+		subnetIDs, ips := instanceSubnetsAndIPs(it.item)
+		res, err := CreateResource(runtime, "ibm.vpc.instance", instanceArgs(it.region, it.item, ips))
 		if err != nil {
 			return nil, err
 		}
@@ -277,7 +278,7 @@ func listVpcInstances(runtime *plugin.Runtime) ([]any, error) {
 		m.cacheVpcID = vpcID(it.item.VPC)
 		m.cacheResourceGroupID = resourceGroupID(it.item.ResourceGroup)
 		m.cacheInterfaceIDs = instanceInterfaceIDs(it.item)
-		m.cacheSubnetIDs, _ = instanceSubnetsAndIPs(it.item)
+		m.cacheSubnetIDs = subnetIDs
 		if b := it.item.BootVolumeAttachment; b != nil && b.Volume != nil {
 			m.cacheBootVolumeID = derefStr(b.Volume.ID)
 		}
@@ -291,7 +292,9 @@ func listVpcInstances(runtime *plugin.Runtime) ([]any, error) {
 	return out, nil
 }
 
-func instanceArgs(region string, i vpcv1.Instance) map[string]*llx.RawData {
+// instanceArgs builds the instance's fields; privateIPs are its primary
+// private addresses, as instanceSubnetsAndIPs collects them.
+func instanceArgs(region string, i vpcv1.Instance, privateIPs []string) map[string]*llx.RawData {
 	args := map[string]*llx.RawData{
 		"__id":                            llx.StringData("ibm.vpc.instance/" + derefStr(i.CRN)),
 		"id":                              strData(i.ID),
@@ -311,11 +314,10 @@ func instanceArgs(region string, i vpcv1.Instance) map[string]*llx.RawData {
 		"metadataServiceProtocol":         llx.NilData,
 		"metadataServiceResponseHopLimit": llx.NilData,
 		"healthState":                     strData(i.HealthState),
-		"privateIpAddresses":              llx.NilData,
+		"privateIpAddresses":              stringsData(privateIPs),
 		"createdAt":                       dateTimeData(i.CreatedAt),
 	}
-	_, ips := instanceSubnetsAndIPs(i)
-	args["privateIpAddresses"] = stringsData(ips)
+
 	if i.Profile != nil {
 		args["profile"] = strData(i.Profile.Name)
 	}

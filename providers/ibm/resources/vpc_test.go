@@ -103,7 +103,7 @@ func TestInstanceArgs(t *testing.T) {
 		"zone": {"name": "us-south-1", "href": "h"}
 	}`, vpcv1.UnmarshalInstance)
 
-	args := instanceArgs("us-south", *i)
+	args := instanceArgs("us-south", *i, nil)
 	assert.Equal(t, "ibm.vpc.instance/crn:i-1", args["__id"].Value)
 	assert.Equal(t, true, args["enableSecureBoot"].Value)
 	assert.Equal(t, true, args["metadataServiceEnabled"].Value)
@@ -142,7 +142,7 @@ func TestInstanceArgsHealthAndPrivateIPs(t *testing.T) {
 	assert.Equal(t, []string{"sn-1", "sn-2"}, subnets, "each subnet once")
 	assert.Equal(t, []string{"10.240.0.4", "10.240.64.9"}, ips, "each address once")
 
-	args := instanceArgs("us-south", *i)
+	args := instanceArgs("us-south", *i, ips)
 	assert.Equal(t, "degraded", args["healthState"].Value)
 	assert.Equal(t, []any{"10.240.0.4", "10.240.64.9"}, args["privateIpAddresses"].Value)
 
@@ -150,12 +150,12 @@ func TestInstanceArgsHealthAndPrivateIPs(t *testing.T) {
 	subnets, ips = instanceSubnetsAndIPs(vpcv1.Instance{NetworkInterfaces: []vpcv1.NetworkInterfaceInstanceContextReference{{}}})
 	assert.Empty(t, subnets)
 	assert.Empty(t, ips)
-	empty := instanceArgs("us-south", vpcv1.Instance{})
+	empty := instanceArgs("us-south", vpcv1.Instance{}, nil)
 	assert.Equal(t, []any{}, empty["privateIpAddresses"].Value)
 }
 
 func TestInstanceArgsWithoutMetadataService(t *testing.T) {
-	args := instanceArgs("us-south", vpcv1.Instance{})
+	args := instanceArgs("us-south", vpcv1.Instance{}, nil)
 	// An absent metadata service block is null, not "disabled".
 	assert.Nil(t, args["metadataServiceEnabled"].Value)
 	assert.Nil(t, args["enableSecureBoot"].Value)
