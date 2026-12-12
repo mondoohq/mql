@@ -7,8 +7,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -59,4 +61,45 @@ func TestNetworkDetectsInterfacesOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, int32(1), conn.runs.Load())
+}
+
+// Synthetic: a container image (an in-memory filesystem with no /proc and no
+// /sys) has no network. v13 read interfaces and neighbors as null and routes
+// as an error; none of them is a failure of the scan.
+func TestNetworkWithoutRunningSystem(t *testing.T) {
+	pf := &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}
+	newNetwork := func(t *testing.T) *mqlNetwork {
+		return &mqlNetwork{MqlRuntime: memFSRuntimeOn(t, afero.NewMemMapFs(), pf)}
+	}
+
+	t.Run("v13 behavior keeps interfaces and neighbors null", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		n := newNetwork(t)
+
+		res, err := n.interfaces()
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.True(t, n.Interfaces.IsNull())
+
+		res, err = n.neighbors()
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.True(t, n.Neighbors.IsNull())
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		n := newNetwork(t)
+
+		_, err := n.interfaces()
+		assert.ErrorIs(t, err, llx.ErrNotApplicable)
+		_, err = n.neighbors()
+		assert.ErrorIs(t, err, llx.ErrNotApplicable)
+	})
+
+	t.Run("routes are not applicable", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		_, err := newNetwork(t).routes()
+		assert.ErrorIs(t, err, llx.ErrNotApplicable)
+	})
 }

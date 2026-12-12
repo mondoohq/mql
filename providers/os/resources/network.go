@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 
@@ -24,6 +25,10 @@ type mqlNetworkInternal struct {
 	detectErr  error
 }
 
+// errNoRunningNetwork answers the network fields of an asset that is a
+// filesystem with no running system behind it, see hasNoRunningSystem.
+var errNoRunningNetwork = llx.NotApplicable(errors.New("the network needs a running system, and this asset is a filesystem without one"))
+
 // detectInterfaces runs interface detection once for interfaces and routes.
 func (c *mqlNetwork) detectInterfaces() ([]networki.Interface, error) {
 	c.detectOnce.Do(func() {
@@ -33,8 +38,22 @@ func (c *mqlNetwork) detectInterfaces() ([]networki.Interface, error) {
 	return c.detected, c.detectErr
 }
 
+// noRunningNetwork answers a network field that v13 read as null when
+// detection failed, for an asset without a running system.
+func noRunningNetwork(field *plugin.TValue[[]any]) ([]any, error) {
+	if !plugin.StructuredErrors() {
+		*field = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
+	return nil, errNoRunningNetwork
+}
+
 func (c *mqlNetwork) interfaces() ([]any, error) {
 	log.Debug().Msg("os.network> interfaces")
+
+	if hasNoRunningSystem(c.MqlRuntime.Connection.(shared.Connection)) {
+		return noRunningNetwork(&c.Interfaces)
+	}
 
 	interfaces, err := c.detectInterfaces()
 	if err != nil {
@@ -242,6 +261,9 @@ func (c *mqlNetwork) primaryIPv6() (llx.RawIP, error) {
 func (c *mqlNetwork) neighbors() ([]any, error) {
 	log.Debug().Msg("os.network> neighbors")
 	conn := c.MqlRuntime.Connection.(shared.Connection)
+	if hasNoRunningSystem(conn) {
+		return noRunningNetwork(&c.Neighbors)
+	}
 	platform := conn.Asset().Platform
 
 	neighbors, err := networki.Neighbors(conn, platform)
@@ -274,6 +296,9 @@ func (c *mqlNetwork) neighbors() ([]any, error) {
 func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 	log.Debug().Msg("os.network> routes")
 	conn := c.MqlRuntime.Connection.(shared.Connection)
+	if hasNoRunningSystem(conn) {
+		return nil, errNoRunningNetwork
+	}
 	platform := conn.Asset().Platform
 
 	routes, err := networkinterface.Routes(conn, platform)
