@@ -545,13 +545,20 @@ func expandHostRange(name string, limit int) ([]string, bool) {
 			}
 			width = len(beg)
 		}
-		b, err1 := strconv.Atoi(beg)
-		e, err2 := strconv.Atoi(end)
-		if err1 != nil || err2 != nil || b > e || (e-b)/step+1 > limit {
+		// Ansible's ranges are unsigned digits. Without a sign both bounds
+		// are non-negative, so e-b can't overflow, and iterating by count
+		// keeps b+n*step at or below e.
+		if !isDigits(beg) || !isDigits(end) {
 			return nil, false
 		}
-		for i := b; i <= e; i += step {
-			s := strconv.Itoa(i)
+		b, err1 := strconv.Atoi(beg)
+		e, err2 := strconv.Atoi(end)
+		if err1 != nil || err2 != nil || b > e || (e-b)/step >= limit {
+			return nil, false
+		}
+		count := (e-b)/step + 1
+		for n := 0; n < count; n++ {
+			s := strconv.Itoa(b + n*step)
 			for len(s) < width {
 				s = "0" + s
 			}
@@ -568,6 +575,19 @@ func expandHostRange(name string, limit int) ([]string, bool) {
 		out = append(out, expanded...)
 	}
 	return out, true
+}
+
+// isDigits reports whether s is a non-empty run of ASCII digits.
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // parseYAMLInventory parses Ansible's YAML inventory format, recursing through
