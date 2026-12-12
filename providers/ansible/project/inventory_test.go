@@ -145,6 +145,11 @@ func TestExpandHostPattern(t *testing.T) {
 		{"r[a:b]-[1:2]", []string{"ra-1", "ra-2", "rb-1", "rb-2"}, nil},
 		{"web[01:3]", []string{"web[01:3]"}, nil},
 		{"h[0:99999999]", []string{"h[0:99999999]"}, nil},
+		// Synthetic: signed or overflowing bounds are not ranges and must
+		// not expand; no target showed this.
+		{"h[-9223372036854775808:9223372036854775807]", []string{"h[-9223372036854775808:9223372036854775807]"}, nil},
+		{"h[9223372036854775806:9223372036854775807:2]", []string{"h9223372036854775806"}, nil},
+		{"h[+1:2]", []string{"h[+1:2]"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.pattern, func(t *testing.T) {
