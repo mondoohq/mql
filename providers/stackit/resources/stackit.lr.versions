@@ -29,6 +29,7 @@ stackit.alb.customRuleGroup.wafs 13.7.2
 stackit.alb.loadBalancer 13.0.1
 stackit.alb.loadBalancer.accessLogs 14.2.10
 stackit.alb.loadBalancer.allowedSourceRanges 13.7.2
+stackit.alb.loadBalancer.attachedNetworks 14.7.4
 stackit.alb.loadBalancer.certificates 13.7.2
 stackit.alb.loadBalancer.disableTargetSecurityGroupAssignment 13.0.1
 stackit.alb.loadBalancer.ephemeralAddress 13.7.2
@@ -49,6 +50,7 @@ stackit.alb.loadBalancer.options 13.0.1
 stackit.alb.loadBalancer.plaintextListenerPorts 13.7.2
 stackit.alb.loadBalancer.planId 13.0.1
 stackit.alb.loadBalancer.privateAddress 13.0.1
+stackit.alb.loadBalancer.project 14.7.4
 stackit.alb.loadBalancer.region 13.0.1
 stackit.alb.loadBalancer.status 13.0.1
 stackit.alb.loadBalancer.targetPools 13.0.1
@@ -188,6 +190,7 @@ stackit.dns.zone.negativeCache 13.0.0
 stackit.dns.zone.observabilityInstance 14.3.5
 stackit.dns.zone.primaries 13.0.0
 stackit.dns.zone.primaryNameServer 13.0.0
+stackit.dns.zone.project 14.7.4
 stackit.dns.zone.recordCount 13.0.0
 stackit.dns.zone.recordSets 13.0.0
 stackit.dns.zone.refreshTime 13.0.0
@@ -337,6 +340,7 @@ stackit.kms.wrappingKey.state 13.5.2
 stackit.loadBalancer 13.0.0
 stackit.loadBalancer.accessLogs 14.2.10
 stackit.loadBalancer.allowedSourceRanges 13.7.2
+stackit.loadBalancer.attachedNetworks 14.7.4
 stackit.loadBalancer.disableTargetSecurityGroupAssignment 13.7.2
 stackit.loadBalancer.ephemeralAddress 13.7.2
 stackit.loadBalancer.errors 13.0.0
@@ -363,6 +367,7 @@ stackit.loadBalancer.options 13.0.0
 stackit.loadBalancer.planId 13.0.0
 stackit.loadBalancer.privateAddress 13.7.2
 stackit.loadBalancer.privateNetworkOnly 13.0.0
+stackit.loadBalancer.project 14.7.4
 stackit.loadBalancer.region 13.0.0
 stackit.loadBalancer.status 13.0.0
 stackit.loadBalancer.targetPool 13.0.1
@@ -420,6 +425,7 @@ stackit.logMe.instance.parameters 13.0.1
 stackit.logMe.instance.plan 13.7.2
 stackit.logMe.instance.planId 13.0.1
 stackit.logMe.instance.planName 13.0.1
+stackit.logMe.instance.project 14.7.4
 stackit.logMe.instance.region 13.7.2
 stackit.logMe.instance.sgwAcl 13.7.2
 stackit.logMe.instance.state 13.7.2
@@ -505,6 +511,7 @@ stackit.mariaDb.instance.parameters 13.0.0
 stackit.mariaDb.instance.plan 13.7.2
 stackit.mariaDb.instance.planId 13.0.0
 stackit.mariaDb.instance.planName 13.0.0
+stackit.mariaDb.instance.project 14.7.4
 stackit.mariaDb.instance.region 13.7.2
 stackit.mariaDb.instance.sgwAcl 13.7.2
 stackit.mariaDb.instance.state 13.7.2
@@ -589,6 +596,7 @@ stackit.mongoDbFlex.instance.id 13.0.0
 stackit.mongoDbFlex.instance.internetReachable 13.0.6
 stackit.mongoDbFlex.instance.name 13.0.0
 stackit.mongoDbFlex.instance.options 13.0.0
+stackit.mongoDbFlex.instance.project 14.7.4
 stackit.mongoDbFlex.instance.region 13.0.0
 stackit.mongoDbFlex.instance.replicas 13.0.0
 stackit.mongoDbFlex.instance.status 13.0.0
@@ -657,6 +665,7 @@ stackit.objectStorage.bucket.defaultRetentionDays 13.0.1
 stackit.objectStorage.bucket.defaultRetentionMode 13.0.1
 stackit.objectStorage.bucket.name 13.0.0
 stackit.objectStorage.bucket.objectLockEnabled 13.0.1
+stackit.objectStorage.bucket.project 14.7.4
 stackit.objectStorage.bucket.region 13.0.0
 stackit.objectStorage.bucket.urlPathStyle 13.0.0
 stackit.objectStorage.bucket.urlVirtualHostedStyle 13.0.0
@@ -685,6 +694,7 @@ stackit.observability.instance.acl 13.5.2
 stackit.observability.instance.alertGroupCount 14.3.5
 stackit.observability.instance.alertReceivers 14.3.5
 stackit.observability.instance.alertRuleCount 14.3.5
+stackit.observability.instance.alertingUrl 14.7.4
 stackit.observability.instance.credentials 14.3.5
 stackit.observability.instance.dashboardUrl 13.0.0
 stackit.observability.instance.grafanaAdminEnabled 14.3.5
@@ -693,18 +703,24 @@ stackit.observability.instance.grafanaGenericOauthEnabled 13.5.2
 stackit.observability.instance.grafanaGenericOauthRoleAttributeStrict 14.3.5
 stackit.observability.instance.grafanaGenericOauthUsePkce 14.3.5
 stackit.observability.instance.grafanaPublicReadAccess 13.5.2
+stackit.observability.instance.grafanaUrl 14.7.4
 stackit.observability.instance.grafanaUseStackitSso 13.5.2
 stackit.observability.instance.id 13.0.0
+stackit.observability.instance.internetReachable 14.7.4
 stackit.observability.instance.isUpdatable 13.0.1
+stackit.observability.instance.logsPushUrl 14.7.4
 stackit.observability.instance.logsRetention 14.0.3
 stackit.observability.instance.metricsRetention1h 14.0.3
 stackit.observability.instance.metricsRetention5m 14.0.3
 stackit.observability.instance.metricsRetentionRaw 14.0.3
+stackit.observability.instance.metricsUrl 14.7.4
 stackit.observability.instance.name 13.0.0
 stackit.observability.instance.offeringName 13.0.0
 stackit.observability.instance.parameters 13.0.0
 stackit.observability.instance.planId 13.0.0
 stackit.observability.instance.planName 13.0.0
+stackit.observability.instance.project 14.7.4
+stackit.observability.instance.pushMetricsUrl 14.7.4
 stackit.observability.instance.scrapeConfigs 14.0.3
 stackit.observability.instance.status 13.0.0
 stackit.observability.instance.tracesRetention 14.0.3
@@ -756,6 +772,7 @@ stackit.openSearch.instance.plan 13.7.2
 stackit.openSearch.instance.planId 13.0.0
 stackit.openSearch.instance.planName 13.0.0
 stackit.openSearch.instance.plugins 13.7.2
+stackit.openSearch.instance.project 14.7.4
 stackit.openSearch.instance.region 13.7.2
 stackit.openSearch.instance.sgwAcl 13.7.2
 stackit.openSearch.instance.state 13.7.2
@@ -804,6 +821,8 @@ stackit.postgresFlex.instance.backup.startedAt 13.7.2
 stackit.postgresFlex.instance.backupRetentionDays 14.0.3
 stackit.postgresFlex.instance.backupSchedule 13.0.0
 stackit.postgresFlex.instance.backups 13.7.2
+stackit.postgresFlex.instance.connectionHost 14.7.4
+stackit.postgresFlex.instance.connectionPort 14.7.4
 stackit.postgresFlex.instance.deletable 14.0.3
 stackit.postgresFlex.instance.encryptionKey 14.0.3
 stackit.postgresFlex.instance.encryptionKeyRing 14.0.3
@@ -811,6 +830,7 @@ stackit.postgresFlex.instance.encryptionKeyServiceAccount 14.0.3
 stackit.postgresFlex.instance.encryptionKeyVersion 14.0.3
 stackit.postgresFlex.instance.flavor 13.0.0
 stackit.postgresFlex.instance.id 13.0.0
+stackit.postgresFlex.instance.instanceAddress 14.7.4
 stackit.postgresFlex.instance.internetReachable 13.0.6
 stackit.postgresFlex.instance.labels 14.0.3
 stackit.postgresFlex.instance.name 13.0.0
@@ -829,8 +849,10 @@ stackit.postgresFlex.instance.parameter.resetValue 14.3.5
 stackit.postgresFlex.instance.parameter.unit 14.3.5
 stackit.postgresFlex.instance.parameter.value 14.3.5
 stackit.postgresFlex.instance.parameters 14.3.5
+stackit.postgresFlex.instance.project 14.7.4
 stackit.postgresFlex.instance.region 13.0.0
 stackit.postgresFlex.instance.replicas 13.0.0
+stackit.postgresFlex.instance.routerAddress 14.7.4
 stackit.postgresFlex.instance.status 13.0.0
 stackit.postgresFlex.instance.storage 13.0.0
 stackit.postgresFlex.instance.user 13.5.2
@@ -904,6 +926,7 @@ stackit.rabbitMq.instance.plan 13.7.2
 stackit.rabbitMq.instance.planId 13.0.0
 stackit.rabbitMq.instance.planName 13.0.0
 stackit.rabbitMq.instance.plugins 13.7.2
+stackit.rabbitMq.instance.project 14.7.4
 stackit.rabbitMq.instance.region 13.7.2
 stackit.rabbitMq.instance.sgwAcl 13.7.2
 stackit.rabbitMq.instance.state 13.7.2
@@ -962,6 +985,7 @@ stackit.redis.instance.parameters 13.0.0
 stackit.redis.instance.plan 13.7.2
 stackit.redis.instance.planId 13.0.0
 stackit.redis.instance.planName 13.0.0
+stackit.redis.instance.project 14.7.4
 stackit.redis.instance.region 13.7.2
 stackit.redis.instance.sgwAcl 13.7.2
 stackit.redis.instance.snapshot 13.7.2
@@ -1041,10 +1065,14 @@ stackit.secretsManager.instance.encryptionKeyServiceAccount 13.7.2
 stackit.secretsManager.instance.encryptionKeyVersion 13.7.2
 stackit.secretsManager.instance.encryptionKeyVersionNumber 13.7.2
 stackit.secretsManager.instance.id 13.0.0
+stackit.secretsManager.instance.internetReachable 14.7.4
 stackit.secretsManager.instance.name 13.0.0
+stackit.secretsManager.instance.project 14.7.4
 stackit.secretsManager.instance.secretCount 13.0.0
 stackit.secretsManager.instance.secretsEngine 13.0.0
 stackit.secretsManager.instance.state 13.0.0
+stackit.secretsManager.instance.updateFinishedAt 14.7.4
+stackit.secretsManager.instance.updateStartedAt 14.7.4
 stackit.secretsManager.instance.users 13.5.2
 stackit.secretsManager.instances 13.0.0
 stackit.secretsManager.user 13.5.2
@@ -1082,6 +1110,7 @@ stackit.securityGroup.stateful 13.0.0
 stackit.securityGroup.updatedAt 13.0.0
 stackit.securityGroups 13.0.0
 stackit.server 13.0.0
+stackit.server.affinityGroup 14.7.4
 stackit.server.agentProvisioned 13.7.2
 stackit.server.attachedVolume 14.3.5
 stackit.server.attachedVolume.deleteOnTermination 14.3.5
@@ -1149,6 +1178,8 @@ stackit.server.metadata 13.0.0
 stackit.server.name 13.0.0
 stackit.server.networkInterfaces 13.4.2
 stackit.server.powerStatus 13.0.0
+stackit.server.project 14.7.4
+stackit.server.region 14.7.4
 stackit.server.securityGroupIds 13.0.0
 stackit.server.securityGroups 13.0.0
 stackit.server.serviceAccounts 13.4.2
@@ -1340,6 +1371,7 @@ stackit.ske.cluster.maintenanceWindowStart 14.3.5
 stackit.ske.cluster.name 13.0.0
 stackit.ske.cluster.network 13.0.0
 stackit.ske.cluster.networkRef 13.1.1
+stackit.ske.cluster.nodeAddressRanges 14.7.4
 stackit.ske.cluster.nodePool 13.0.1
 stackit.ske.cluster.nodePool.allowSystemComponents 13.0.1
 stackit.ske.cluster.nodePool.availabilityZones 13.0.1
@@ -1364,7 +1396,10 @@ stackit.ske.cluster.nodePools 13.0.0
 stackit.ske.cluster.observabilityEnabled 13.1.1
 stackit.ske.cluster.observabilityInstance 13.1.1
 stackit.ske.cluster.podAddressRanges 13.1.1
+stackit.ske.cluster.project 14.7.4
+stackit.ske.cluster.region 14.7.4
 stackit.ske.cluster.serviceAccountIssuer 13.1.1
+stackit.ske.cluster.serviceAddressRanges 14.7.4
 stackit.ske.cluster.status 13.0.0
 stackit.ske.cluster.statusDetails 13.0.0
 stackit.ske.cluster.statusError 14.3.5
@@ -1408,12 +1443,15 @@ stackit.sqlServerFlex.instance.encryptionKeyServiceAccount 14.0.3
 stackit.sqlServerFlex.instance.encryptionKeyVersion 14.0.3
 stackit.sqlServerFlex.instance.flavor 13.0.1
 stackit.sqlServerFlex.instance.id 13.0.1
+stackit.sqlServerFlex.instance.instanceAddress 14.7.4
 stackit.sqlServerFlex.instance.internetReachable 13.0.6
 stackit.sqlServerFlex.instance.labels 14.0.3
 stackit.sqlServerFlex.instance.name 13.0.1
 stackit.sqlServerFlex.instance.options 13.0.1
+stackit.sqlServerFlex.instance.project 14.7.4
 stackit.sqlServerFlex.instance.region 13.0.1
 stackit.sqlServerFlex.instance.replicas 13.0.1
+stackit.sqlServerFlex.instance.routerAddress 14.7.4
 stackit.sqlServerFlex.instance.status 13.0.1
 stackit.sqlServerFlex.instance.storage 13.0.1
 stackit.sqlServerFlex.instance.user 13.5.2
@@ -1522,6 +1560,7 @@ stackit.valkey.instance.offeringVersion 14.0.3
 stackit.valkey.instance.plan 14.0.3
 stackit.valkey.instance.planId 14.0.3
 stackit.valkey.instance.planName 14.0.3
+stackit.valkey.instance.project 14.7.4
 stackit.valkey.instance.region 14.0.3
 stackit.valkey.instance.sgwAcl 14.0.3
 stackit.valkey.instance.snapshot 14.0.3

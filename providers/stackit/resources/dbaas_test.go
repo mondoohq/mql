@@ -6,9 +6,11 @@ package resources
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	logme "github.com/stackitcloud/stackit-sdk-go/services/logme/v2api"
 	postgresflex "github.com/stackitcloud/stackit-sdk-go/services/postgresflex/v2api"
+	secretsmanager "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1api"
 )
 
 func TestPostgresParameterArgs(t *testing.T) {
@@ -76,5 +78,40 @@ func TestLogMeInstanceArgs(t *testing.T) {
 	args = logMeInstanceArgs("eu01", decode(`{`+base+`}`))
 	if args["instanceStatus"].Value != nil {
 		t.Fatalf("instanceStatus = %v, want null when the response omits it", args["instanceStatus"].Value)
+	}
+}
+
+func TestSecretsManagerInstanceUpdateTimes(t *testing.T) {
+	// Synthetic: instance records after the SDK's Instance model; no live account was checked.
+	runtime, _ := fakeRuntime(t, nil)
+	decode := func(payload string) *secretsmanager.Instance {
+		var inst secretsmanager.Instance
+		if err := json.Unmarshal([]byte(payload), &inst); err != nil {
+			t.Fatalf("decoding instance: %v", err)
+		}
+		return &inst
+	}
+	res, err := buildSecretsManagerInstance(runtime, decode(`{"id":"sm-1","name":"vault","secretsEngine":"kv","apiUrl":"https://sm.example.com",`+
+		`"state":"active","secretCount":3,"creationStartDate":"2025-01-02T03:04:05Z","creationFinishedDate":"2025-01-02T03:06:00Z",`+
+		`"updateStartDate":"2025-06-07T08:09:10Z","updateFinishedDate":"2025-06-07T08:10:00Z"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := res.(*mqlStackitSecretsManagerInstance)
+	if inst.UpdateStartedAt.Data == nil || !inst.UpdateStartedAt.Data.Equal(time.Date(2025, 6, 7, 8, 9, 10, 0, time.UTC)) {
+		t.Fatalf("updateStartedAt = %v", inst.UpdateStartedAt.Data)
+	}
+	if inst.UpdateFinishedAt.Data == nil || !inst.UpdateFinishedAt.Data.Equal(time.Date(2025, 6, 7, 8, 10, 0, 0, time.UTC)) {
+		t.Fatalf("updateFinishedAt = %v", inst.UpdateFinishedAt.Data)
+	}
+
+	// Synthetic: a vault never updated since creation omits both dates.
+	res, err = buildSecretsManagerInstance(runtime, decode(`{"id":"sm-2","name":"fresh","secretsEngine":"kv","apiUrl":"https://sm.example.com",`+
+		`"state":"active","secretCount":0,"creationStartDate":"2025-01-02T03:04:05Z"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := res.(*mqlStackitSecretsManagerInstance).UpdateStartedAt.Data; d != nil {
+		t.Fatalf("absent updateStartDate should read null, got %v", d)
 	}
 }

@@ -487,6 +487,14 @@ private stackit.server @defaults("id name status machineType") {
   labels map[string]string
   // Free-form metadata key/value pairs
   metadata map[string]string
+  // Project the server belongs to
+  project() stackit.project
+  // Region the server runs in, such as eu01
+  region string
+  // Affinity group the server is placed in (nullable)
+  //
+  // Null when the server was created outside an affinity group.
+  affinityGroup() stackit.affinityGroup
 }
 
 // Volume attachment of a STACKIT server
@@ -1453,6 +1461,13 @@ private stackit.loadBalancer @defaults("name status externalAddress") {
   // From options.observability.metrics.pushUrl. Empty when metrics are
   // not shipped.
   observabilityMetricsPushUrl() string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT load balancer listener
@@ -1706,6 +1721,14 @@ private stackit.ske.cluster @defaults("name kubernetesVersion status") {
   // Only the time of day is significant. Null when the cluster carries no
   // maintenance window.
   maintenanceWindowEnd time
+  // Project the cluster belongs to
+  project() stackit.project
+  // Region the cluster runs in, such as eu01
+  region string
+  // Address ranges of the cluster's nodes
+  nodeAddressRanges []string
+  // Address ranges of the cluster's Kubernetes services
+  serviceAddressRanges []string
 }
 
 // Error reported in the status of an SKE cluster
@@ -1857,6 +1880,8 @@ private stackit.objectStorage.bucket @defaults("name region urlPathStyle") {
   defaultRetentionDays() int
   // Default-retention mode; COMPLIANCE or GOVERNANCE, empty when unconfigured
   defaultRetentionMode() string
+  // Project the bucket belongs to
+  project() stackit.project
 }
 
 // STACKIT File Storage namespace
@@ -2192,6 +2217,8 @@ private stackit.dns.zone @defaults("id dnsName type state") {
   // Null when the zone has no observability extension, or when the instance
   // is not one of this project's.
   observabilityInstance() stackit.observability.instance
+  // Project the zone belongs to
+  project() stackit.project
 }
 
 // STACKIT DNS record set
@@ -2347,6 +2374,16 @@ private stackit.postgresFlex.instance @defaults("id name version status") {
   // hardening settings such as `log_connections` or `ssl_min_protocol_version`
   // can be checked directly.
   parameters() []stackit.postgresFlex.instance.parameter
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
+  // Host name of the read-write endpoint (nullable)
+  connectionHost() string
+  // Port of the read-write endpoint (nullable)
+  connectionPort() int
 }
 
 // PostgreSQL server parameter of a Postgres Flex instance
@@ -2490,6 +2527,8 @@ private stackit.mongoDbFlex.instance @defaults("id name version status") {
   // Proof that the backup schedule produces backups and how the last ones
   // ended. Empty when none exist or the credential cannot list them.
   backups() []stackit.mongoDbFlex.instance.backup
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // STACKIT MongoDB Flex database user
@@ -2656,6 +2695,12 @@ private stackit.sqlServerFlex.instance @defaults("id name version status") {
   // False marks an instance protected against deletion. Null when the
   // service does not report it.
   deletable() bool
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
 }
 
 // STACKIT SQLServer Flex database user
@@ -2867,6 +2912,8 @@ private stackit.openSearch.instance @defaults("id name status planName") {
   // Cipher suites the OpenSearch endpoint offers, from the `tls-ciphers`
   // parameter. Empty when the instance uses the service default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT OpenSearch instance
@@ -3071,6 +3118,8 @@ private stackit.mariaDb.instance @defaults("id name status planName") {
   // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
   // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT MariaDB instance
@@ -3314,6 +3363,8 @@ private stackit.redis.instance @defaults("id name status planName") {
   // `tls-ciphersuites` parameter. Empty when the instance uses the engine
   // default.
   tlsCiphersuites() string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Redis instance
@@ -3541,6 +3592,8 @@ private stackit.rabbitMq.instance @defaults("id name status planName") {
   // Cipher suites the broker offers, from the `tls-ciphers` parameter.
   // Empty when the instance uses the broker default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT RabbitMQ instance
@@ -3805,6 +3858,8 @@ private stackit.logMe.instance @defaults("id name status planName") {
   // `opensearch-tls-ciphers` parameter. Empty when the instance uses the
   // service default.
   opensearchTlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT LogMe instance
@@ -3942,6 +3997,18 @@ private stackit.secretsManager.instance @defaults("id name state") {
   // behalf. Null for platform-managed encryption, and null when the account
   // is not one of this project's.
   encryptionKeyServiceAccount() stackit.serviceAccount
+  // Project the instance belongs to
+  project() stackit.project
+  // When the last update of the instance started
+  updateStartedAt time
+  // When the last update of the instance finished
+  updateFinishedAt time
+  // Whether the instance accepts connections from the whole internet (nullable)
+  //
+  // True when the entries in `acls` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acls` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
 }
 
 // STACKIT Secrets Manager user
@@ -4169,6 +4236,24 @@ private stackit.observability.instance @defaults("id name status planName") {
   //
   // Null when the traces settings cannot be read.
   tracesRetention() string
+  // Project the instance belongs to
+  project() stackit.project
+  // URL of the instance's Grafana
+  grafanaUrl() string
+  // URL to query metrics from
+  metricsUrl() string
+  // URL metrics are pushed to
+  pushMetricsUrl() string
+  // URL logs are pushed to
+  logsPushUrl() string
+  // URL of the Alertmanager
+  alertingUrl() string
+  // Whether the instance's endpoints accept connections from the whole internet (nullable)
+  //
+  // True when the entries in `acl` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acl` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
 }
 
 // Alertmanager receiver of a STACKIT Observability instance
@@ -4879,6 +4964,13 @@ private stackit.alb.loadBalancer @defaults("name status externalAddress") {
   // service documents as insecure and for testing only. Empty when no pool
   // does.
   insecureTargetPools() []string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT Application Load Balancer WAF configuration
@@ -5952,6 +6044,8 @@ private stackit.valkey.instance @defaults("id name state planName") {
   // Matched by planId against the engine catalog. Null when the catalog
   // does not list the plan or cannot be read.
   plan() stackit.valkey.offering.plan
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Valkey instance

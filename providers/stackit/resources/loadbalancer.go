@@ -61,6 +61,39 @@ type mqlStackitLoadBalancerInternal struct {
 	// rather than once per balancer.
 	cacheLoadBalancerSecurityGroupId string
 	cacheTargetSecurityGroupId       string
+
+	// cacheNetworkIds are the networks named in the balancer's networks
+	// list, resolved by attachedNetworks().
+	cacheNetworkIds []string
+}
+
+// lbNetworkIDs returns the distinct, non-empty network ids a load balancer
+// (network or application) is attached to, in the order the API lists them.
+// Both SDKs generate the same Network model with a GetNetworkId accessor.
+func lbNetworkIDs[T any, P interface {
+	*T
+	GetNetworkId() string
+}](networks []T) []string {
+	out := []string{}
+	seen := map[string]struct{}{}
+	for i := range networks {
+		id := P(&networks[i]).GetNetworkId()
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+// attachedNetworks resolves the networks the balancer is attached to. A
+// network that no longer exists is skipped.
+func (c *mqlStackitLoadBalancer) attachedNetworks() ([]any, error) {
+	return refsByID(c.MqlRuntime, "stackit.network", c.cacheNetworkIds)
 }
 
 func buildLoadBalancer(runtime *plugin.Runtime, lb *loadbalancer.LoadBalancer, region string) (plugin.Resource, error) {
@@ -94,6 +127,7 @@ func buildLoadBalancer(runtime *plugin.Runtime, lb *loadbalancer.LoadBalancer, r
 	if mlb, ok := res.(*mqlStackitLoadBalancer); ok {
 		mlb.rawListeners = lb.GetListeners()
 		mlb.rawTargetPools = lb.GetTargetPools()
+		mlb.cacheNetworkIds = lbNetworkIDs(lb.GetNetworks())
 		if sg, ok := lb.GetLoadBalancerSecurityGroupOk(); ok && sg != nil {
 			mlb.cacheLoadBalancerSecurityGroupId = sg.GetId()
 		}

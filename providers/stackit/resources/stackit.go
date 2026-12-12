@@ -724,3 +724,89 @@ func (r *mqlStackit) iam() (*mqlStackitIam, error) {
 	}
 	return res.(*mqlStackitIam), nil
 }
+
+// owningProject resolves the project a resource belongs to. A connection is
+// scoped to one project, so this is the connection's project, read once
+// through the root resource and shared by every resource that asks.
+func owningProject(runtime *plugin.Runtime, field *plugin.TValue[*mqlStackitProject]) (*mqlStackitProject, error) {
+	res, err := NewResource(runtime, "stackit", nil)
+	if err != nil {
+		return nil, err
+	}
+	p := res.(*mqlStackit).GetProject()
+	if p.Error != nil {
+		return nil, p.Error
+	}
+	if p.Data == nil {
+		return markNull(field)
+	}
+	return p.Data, nil
+}
+
+func (r *mqlStackitServer) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitLoadBalancer) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitSkeCluster) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitObjectStorageBucket) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitDnsZone) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitPostgresFlexInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitMongoDbFlexInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitSqlServerFlexInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitOpenSearchInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitMariaDbInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitRedisInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitRabbitMqInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitLogMeInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitValkeyInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitSecretsManagerInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitObservabilityInstance) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
+
+func (r *mqlStackitAlbLoadBalancer) project() (*mqlStackitProject, error) {
+	return owningProject(r.MqlRuntime, &r.Project)
+}
