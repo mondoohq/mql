@@ -4,6 +4,7 @@
 package shared
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -262,3 +263,71 @@ func TestManifestParserAllNamespacesResources(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Synthetic: a minimal manifest the decoder accepts; no target showed this.
+const loadManifestFilesPod = "apiVersion: v1\nkind: Pod\nmetadata: {name: p}\n"
+
+func writeManifestTree(t *testing.T, files ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, f := range files {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(loadManifestFilesPod), 0o644))
+	}
+	return root
+}
+
+func manifestPaths(t *testing.T, root string, files []ManifestFile) []string {
+	t.Helper()
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		rel, err := filepath.Rel(root, f.Path)
+		require.NoError(t, err)
+		out = append(out, filepath.ToSlash(rel))
+	}
+	return out
+}
+
+// Synthetic: dependency and tool caches that hold manifests nobody deploys
+// from this tree; no target showed this.
+func TestLoadManifestFilesSkipsDependencyDirectories(t *testing.T) {
+	root := writeManifestTree(t,
+		"app.yaml",
+		"deploy/svc.yaml",
+		".git/refs/x.yaml",
+		".terraform/modules/m/pod.yaml",
+		"node_modules/chart/pod.yaml",
+		"vendor/k8s.io/api/pod.yaml",
+	)
+
+	files, err := LoadManifestFiles(root)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"app.yaml", "deploy/svc.yaml"}, manifestPaths(t, root, files))
+}
+
+// Synthetic: a skipped name is only skipped below the path asked for; no
+// target showed this.
+func TestLoadManifestFilesReadsAnIgnoredNameWhenItIsTheRoot(t *testing.T) {
+	root := writeManifestTree(t, "vendor/pod.yaml")
+
+	files, err := LoadManifestFiles(filepath.Join(root, "vendor"))
+	require.NoError(t, err)
+	assert.Len(t, files, 1)
+}
+
+// Synthetic: a subdirectory the scanning user cannot read, such as a
+// root-owned bind mount; no target showed this.
+func TestLoadManifestFilesSkipsUnreadableSubdirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode 000 directory")
+	}
+	root := writeManifestTree(t, "a-locked/pod.yaml", "z.yaml")
+	locked := filepath.Join(root, "a-locked")
+	require.NoError(t, os.Chmod(locked, 0))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	files, err := LoadManifestFiles(root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"z.yaml"}, manifestPaths(t, root, files))
+}

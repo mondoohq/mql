@@ -510,6 +510,21 @@ func RepositoryPath(root, path string) string {
 	return filepath.ToSlash(rel)
 }
 
+// skippedManifestDirs are directory names LoadManifestFiles does not descend
+// into below the directory it was given. They hold version control data,
+// downloaded modules and dependencies, whose manifests belong to someone
+// else's project. The iac meta-target skips the same names by default
+// (providers/iac/connection.DefaultIgnore); dist and target are left out here,
+// because rendered manifests are commonly written to them.
+var skippedManifestDirs = map[string]bool{
+	".git":              true,
+	".terraform":        true,
+	".terragrunt-cache": true,
+	".venv":             true,
+	"node_modules":      true,
+	"vendor":            true,
+}
+
 // LoadManifestFiles reads a manifest file, or every Kubernetes manifest in a
 // directory, keeping each file separate so a position within it can be
 // reported against the file it was read from.
@@ -526,54 +541,73 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 
 	if fi.IsDir() {
 		yamlDecoder := yaml.NewDecodingSerializer(unstructured.UnstructuredJSONScheme)
-		filepath.WalkDir(manifestFile, func(path string, d fs.DirEntry, err error) error {
+		walkErr := filepath.WalkDir(manifestFile, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
-				return err
+				// The directory asked for must be readable. Below it, one
+				// directory the scanning user cannot read, such as a root-owned
+				// bind mount, must not hide every manifest next to it.
+				if path == manifestFile {
+					return err
+				}
+				log.Warn().Err(err).Str("path", path).Msg("skipping unreadable path while loading manifests")
+				if d != nil && d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+
+			if d.IsDir() {
+				if path != manifestFile && skippedManifestDirs[d.Name()] {
+					log.Debug().Str("path", path).Msg("ignore directory, it holds no manifests of this tree")
+					return fs.SkipDir
+				}
+				return nil
 			}
 
 			// only load yaml files for now
-			if !d.IsDir() {
-				ext := filepath.Ext(path)
-				if ext != ".yaml" && ext != ".yml" {
-					log.Debug().Str("file", path).Msg("ignore file, no .yaml or .yml ending")
-					return nil
-				}
-				// A kustomization declares a kind, so it decodes as an
-				// unstructured object and would make every Kustomize directory
-				// look like a folder of manifests -- yielding a second asset
-				// beside the kustomize one. It is build instructions, not a
-				// manifest to apply, which is also why the forge classifiers
-				// match it ahead of their YAML arm.
-				switch d.Name() {
-				case "kustomization.yaml", "kustomization.yml", "Kustomization":
-					log.Debug().Str("file", path).Msg("ignore file, a kustomization is not a manifest")
-					return nil
-				}
-				// check whether this is valid k8s yaml
-				content, err := os.ReadFile(path)
-				if err != nil {
-					log.Debug().Str("file", path).Err(err).Msg("ignore file, could not read file")
-					return nil
-				}
-				// At this point, we do not care about specific schemes, just whether the file is a valid k8s yaml
-				_, _, err = yamlDecoder.Decode(content, nil, nil)
-				if err != nil {
-					// the err contains the file content, which is not useful in the output
-					errorString := ""
-					if len(err.Error()) > 40 {
-						errorString = err.Error()[:40] + "..."
-					} else {
-						errorString = err.Error()
-					}
-					log.Debug().Str("file", path).Str("error", errorString).Msg("ignore file, no valid kubernetes yaml")
-					return nil
-				}
-				log.Debug().Str("file", path).Msg("add file to manifest loading")
-				filenames = append(filenames, path)
+			ext := filepath.Ext(path)
+			if ext != ".yaml" && ext != ".yml" {
+				log.Debug().Str("file", path).Msg("ignore file, no .yaml or .yml ending")
+				return nil
 			}
+			// A kustomization declares a kind, so it decodes as an
+			// unstructured object and would make every Kustomize directory
+			// look like a folder of manifests -- yielding a second asset
+			// beside the kustomize one. It is build instructions, not a
+			// manifest to apply, which is also why the forge classifiers
+			// match it ahead of their YAML arm.
+			switch d.Name() {
+			case "kustomization.yaml", "kustomization.yml", "Kustomization":
+				log.Debug().Str("file", path).Msg("ignore file, a kustomization is not a manifest")
+				return nil
+			}
+			// check whether this is valid k8s yaml
+			content, err := os.ReadFile(path)
+			if err != nil {
+				log.Debug().Str("file", path).Err(err).Msg("ignore file, could not read file")
+				return nil
+			}
+			// At this point, we do not care about specific schemes, just whether the file is a valid k8s yaml
+			_, _, err = yamlDecoder.Decode(content, nil, nil)
+			if err != nil {
+				// the err contains the file content, which is not useful in the output
+				errorString := ""
+				if len(err.Error()) > 40 {
+					errorString = err.Error()[:40] + "..."
+				} else {
+					errorString = err.Error()
+				}
+				log.Debug().Str("file", path).Str("error", errorString).Msg("ignore file, no valid kubernetes yaml")
+				return nil
+			}
+			log.Debug().Str("file", path).Msg("add file to manifest loading")
+			filenames = append(filenames, path)
 
 			return nil
 		})
+		if walkErr != nil {
+			return nil, walkErr
+		}
 	} else {
 		filenames = append(filenames, manifestFile)
 	}
