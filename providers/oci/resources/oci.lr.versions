@@ -326,6 +326,7 @@ oci.ai.generativeAi.endpoint.compartmentID 13.9.2
 oci.ai.generativeAi.endpoint.contentModerationEnabled 13.9.2
 oci.ai.generativeAi.endpoint.contentModerationMode 13.9.2
 oci.ai.generativeAi.endpoint.created 13.9.2
+oci.ai.generativeAi.endpoint.createdBy 14.12.2
 oci.ai.generativeAi.endpoint.dedicatedAiCluster 13.9.2
 oci.ai.generativeAi.endpoint.dedicatedAiClusterID 13.9.2
 oci.ai.generativeAi.endpoint.definedTags 13.9.2
@@ -640,6 +641,7 @@ oci.apigateway.deployment.compartment 13.12.2
 oci.apigateway.deployment.corsAllowCredentials 13.4.1
 oci.apigateway.deployment.corsAllowedOrigins 13.4.1
 oci.apigateway.deployment.created 13.4.1
+oci.apigateway.deployment.createdBy 14.12.2
 oci.apigateway.deployment.definedTags 13.4.1
 oci.apigateway.deployment.endpoint 13.4.1
 oci.apigateway.deployment.executionLogLevel 14.7.2
@@ -2683,6 +2685,7 @@ oci.identity.policies 9.0.0
 oci.identity.policy 9.0.0
 oci.identity.policy.compartment 13.12.2
 oci.identity.policy.created 9.0.0
+oci.identity.policy.createdBy 14.12.2
 oci.identity.policy.definedTags 11.1.0
 oci.identity.policy.description 9.0.0
 oci.identity.policy.freeformTags 11.1.0
@@ -2730,6 +2733,7 @@ oci.identity.user.authTokens 9.0.0
 oci.identity.user.capabilities 9.0.0
 oci.identity.user.compartment 13.12.2
 oci.identity.user.created 9.0.0
+oci.identity.user.createdBy 14.12.2
 oci.identity.user.customerSecretKeys 9.0.0
 oci.identity.user.dbCredentials 13.5.6
 oci.identity.user.dbUserName 14.7.2
@@ -2944,6 +2948,7 @@ oci.loadBalancer.loadBalancer.backendSets 13.0.6
 oci.loadBalancer.loadBalancer.certificateBundles 13.20.1
 oci.loadBalancer.loadBalancer.compartment 13.12.2
 oci.loadBalancer.loadBalancer.created 13.0.6
+oci.loadBalancer.loadBalancer.createdBy 14.12.2
 oci.loadBalancer.loadBalancer.definedTags 13.7.2
 oci.loadBalancer.loadBalancer.exposure 13.12.0
 oci.loadBalancer.loadBalancer.freeformTags 13.7.2
@@ -3464,8 +3469,10 @@ oci.network.routeTable.systemTags 13.21.1
 oci.network.routeTable.vcn 13.1.1
 oci.network.routeTables 13.1.1
 oci.network.securityList 9.0.0
+oci.network.securityList.allowsInternetIngress 14.12.2
 oci.network.securityList.compartment 13.5.5
 oci.network.securityList.created 9.0.0
+oci.network.securityList.createdBy 14.12.2
 oci.network.securityList.definedTags 11.1.0
 oci.network.securityList.egressRules 13.17.2
 oci.network.securityList.egressSecurityRules 9.0.0
@@ -3474,6 +3481,7 @@ oci.network.securityList.hasStatelessRules 13.5.5
 oci.network.securityList.id 9.0.0
 oci.network.securityList.ingressRules 13.17.2
 oci.network.securityList.ingressSecurityRules 9.0.0
+oci.network.securityList.internetIngressRules 14.12.2
 oci.network.securityList.name 9.0.0
 oci.network.securityList.region 14.7.2
 oci.network.securityList.state 9.0.0
@@ -3874,6 +3882,7 @@ oci.objectStorage.bucket.definedTags 11.1.0
 oci.objectStorage.bucket.etag 11.1.0
 oci.objectStorage.bucket.freeformTags 11.1.0
 oci.objectStorage.bucket.isBucketKeyEnabled 13.20.1
+oci.objectStorage.bucket.isPublic 14.12.2
 oci.objectStorage.bucket.isReadOnly 11.1.0
 oci.objectStorage.bucket.kmsKey 13.21.1
 oci.objectStorage.bucket.kmsKeyId 11.1.0
@@ -3949,6 +3958,7 @@ oci.oke.cluster.appliedSecurityAttributes 13.18.2
 oci.oke.cluster.availableKubernetesUpgrades 13.0.6
 oci.oke.cluster.compartment 13.12.2
 oci.oke.cluster.created 13.0.6
+oci.oke.cluster.createdBy 14.12.2
 oci.oke.cluster.createdByUser 13.20.1
 oci.oke.cluster.definedTags 13.7.2
 oci.oke.cluster.endpointSecurityGroups 13.20.1
@@ -3989,6 +3999,7 @@ oci.oke.cluster.systemTags 13.12.2
 oci.oke.cluster.timeCredentialExpiration 13.20.1
 oci.oke.cluster.timeUpdated 13.20.1
 oci.oke.cluster.type 13.0.6
+oci.oke.cluster.updatedByUser 14.12.2
 oci.oke.cluster.vcn 13.0.6
 oci.oke.clusters 13.0.6
 oci.oke.nodePool 13.0.6
@@ -4248,6 +4259,7 @@ oci.redis.cluster.clusterMode 13.5.1
 oci.redis.cluster.clusterRole 13.21.1
 oci.redis.cluster.compartment 13.12.2
 oci.redis.cluster.created 13.5.1
+oci.redis.cluster.createdBy 14.12.2
 oci.redis.cluster.definedTags 13.5.1
 oci.redis.cluster.discoveryEndpointIpAddress 13.5.1
 oci.redis.cluster.discoveryFqdn 13.5.1
@@ -4259,6 +4271,7 @@ oci.redis.cluster.name 13.5.1
 oci.redis.cluster.networkSecurityGroups 13.5.1
 oci.redis.cluster.nodeCount 13.5.1
 oci.redis.cluster.nodeMemoryInGBs 13.5.1
+oci.redis.cluster.nodes 14.12.2
 oci.redis.cluster.primaryCluster 13.21.1
 oci.redis.cluster.primaryEndpointIpAddress 13.5.1
 oci.redis.cluster.primaryFqdn 13.5.1
@@ -4419,6 +4432,7 @@ oci.streaming.streamPool.subnet 13.17.2
 oci.streaming.streamPools 13.17.2
 oci.streaming.streams 13.17.2
 oci.tenancy 9.0.0
+oci.tenancy.created 14.12.2
 oci.tenancy.definedTags 13.18.1
 oci.tenancy.description 9.0.0
 oci.tenancy.freeformTags 13.18.1
@@ -4426,11 +4440,13 @@ oci.tenancy.homeRegion 14.7.2
 oci.tenancy.id 9.0.0
 oci.tenancy.name 9.0.0
 oci.tenancy.retentionPeriod 9.0.0
+oci.tenancy.rootCompartment 14.12.2
 oci.tenancy.tagDefaults 14.3.2
 oci.vault 13.0.6
 oci.vault.secret 13.0.6
 oci.vault.secret.compartment 13.6.2
 oci.vault.secret.created 13.0.6
+oci.vault.secret.createdBy 14.12.2
 oci.vault.secret.currentVersionNumber 14.7.2
 oci.vault.secret.definedTags 13.7.2
 oci.vault.secret.description 13.0.6

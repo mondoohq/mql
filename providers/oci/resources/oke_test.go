@@ -8,6 +8,7 @@ import (
 
 	"github.com/oracle/oci-go-sdk/v65/containerengine"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestOkeSupportedKubernetesVersions(t *testing.T) {
@@ -32,4 +33,16 @@ func TestOkeSupportedVersionsEntry(t *testing.T) {
 	assert.Same(t, first, okeSupportedVersionsEntry("1/us-ashburn-1"))
 	assert.NotSame(t, first, okeSupportedVersionsEntry("1/us-phoenix-1"))
 	assert.NotSame(t, first, okeSupportedVersionsEntry("2/us-ashburn-1"))
+}
+
+func TestOciIdentityUserByOCIDNonUser(t *testing.T) {
+	// Synthetic: principals OKE records that are not IAM users. Each must leave
+	// the field null without resolving anything.
+	for _, ocid := range []string{"", "ocid1.instance.oc1.iad.example", "ocid1.dynamicgroup.oc1..example"} {
+		var field plugin.TValue[*mqlOciIdentityUser]
+		got, err := ociIdentityUserByOCID(nil, ocid, &field)
+		assert.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, field.IsNull(), ocid)
+	}
 }

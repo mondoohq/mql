@@ -55,3 +55,11 @@ func TestGetBucketsForRegionAsksForTags(t *testing.T) {
 	assert.Contains(t, queries[0], "fields=tags", "without fields=tags ListBuckets returns no tags and every bucket fails a tag filter")
 	assert.Contains(t, queries[0], "compartmentId=ocid1.compartment..c1", "the compartment asked about is the one passed in")
 }
+
+func TestOciBucketAccessIsPublic(t *testing.T) {
+	// Synthetic: the three documented PublicAccessType values plus an unset one.
+	assert.False(t, ociBucketAccessIsPublic(objectstorage.BucketPublicAccessTypeNopublicaccess))
+	assert.True(t, ociBucketAccessIsPublic(objectstorage.BucketPublicAccessTypeObjectread))
+	assert.True(t, ociBucketAccessIsPublic(objectstorage.BucketPublicAccessTypeObjectreadwithoutlist), "objects are still readable without the listing")
+	assert.False(t, ociBucketAccessIsPublic(""))
+}

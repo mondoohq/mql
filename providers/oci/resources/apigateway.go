@@ -945,3 +945,8 @@ func (r *ociApiRoute) addHTTPBackend(b apigateway.HttpBackend) {
 		*r.IsSslVerifyDisabled = true
 	}
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciApigatewayDeployment) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}

@@ -172,10 +172,11 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 					}
 				}
 
-				var createdByUserID string
+				var createdByUserID, updatedByUserID string
 				var timeUpdated, timeCredentialExpiration *time.Time
 				if md := cluster.Metadata; md != nil {
 					createdByUserID = stringValue(md.CreatedByUserId)
+					updatedByUserID = stringValue(md.UpdatedByUserId)
 					if md.TimeUpdated != nil {
 						timeUpdated = &md.TimeUpdated.Time
 					}
@@ -228,6 +229,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				mqlCluster.cacheEndpointNsgIDs = endpointNsgIDs
 				mqlCluster.cacheImagePolicyKeyIDs = imagePolicyKeyIDs
 				mqlCluster.cacheCreatedByUserID = createdByUserID
+				mqlCluster.cacheUpdatedByUserID = updatedByUserID
 				res = append(res, mqlCluster)
 			}
 
@@ -246,6 +248,7 @@ type mqlOciOkeClusterInternal struct {
 	cacheEndpointNsgIDs     []string
 	cacheImagePolicyKeyIDs  []string
 	cacheCreatedByUserID    string
+	cacheUpdatedByUserID    string
 }
 
 func (o *mqlOciOkeCluster) serviceLbSubnets() ([]any, error) {
@@ -275,12 +278,24 @@ func (o *mqlOciOkeCluster) imagePolicyKmsKeys() ([]any, error) {
 }
 
 func (o *mqlOciOkeCluster) createdByUser() (*mqlOciIdentityUser, error) {
-	if !strings.HasPrefix(o.cacheCreatedByUserID, "ocid1.user.") {
-		o.CreatedByUser.State = plugin.StateIsSet | plugin.StateIsNull
+	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheCreatedByUserID, &o.CreatedByUser)
+}
+
+func (o *mqlOciOkeCluster) updatedByUser() (*mqlOciIdentityUser, error) {
+	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheUpdatedByUserID, &o.UpdatedByUser)
+}
+
+// ociIdentityUserByOCID resolves a principal OCID recorded on a resource to the
+// IAM user it names. Any other principal (an instance or resource principal, a
+// federated identity, or none at all) leaves the field null, since only a user
+// OCID resolves to an oci.identity.user.
+func ociIdentityUserByOCID(runtime *plugin.Runtime, ocid string, field *plugin.TValue[*mqlOciIdentityUser]) (*mqlOciIdentityUser, error) {
+	if !strings.HasPrefix(ocid, "ocid1.user.") {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	res, err := NewResource(o.MqlRuntime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(o.cacheCreatedByUserID),
+	res, err := NewResource(runtime, "oci.identity.user", map[string]*llx.RawData{
+		"id": llx.StringData(ocid),
 	})
 	if err != nil {
 		return nil, err
@@ -685,4 +700,9 @@ func (o *mqlOciOkeCluster) exposure() (*mqlOciNetworkExposure, error) {
 	return ociSubnetEndpointExposure(o.MqlRuntime,
 		"oci.oke.cluster/"+o.Id.Data+"/exposure",
 		public.Data, subnet.Data, nsgs.Data, attributes)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciOkeCluster) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

@@ -366,3 +366,42 @@ func (o *mqlOciTenancy) homeRegion() (*mqlOciRegion, error) {
 	}
 	return resolveOciRegionByKey(o.MqlRuntime, stringValue(tenancy.HomeRegionKey), &o.HomeRegion)
 }
+
+// rootCompartment resolves the compartment whose OCID is the tenancy OCID.
+func (o *mqlOciTenancy) rootCompartment() (*mqlOciCompartment, error) {
+	if o.Id.Data == "" {
+		o.RootCompartment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(o.MqlRuntime, "oci.compartment", map[string]*llx.RawData{
+		"id": llx.StringData(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOciCompartment), nil
+}
+
+// created reads the root compartment's creation time. The tenancy record has
+// no timestamp of its own, and OCI creates the root compartment with the
+// tenancy. The compartment is read directly rather than through
+// rootCompartment so that a refused read surfaces as an error instead of a
+// null.
+func (o *mqlOciTenancy) created() (*time.Time, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	client, err := conn.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetCompartment(context.Background(), identity.GetCompartmentRequest{
+		CompartmentId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.TimeCreated == nil {
+		o.Created.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return &resp.TimeCreated.Time, nil
+}

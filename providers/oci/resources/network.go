@@ -1459,3 +1459,26 @@ func (o *mqlOciNetworkSecurityList) subnets() ([]any, error) {
 	}
 	return res, nil
 }
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciNetworkSecurityList) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// internetIngressRules returns the ingress rules of this security list that
+// open a port to the internet, judged across this list's rules only.
+func (o *mqlOciNetworkSecurityList) internetIngressRules() ([]any, error) {
+	rules := o.GetIngressRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	return ociOpenIngressRules(rules.Data)
+}
+
+func (o *mqlOciNetworkSecurityList) allowsInternetIngress() (bool, error) {
+	open := o.GetInternetIngressRules()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	return len(open.Data) > 0, nil
+}

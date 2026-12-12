@@ -1931,6 +1931,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.tenancy.homeRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciTenancy).GetHomeRegion()).ToDataRes(types.Resource("oci.region"))
 	},
+	"oci.tenancy.rootCompartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetRootCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.tenancy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetCreated()).ToDataRes(types.Time)
+	},
 	"oci.tenancy.retentionPeriod": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciTenancy).GetRetentionPeriod()).ToDataRes(types.Time)
 	},
@@ -2714,6 +2720,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.user.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.identity.user.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityUser).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.identity.user.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetState()).ToDataRes(types.String)
 	},
@@ -2884,6 +2893,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.policy.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.identity.policy.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityPolicy).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.identity.policy.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetState()).ToDataRes(types.String)
@@ -3932,6 +3944,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.securityList.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.network.securityList.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.network.securityList.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetState()).ToDataRes(types.String)
 	},
@@ -3946,6 +3961,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.network.securityList.egressRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetEgressRules()).ToDataRes(types.Array(types.Resource("oci.network.securityRule")))
+	},
+	"oci.network.securityList.internetIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetInternetIngressRules()).ToDataRes(types.Array(types.Resource("oci.network.securityRule")))
+	},
+	"oci.network.securityList.allowsInternetIngress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetAllowsInternetIngress()).ToDataRes(types.Bool)
 	},
 	"oci.network.securityList.hasStatelessRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetHasStatelessRules()).ToDataRes(types.Bool)
@@ -4957,6 +4978,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.objectStorage.bucket.publicAccessType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetPublicAccessType()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucket).GetIsPublic()).ToDataRes(types.Bool)
 	},
 	"oci.objectStorage.bucket.storageTier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetStorageTier()).ToDataRes(types.String)
@@ -6638,6 +6662,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.vault.secret.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.vault.secret.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.vault.secret.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -6781,6 +6808,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.loadBalancer.loadBalancer.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.loadBalancer.loadBalancer.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.loadBalancer.loadBalancer.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -8627,6 +8657,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.cluster.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetTimeUpdated()).ToDataRes(types.Time)
 	},
+	"oci.oke.cluster.updatedByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetUpdatedByUser()).ToDataRes(types.Resource("oci.identity.user"))
+	},
 	"oci.oke.cluster.timeCredentialExpiration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetTimeCredentialExpiration()).ToDataRes(types.Time)
 	},
@@ -8638,6 +8671,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.oke.cluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.oke.cluster.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.oke.cluster.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -10127,6 +10163,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.apigateway.deployment.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.apigateway.deployment.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.apigateway.deployment.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetTimeUpdated()).ToDataRes(types.Time)
 	},
@@ -10421,6 +10460,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.redis.cluster.discoveryEndpointIpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetDiscoveryEndpointIpAddress()).ToDataRes(types.String)
 	},
+	"oci.redis.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetNodes()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.redis.cluster.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetState()).ToDataRes(types.String)
 	},
@@ -10429,6 +10471,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.redis.cluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.redis.cluster.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.redis.cluster.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetTimeUpdated()).ToDataRes(types.Time)
@@ -12631,6 +12676,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.generativeAi.endpoint.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.endpoint.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiEndpoint).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.ai.generativeAi.endpoint.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetTimeUpdated()).ToDataRes(types.Time)
@@ -15214,6 +15262,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciTenancy).HomeRegion, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
 		return
 	},
+	"oci.tenancy.rootCompartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).RootCompartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.tenancy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"oci.tenancy.retentionPeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciTenancy).RetentionPeriod, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -16326,6 +16382,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityUser).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.identity.user.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityUser).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.identity.user.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityUser).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -16576,6 +16636,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.policy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.policy.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityPolicy).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.identity.policy.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18074,6 +18138,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkSecurityList).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.network.securityList.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.network.securityList.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -18092,6 +18160,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.network.securityList.egressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).EgressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.securityList.internetIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).InternetIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.securityList.allowsInternetIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).AllowsInternetIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.network.securityList.hasStatelessRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19556,6 +19632,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.objectStorage.bucket.publicAccessType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciObjectStorageBucket).PublicAccessType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucket).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.objectStorage.bucket.storageTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21978,6 +22058,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciVaultSecret).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.vault.secret.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.vault.secret.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciVaultSecret).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -22184,6 +22268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.loadBalancer.loadBalancer.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerLoadBalancer).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.loadBalancer.loadBalancer.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24898,6 +24986,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeCluster).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.oke.cluster.updatedByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).UpdatedByUser, ok = plugin.RawToTValue[*mqlOciIdentityUser](v.Value, v.Error)
+		return
+	},
 	"oci.oke.cluster.timeCredentialExpiration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).TimeCredentialExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -24912,6 +25004,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.oke.cluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.oke.cluster.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27038,6 +27134,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciApigatewayDeployment).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.apigateway.deployment.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.apigateway.deployment.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayDeployment).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -27462,6 +27562,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciRedisCluster).DiscoveryEndpointIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.redis.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -27472,6 +27576,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.redis.cluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.redis.cluster.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30632,6 +30740,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.generativeAi.endpoint.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiEndpoint).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.endpoint.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiEndpoint).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.ai.generativeAi.endpoint.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34425,6 +34537,8 @@ type mqlOciTenancy struct {
 	Name            plugin.TValue[string]
 	Description     plugin.TValue[string]
 	HomeRegion      plugin.TValue[*mqlOciRegion]
+	RootCompartment plugin.TValue[*mqlOciCompartment]
+	Created         plugin.TValue[*time.Time]
 	RetentionPeriod plugin.TValue[*time.Time]
 	FreeformTags    plugin.TValue[map[string]any]
 	DefinedTags     plugin.TValue[map[string]any]
@@ -34493,6 +34607,28 @@ func (c *mqlOciTenancy) GetHomeRegion() *plugin.TValue[*mqlOciRegion] {
 		}
 
 		return c.homeRegion()
+	})
+}
+
+func (c *mqlOciTenancy) GetRootCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.RootCompartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.tenancy", c.__id, "rootCompartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.rootCompartment()
+	})
+}
+
+func (c *mqlOciTenancy) GetCreated() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Created, func() (*time.Time, error) {
+		return c.created()
 	})
 }
 
@@ -36952,6 +37088,7 @@ type mqlOciIdentityUser struct {
 	Name                    plugin.TValue[string]
 	Description             plugin.TValue[string]
 	Created                 plugin.TValue[*time.Time]
+	CreatedBy               plugin.TValue[string]
 	State                   plugin.TValue[string]
 	MfaActivated            plugin.TValue[bool]
 	Email                   plugin.TValue[string]
@@ -37043,6 +37180,12 @@ func (c *mqlOciIdentityUser) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlOciIdentityUser) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciIdentityUser) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciIdentityUser) GetState() *plugin.TValue[string] {
@@ -37669,6 +37812,7 @@ type mqlOciIdentityPolicy struct {
 	Name             plugin.TValue[string]
 	Description      plugin.TValue[string]
 	Created          plugin.TValue[*time.Time]
+	CreatedBy        plugin.TValue[string]
 	State            plugin.TValue[string]
 	InactiveStatus   plugin.TValue[int64]
 	Statements       plugin.TValue[[]any]
@@ -37745,6 +37889,12 @@ func (c *mqlOciIdentityPolicy) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlOciIdentityPolicy) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciIdentityPolicy) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciIdentityPolicy) GetState() *plugin.TValue[string] {
@@ -41717,22 +41867,25 @@ type mqlOciNetworkSecurityList struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciNetworkSecurityListInternal
-	Id                   plugin.TValue[string]
-	Compartment          plugin.TValue[*mqlOciCompartment]
-	Region               plugin.TValue[*mqlOciRegion]
-	Name                 plugin.TValue[string]
-	Created              plugin.TValue[*time.Time]
-	State                plugin.TValue[string]
-	EgressSecurityRules  plugin.TValue[[]any]
-	IngressSecurityRules plugin.TValue[[]any]
-	IngressRules         plugin.TValue[[]any]
-	EgressRules          plugin.TValue[[]any]
-	HasStatelessRules    plugin.TValue[bool]
-	Vcn                  plugin.TValue[*mqlOciNetworkVcn]
-	Subnets              plugin.TValue[[]any]
-	FreeformTags         plugin.TValue[map[string]any]
-	DefinedTags          plugin.TValue[map[string]any]
-	SystemTags           plugin.TValue[map[string]any]
+	Id                    plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	Region                plugin.TValue[*mqlOciRegion]
+	Name                  plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	CreatedBy             plugin.TValue[string]
+	State                 plugin.TValue[string]
+	EgressSecurityRules   plugin.TValue[[]any]
+	IngressSecurityRules  plugin.TValue[[]any]
+	IngressRules          plugin.TValue[[]any]
+	EgressRules           plugin.TValue[[]any]
+	InternetIngressRules  plugin.TValue[[]any]
+	AllowsInternetIngress plugin.TValue[bool]
+	HasStatelessRules     plugin.TValue[bool]
+	Vcn                   plugin.TValue[*mqlOciNetworkVcn]
+	Subnets               plugin.TValue[[]any]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
+	SystemTags            plugin.TValue[map[string]any]
 }
 
 // createOciNetworkSecurityList creates a new instance of this resource
@@ -41816,6 +41969,12 @@ func (c *mqlOciNetworkSecurityList) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
 
+func (c *mqlOciNetworkSecurityList) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
+}
+
 func (c *mqlOciNetworkSecurityList) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -41834,6 +41993,28 @@ func (c *mqlOciNetworkSecurityList) GetIngressRules() *plugin.TValue[[]any] {
 
 func (c *mqlOciNetworkSecurityList) GetEgressRules() *plugin.TValue[[]any] {
 	return &c.EgressRules
+}
+
+func (c *mqlOciNetworkSecurityList) GetInternetIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InternetIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.securityList", c.__id, "internetIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.internetIngressRules()
+	})
+}
+
+func (c *mqlOciNetworkSecurityList) GetAllowsInternetIngress() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsInternetIngress, func() (bool, error) {
+		return c.allowsInternetIngress()
+	})
 }
 
 func (c *mqlOciNetworkSecurityList) GetHasStatelessRules() *plugin.TValue[bool] {
@@ -45596,6 +45777,7 @@ type mqlOciObjectStorageBucket struct {
 	CreatedBy                 plugin.TValue[string]
 	CreatedByUser             plugin.TValue[*mqlOciIdentityUser]
 	PublicAccessType          plugin.TValue[string]
+	IsPublic                  plugin.TValue[bool]
 	StorageTier               plugin.TValue[string]
 	AutoTiering               plugin.TValue[string]
 	Versioning                plugin.TValue[string]
@@ -45725,6 +45907,12 @@ func (c *mqlOciObjectStorageBucket) GetCreatedByUser() *plugin.TValue[*mqlOciIde
 func (c *mqlOciObjectStorageBucket) GetPublicAccessType() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PublicAccessType, func() (string, error) {
 		return c.publicAccessType()
+	})
+}
+
+func (c *mqlOciObjectStorageBucket) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
 	})
 }
 
@@ -51583,6 +51771,7 @@ type mqlOciVaultSecret struct {
 	IsReuseBlockedOnDeletedVersions   plugin.TValue[bool]
 	SecretVersions                    plugin.TValue[[]any]
 	Created                           plugin.TValue[*time.Time]
+	CreatedBy                         plugin.TValue[string]
 	FreeformTags                      plugin.TValue[map[string]any]
 	DefinedTags                       plugin.TValue[map[string]any]
 	SystemTags                        plugin.TValue[map[string]any]
@@ -51867,6 +52056,12 @@ func (c *mqlOciVaultSecret) GetSecretVersions() *plugin.TValue[[]any] {
 
 func (c *mqlOciVaultSecret) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciVaultSecret) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciVaultSecret) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -52162,6 +52357,7 @@ type mqlOciLoadBalancerLoadBalancer struct {
 	CertificateBundles        plugin.TValue[[]any]
 	RuleSets                  plugin.TValue[[]any]
 	Created                   plugin.TValue[*time.Time]
+	CreatedBy                 plugin.TValue[string]
 	FreeformTags              plugin.TValue[map[string]any]
 	DefinedTags               plugin.TValue[map[string]any]
 	SystemTags                plugin.TValue[map[string]any]
@@ -52494,6 +52690,12 @@ func (c *mqlOciLoadBalancerLoadBalancer) GetRuleSets() *plugin.TValue[[]any] {
 
 func (c *mqlOciLoadBalancerLoadBalancer) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciLoadBalancerLoadBalancer) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -59412,10 +59614,12 @@ type mqlOciOkeCluster struct {
 	LifecycleDetails               plugin.TValue[string]
 	CreatedByUser                  plugin.TValue[*mqlOciIdentityUser]
 	TimeUpdated                    plugin.TValue[*time.Time]
+	UpdatedByUser                  plugin.TValue[*mqlOciIdentityUser]
 	TimeCredentialExpiration       plugin.TValue[*time.Time]
 	NodePools                      plugin.TValue[[]any]
 	Addons                         plugin.TValue[[]any]
 	Created                        plugin.TValue[*time.Time]
+	CreatedBy                      plugin.TValue[string]
 	FreeformTags                   plugin.TValue[map[string]any]
 	DefinedTags                    plugin.TValue[map[string]any]
 	SystemTags                     plugin.TValue[map[string]any]
@@ -59732,6 +59936,22 @@ func (c *mqlOciOkeCluster) GetTimeUpdated() *plugin.TValue[*time.Time] {
 	return &c.TimeUpdated
 }
 
+func (c *mqlOciOkeCluster) GetUpdatedByUser() *plugin.TValue[*mqlOciIdentityUser] {
+	return plugin.GetOrCompute[*mqlOciIdentityUser](&c.UpdatedByUser, func() (*mqlOciIdentityUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "updatedByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityUser), nil
+			}
+		}
+
+		return c.updatedByUser()
+	})
+}
+
 func (c *mqlOciOkeCluster) GetTimeCredentialExpiration() *plugin.TValue[*time.Time] {
 	return &c.TimeCredentialExpiration
 }
@@ -59770,6 +59990,12 @@ func (c *mqlOciOkeCluster) GetAddons() *plugin.TValue[[]any] {
 
 func (c *mqlOciOkeCluster) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciOkeCluster) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciOkeCluster) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -64829,6 +65055,7 @@ type mqlOciApigatewayDeployment struct {
 	HasDynamicAuthentication          plugin.TValue[bool]
 	Routes                            plugin.TValue[[]any]
 	Created                           plugin.TValue[*time.Time]
+	CreatedBy                         plugin.TValue[string]
 	TimeUpdated                       plugin.TValue[*time.Time]
 	FreeformTags                      plugin.TValue[map[string]any]
 	DefinedTags                       plugin.TValue[map[string]any]
@@ -65050,6 +65277,12 @@ func (c *mqlOciApigatewayDeployment) GetRoutes() *plugin.TValue[[]any] {
 
 func (c *mqlOciApigatewayDeployment) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciApigatewayDeployment) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciApigatewayDeployment) GetTimeUpdated() *plugin.TValue[*time.Time] {
@@ -65952,9 +66185,11 @@ type mqlOciRedisCluster struct {
 	ReplicasEndpointIpAddress  plugin.TValue[string]
 	DiscoveryFqdn              plugin.TValue[string]
 	DiscoveryEndpointIpAddress plugin.TValue[string]
+	Nodes                      plugin.TValue[[]any]
 	State                      plugin.TValue[string]
 	LifecycleDetails           plugin.TValue[string]
 	Created                    plugin.TValue[*time.Time]
+	CreatedBy                  plugin.TValue[string]
 	TimeUpdated                plugin.TValue[*time.Time]
 	FreeformTags               plugin.TValue[map[string]any]
 	DefinedTags                plugin.TValue[map[string]any]
@@ -66182,6 +66417,12 @@ func (c *mqlOciRedisCluster) GetDiscoveryEndpointIpAddress() *plugin.TValue[stri
 	return &c.DiscoveryEndpointIpAddress
 }
 
+func (c *mqlOciRedisCluster) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		return c.nodes()
+	})
+}
+
 func (c *mqlOciRedisCluster) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -66192,6 +66433,12 @@ func (c *mqlOciRedisCluster) GetLifecycleDetails() *plugin.TValue[string] {
 
 func (c *mqlOciRedisCluster) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciRedisCluster) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciRedisCluster) GetTimeUpdated() *plugin.TValue[*time.Time] {
@@ -73859,6 +74106,7 @@ type mqlOciAiGenerativeAiEndpoint struct {
 	State                         plugin.TValue[string]
 	LifecycleDetails              plugin.TValue[string]
 	Created                       plugin.TValue[*time.Time]
+	CreatedBy                     plugin.TValue[string]
 	TimeUpdated                   plugin.TValue[*time.Time]
 	FreeformTags                  plugin.TValue[map[string]any]
 	DefinedTags                   plugin.TValue[map[string]any]
@@ -74044,6 +74292,12 @@ func (c *mqlOciAiGenerativeAiEndpoint) GetLifecycleDetails() *plugin.TValue[stri
 
 func (c *mqlOciAiGenerativeAiEndpoint) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiEndpoint) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciAiGenerativeAiEndpoint) GetTimeUpdated() *plugin.TValue[*time.Time] {
