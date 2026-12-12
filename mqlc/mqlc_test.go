@@ -558,6 +558,30 @@ func TestCompiler_Assignment(t *testing.T) {
 	})
 }
 
+// An assignment with anything but a bare name on the left is rejected
+// instead of silently assigning to the leading identifier (#1227).
+func TestCompiler_AssignmentToExpression(t *testing.T) {
+	for _, s := range []string{
+		"service('org.apache.httpd').enabled = false",
+		"mondoo.version = '1'",
+		"users.list = []",
+		"a.b = 1",
+		"mondoo { version } = 1",
+	} {
+		t.Run(s, func(t *testing.T) {
+			_, err := mqlc.Compile(s, nil, conf)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "only to a variable name; use == to compare")
+		})
+	}
+
+	t.Run("a comparison is still a comparison", func(t *testing.T) {
+		compileT(t, "mondoo.version == '1'", func(res *llx.CodeBundle) {
+			require.Len(t, res.CodeV2.Entrypoints(), 1)
+		})
+	})
+}
+
 // A variable that holds a resource, or a list of resources, is not a result of
 // its own: it is neither expanded into its default fields nor an entrypoint.
 func TestCompiler_ResourceAssignment(t *testing.T) {
