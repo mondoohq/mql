@@ -58,3 +58,21 @@ func classifyChartSource(rawPath string, opts map[string]string) ChartSource {
 		return ChartSource{Type: SourceLocal}
 	}
 }
+
+// RemoteChartLocation names where a fetched chart comes from, for asset
+// identity: the OCI reference, the archive URL, or the repository URL with
+// the chart name, each without credentials, query string or fragment. It is
+// "" for a chart on disk or in a git repository. The requested version is
+// left out, so each version of a chart is the same asset.
+func RemoteChartLocation(rawPath string, opts map[string]string) string {
+	switch src := classifyChartSource(rawPath, opts); src.Type {
+	case SourceOCI:
+		return src.OCIReference
+	case SourceURL:
+		return RedactLocation(rawPath)
+	case SourceRepository:
+		return strings.TrimSuffix(src.RepositoryURL, "/") + "/" + rawPath
+	default:
+		return ""
+	}
+}

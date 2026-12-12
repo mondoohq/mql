@@ -4,6 +4,8 @@
 package provider
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/helm/connection"
 )
 
 func newTestService(path string) (*Service, *plugin.ConnectRes) {
@@ -435,9 +438,11 @@ func TestHelmNoTemplates(t *testing.T) {
 	assert.Empty(t, resourcesResp.Data.Array)
 }
 
-func TestHelmRequiredValuesGraceful(t *testing.T) {
-	// Charts that use `required` fail rendering with default values.
-	// resources() should return empty (not error), matching templates() behavior.
+// A chart whose render fails (here a `required` value that is not set) must
+// not answer its rendered fields with an empty list: a policy over the
+// resources would then pass with nothing checked. Every rendered field
+// returns the render error, while the chart's static fields still work.
+func TestHelmRenderFailureIsAnError(t *testing.T) {
 	srv, resp := newTestService("../testdata/required-values")
 
 	helmResp := getData(t, srv, resp.Id, "helm", "", "")
@@ -445,15 +450,25 @@ func TestHelmRequiredValuesGraceful(t *testing.T) {
 	chartsResp := getData(t, srv, resp.Id, "helm", helmID, "charts")
 	chartID := string(chartsResp.Data.Array[0].Value)
 
-	// resources should gracefully return empty, not error
-	resourcesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "resources")
-	assert.Empty(t, resourcesResp.Data.Array)
+	for _, field := range []string{"resources", "images", "hooks", "notes"} {
+		res, err := srv.GetData(&plugin.DataReq{
+			Connection: resp.Id,
+			Resource:   "helm.chart",
+			ResourceId: chartID,
+			Field:      field,
+		})
+		require.NoError(t, err)
+		assert.Contains(t, res.Error, "clusterName is required", field)
+	}
 
-	// templates should still work (raw content available, rendered may be empty)
+	// The values were coalesced before the render failed, so they are known.
+	valuesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "renderedValues")
+	assert.Contains(t, string(valuesResp.Data.Value), "clusterName")
+
+	// The raw templates stay readable.
 	templatesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "templates")
 	require.GreaterOrEqual(t, len(templatesResp.Data.Array), 1)
 
-	// chart metadata should still be fine
 	nameResp := getData(t, srv, resp.Id, "helm.chart", chartID, "name")
 	assert.Equal(t, "required-values", string(nameResp.Data.Value))
 }
@@ -473,4 +488,59 @@ func TestHelmNoValues(t *testing.T) {
 	// Templates should still render (with no values substituted)
 	templatesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "templates")
 	require.GreaterOrEqual(t, len(templatesResp.Data.Array), 1)
+}
+
+// Synthetic: remote chart references; no target showed this. A fetched chart
+// is identified by where it came from, independent of the directory the scan
+// runs in, and the same chart name in two repositories is two assets.
+func TestDetect_RemoteChartIdentity(t *testing.T) {
+	conn, err := connection.NewHelmConnection(0, &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{"path": copyOutOfCheckout(t, "../testdata/mychart")},
+	}}}, &inventory.Config{})
+	require.NoError(t, err)
+
+	detectID := func(t *testing.T, opts map[string]string) string {
+		t.Helper()
+		asset := &inventory.Asset{Connections: []*inventory.Config{{Type: DefaultConnectionType, Options: opts}}}
+		require.NoError(t, Init().detect(asset, conn))
+		assert.Equal(t, asset.Id, asset.PlatformIds[0])
+		return asset.Id
+	}
+
+	cases := map[string]map[string]string{
+		"oci":    {"path": "oci://ghcr.io/acme/charts/redis"},
+		"url":    {"path": "https://charts.example.com/redis-1.0.0.tgz"},
+		"repo a": {"path": "redis", "repo": "https://a.example.com/charts"},
+		"repo b": {"path": "redis", "repo": "https://b.example.com/charts"},
+	}
+	first := map[string]string{}
+	t.Chdir(t.TempDir())
+	for name, opts := range cases {
+		first[name] = detectID(t, opts)
+	}
+	t.Chdir(t.TempDir())
+	seen := map[string]string{}
+	for name, opts := range cases {
+		id := detectID(t, opts)
+		assert.Equal(t, first[name], id, "%s: the id must not depend on the working directory", name)
+		if other, dup := seen[id]; dup {
+			t.Errorf("%s and %s share the id %s", name, other, id)
+		}
+		seen[id] = name
+	}
+
+	// Credentials and a version don't change the identity.
+	assert.Equal(t, first["repo a"], detectID(t, map[string]string{"path": "redis", "repo": "https://user:pw@a.example.com/charts/", "version": "1.2.3"}))
+}
+
+// Synthetic: a local path keeps the id it always had, the hash of its
+// absolute path; no target showed this.
+func TestDetect_LocalChartIdentityUnchanged(t *testing.T) {
+	dir := copyOutOfCheckout(t, "../testdata/mychart")
+	t.Chdir(filepath.Dir(dir))
+	_, resp := newTestService(filepath.Base(dir))
+	abs, err := filepath.Abs(filepath.Base(dir))
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte(abs))
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/helm/hash/"+hex.EncodeToString(sum[:]), resp.Asset.Id)
 }

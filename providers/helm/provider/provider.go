@@ -218,6 +218,20 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.HelmConnection
 	}
 
 	projectPath, ok := asset.Connections[0].Options["path"]
+	// A chart fetched from a registry, a URL or a repository is identified by
+	// where it was fetched from. The path is not a file on disk, so it must
+	// not be made absolute against the working directory.
+	if loc := connection.RemoteChartLocation(projectPath, asset.Connections[0].Options); ok && loc != "" {
+		h := sha256.Sum256([]byte(loc))
+		platformID := "//platformid.api.mondoo.app/runtime/helm/hash/" + hex.EncodeToString(h[:])
+		asset.Id = platformID
+		asset.Connections[0].PlatformId = platformID
+		asset.PlatformIds = []string{platformID}
+		if asset.Name == "" {
+			asset.Name = "Helm Chart " + parseNameFromPath(projectPath)
+		}
+		return nil
+	}
 	if ok {
 		absPath, err := filepath.Abs(projectPath)
 		if err != nil {

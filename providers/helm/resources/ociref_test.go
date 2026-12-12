@@ -130,3 +130,22 @@ func TestDependencySourceClassification(t *testing.T) {
 			byName[name].RegistryRef.State, "%s registryRef state", name)
 	}
 }
+
+// Synthetic: version strings; no target showed this.
+func TestIsConcreteVersion(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.2.3":         true,
+		"0.1.0-next":    true,
+		"1.0.0-linux":   true,
+		"1.0.0+x86":     true,
+		"1.x":           false,
+		"1.2.X":         false,
+		"*":             false,
+		"^1.2.0":        false,
+		"~1.2":          false,
+		">=1.0, <2.0":   false,
+		"1.0.0 - 2.0.0": false,
+	} {
+		assert.Equal(t, want, isConcreteVersion(v), v)
+	}
+}

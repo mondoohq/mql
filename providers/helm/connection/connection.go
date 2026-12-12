@@ -44,6 +44,7 @@ type HelmConnection struct {
 	path       string
 	charts     []LoadedChart
 	renderOpts RenderOptions
+	userValues map[string]any
 	closer     func()
 	// cloneRoot is the directory a git connection cloned into, "" for a
 	// path the user gave.
@@ -73,6 +74,14 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 
 	cc := asset.Connections[0]
 	conn.renderOpts = parseRenderOptions(cc.Options)
+	// Read the values files and parse the --set overrides once, up front: a
+	// missing file or a malformed override fails the connection instead of
+	// every rendered field later.
+	userValues, err := MergeValues(conn.renderOpts)
+	if err != nil {
+		return nil, err
+	}
+	conn.userValues = userValues
 
 	// When discovered from a git repository (e.g. by the GitHub provider) the
 	// asset carries the repo URL plus a repo-relative path to the chart
@@ -152,6 +161,12 @@ func (c *HelmConnection) Asset() *inventory.Asset {
 // layer's __id collision-free across same-name charts.
 func (c *HelmConnection) Charts() []LoadedChart {
 	return c.charts
+}
+
+// UserValues returns the merged -f/--set overrides the charts render with.
+// The map is shared: callers must copy it before changing it.
+func (c *HelmConnection) UserValues() map[string]any {
+	return c.userValues
 }
 
 func (c *HelmConnection) Path() string {

@@ -31,7 +31,8 @@ helm.renderOptions @defaults("releaseName namespace") {
   // Release name the charts render with
   //
   // From --release-name. Empty when not set, in which case each chart
-  // renders with its own name as the release name, as `helm template` does.
+  // renders with its own name as the release name. (`helm template` uses
+  // "release-name" instead.)
   releaseName string
   // Namespace the charts render into
   //
@@ -124,10 +125,19 @@ private helm.chart @defaults("name version") {
   // The chart's bundled values.yaml coalesced with any --values files and
   // --set overrides supplied on the connection (exactly the values Helm
   // used to produce resources and the templates' rendered output). With
-  // no overrides this is the chart's default values. Contrast with
-  // values, which is always the bundled values.yaml verbatim.
+  // no overrides this is the chart's default values. A subchart reports the
+  // values its parent renders it with, including the globals, and is empty
+  // when its parent disables it. Contrast with values, which is always the
+  // bundled values.yaml verbatim. An error when the values can't be
+  // computed, for example when they break values.schema.json.
   renderedValues() dict
   // All Kubernetes resources across all templates (rendered with values)
+  //
+  // Includes the resources of the enabled subcharts, each rendered as part
+  // of its parent the way `helm template` renders it. The items of a List
+  // object are listed one by one. An error, not an empty list, when the
+  // chart fails to render (a `required` value that is not set, a `fail`
+  // call, a values.schema.json violation).
   resources() []helm.resource
   // Files in the chart
   files() []helm.file
@@ -136,14 +146,16 @@ private helm.chart @defaults("name version") {
   // The chart's templates/NOTES.txt rendered with the effective values, or
   // empty when the chart ships no NOTES.txt. This is the post-install
   // message Helm prints to operators; auditing it catches secrets or
-  // instructions accidentally emitted on install.
+  // instructions accidentally emitted on install. An error when the chart
+  // fails to render.
   notes() string
   // Custom Resource Definitions shipped in crds/
   //
-  // Each CustomResourceDefinition under the chart's crds/ directory, parsed
-  // as a helm.resource with isCRD true. Helm installs these before
-  // templates render and never templates them, so they are not part of
-  // resources(); query them here to audit the CRDs a chart introduces.
+  // Each CustomResourceDefinition under the crds/ directory of the chart and
+  // of its enabled subcharts, parsed as a helm.resource with isCRD true.
+  // Helm installs these before templates render and never templates them,
+  // so they are not part of resources; query them here to audit the CRDs a
+  // chart introduces.
   crds() []helm.resource
   // Parsed values.schema.json
   //
@@ -157,7 +169,8 @@ private helm.chart @defaults("name version") {
   // Rendered resources carrying a helm.sh/hook annotation (pre-install,
   // post-upgrade, test, and so on). These run outside the normal resource
   // lifecycle; surfacing them separately lets policy audit hook workloads
-  // (often privileged jobs) without scanning every rendered resource.
+  // (often privileged jobs) without scanning every rendered resource. An
+  // error when the chart fails to render.
   hooks() []helm.resource
   // Resolved dependency lock
   //
@@ -256,7 +269,8 @@ private helm.chart @defaults("name version") {
   // listed once, in the order of resources, for example
   // `helm.charts { images }`. Read from the rendered workloads (see
   // helm.resource.images), so a disabled dependency contributes no images.
-  // Empty when the chart renders no workload.
+  // Empty when the chart renders no workload, an error when it fails to
+  // render.
   images() []string
 }
 
@@ -571,12 +585,15 @@ private helm.chart.lintMessage @defaults("severity message") {
 // fingerprint. The signature's public-key algorithm, hash algorithm, packet
 // version and creation time inventory the chart signing key, for example
 // to find charts signed with RSA or with SHA-1 that need re-signing with a
-// post-quantum algorithm. Verification is offline: the digest is recomputed
-// locally and the issuer is read from the signature packet, so no keyring
-// and no registry round-trip are involved. Selected from a chart via
-// `helm.chart.provenance`.
+// post-quantum algorithm. The signature is not verified: no keyring is
+// consulted, so these fields describe what the .prov claims, not that a
+// trusted key signed it. Selected from a chart via `helm.chart.provenance`.
 private helm.chart.provenanceRecord @defaults("signed digestMatches keyId") {
   // Whether the provenance carries a PGP signature block
+  //
+  // True when a signature block is present. The signature is not verified
+  // against any key, so true does not mean the chart was signed by a
+  // trusted key or that the signature is valid.
   signed bool
   // Digest the provenance attests for the chart archive
   //
@@ -585,10 +602,12 @@ private helm.chart.provenanceRecord @defaults("signed digestMatches keyId") {
   digest string
   // Whether the fetched archive matches the attested digest
   //
-  // True when the sha256 of the archive actually fetched equals digest. The
-  // hash is recomputed locally (no registry round-trip and no keyring), so a
-  // false value flags a tampered or stale provenance file. False when digest
-  // is empty or the archive couldn't be hashed.
+  // True when the sha256 of the archive actually fetched equals digest, the
+  // value recorded in the .prov. The signature over that value is not
+  // verified, so true shows the archive matches the .prov, not that the
+  // .prov is authentic: whoever can replace the archive can replace the
+  // .prov too. A false value flags a tampered or stale provenance file.
+  // False when digest is empty or the archive couldn't be hashed.
   digestMatches bool
   // Key ID that produced the signature
   //

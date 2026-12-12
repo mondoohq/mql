@@ -80,7 +80,9 @@ var helmStubFuncs = template.FuncMap{
 }
 
 type mqlHelmTemplateInternal struct {
-	chartName       string
+	// renderKey is the template's key in the root chart's render output,
+	// "<chart path>/templates/<file>".
+	renderKey       string
 	chartID         string // __id of the owning chart
 	rawContent      string
 	renderedContent string
@@ -94,8 +96,9 @@ type mqlHelmTemplateInternal struct {
 
 // newMqlHelmTemplate materializes a chart template. chartID is the owning
 // chart's __id, so same-named charts at different paths (and a subchart
-// rendered on its own) keep their own templates and rendered content.
-func newMqlHelmTemplate(runtime *plugin.Runtime, chartID string, chartName string, t *chart.File, renderedContent string, renderErr error) (*mqlHelmTemplate, error) {
+// reached through different parents) keep their own templates and rendered
+// content.
+func newMqlHelmTemplate(runtime *plugin.Runtime, chartID string, renderKey string, t *chart.File, renderedContent string, renderErr error) (*mqlHelmTemplate, error) {
 	rawContent := string(t.Data)
 
 	res, err := CreateResource(runtime, "helm.template", map[string]*llx.RawData{
@@ -108,7 +111,7 @@ func newMqlHelmTemplate(runtime *plugin.Runtime, chartID string, chartName strin
 		return nil, err
 	}
 	mqlT := res.(*mqlHelmTemplate)
-	mqlT.chartName = chartName
+	mqlT.renderKey = renderKey
 	mqlT.chartID = chartID
 	mqlT.rawContent = rawContent
 	mqlT.renderedContent = renderedContent
@@ -132,11 +135,11 @@ func (t *mqlHelmTemplate) resources() ([]any, error) {
 	if t.renderErr != nil {
 		return nil, t.renderErr
 	}
-	if t.renderedContent == "" {
+	// NOTES.txt is text Helm prints after an install, not a manifest.
+	if t.renderedContent == "" || strings.HasSuffix(t.Name.Data, notesFileSuffix) {
 		return []any{}, nil
 	}
-	templateKey := t.chartName + "/" + t.Name.Data
-	resources, err := parseK8sResources(t.MqlRuntime, t.chartID, templateKey, t.renderedContent, false)
+	resources, err := parseK8sResources(t.MqlRuntime, t.chartID, t.renderKey, t.renderedContent, false)
 	if err != nil {
 		return nil, err
 	}
@@ -157,9 +160,36 @@ func (t *mqlHelmTemplate) directives() ([]any, error) {
 	return extractDirectives(t.MqlRuntime, t.__id, t.rawContent)
 }
 
-// lookupCallRE matches a call to the Helm `lookup` function inside a
-// template action, used as the fallback when the AST parser fails.
-var lookupCallRE = regexp.MustCompile(`(^|[\s(|])lookup\s`)
+// lookupCallRE matches a call to the Helm `lookup` function in the text of
+// one template action, used as the fallback when the AST parser fails.
+var lookupCallRE = regexp.MustCompile(`(^|[\s(|])lookup\b`)
+
+// actionLookupFallback reports whether any template action ({{ ... }}) in
+// raw calls `lookup`. Text outside the actions, such as a YAML comment, and
+// template comments are ignored.
+func actionLookupFallback(raw string) bool {
+	rest := raw
+	for {
+		start := strings.Index(rest, "{{")
+		if start == -1 {
+			return false
+		}
+		rest = rest[start+2:]
+		end := findClosingDelim(rest)
+		if end == -1 {
+			return false
+		}
+		action := strings.TrimSpace(strings.TrimPrefix(rest[:end], "-"))
+		action = strings.TrimSpace(strings.TrimSuffix(action, "-"))
+		rest = rest[end+2:]
+		if strings.HasPrefix(action, "/*") {
+			continue
+		}
+		if lookupCallRE.MatchString(action) {
+			return true
+		}
+	}
+}
 
 // templateUsesLookup reports whether a template calls the `lookup`
 // function, which queries a live cluster at render time. Static analysis
@@ -168,7 +198,7 @@ var lookupCallRE = regexp.MustCompile(`(^|[\s(|])lookup\s`)
 func templateUsesLookup(name, raw string) bool {
 	tmpl, err := template.New(name).Funcs(helmStubFuncs).Parse(raw)
 	if err != nil {
-		return lookupCallRE.MatchString(raw)
+		return actionLookupFallback(raw)
 	}
 	for _, t := range tmpl.Templates() {
 		if t.Tree == nil || t.Tree.Root == nil {
@@ -194,6 +224,8 @@ func nodeUsesLookup(node parse.Node) bool {
 		}
 	case *parse.ActionNode:
 		return pipeUsesLookup(n.Pipe)
+	case *parse.TemplateNode:
+		return pipeUsesLookup(n.Pipe)
 	case *parse.IfNode:
 		return pipeUsesLookup(n.Pipe) || nodeUsesLookup(n.List) || nodeUsesLookup(n.ElseList)
 	case *parse.RangeNode:
@@ -209,35 +241,65 @@ func pipeUsesLookup(pipe *parse.PipeNode) bool {
 		return false
 	}
 	for _, cmd := range pipe.Cmds {
-		for _, arg := range cmd.Args {
-			if id, ok := arg.(*parse.IdentifierNode); ok && id.Ident == "lookup" {
-				return true
-			}
-			if p, ok := arg.(*parse.PipeNode); ok && pipeUsesLookup(p) {
-				return true
-			}
+		if slices.ContainsFunc(cmd.Args, argUsesLookup) {
+			return true
 		}
 	}
 	return false
 }
 
+// argUsesLookup reports whether a command argument is, or contains, a call
+// to `lookup`: the identifier itself, a parenthesized pipeline, or a field
+// chain on one such as `(lookup "v1" "Secret" "ns" "name").data`.
+func argUsesLookup(arg parse.Node) bool {
+	switch a := arg.(type) {
+	case *parse.IdentifierNode:
+		return a.Ident == "lookup"
+	case *parse.PipeNode:
+		return pipeUsesLookup(a)
+	case *parse.ChainNode:
+		return argUsesLookup(a.Node)
+	}
+	return false
+}
+
 // extractDirectives parses Go template directives from raw template content.
-func extractDirectives(runtime *plugin.Runtime, templateName string, rawContent string) ([]any, error) {
+// templateID is the owning template's __id; every directive id starts with
+// it, so the same template or `define` name in two charts doesn't share
+// cached directives.
+func extractDirectives(runtime *plugin.Runtime, templateID string, rawContent string) ([]any, error) {
 	var mqlDirectives []any
 
 	// Use the Go template parser with Helm/Sprig stub functions so the
 	// AST parser succeeds on most real-world charts.
-	tmpl, err := template.New(templateName).Funcs(helmStubFuncs).Parse(rawContent)
+	tmpl, err := template.New(templateID).Funcs(helmStubFuncs).Parse(rawContent)
 	if err != nil {
 		// If parsing still fails, fall back to regex-like extraction
-		return extractDirectivesFallback(runtime, templateName, rawContent)
+		return extractDirectivesFallback(runtime, templateID, rawContent)
 	}
 
-	for _, t := range tmpl.Templates() {
+	// Templates() is a map: walk the file's own body first, then each
+	// `define` in name order, so directives come back in the same order on
+	// every scan.
+	templates := tmpl.Templates()
+	slices.SortFunc(templates, func(a, b *template.Template) int {
+		switch {
+		case a.Name() == templateID:
+			return -1
+		case b.Name() == templateID:
+			return 1
+		}
+		return strings.Compare(a.Name(), b.Name())
+	})
+	for _, t := range templates {
 		if t.Tree == nil || t.Tree.Root == nil {
 			continue
 		}
-		walkNodes(runtime, t.Name(), t.Tree.Root, &mqlDirectives)
+		idPrefix := templateID
+		if t.Name() != templateID {
+			idPrefix += "#" + t.Name()
+		}
+		walkNodes(runtime, idPrefix, t.Root, &mqlDirectives)
 	}
 
 	return mqlDirectives, nil

@@ -102,7 +102,9 @@ func initHelmTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		if loaded.Chart.Metadata == nil || !chartHasTemplate(loaded.Chart.Templates, name) {
 			continue
 		}
-		mqlChart, err := newMqlHelmChart(runtime, loaded.Chart, loaded.Path, nil)
+		// Built exactly as helm.charts builds it: the chart shares its __id
+		// with that list, so the source fields must be the same.
+		mqlChart, err := newTopLevelMqlHelmChart(runtime, loaded)
 		if err != nil {
 			return nil, nil, err
 		}

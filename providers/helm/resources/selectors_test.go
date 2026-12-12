@@ -193,6 +193,12 @@ func TestInitHelmTemplateRenderedIndependentOfOrder(t *testing.T) {
 	initFirst := viaInit(t, rt2)
 	chartSecond := viaChart(t, rt2)
 
+	// The chart the init built is the one helm.charts returns, with its
+	// source fields set rather than null.
+	charts, err := (&mqlHelm{MqlRuntime: rt2}).charts()
+	require.NoError(t, err)
+	assert.Equal(t, "local", charts[0].(*mqlHelmChart).SourceType.Data)
+
 	assert.Contains(t, chartFirst, "kind: Deployment")
 	assert.Equal(t, chartFirst, initSecond)
 	assert.Equal(t, chartFirst, chartAgain)
