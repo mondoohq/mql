@@ -32,6 +32,13 @@ type mqlDigitaloceanInternal struct {
 	projectIndex     map[string]*mqlDigitaloceanProject
 	projectIndexErr  error
 
+	// projectByURN maps the URN of every resource assigned to a project
+	// (do:<type>:<id>) to that project, for resources whose own API does
+	// not report the project they belong to.
+	projectByURNOnce sync.Once
+	projectByURN     map[string]*mqlDigitaloceanProject
+	projectByURNErr  error
+
 	databaseIndexOnce sync.Once
 	databaseIndex     map[string]*mqlDigitaloceanDatabase
 	databaseIndexErr  error

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestAddressesCoverInternet(t *testing.T) {
@@ -360,4 +362,61 @@ func TestStrictDenySources(t *testing.T) {
 		"10.1.2.3/0", "::ffff:0.0.0.0/96", "fe80::1%eth0", "bogus", "",
 	})
 	assert.Equal(t, []string{"0.0.0.0/0", "::/0", "203.0.113.7", "0.0.0.0"}, got)
+}
+
+// Synthetic: firewall ingress rules covering an allow overridden by a deny on
+// the same firewall, an allow open to the internet, and an allow limited to a
+// private range; no live account showed this.
+func TestFirewallOpenIngressRules(t *testing.T) {
+	mk := func(action, protocol, ports string, addresses ...string) *mqlDigitaloceanFirewallIngressRule {
+		src := make([]any, len(addresses))
+		for i, a := range addresses {
+			src[i] = a
+		}
+		return &mqlDigitaloceanFirewallIngressRule{
+			Action:          plugin.TValue[string]{Data: action, State: plugin.StateIsSet},
+			Protocol:        plugin.TValue[string]{Data: protocol, State: plugin.StateIsSet},
+			Ports:           plugin.TValue[string]{Data: ports, State: plugin.StateIsSet},
+			SourceAddresses: plugin.TValue[[]any]{Data: src, State: plugin.StateIsSet},
+		}
+	}
+	sshAllow := mk("allow", "tcp", "22", "0.0.0.0/0", "::/0")
+	sshDeny := mk("deny", "tcp", "22", "0.0.0.0/0", "::/0")
+	https := mk("allow", "tcp", "443", "0.0.0.0/0")
+	private := mk("allow", "tcp", "80", "10.0.0.0/8")
+
+	fw := &mqlDigitaloceanFirewall{
+		IngressRules: plugin.TValue[[]any]{Data: []any{sshAllow, sshDeny, https, private}, State: plugin.StateIsSet},
+	}
+	open, err := fw.openIngressRules()
+	require.NoError(t, err)
+	assert.Equal(t, []any{https}, open)
+
+	empty := &mqlDigitaloceanFirewall{IngressRules: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}}
+	open, err = empty.openIngressRules()
+	require.NoError(t, err)
+	assert.Empty(t, open)
+}
+
+// Synthetic: namespaces holding public, key-protected and no functions; no
+// live account showed this.
+func TestFunctionNamespaceIsPublic(t *testing.T) {
+	action := func(public bool) *mqlDigitaloceanFunctionAction {
+		return &mqlDigitaloceanFunctionAction{IsPublic: plugin.TValue[bool]{Data: public, State: plugin.StateIsSet}}
+	}
+	ns := func(actions ...any) *mqlDigitaloceanFunctionNamespace {
+		return &mqlDigitaloceanFunctionNamespace{Functions: plugin.TValue[[]any]{Data: actions, State: plugin.StateIsSet}}
+	}
+
+	got, err := ns(action(false), action(true)).isPublic()
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	got, err = ns(action(false), action(false)).isPublic()
+	require.NoError(t, err)
+	assert.False(t, got)
+
+	got, err = ns().isPublic()
+	require.NoError(t, err)
+	assert.False(t, got)
 }

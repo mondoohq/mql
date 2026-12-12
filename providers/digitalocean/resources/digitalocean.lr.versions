@@ -270,6 +270,8 @@ digitalocean.app.id 13.0.1
 digitalocean.app.inProgressDeployment 13.15.2
 digitalocean.app.instances 13.10.2
 digitalocean.app.isPublic 13.14.5
+digitalocean.app.lastDeploymentActiveAt 14.12.1
+digitalocean.app.lastDeploymentCreatedAt 14.12.1
 digitalocean.app.liveDomain 13.6.2
 digitalocean.app.liveUrl 13.0.1
 digitalocean.app.liveUrlBase 13.15.2
@@ -289,6 +291,7 @@ digitalocean.app.logDestinations 13.15.3
 digitalocean.app.maintenanceArchived 14.11.2
 digitalocean.app.maintenanceEnabled 14.11.2
 digitalocean.app.name 13.0.1
+digitalocean.app.ownerUuid 14.12.1
 digitalocean.app.pinnedDeployment 13.15.2
 digitalocean.app.project 13.6.2
 digitalocean.app.projectId 13.6.2
@@ -571,6 +574,7 @@ digitalocean.droplet.name 13.0.1
 digitalocean.droplet.nextBackupWindowEnd 13.6.2
 digitalocean.droplet.nextBackupWindowStart 13.6.2
 digitalocean.droplet.privateIpv4 13.0.1
+digitalocean.droplet.project 14.12.1
 digitalocean.droplet.publicIpv4 13.0.1
 digitalocean.droplet.publicIpv6 13.1.7
 digitalocean.droplet.region 13.0.1
@@ -652,6 +656,7 @@ digitalocean.firewall.ingressRule.sourceLoadBalancers 13.5.2
 digitalocean.firewall.ingressRule.sourceTags 13.5.2
 digitalocean.firewall.ingressRules 13.5.2
 digitalocean.firewall.name 13.0.1
+digitalocean.firewall.openIngressRules 14.12.1
 digitalocean.firewall.pendingChange 13.15.2
 digitalocean.firewall.pendingChange.droplet 13.15.2
 digitalocean.firewall.pendingChange.removing 13.15.2
@@ -688,6 +693,7 @@ digitalocean.function.namespace.accessKeys 13.10.2
 digitalocean.function.namespace.apiHost 13.1.7
 digitalocean.function.namespace.createdAt 13.1.7
 digitalocean.function.namespace.functions 13.10.2
+digitalocean.function.namespace.isPublic 14.12.1
 digitalocean.function.namespace.label 13.1.7
 digitalocean.function.namespace.namespace 13.1.7
 digitalocean.function.namespace.region 13.1.7
@@ -721,8 +727,10 @@ digitalocean.gradientai.agent.chatbot 13.4.2
 digitalocean.gradientai.agent.childAgents 13.4.2
 digitalocean.gradientai.agent.conversationLogsEnabled 13.4.2
 digitalocean.gradientai.agent.createdAt 13.4.2
+digitalocean.gradientai.agent.deploymentCreatedAt 14.12.1
 digitalocean.gradientai.agent.deploymentName 13.4.2
 digitalocean.gradientai.agent.deploymentStatus 13.4.2
+digitalocean.gradientai.agent.deploymentUpdatedAt 14.12.1
 digitalocean.gradientai.agent.deploymentUrl 13.4.2
 digitalocean.gradientai.agent.deploymentUuid 13.4.2
 digitalocean.gradientai.agent.deploymentVisibility 13.4.2
@@ -799,6 +807,8 @@ digitalocean.gradientai.agent.versionHash 13.4.2
 digitalocean.gradientai.agent.versions 13.4.2
 digitalocean.gradientai.agent.vpc 13.4.2
 digitalocean.gradientai.agent.vpcEgressIps 13.4.2
+digitalocean.gradientai.agent.workspaceName 14.12.1
+digitalocean.gradientai.agent.workspaceUuid 14.12.1
 digitalocean.gradientai.agents 13.4.2
 digitalocean.gradientai.anthropicApiKey 13.4.2
 digitalocean.gradientai.anthropicApiKey.agents 13.4.2
@@ -1113,6 +1123,7 @@ digitalocean.kubernetes.cluster.nodePools 13.0.1
 digitalocean.kubernetes.cluster.nvidiaGpuDevicePluginEnabled 13.6.2
 digitalocean.kubernetes.cluster.nvidiaGpuDraDriverEnabled 14.11.2
 digitalocean.kubernetes.cluster.p2pOciRegistryEnabled 13.13.1
+digitalocean.kubernetes.cluster.project 14.12.1
 digitalocean.kubernetes.cluster.rdmaSharedDevicePluginEnabled 13.6.2
 digitalocean.kubernetes.cluster.region 13.0.1
 digitalocean.kubernetes.cluster.registryEnabled 13.6.2
@@ -1513,17 +1524,20 @@ digitalocean.snapshots 13.1.7
 digitalocean.spacesBucket 13.2.1
 digitalocean.spacesBucket.aclGrants 13.2.1
 digitalocean.spacesBucket.authenticatedReadAcl 13.2.1
+digitalocean.spacesBucket.cdnEndpoints 14.12.1
 digitalocean.spacesBucket.corsRules 13.2.1
 digitalocean.spacesBucket.createdAt 13.2.1
 digitalocean.spacesBucket.encryptionAlgorithm 13.2.1
 digitalocean.spacesBucket.encryptionEnabled 13.2.1
 digitalocean.spacesBucket.encryptionKmsKeyId 13.2.1
+digitalocean.spacesBucket.endpoint 14.12.1
 digitalocean.spacesBucket.hasWildcardPolicy 13.14.5
 digitalocean.spacesBucket.isPublic 13.14.5
 digitalocean.spacesBucket.lifecycleRules 13.2.1
 digitalocean.spacesBucket.mfaDeleteEnabled 13.2.1
 digitalocean.spacesBucket.name 13.2.1
 digitalocean.spacesBucket.policy 13.2.1
+digitalocean.spacesBucket.project 14.12.1
 digitalocean.spacesBucket.publicAccessBlocked 13.2.1
 digitalocean.spacesBucket.publicReadAcl 13.2.1
 digitalocean.spacesBucket.publicWriteAcl 13.2.1
