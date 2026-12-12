@@ -232,7 +232,7 @@ frontend http_override
 `))
 	require.NoError(t, err)
 
-	proxies := haproxySiteProxies(cfg, nil)
+	proxies := haproxySiteProxies(cfg, "", nil)
 	var ports []int64
 	for _, p := range proxies {
 		ports = append(ports, p.endpoints[0].port)
@@ -303,7 +303,7 @@ func TestParseHaproxyBindAddress(t *testing.T) {
 // Synthetic: no target showed these. A bind's TLS comes from its ssl
 // parameter, or from QUIC; certificates go only with TLS listeners.
 func TestHaproxyBindEndpoints(t *testing.T) {
-	eps := haproxyBindEndpoints([]string{":80,quic4@:443,unix@/run/x.sock", "crt", "site.pem"}, "/etc/ssl/private")
+	eps := haproxyBindEndpoints([]string{":80,quic4@:443,unix@/run/x.sock", "crt", "site.pem"}, "/etc/ssl/private", "/")
 	require.Len(t, eps, 2)
 	assert.Equal(t, int64(80), eps[0].port)
 	assert.False(t, eps[0].tls)
@@ -456,9 +456,9 @@ func TestHaproxyBindCertSpecs(t *testing.T) {
 		{path: "/opt/lb/certs/sites"},
 		{path: "/etc/haproxy/crt-list.txt", list: true},
 		{path: "/opt/lb/certs/fallback.pem", isDefault: true},
-	}, haproxyBindCertSpecs([]string{"ssl", "crt", "default.pem", "crt", "sites/", "alpn", "h2", "crt-list", "/etc/haproxy/crt-list.txt", "default-crt", "fallback.pem", "crt", "@store/site"}, "/opt/lb/certs"))
-	assert.Equal(t, []haproxyCertSpec{{path: "site.pem"}}, haproxyBindCertSpecs([]string{"crt", "site.pem"}, ""))
-	assert.Empty(t, haproxyBindCertSpecs([]string{"ssl", "crt"}, ""))
+	}, haproxyBindCertSpecs([]string{"ssl", "crt", "default.pem", "crt", "sites/", "alpn", "h2", "crt-list", "/etc/haproxy/crt-list.txt", "default-crt", "fallback.pem", "crt", "@store/site"}, "/opt/lb/certs", "/"))
+	assert.Equal(t, []haproxyCertSpec{{path: "site.pem"}}, haproxyBindCertSpecs([]string{"crt", "site.pem"}, "", ""))
+	assert.Empty(t, haproxyBindCertSpecs([]string{"ssl", "crt"}, "", ""))
 }
 
 // Measured: the crt-list of the measured host, haproxy 3.0.11, 2026-12-03.
@@ -475,7 +475,7 @@ sites/shop.pem [alpn h2] shop.example.com www.shop.example.com
 sites/wild-apps.pem
 
 wild.pem [alpn h2 ssl-min-ver TLSv1.2] *.Example.org !secret.example.org
-`), "/opt/lb/certs"))
+`), "/opt/lb/certs", "/"))
 }
 
 // Synthetic: haproxy's documented rule for the files of a crt directory.

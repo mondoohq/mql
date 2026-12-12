@@ -89,7 +89,7 @@ func haproxyWebsites(runtime *plugin.Runtime) ([]websiteEntry, error) {
 
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
-	proxies := haproxySiteProxies(conf.cfg, afs.ReadFile)
+	proxies := haproxySiteProxies(conf.cfg, conf.launchDir, afs.ReadFile)
 	// The certificates are read when a site's certificates are asked for,
 	// from the connection's filesystem.
 	for i := range proxies {
@@ -145,15 +145,17 @@ func haproxyWebsiteEntries(proxies []haproxySiteProxy) []websiteEntry {
 // configuration. A section counts as HTTP by its own mode or, without one, by
 // the mode of the defaults section it inherits from; haproxy's own default is
 // tcp. A disabled section serves nothing and is left out. readFile reads the
-// pattern and map files ACLs and use_backend rules name.
-func haproxySiteProxies(cfg *haproxy.Config, readFile func(string) ([]byte, error)) []haproxySiteProxy {
+// pattern and map files ACLs and use_backend rules name. startDir is the
+// directory haproxy started in, "" when not known.
+func haproxySiteProxies(cfg *haproxy.Config, startDir string, readFile func(string) ([]byte, error)) []haproxySiteProxy {
 	if cfg == nil {
 		return nil
 	}
 	crtBase := ""
 	for _, sec := range cfg.Sections {
 		if sec.Type == "global" {
-			if v := haproxy.FindLast(sec.Directives, "crt-base"); v != "" {
+			// haproxy refuses a second crt-base; the first is in effect.
+			if v := haproxy.FindFirst(sec.Directives, "crt-base"); v != "" && crtBase == "" {
 				crtBase = v
 			}
 		}
@@ -188,7 +190,7 @@ func haproxySiteProxies(cfg *haproxy.Config, readFile func(string) ([]byte, erro
 			if d.Name != "bind" {
 				continue
 			}
-			for _, ep := range haproxyBindEndpoints(d.Args, crtBase) {
+			for _, ep := range haproxyBindEndpoints(d.Args, crtBase, haproxyLineDir(startDir, d.Dir)) {
 				i := slices.IndexFunc(p.endpoints, func(e haproxySiteEndpoint) bool {
 					return e.address == ep.address && e.port == ep.port
 				})
@@ -259,15 +261,15 @@ func haproxyDefaultsSetting(defaults []haproxy.Section, from, name string) strin
 // port it names, a range opening each port of it. A QUIC address (quic4@,
 // quic6@) is HTTP/3, always over TLS. Unix sockets, inherited file
 // descriptors and plain UDP are left out: nothing reaches them as a website.
-func haproxyBindEndpoints(args []string, crtBase string) []haproxySiteEndpoint {
+func haproxyBindEndpoints(args []string, crtBase, dir string) []haproxySiteEndpoint {
 	if len(args) == 0 {
 		return nil
 	}
 	params := args[1:]
 	tls := slices.Contains(params, "ssl")
 	var certs *haproxyListenerCerts
-	if specs := haproxyBindCertSpecs(params, crtBase); len(specs) > 0 {
-		certs = &haproxyListenerCerts{specs: specs, crtBase: crtBase}
+	if specs := haproxyBindCertSpecs(params, crtBase, dir); len(specs) > 0 {
+		certs = &haproxyListenerCerts{specs: specs, crtBase: crtBase, dir: dir}
 	}
 
 	var eps []haproxySiteEndpoint
@@ -779,9 +781,9 @@ type haproxyCertSpec struct {
 }
 
 // haproxyBindCertSpecs reads the crt, crt-list and default-crt arguments of a
-// bind line, in order, each relative path resolved against crt-base. A
-// reference to a crt-store entry (`@store/name`) is left out.
-func haproxyBindCertSpecs(params []string, crtBase string) []haproxyCertSpec {
+// bind line, in order, each relative path resolved against crt-base, then
+// dir. A reference to a crt-store entry (`@store/name`) is left out.
+func haproxyBindCertSpecs(params []string, crtBase, dir string) []haproxyCertSpec {
 	var specs []haproxyCertSpec
 	for i := 0; i+1 < len(params); i++ {
 		spec := haproxyCertSpec{}
@@ -798,19 +800,28 @@ func haproxyBindCertSpecs(params []string, crtBase string) []haproxyCertSpec {
 		if strings.HasPrefix(params[i], "@") {
 			continue
 		}
-		spec.path = haproxyCertPath(params[i], crtBase)
+		spec.path = haproxyCertPath(params[i], crtBase, dir)
 		specs = append(specs, spec)
 	}
 	return specs
 }
 
 // haproxyCertPath resolves a certificate path the way haproxy does: a
-// relative one against crt-base when the global section sets it.
-func haproxyCertPath(p, crtBase string) string {
-	if path.IsAbs(p) || crtBase == "" {
+// relative one is prefixed with base (crt-base or ca-base) when the global
+// section sets it, and what is still relative opens in dir, the directory
+// haproxy is in when it reads the line (see haproxyLineDir). An empty dir
+// leaves it relative.
+func haproxyCertPath(p, base, dir string) string {
+	if path.IsAbs(p) {
 		return p
 	}
-	return path.Join(crtBase, p)
+	if base != "" {
+		p = path.Join(base, p)
+	}
+	if dir == "" || path.IsAbs(p) {
+		return p
+	}
+	return path.Join(dir, p)
 }
 
 // haproxyCrtListEntry is one line of a crt-list file.
@@ -823,8 +834,9 @@ type haproxyCrtListEntry struct {
 // parseHaproxyCrtList reads a crt-list file: one `<crtfile> [[<sslbindconf>
 // ...]] [[!]<snifilter> ...]` per line, blank lines and `#` comments
 // skipped. The filters are the server names the certificate is presented
-// for, a `!` one a name it is not presented for.
-func parseHaproxyCrtList(content []byte, crtBase string) []haproxyCrtListEntry {
+// for, a `!` one a name it is not presented for. Certificate paths resolve
+// like those of the bind line that names the list.
+func parseHaproxyCrtList(content []byte, crtBase, dir string) []haproxyCrtListEntry {
 	var entries []haproxyCrtListEntry
 	sc := bufio.NewScanner(bytes.NewReader(content))
 	for sc.Scan() {
@@ -833,7 +845,7 @@ func parseHaproxyCrtList(content []byte, crtBase string) []haproxyCrtListEntry {
 			continue
 		}
 		fields := strings.Fields(line)
-		e := haproxyCrtListEntry{path: haproxyCertPath(fields[0], crtBase)}
+		e := haproxyCrtListEntry{path: haproxyCertPath(fields[0], crtBase, dir)}
 		rest := fields[1:]
 		if len(rest) > 0 && strings.HasPrefix(rest[0], "[") {
 			end := slices.IndexFunc(rest, func(f string) bool { return strings.HasSuffix(f, "]") })
@@ -871,6 +883,7 @@ func haproxyCertDirFile(name string) bool {
 type haproxyListenerCerts struct {
 	specs   []haproxyCertSpec
 	crtBase string
+	dir     string
 	runtime *plugin.Runtime
 	afs     *afero.Afero
 
@@ -924,7 +937,7 @@ func (l *haproxyListenerCerts) loadSpec(spec haproxyCertSpec) error {
 		if err != nil {
 			return certificateReadError(err)
 		}
-		for _, e := range parseHaproxyCrtList(data, l.crtBase) {
+		for _, e := range parseHaproxyCrtList(data, l.crtBase, l.dir) {
 			if err := add(e.path, e.names, e.excluded); err != nil {
 				return err
 			}

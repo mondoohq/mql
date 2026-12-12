@@ -6768,6 +6768,8 @@ private haproxy.config.bind @defaults("address port ssl") {
 // ca-file, sni, alpn), the health check tuning (inter/rise/fall/observe),
 // connection limits, and persistence hooks. Useful for confirming that
 // upstream connections are encrypted, verified, and actively health-checked.
+// A `server-template` line makes one server per number of its range, named
+// with the template prefix and the number (`web1`, `web2`), as haproxy does.
 private haproxy.config.server @defaults("name address port check ssl") {
   // Server name
   name string

@@ -86,6 +86,10 @@ type SystemdService struct {
 	// ExecStart is the last effective ExecStart= command line, with
 	// systemd's `-@:+!` prefixes removed.
 	ExecStart string
+	// WorkingDirectory is the WorkingDirectory= path, with a leading `-`
+	// (ignore when missing) removed. Empty when unset, where a system
+	// service starts in /.
+	WorkingDirectory string
 }
 
 // ParseSystemdService merges a unit file and its drop-ins (in the order
@@ -127,6 +131,8 @@ func ParseSystemdService(contents ...string) SystemdService {
 				svc.EnvironmentFiles = append(svc.EnvironmentFiles, strings.TrimPrefix(v, "-"))
 			case "ExecStart":
 				svc.ExecStart = strings.TrimLeft(v, "-@:+!")
+			case "WorkingDirectory":
+				svc.WorkingDirectory = strings.TrimPrefix(v, "-")
 			}
 		}
 	}
