@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/iac/connection"
@@ -97,11 +98,25 @@ func Walk(tree Tree, sel Selection, opts Options, root *inventory.Asset, prober 
 	// sharing an asset rather than emitting it twice.
 	byPlatformID := map[string]*inventory.Asset{}
 
+	// probed is every (opt-in, target) already offered, so a target reached
+	// twice -- the root under --discover all and again because a root file
+	// matched -- is probed once and recorded once.
+	type probeKey struct {
+		optIn  int
+		target string
+	}
+	probed := map[probeKey]bool{}
+
 	probe := func(c candidate) {
 		optIn := sel.OptIns[c.optIn]
 		if isStoppedBelow(stopped[c.optIn], c.site) {
 			return
 		}
+		k := probeKey{optIn: c.optIn, target: c.target}
+		if probed[k] {
+			return
+		}
+		probed[k] = true
 
 		child := childAsset(optIn, tree.Root, c.target)
 		// Set before the probe, so a provider that would read a config at its
@@ -146,16 +161,26 @@ func Walk(tree Tree, sel Selection, opts Options, root *inventory.Asset, prober 
 		}
 	}
 
+	cands := candidates(files, sel.OptIns)
+
 	if sel.All {
+		// The files that matched at the root go with the root's probe, so the
+		// detection is the same one plain matching would have recorded.
+		rootFiles := map[int][]string{}
+		for _, c := range cands {
+			if c.target == "" {
+				rootFiles[c.optIn] = c.files
+			}
+		}
 		for i, optIn := range sel.OptIns {
 			if optIn.PerFile {
 				continue
 			}
-			probe(candidate{optIn: i, site: "", target: "", files: nil})
+			probe(candidate{optIn: i, site: "", target: "", files: rootFiles[i]})
 		}
 	}
 
-	for _, c := range candidates(files, sel.OptIns) {
+	for _, c := range cands {
 		probe(c)
 	}
 
@@ -164,6 +189,10 @@ func Walk(tree Tree, sel Selection, opts Options, root *inventory.Asset, prober 
 
 // readTree lists every file in the tree, slash-separated and relative to its
 // root, skipping the ignored directory names at any depth.
+//
+// Only an unreadable root fails the walk. A directory below it that cannot be
+// read, such as a root-owned bind mount in a compose project, is logged and
+// skipped, so it cannot hide everything else in the tree.
 func readTree(fsys fs.FS, ignore []string) ([]string, error) {
 	ignored := map[string]bool{}
 	for _, name := range ignore {
@@ -175,7 +204,14 @@ func readTree(fsys fs.FS, ignore []string) ([]string, error) {
 	var files []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			if p == "." {
+				return err
+			}
+			log.Warn().Err(err).Str("path", p).Msg("iac: skipping a path that cannot be read")
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if p == "." {
 			return nil

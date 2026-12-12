@@ -6,6 +6,7 @@ package walk
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"testing"
 	"testing/fstest"
 
@@ -430,4 +431,85 @@ func TestContextConfigAt(t *testing.T) {
 	// a tree root that sits below its config's directory keeps that prefix
 	assert.Equal(t, "infra/a", contextConfigAt(&inventory.ContextConfig{AssetPath: "infra"}, "a").AssetPath)
 	assert.Equal(t, "a", contextConfigAt(&inventory.ContextConfig{}, "a").AssetPath)
+}
+
+// lockedFS is a tree where some directories cannot be listed, the way a
+// root-owned bind mount looks to the user running the scan.
+type lockedFS struct {
+	fstest.MapFS
+	locked map[string]bool
+}
+
+func (l lockedFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if l.locked[name] {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrPermission}
+	}
+	return l.MapFS.ReadDir(name)
+}
+
+// Synthetic: a subdirectory the scanning user cannot read; no target showed
+// this.
+func TestWalkSkipsAnUnreadableSubdirectory(t *testing.T) {
+	fsys := lockedFS{
+		MapFS: fstest.MapFS{
+			"a-data/postgres/pg.conf": &fstest.MapFile{},
+			"main.tf":                 &fstest.MapFile{},
+			"z/Dockerfile":            &fstest.MapFile{},
+		},
+		locked: map[string]bool{"a-data/postgres": true},
+	}
+	prober := &fakeProber{verdict: map[string]func(string, string) (*plugin.ConnectRes, error){
+		"docker-file": func(_, p string) (*plugin.ConnectRes, error) { return acceptAndContinue(p), nil },
+	}}
+
+	res, err := Walk(Tree{FS: fsys, Root: "/tree"}, Selection{OptIns: []plugin.TargetOptIn{
+		dirOptIn("terraform", "terraform", "*.tf"),
+		fileOptIn("docker-file", "docker-file", "Dockerfile"),
+	}}, Options{}, rootAsset(), prober)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"terraform ", "docker-file z/Dockerfile"}, detectionPaths(res))
+}
+
+// Synthetic: the tree root itself cannot be listed; no target showed this.
+func TestWalkFailsWhenTheRootIsUnreadable(t *testing.T) {
+	fsys := lockedFS{
+		MapFS:  fstest.MapFS{"main.tf": &fstest.MapFile{}},
+		locked: map[string]bool{".": true},
+	}
+	_, err := Walk(Tree{FS: fsys, Root: "/tree"}, Selection{OptIns: []plugin.TargetOptIn{
+		dirOptIn("terraform", "terraform", "*.tf"),
+	}}, Options{}, rootAsset(), &fakeProber{})
+	require.ErrorIs(t, err, fs.ErrPermission)
+}
+
+// Synthetic: --discover all on a tree whose root file also matches; no target
+// showed this.
+func TestWalkAllProbesARootMatchOnce(t *testing.T) {
+	prober := &fakeProber{}
+
+	res := runWalk(t, map[string]string{"main.tf": ""}, Selection{All: true, OptIns: []plugin.TargetOptIn{
+		dirOptIn("terraform", "terraform", "*.tf"),
+	}}, Options{}, prober)
+
+	assert.Equal(t, []string{"terraform /tree"}, prober.seen)
+	require.Len(t, res.Detections, 1)
+	// The one probe still records the file that matched at the root.
+	assert.Equal(t, []string{"main.tf"}, res.Detections[0].Files)
+}
+
+// Synthetic: `sam build` output, which copies template.yaml; no target showed
+// this.
+func TestWalkDefaultIgnoreSkipsSamBuildOutput(t *testing.T) {
+	prober := &fakeProber{verdict: map[string]func(string, string) (*plugin.ConnectRes, error){
+		"cloudformation": func(_, p string) (*plugin.ConnectRes, error) { return acceptAndContinue(p), nil },
+	}}
+	res := runWalk(t, map[string]string{
+		"template.yaml":                          "",
+		".aws-sam/build/template.yaml":           "",
+		".aws-sam/build/HelloFunction/README.md": "",
+	}, Selection{OptIns: []plugin.TargetOptIn{
+		fileOptIn("cloudformation", "cloudformation", "*.yaml"),
+	}}, Options{Ignore: connection.DefaultIgnore}, prober)
+
+	assert.Equal(t, []string{"cloudformation template.yaml"}, detectionPaths(res))
 }

@@ -32,11 +32,16 @@ const (
 )
 
 // DefaultIgnore are the directory names a walk skips unless told otherwise.
-// These hold code that is not yours and would emit assets nobody asked to
-// audit. `.terraform` is the load-bearing one: it caches downloaded modules,
-// each a directory full of .tf files.
+// These hold code that is not yours, or copies of your own, and would emit
+// assets nobody asked to audit. `.terraform` is the load-bearing one: it
+// caches downloaded modules, each a directory full of .tf files. `.aws-sam` is
+// `sam build` output, which copies template.yaml next to every function.
+//
+// .serverless and cdk.out are not here: the CloudFormation templates they hold
+// are synthesized from code, and for a Serverless Framework or CDK project
+// they are the only CloudFormation there is to scan.
 var DefaultIgnore = []string{
-	".git", ".terraform", ".terragrunt-cache", ".venv",
+	".git", ".terraform", ".terragrunt-cache", ".venv", ".aws-sam",
 	"node_modules", "vendor", "target", "dist",
 }
 
