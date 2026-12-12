@@ -151,7 +151,7 @@ func TestWindowsHotpatchUnknownPlatform(t *testing.T) {
 }
 
 func TestWindowsHotpatchReadFailure(t *testing.T) {
-	r := newWindowsHotpatch(t, hotpatchTestPlatform("Windows Server 2022 Datacenter", "20348", "2762", "AMD64", "3"), "")
+	r := newWindowsHotpatch(t, hotpatchTestPlatform("Windows Server 2022 Datacenter: Azure Edition", "20348", "2762", "AMD64", "3"), "")
 	// eligibility needs only the platform
 	assert.True(t, r.GetEligible().Data)
 	assert.Error(t, r.GetEnrolled().Error)
