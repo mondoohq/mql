@@ -69,7 +69,7 @@ func (a *mqlAzureSubscriptionCacheService) redisEnterpriseClusters() ([]any, err
 			res = append(res, mqlCluster)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // redisEnterpriseClusterArgs maps a cluster record onto the resource's plain

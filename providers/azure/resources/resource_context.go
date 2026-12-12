@@ -143,7 +143,7 @@ func (a *mqlAzureSubscriptionResourcegroup) resources() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return keepTagMatches(a.MqlRuntime, all), nil
+	return all, nil
 }
 
 // findResource picks the resource with the given ARM ID from a list of

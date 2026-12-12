@@ -54,7 +54,7 @@ func (a *mqlAzureSubscriptionCosmosDbService) accounts() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionCosmosDbService) mongoClusters() ([]any, error) {

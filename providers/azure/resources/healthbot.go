@@ -89,7 +89,7 @@ func (a *mqlAzureSubscriptionHealthBotService) bots() ([]any, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // healthBotEncryptionKeyURI returns the Key Vault key identifier of a bot's

@@ -993,10 +993,7 @@ func discoverSubscriptions(conn *connection.AzureConnection, filter connection.S
 
 // leafAssetOpts are the clone options for a discovered resource's asset. A
 // leaf has nothing below it to discover, but keeps the discovery filters: the
-// tag filters narrow the subscription lists its queries read
-// (keepTagMatches), and under staged discovery (a parent connection) it
-// shares its parent's resource cache, so a list it fetched unfiltered would
-// reach the subscription asset too.
+// tag filters narrow the subscription lists its queries read (GetDataFunc).
 func leafAssetOpts(parentConnectionId *uint32) []inventory.CloneOption {
 	opts := []inventory.CloneOption{inventory.WithoutDiscovery(), inventory.WithFilters()}
 	if parentConnectionId != nil {

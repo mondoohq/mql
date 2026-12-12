@@ -80,7 +80,7 @@ func (a *mqlAzureSubscriptionBotService) bots() ([]any, error) {
 			res = append(res, mqlBot)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func botToMql(runtime *plugin.Runtime, bot *armbotservice.Bot) (*mqlAzureSubscriptionBotServiceBot, error) {

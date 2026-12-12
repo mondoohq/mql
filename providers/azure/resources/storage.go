@@ -175,11 +175,6 @@ func (a *mqlAzureSubscriptionStorageServiceAccountContainer) storageAccount() (*
 			return acc, nil
 		}
 	}
-	if filtered := tagFilteredOut(a.MqlRuntime, ResourceAzureSubscriptionStorageServiceAccount, accountID); filtered != nil {
-		if acc, ok := filtered.(*mqlAzureSubscriptionStorageServiceAccount); ok {
-			return acc, nil
-		}
-	}
 	a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -240,7 +235,7 @@ func (a *mqlAzureSubscriptionStorageService) accounts() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) {
@@ -1354,13 +1349,6 @@ func storageAccountByName(runtime *plugin.Runtime, name string) (*mqlAzureSubscr
 			return account, nil
 		}
 	}
-	// A tag filter may have left the account out of the list.
-	for _, entry := range tagFilteredOutOfType(runtime, ResourceAzureSubscriptionStorageServiceAccount) {
-		account, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount)
-		if ok && strings.EqualFold(account.Name.Data, name) {
-			return account, nil
-		}
-	}
 	return nil, nil
 }
 
@@ -1403,10 +1391,6 @@ func initAzureSubscriptionStorageServiceAccount(runtime *plugin.Runtime, args ma
 		if storageAcc.Id.Data == id {
 			return args, storageAcc, nil
 		}
-	}
-
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionStorageServiceAccount, id); filtered != nil {
-		return args, filtered, nil
 	}
 
 	return nil, nil, errors.New("azure storage account does not exist")
@@ -1461,22 +1445,6 @@ func initAzureSubscriptionStorageServiceAccountContainer(runtime *plugin.Runtime
 	}
 	for _, entry := range accs.Data {
 		container, err := findIn(entry.(*mqlAzureSubscriptionStorageServiceAccount))
-		if err != nil {
-			return nil, nil, err
-		}
-		if container != nil {
-			return args, container, nil
-		}
-	}
-
-	// A tag filter may have left the container's account out of the list. Only
-	// the account the container id names is worth listing containers for.
-	for _, r := range tagFilteredOutOfType(runtime, ResourceAzureSubscriptionStorageServiceAccount) {
-		storageAcc := r.(*mqlAzureSubscriptionStorageServiceAccount)
-		if !strings.HasPrefix(strings.ToLower(id), strings.ToLower(storageAcc.Id.Data)+"/") {
-			continue
-		}
-		container, err := findIn(storageAcc)
 		if err != nil {
 			return nil, nil, err
 		}

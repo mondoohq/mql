@@ -91,7 +91,7 @@ func (a *mqlAzureSubscriptionCognitiveServicesService) accounts() ([]any, error)
 			res = append(res, mqlAccount)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiveservices.Account) (*mqlAzureSubscriptionCognitiveServicesServiceAccount, error) {

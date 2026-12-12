@@ -583,10 +583,6 @@ func initAzureSubscriptionWebServiceAppsite(runtime *plugin.Runtime, args map[st
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionWebServiceAppsite, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, errors.New("azure app service app does not exist")
 }
 
@@ -691,7 +687,7 @@ func (a *mqlAzureSubscriptionWebService) apps() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // runtimeSettingsForPreferredOs picks the runtime settings matching a stack's
@@ -2525,5 +2521,5 @@ func (a *mqlAzureSubscriptionWebService) hostingEnvironments() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
