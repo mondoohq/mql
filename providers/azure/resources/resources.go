@@ -47,68 +47,78 @@ func (a *mqlAzureSubscription) resources() ([]any, error) {
 			if resource == nil {
 				continue
 			}
-			// NOTE: properties not not properly filled, therefore you would need to ask each individual resource:
-			// https://learn.microsoft.com/en-us/rest/api/resources/resources/get-by-id
-			// In order to make it happen you need to support each individual type and their api version. Therefore
-			// we should not support that via the resource api but instead make sure those properties are properly
-			// exposed by the typed resources
-			sku, err := convert.JsonToDict(resource.SKU)
+			mqlAzure, err := genericResourceToMql(a.MqlRuntime, resource)
 			if err != nil {
 				return nil, err
 			}
-
-			plan, err := convert.JsonToDict(resource.Plan)
-			if err != nil {
-				return nil, err
-			}
-
-			identity, err := convert.JsonToDict(resource.Identity)
-			if err != nil {
-				return nil, err
-			}
-
-			sysData, err := convert.JsonToDict(resource.SystemData)
-			if err != nil {
-				return nil, err
-			}
-
-			args := map[string]*llx.RawData{
-				"id":                llx.StringDataPtr(resource.ID),
-				"name":              llx.StringDataPtr(resource.Name),
-				"kind":              llx.StringDataPtr(resource.Kind),
-				"location":          llx.StringDataPtr(resource.Location),
-				"tags":              llx.MapData(convert.PtrMapStrToInterface(resource.Tags), types.String),
-				"type":              llx.StringDataPtr(resource.Type),
-				"managedBy":         llx.StringDataPtr(resource.ManagedBy),
-				"sku":               llx.DictData(sku),
-				"plan":              llx.DictData(plan),
-				"identity":          llx.DictData(identity),
-				"provisioningState": llx.StringDataPtr(resource.ProvisioningState),
-				"createdTime":       llx.TimeDataPtr(resource.CreatedTime),
-				"changedTime":       llx.TimeDataPtr(resource.ChangedTime),
-			}
-			resourceSku := orZero(resource.SKU)
-			if err := setSkuData(a.MqlRuntime, args, skuName(resourceSku.Name), skuTier(resourceSku.Tier), skuSize(resourceSku.Size),
-				skuFamily(resourceSku.Family), skuModel(resourceSku.Model), skuCapacity(resourceSku.Capacity)); err != nil {
-				return nil, err
-			}
-
-			resourceIdentity := orZero(resource.Identity)
-			if err := setResourceIdentity(a.MqlRuntime, args, sortedUserAssignedIdentityIDs(resourceIdentity.UserAssignedIdentities),
-				identityType(resourceIdentity.Type), identityPrincipalId(resourceIdentity.PrincipalID), identityTenantId(resourceIdentity.TenantID)); err != nil {
-				return nil, err
-			}
-
-			mqlAzure, err := CreateResource(a.MqlRuntime, "azure.subscription.resource", args)
-			if err != nil {
-				return nil, err
-			}
-			mqlResource := mqlAzure.(*mqlAzureSubscriptionResource)
-			mqlResource.cacheSystemData = sysData
 			res = append(res, mqlAzure)
 		}
 	}
 	return keepTagMatches(a.MqlRuntime, res), nil
+}
+
+// genericResourceToMql builds an azure.subscription.resource from an entry of
+// a Resource Manager resource list.
+func genericResourceToMql(runtime *plugin.Runtime, resource *azureres.GenericResourceExpanded) (*mqlAzureSubscriptionResource, error) {
+	// NOTE: properties not not properly filled, therefore you would need to ask each individual resource:
+	// https://learn.microsoft.com/en-us/rest/api/resources/resources/get-by-id
+	// In order to make it happen you need to support each individual type and their api version. Therefore
+	// we should not support that via the resource api but instead make sure those properties are properly
+	// exposed by the typed resources
+	sku, err := convert.JsonToDict(resource.SKU)
+	if err != nil {
+		return nil, err
+	}
+
+	plan, err := convert.JsonToDict(resource.Plan)
+	if err != nil {
+		return nil, err
+	}
+
+	identity, err := convert.JsonToDict(resource.Identity)
+	if err != nil {
+		return nil, err
+	}
+
+	sysData, err := convert.JsonToDict(resource.SystemData)
+	if err != nil {
+		return nil, err
+	}
+
+	args := map[string]*llx.RawData{
+		"id":                llx.StringDataPtr(resource.ID),
+		"name":              llx.StringDataPtr(resource.Name),
+		"kind":              llx.StringDataPtr(resource.Kind),
+		"location":          llx.StringDataPtr(resource.Location),
+		"tags":              llx.MapData(convert.PtrMapStrToInterface(resource.Tags), types.String),
+		"type":              llx.StringDataPtr(resource.Type),
+		"managedBy":         llx.StringDataPtr(resource.ManagedBy),
+		"sku":               llx.DictData(sku),
+		"plan":              llx.DictData(plan),
+		"identity":          llx.DictData(identity),
+		"provisioningState": llx.StringDataPtr(resource.ProvisioningState),
+		"createdTime":       llx.TimeDataPtr(resource.CreatedTime),
+		"changedTime":       llx.TimeDataPtr(resource.ChangedTime),
+	}
+	resourceSku := orZero(resource.SKU)
+	if err := setSkuData(runtime, args, skuName(resourceSku.Name), skuTier(resourceSku.Tier), skuSize(resourceSku.Size),
+		skuFamily(resourceSku.Family), skuModel(resourceSku.Model), skuCapacity(resourceSku.Capacity)); err != nil {
+		return nil, err
+	}
+
+	resourceIdentity := orZero(resource.Identity)
+	if err := setResourceIdentity(runtime, args, sortedUserAssignedIdentityIDs(resourceIdentity.UserAssignedIdentities),
+		identityType(resourceIdentity.Type), identityPrincipalId(resourceIdentity.PrincipalID), identityTenantId(resourceIdentity.TenantID)); err != nil {
+		return nil, err
+	}
+
+	mqlAzure, err := CreateResource(runtime, "azure.subscription.resource", args)
+	if err != nil {
+		return nil, err
+	}
+	mqlResource := mqlAzure.(*mqlAzureSubscriptionResource)
+	mqlResource.cacheSystemData = sysData
+	return mqlResource, nil
 }
 
 // resourcesWithTagFilteredOut returns the subscription's resources together

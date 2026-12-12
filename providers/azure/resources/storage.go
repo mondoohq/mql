@@ -137,6 +137,53 @@ func (a *mqlAzureSubscriptionStorageServiceAccountContainer) systemMetadata() (*
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
 
+// storageAccountIDOfContainer returns the ARM ID of the storage account a blob
+// container ID sits under: everything before its blobServices segment. Empty
+// when the ID names no blob service.
+func storageAccountIDOfContainer(containerID string) string {
+	i := strings.Index(strings.ToLower(containerID), "/blobservices/")
+	if i <= 0 {
+		return ""
+	}
+	return containerID[:i]
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) storageAccount() (*mqlAzureSubscriptionStorageServiceAccount, error) {
+	accountID := storageAccountIDOfContainer(a.Id.Data)
+	if accountID == "" {
+		a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	svc, err := NewResource(a.MqlRuntime, "azure.subscription.storageService", map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(conn.SubId()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	accounts := svc.(*mqlAzureSubscriptionStorageService).GetAccounts()
+	if accounts.Error != nil {
+		return nil, accounts.Error
+	}
+	// ARM IDs are case-insensitive, and a container ID may spell the account
+	// path differently from the account's own record.
+	for _, entry := range accounts.Data {
+		if acc, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount); ok && strings.EqualFold(acc.Id.Data, accountID) {
+			return acc, nil
+		}
+	}
+	if filtered := tagFilteredOut(a.MqlRuntime, ResourceAzureSubscriptionStorageServiceAccount, accountID); filtered != nil {
+		if acc, ok := filtered.(*mqlAzureSubscriptionStorageServiceAccount); ok {
+			return acc, nil
+		}
+	}
+	a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccountDataProtection) id() (string, error) {
 	return a.StorageAccountId.Data + "/dataProtection", nil
 }

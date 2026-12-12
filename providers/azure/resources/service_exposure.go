@@ -335,3 +335,123 @@ func (a *mqlAzureSubscriptionSynapseServiceWorkspace) internetReachable() (bool,
 	}
 	return synapseWorkspaceInternetReachable(pna.Data, ranges), nil
 }
+
+// registryInternetReachable judges a container registry.
+//
+// Network rules restrict public clients only on the Premium SKU: "Configuring
+// registry network access rules requires the Premium service tier"
+// (https://learn.microsoft.com/en-us/azure/container-registry/container-registry-access-selected-networks),
+// so a Basic or Standard registry accepts every address its public network
+// access allows. On Premium the rule set is the one storage accounts and key
+// vaults share: a default action other than Deny admits every address, and
+// with Deny only the IP rules do, judged as a set.
+func registryInternetReachable(skuName, publicNetworkAccess, defaultAction string, ipRules []string) bool {
+	if !publicNetworkAccessEnabled(publicNetworkAccess) {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(skuName), "Premium") {
+		return true
+	}
+	return defaultActionInternetReachable(publicNetworkAccess, defaultAction, ipRules)
+}
+
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) internetReachable() (bool, error) {
+	pna := a.PublicNetworkAccess.Data
+	if securedByPerimeter(pna) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	var defaultAction string
+	ipRules := []string{}
+	if nrs := a.cacheNetworkRuleSet; nrs != nil {
+		if nrs.DefaultAction != nil {
+			defaultAction = string(*nrs.DefaultAction)
+		}
+		for _, r := range nrs.IPRules {
+			if r == nil || r.IPAddressOrRange == nil {
+				continue
+			}
+			if r.Action != nil && !strings.EqualFold(string(*r.Action), "Allow") {
+				continue
+			}
+			ipRules = append(ipRules, *r.IPAddressOrRange)
+		}
+	}
+	return registryInternetReachable(a.SkuName.Data, pna, defaultAction, ipRules), nil
+}
+
+func (a *mqlAzureSubscriptionBatchServiceAccount) internetReachable() (bool, error) {
+	pna := a.PublicNetworkAccess.Data
+	if securedByPerimeter(pna) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	// An account with no access profile for its endpoint follows
+	// publicNetworkAccess alone, which an empty default action expresses.
+	return defaultActionInternetReachable(pna, a.AccountAccessDefaultAction.Data, anyStringList(a.AccountAccessIpRules.Data)), nil
+}
+
+// containerAppIngressInternetReachable judges a container app's ingress.
+//
+// Ingress that is disabled or internal answers only inside the environment.
+// External ingress on an environment behind an internal load balancer answers
+// only inside its virtual network ("When you use an internal environment, the
+// environment has no public endpoint",
+// https://learn.microsoft.com/en-us/azure/container-apps/networking), and an
+// environment with public network access disabled takes no internet traffic.
+//
+// IP restrictions are all Allow or all Deny: "If all rules are allow rules,
+// only matching IP addresses are allowed. If all rules are deny rules,
+// matching IP addresses are denied, while all other addresses are allowed"
+// (https://learn.microsoft.com/en-us/azure/container-apps/ip-restrictions).
+// Allow rules are judged as a set; Deny rules close the app only when they hold
+// every IPv4 address, the family Container Apps ingress serves.
+func containerAppIngressInternetReachable(ingressEnabled, ingressExternal, envInternal bool, envPublicNetworkAccess string, allowRanges, denyRanges []string) bool {
+	if !ingressEnabled || !ingressExternal || envInternal {
+		return false
+	}
+	if !publicNetworkAccessEnabled(envPublicNetworkAccess) {
+		return false
+	}
+	if len(allowRanges) > 0 {
+		return prefixesCoverInternet(allowRanges)
+	}
+	if len(denyRanges) > 0 {
+		all4, _ := strictCoverage(denyRanges)
+		return !all4
+	}
+	return true
+}
+
+func (a *mqlAzureSubscriptionContainerAppServiceContainerApp) internetReachable() (bool, error) {
+	if !a.IngressEnabled.Data || !a.IngressExternal.Data {
+		return false, nil
+	}
+	env := a.GetManagedEnvironment()
+	if env.Error != nil {
+		return false, env.Error
+	}
+	var envInternal bool
+	var envPna string
+	if env.Data != nil {
+		envInternal = env.Data.InternalLoadBalancerEnabled.Data
+		envPna = env.Data.PublicNetworkAccess.Data
+	}
+	if securedByPerimeter(envPna) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	var allow, deny []string
+	for _, r := range a.IngressIpRestrictions.Data {
+		rule, ok := r.(*mqlAzureSubscriptionContainerAppServiceContainerAppIpRestriction)
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(rule.Action.Data), "Deny") {
+			deny = append(deny, rule.IpAddressRange.Data)
+		} else {
+			allow = append(allow, rule.IpAddressRange.Data)
+		}
+	}
+	return containerAppIngressInternetReachable(a.IngressEnabled.Data, a.IngressExternal.Data, envInternal, envPna, allow, deny), nil
+}

@@ -49,3 +49,12 @@ func TestStorageTurboTier(t *testing.T) {
 		}
 	})
 }
+
+// Synthetic: container IDs in the documented ARM shape.
+func TestStorageAccountIDOfContainer(t *testing.T) {
+	acc := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/acc"
+	assert.Equal(t, acc, storageAccountIDOfContainer(acc+"/blobServices/default/containers/logs"))
+	assert.Equal(t, acc, storageAccountIDOfContainer(acc+"/blobservices/default/containers/logs"))
+	assert.Equal(t, "", storageAccountIDOfContainer(acc))
+	assert.Equal(t, "", storageAccountIDOfContainer(""))
+}

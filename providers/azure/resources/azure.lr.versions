@@ -207,6 +207,7 @@ azure.subscription.aksService.cluster.privateFqdn 13.1.8
 azure.subscription.aksService.cluster.provisioningState 9.0.1
 azure.subscription.aksService.cluster.publicNetworkAccess 11.4.28
 azure.subscription.aksService.cluster.rbacEnabled 9.0.1
+azure.subscription.aksService.cluster.resourceGroup 14.23.1
 azure.subscription.aksService.cluster.resourceIdentity 13.36.1
 azure.subscription.aksService.cluster.securityProfile 9.0.1
 azure.subscription.aksService.cluster.serviceMeshMode 13.1.8
@@ -628,6 +629,7 @@ azure.subscription.batchService.account.diagnosticSettingsCategories 13.30.1
 azure.subscription.batchService.account.encryptionKey 13.23.1
 azure.subscription.batchService.account.id 11.4.0
 azure.subscription.batchService.account.identityType 14.12.1
+azure.subscription.batchService.account.internetReachable 14.23.1
 azure.subscription.batchService.account.keyVault 13.23.1
 azure.subscription.batchService.account.location 11.4.0
 azure.subscription.batchService.account.lowPriorityCoreQuota 11.4.0
@@ -673,6 +675,7 @@ azure.subscription.batchService.account.privateLinkConnections 14.12.1
 azure.subscription.batchService.account.properties 11.4.0
 azure.subscription.batchService.account.provisioningState 11.4.0
 azure.subscription.batchService.account.publicNetworkAccess 11.4.0
+azure.subscription.batchService.account.resourceGroup 14.23.1
 azure.subscription.batchService.account.systemAssignedIdentity 14.12.1
 azure.subscription.batchService.account.systemMetadata 13.22.1
 azure.subscription.batchService.account.tags 11.4.0
@@ -850,6 +853,7 @@ azure.subscription.cacheService.redisInstance.redisConfiguration 11.4.32
 azure.subscription.cacheService.redisInstance.redisVersion 11.4.4
 azure.subscription.cacheService.redisInstance.replicasPerMaster 11.4.4
 azure.subscription.cacheService.redisInstance.replicasPerPrimary 11.4.4
+azure.subscription.cacheService.redisInstance.resourceGroup 14.23.1
 azure.subscription.cacheService.redisInstance.resourceIdentity 13.36.1
 azure.subscription.cacheService.redisInstance.shardCount 11.4.32
 azure.subscription.cacheService.redisInstance.sku 11.4.4
@@ -1638,6 +1642,7 @@ azure.subscription.cognitiveServicesService.account.raiTopic.systemMetadata 13.2
 azure.subscription.cognitiveServicesService.account.raiTopic.topicId 13.12.2
 azure.subscription.cognitiveServicesService.account.raiTopic.topicName 13.12.2
 azure.subscription.cognitiveServicesService.account.raiTopics 13.12.2
+azure.subscription.cognitiveServicesService.account.resourceGroup 14.23.1
 azure.subscription.cognitiveServicesService.account.resourceIdentity 13.36.1
 azure.subscription.cognitiveServicesService.account.restrictOutboundNetworkAccess 13.11.3
 azure.subscription.cognitiveServicesService.account.roleAssignments 13.31.1
@@ -1900,6 +1905,7 @@ azure.subscription.computeService.hybridMachine.properties 13.10.0
 azure.subscription.computeService.hybridMachine.provisioningState 13.10.0
 azure.subscription.computeService.hybridMachine.proxyBypass 14.1.1
 azure.subscription.computeService.hybridMachine.proxyUrl 14.1.1
+azure.subscription.computeService.hybridMachine.resourceGroup 14.23.1
 azure.subscription.computeService.hybridMachine.status 13.10.0
 azure.subscription.computeService.hybridMachine.statusReason 13.34.5
 azure.subscription.computeService.hybridMachine.systemAssignedIdentity 14.12.1
@@ -2062,6 +2068,7 @@ azure.subscription.computeService.vm.publicIpAddresses 9.0.1
 azure.subscription.computeService.vm.rebootPending 14.1.1
 azure.subscription.computeService.vm.requireGuestProvisionSignal 13.36.1
 azure.subscription.computeService.vm.resiliencyProfile 13.8.2
+azure.subscription.computeService.vm.resourceGroup 14.23.1
 azure.subscription.computeService.vm.resourceIdentity 13.36.1
 azure.subscription.computeService.vm.runCommand 14.1.1
 azure.subscription.computeService.vm.runCommand.asyncExecution 14.1.1
@@ -2221,6 +2228,7 @@ azure.subscription.containerAppService.containerApp.ingressExternal 13.10.2
 azure.subscription.containerAppService.containerApp.ingressFqdn 14.22.2
 azure.subscription.containerAppService.containerApp.ingressIpRestrictions 13.36.1
 azure.subscription.containerAppService.containerApp.initContainers 13.10.2
+azure.subscription.containerAppService.containerApp.internetReachable 14.23.1
 azure.subscription.containerAppService.containerApp.ipRestriction 13.36.1
 azure.subscription.containerAppService.containerApp.ipRestriction.action 13.36.1
 azure.subscription.containerAppService.containerApp.ipRestriction.description 13.36.1
@@ -2241,6 +2249,7 @@ azure.subscription.containerAppService.containerApp.principalId 13.23.1
 azure.subscription.containerAppService.containerApp.provisioningState 13.10.2
 azure.subscription.containerAppService.containerApp.registries 13.10.2
 azure.subscription.containerAppService.containerApp.registryAuthUsesIdentity 13.10.2
+azure.subscription.containerAppService.containerApp.resourceGroup 14.23.1
 azure.subscription.containerAppService.containerApp.revision 13.10.2
 azure.subscription.containerAppService.containerApp.revision.active 13.10.2
 azure.subscription.containerAppService.containerApp.revision.createdTime 13.10.2
@@ -2522,6 +2531,7 @@ azure.subscription.containerRegistryService.registry.encryption.keyVaultKeyIdent
 azure.subscription.containerRegistryService.registry.encryption.lastKeyRotationTimestamp 13.3.3
 azure.subscription.containerRegistryService.registry.encryption.status 13.3.3
 azure.subscription.containerRegistryService.registry.id 13.3.3
+azure.subscription.containerRegistryService.registry.internetReachable 14.23.1
 azure.subscription.containerRegistryService.registry.location 13.3.3
 azure.subscription.containerRegistryService.registry.loginServer 13.3.3
 azure.subscription.containerRegistryService.registry.name 13.3.3
@@ -2559,6 +2569,7 @@ azure.subscription.containerRegistryService.registry.replication.tags 13.3.3
 azure.subscription.containerRegistryService.registry.replication.type 13.3.3
 azure.subscription.containerRegistryService.registry.replication.zoneRedundancy 13.3.3
 azure.subscription.containerRegistryService.registry.replications 13.3.3
+azure.subscription.containerRegistryService.registry.resourceGroup 14.23.1
 azure.subscription.containerRegistryService.registry.roleAssignmentMode 13.5.1
 azure.subscription.containerRegistryService.registry.scopeMap 13.3.3
 azure.subscription.containerRegistryService.registry.scopeMap.actions 13.3.3
@@ -2715,6 +2726,7 @@ azure.subscription.cosmosDbService.account.principalId 13.23.1
 azure.subscription.cosmosDbService.account.privateEndpointConnections 13.8.2
 azure.subscription.cosmosDbService.account.properties 9.0.1
 azure.subscription.cosmosDbService.account.publicNetworkAccess 11.4.28
+azure.subscription.cosmosDbService.account.resourceGroup 14.23.1
 azure.subscription.cosmosDbService.account.roleDefinitionPermission 13.36.1
 azure.subscription.cosmosDbService.account.roleDefinitionPermission.dataActions 13.36.1
 azure.subscription.cosmosDbService.account.roleDefinitionPermission.id 13.36.1
@@ -2960,6 +2972,7 @@ azure.subscription.dataFactoryService.factory.provisioningState 13.3.0
 azure.subscription.dataFactoryService.factory.publicNetworkAccess 13.3.0
 azure.subscription.dataFactoryService.factory.purviewAccount 14.12.1
 azure.subscription.dataFactoryService.factory.repoConfiguration 13.3.0
+azure.subscription.dataFactoryService.factory.resourceGroup 14.23.1
 azure.subscription.dataFactoryService.factory.resourceIdentity 13.36.1
 azure.subscription.dataFactoryService.factory.systemMetadata 13.28.1
 azure.subscription.dataFactoryService.factory.tags 13.3.0
@@ -3790,6 +3803,7 @@ azure.subscription.iotService.iotHub.principalId 13.24.1
 azure.subscription.iotService.iotHub.privateEndpointConnections 13.24.1
 azure.subscription.iotService.iotHub.provisioningState 13.5.1
 azure.subscription.iotService.iotHub.publicNetworkAccess 13.5.1
+azure.subscription.iotService.iotHub.resourceGroup 14.23.1
 azure.subscription.iotService.iotHub.restrictOutboundNetworkAccess 13.5.1
 azure.subscription.iotService.iotHub.sku 13.5.1
 azure.subscription.iotService.iotHub.skuData 13.36.1
@@ -3903,6 +3917,7 @@ azure.subscription.keyVaultService.managedHsm.privateEndpointConnections 13.3.3
 azure.subscription.keyVaultService.managedHsm.provisioningState 13.3.3
 azure.subscription.keyVaultService.managedHsm.publicNetworkAccess 13.3.3
 azure.subscription.keyVaultService.managedHsm.regions 13.3.3
+azure.subscription.keyVaultService.managedHsm.resourceGroup 14.23.1
 azure.subscription.keyVaultService.managedHsm.roleAssignments 13.36.1
 azure.subscription.keyVaultService.managedHsm.scheduledPurgeDate 13.3.3
 azure.subscription.keyVaultService.managedHsm.securityDomainActivationStatus 14.12.1
@@ -3967,6 +3982,7 @@ azure.subscription.keyVaultService.vault.properties 9.0.1
 azure.subscription.keyVaultService.vault.provisioningState 14.12.1
 azure.subscription.keyVaultService.vault.publicNetworkAccess 11.4.28
 azure.subscription.keyVaultService.vault.rbacAuthorizationEnabled 9.0.1
+azure.subscription.keyVaultService.vault.resourceGroup 14.23.1
 azure.subscription.keyVaultService.vault.roleAssignments 13.36.1
 azure.subscription.keyVaultService.vault.secrets 9.0.1
 azure.subscription.keyVaultService.vault.skuName 13.1.8
@@ -4399,6 +4415,7 @@ azure.subscription.machineLearningService.workspace.privateLinkConnections 14.6.
 azure.subscription.machineLearningService.workspace.privateLinkCount 13.35.1
 azure.subscription.machineLearningService.workspace.provisioningState 13.14.1
 azure.subscription.machineLearningService.workspace.publicNetworkAccess 13.14.1
+azure.subscription.machineLearningService.workspace.resourceGroup 14.23.1
 azure.subscription.machineLearningService.workspace.resourceIdentity 13.36.1
 azure.subscription.machineLearningService.workspace.roleAssignments 14.5.4
 azure.subscription.machineLearningService.workspace.serverlessComputeNoPublicIp 13.35.1
@@ -4818,6 +4835,7 @@ azure.subscription.mySqlService.flexibleServer.privateEndpointConnections 13.23.
 azure.subscription.mySqlService.flexibleServer.properties 9.0.1
 azure.subscription.mySqlService.flexibleServer.publicNetworkAccess 11.6.1
 azure.subscription.mySqlService.flexibleServer.replicationRole 13.35.1
+azure.subscription.mySqlService.flexibleServer.resourceGroup 14.23.1
 azure.subscription.mySqlService.flexibleServer.skuName 14.12.1
 azure.subscription.mySqlService.flexibleServer.skuTier 14.12.1
 azure.subscription.mySqlService.flexibleServer.sourceServer 13.35.1
@@ -5098,7 +5116,9 @@ azure.subscription.networkService.applicationGateway.backendHttpSettings.trusted
 azure.subscription.networkService.applicationGateway.backendHttpSettings.validateCertChainAndExpiry 13.29.1
 azure.subscription.networkService.applicationGateway.backendHttpSettings.validateSNI 13.29.1
 azure.subscription.networkService.applicationGateway.capacity 14.12.1
+azure.subscription.networkService.applicationGateway.changedTime 14.23.1
 azure.subscription.networkService.applicationGateway.confidentialComputeEnabled 14.13.1
+azure.subscription.networkService.applicationGateway.createdTime 14.23.1
 azure.subscription.networkService.applicationGateway.defaultPredefinedSslPolicy 13.35.1
 azure.subscription.networkService.applicationGateway.deploymentTier 14.13.1
 azure.subscription.networkService.applicationGateway.diagnosticSettings 14.12.1
@@ -5162,6 +5182,7 @@ azure.subscription.networkService.applicationGateway.requestRoutingRule.priority
 azure.subscription.networkService.applicationGateway.requestRoutingRule.provisioningState 14.12.1
 azure.subscription.networkService.applicationGateway.requestRoutingRule.ruleType 14.12.1
 azure.subscription.networkService.applicationGateway.requestRoutingRules 14.12.1
+azure.subscription.networkService.applicationGateway.resourceGroup 14.23.1
 azure.subscription.networkService.applicationGateway.resourceGuid 13.35.1
 azure.subscription.networkService.applicationGateway.skuName 14.12.1
 azure.subscription.networkService.applicationGateway.skuTier 14.12.1
@@ -5505,6 +5526,8 @@ azure.subscription.networkService.firewall.applicationRule.name 9.0.8
 azure.subscription.networkService.firewall.applicationRule.priority 13.16.2
 azure.subscription.networkService.firewall.applicationRule.rules 13.16.2
 azure.subscription.networkService.firewall.applicationRules 9.0.8
+azure.subscription.networkService.firewall.changedTime 14.23.1
+azure.subscription.networkService.firewall.createdTime 14.23.1
 azure.subscription.networkService.firewall.diagnosticSettings 14.12.1
 azure.subscription.networkService.firewall.etag 9.0.8
 azure.subscription.networkService.firewall.hubPrivateIpAddress 14.12.1
@@ -5542,6 +5565,7 @@ azure.subscription.networkService.firewall.networkRules 9.0.8
 azure.subscription.networkService.firewall.policy 9.0.8
 azure.subscription.networkService.firewall.properties 9.0.8
 azure.subscription.networkService.firewall.provisioningState 9.0.8
+azure.subscription.networkService.firewall.resourceGroup 14.23.1
 azure.subscription.networkService.firewall.skuName 9.0.8
 azure.subscription.networkService.firewall.skuTier 9.0.8
 azure.subscription.networkService.firewall.tags 9.0.8
@@ -6064,6 +6088,9 @@ azure.subscription.networkService.routeTable.tags 11.4.28
 azure.subscription.networkService.routeTable.type 11.4.28
 azure.subscription.networkService.routeTables 11.4.28
 azure.subscription.networkService.securityGroup 9.0.1
+azure.subscription.networkService.securityGroup.allowsInternetIngress 14.23.1
+azure.subscription.networkService.securityGroup.changedTime 14.23.1
+azure.subscription.networkService.securityGroup.createdTime 14.23.1
 azure.subscription.networkService.securityGroup.defaultSecurityRules 9.0.1
 azure.subscription.networkService.securityGroup.diagnosticSettings 14.12.1
 azure.subscription.networkService.securityGroup.etag 9.0.1
@@ -6071,10 +6098,12 @@ azure.subscription.networkService.securityGroup.flowLog 13.16.2
 azure.subscription.networkService.securityGroup.flushConnection 14.12.1
 azure.subscription.networkService.securityGroup.id 9.0.1
 azure.subscription.networkService.securityGroup.interfaces 9.0.1
+azure.subscription.networkService.securityGroup.internetIngressRules 14.23.1
 azure.subscription.networkService.securityGroup.location 9.0.1
 azure.subscription.networkService.securityGroup.name 9.0.1
 azure.subscription.networkService.securityGroup.properties 9.0.1
 azure.subscription.networkService.securityGroup.provisioningState 14.12.1
+azure.subscription.networkService.securityGroup.resourceGroup 14.23.1
 azure.subscription.networkService.securityGroup.securityRules 9.0.1
 azure.subscription.networkService.securityGroup.subnets 13.11.2
 azure.subscription.networkService.securityGroup.tags 9.0.1
@@ -6317,6 +6346,8 @@ azure.subscription.networkService.virtualHubs 13.12.2
 azure.subscription.networkService.virtualNetwork 9.0.8
 azure.subscription.networkService.virtualNetwork.addressPrefixes 13.0.2
 azure.subscription.networkService.virtualNetwork.bgpCommunities 13.35.1
+azure.subscription.networkService.virtualNetwork.changedTime 14.23.1
+azure.subscription.networkService.virtualNetwork.createdTime 14.23.1
 azure.subscription.networkService.virtualNetwork.ddosProtectionPlan 13.35.1
 azure.subscription.networkService.virtualNetwork.defaultNatGateway 13.23.1
 azure.subscription.networkService.virtualNetwork.dhcpOptions 9.0.10
@@ -6350,6 +6381,7 @@ azure.subscription.networkService.virtualNetwork.peerings 13.0.2
 azure.subscription.networkService.virtualNetwork.privateEndpointVNetPolicies 13.35.1
 azure.subscription.networkService.virtualNetwork.properties 9.0.8
 azure.subscription.networkService.virtualNetwork.provisioningState 13.0.2
+azure.subscription.networkService.virtualNetwork.resourceGroup 14.23.1
 azure.subscription.networkService.virtualNetwork.resourceGuid 13.35.1
 azure.subscription.networkService.virtualNetwork.subnets 9.0.8
 azure.subscription.networkService.virtualNetwork.summarizedGatewayPrefixes 13.35.1
@@ -6855,6 +6887,7 @@ azure.subscription.postgreSqlService.flexibleServer.privateEndpointConnections 1
 azure.subscription.postgreSqlService.flexibleServer.properties 11.0.9
 azure.subscription.postgreSqlService.flexibleServer.publicNetworkAccess 11.4.28
 azure.subscription.postgreSqlService.flexibleServer.replicationRole 13.35.1
+azure.subscription.postgreSqlService.flexibleServer.resourceGroup 14.23.1
 azure.subscription.postgreSqlService.flexibleServer.skuName 14.12.1
 azure.subscription.postgreSqlService.flexibleServer.skuTier 14.12.1
 azure.subscription.postgreSqlService.flexibleServer.sourceServer 13.35.1
@@ -7003,6 +7036,7 @@ azure.subscription.recoveryServicesService.vault.redundancySettings.crossRegionR
 azure.subscription.recoveryServicesService.vault.redundancySettings.id 13.3.3
 azure.subscription.recoveryServicesService.vault.redundancySettings.storageRedundancy 13.3.3
 azure.subscription.recoveryServicesService.vault.regionOfChoiceStatus 13.35.1
+azure.subscription.recoveryServicesService.vault.resourceGroup 14.23.1
 azure.subscription.recoveryServicesService.vault.resourceIdentity 13.36.1
 azure.subscription.recoveryServicesService.vault.secureScore 13.3.3
 azure.subscription.recoveryServicesService.vault.securitySettings 13.3.3
@@ -7060,6 +7094,7 @@ azure.subscription.resourcegroup.locks 13.33.8
 azure.subscription.resourcegroup.managedBy 9.0.0
 azure.subscription.resourcegroup.name 9.0.0
 azure.subscription.resourcegroup.provisioningState 9.0.0
+azure.subscription.resourcegroup.resources 14.23.1
 azure.subscription.resourcegroup.tags 9.0.0
 azure.subscription.resourcegroup.type 9.0.0
 azure.subscription.resources 11.4.28
@@ -7648,7 +7683,9 @@ azure.subscription.sqlService.server.blobAuditingPolicy.retentionDays 13.8.2
 azure.subscription.sqlService.server.blobAuditingPolicy.state 13.8.2
 azure.subscription.sqlService.server.blobAuditingPolicy.storageAccountSubscriptionId 13.8.2
 azure.subscription.sqlService.server.blobAuditingPolicy.storageEndpoint 13.8.2
+azure.subscription.sqlService.server.changedTime 14.23.1
 azure.subscription.sqlService.server.connectionType 13.8.2
+azure.subscription.sqlService.server.createdTime 14.23.1
 azure.subscription.sqlService.server.databases 9.0.1
 azure.subscription.sqlService.server.devOpsAuditingSetting 13.8.2
 azure.subscription.sqlService.server.devOpsAuditingSetting.id 13.8.2
@@ -7745,6 +7782,7 @@ azure.subscription.sqlService.server.replicationLink.replicationState 13.8.2
 azure.subscription.sqlService.server.replicationLink.role 13.8.2
 azure.subscription.sqlService.server.replicationLink.startTime 13.8.2
 azure.subscription.sqlService.server.replicationLinks 13.8.2
+azure.subscription.sqlService.server.resourceGroup 14.23.1
 azure.subscription.sqlService.server.restrictOutboundNetworkAccess 11.4.28
 azure.subscription.sqlService.server.securityAlertPolicyConfig 13.8.2
 azure.subscription.sqlService.server.securityAlertPolicyConfig.creationTime 13.8.2
@@ -7933,6 +7971,8 @@ azure.subscription.storageService.account.container.objectLevelImmutabilityEnabl
 azure.subscription.storageService.account.container.properties 9.0.1
 azure.subscription.storageService.account.container.publicAccess 11.6.1
 azure.subscription.storageService.account.container.remainingRetentionDays 11.6.2
+azure.subscription.storageService.account.container.resourceGroup 14.23.1
+azure.subscription.storageService.account.container.storageAccount 14.23.1
 azure.subscription.storageService.account.container.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.container.systemMetadata 13.28.1
 azure.subscription.storageService.account.container.type 9.0.1
@@ -8146,6 +8186,7 @@ azure.subscription.storageService.account.queue.systemMetadata 13.28.1
 azure.subscription.storageService.account.queueProperties 9.0.1
 azure.subscription.storageService.account.queues 13.10.2
 azure.subscription.storageService.account.requireInfrastructureEncryption 13.5.1
+azure.subscription.storageService.account.resourceGroup 14.23.1
 azure.subscription.storageService.account.resourceIdentity 13.36.1
 azure.subscription.storageService.account.routingChoice 13.10.2
 azure.subscription.storageService.account.sasExpirationAction 13.5.1
@@ -8247,8 +8288,10 @@ azure.subscription.synapseService.workspace.bigDataPool.provisioningState 14.12.
 azure.subscription.synapseService.workspace.bigDataPool.sessionLevelPackagesEnabled 14.12.1
 azure.subscription.synapseService.workspace.bigDataPool.sparkVersion 14.12.1
 azure.subscription.synapseService.workspace.bigDataPools 14.12.1
+azure.subscription.synapseService.workspace.changedTime 14.23.1
 azure.subscription.synapseService.workspace.cmkKey 13.23.1
 azure.subscription.synapseService.workspace.computeSubnet 13.35.1
+azure.subscription.synapseService.workspace.createdTime 14.23.1
 azure.subscription.synapseService.workspace.defaultStorage 13.23.1
 azure.subscription.synapseService.workspace.defaultStorageFilesystem 13.23.1
 azure.subscription.synapseService.workspace.diagnosticSettings 14.12.1
@@ -8278,6 +8321,7 @@ azure.subscription.synapseService.workspace.properties 13.3.0
 azure.subscription.synapseService.workspace.provisioningState 13.3.0
 azure.subscription.synapseService.workspace.publicNetworkAccess 13.3.0
 azure.subscription.synapseService.workspace.purviewResourceId 13.35.1
+azure.subscription.synapseService.workspace.resourceGroup 14.23.1
 azure.subscription.synapseService.workspace.resourceIdentity 13.36.1
 azure.subscription.synapseService.workspace.sqlAdministratorLogin 13.3.0
 azure.subscription.synapseService.workspace.sqlAuditingRetentionDays 14.12.1
@@ -8469,6 +8513,7 @@ azure.subscription.webService.appsite.privateEndpointConnections 11.4.4
 azure.subscription.webService.appsite.properties 9.0.1
 azure.subscription.webService.appsite.publicNetworkAccess 13.1.8
 azure.subscription.webService.appsite.redundancyMode 13.1.8
+azure.subscription.webService.appsite.resourceGroup 14.23.1
 azure.subscription.webService.appsite.scm 11.3.31
 azure.subscription.webService.appsite.slots 11.3.85
 azure.subscription.webService.appsite.sshEnabled 13.1.8
