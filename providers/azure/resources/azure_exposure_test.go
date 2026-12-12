@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -936,4 +937,54 @@ func TestRawOpenIngressRules(t *testing.T) {
 	t.Run("evaluated with rules is the list", func(t *testing.T) {
 		assert.Equal(t, []any{rule}, rawOpenIngressRules([]any{rule}, true).Value)
 	})
+}
+
+// TestNicIngressVerdict covers how a NIC's effective groups combine, including
+// the entry of Virtual Network Manager security admin rules Azure lists beside
+// the network security groups.
+func TestNicIngressVerdict(t *testing.T) {
+	groups, err := decodeEffectiveNsgGroups(strings.NewReader(effectiveNsgPayload))
+	require.NoError(t, err)
+	nsg, admin := groups[0], groups[1]
+
+	// An admin entry with only outbound rules leaves inbound to the NSG, which
+	// admits 22/tcp from the Internet tag. It used to be judged as an NSG that
+	// allows nothing, and the open NIC read as closed.
+	v := nicIngressVerdict([]effectiveNsgGroup{nsg, admin})
+	assert.True(t, v.known)
+	assert.True(t, v.admits)
+	require.Len(t, v.rules, 1)
+	assert.Equal(t, "securityRules/allow-ssh-any", v.rules[0]["name"])
+
+	// The same without the admin entry gives the same verdict.
+	v = nicIngressVerdict([]effectiveNsgGroup{nsg})
+	assert.True(t, v.known)
+	assert.True(t, v.admits)
+
+	// Only an admin entry, with no inbound rule: no NSG applies.
+	v = nicIngressVerdict([]effectiveNsgGroup{admin})
+	assert.True(t, v.noNsg)
+	assert.True(t, v.known)
+	assert.False(t, v.admits)
+
+	// No group at all: no NSG applies.
+	v = nicIngressVerdict(nil)
+	assert.True(t, v.noNsg)
+
+	// Admin rules with an inbound rule are not evaluated, so the verdict is
+	// unknown rather than closed or open.
+	inboundAdmin := effectiveNsgGroup{adminRules: true, rules: []map[string]any{{
+		"name": "securityRules/deny-ssh", "direction": "Inbound", "access": "Deny", "priority": 10,
+		"protocol": "Tcp", "sourceAddressPrefix": "*", "destinationPortRange": "22-22",
+	}}}
+	v = nicIngressVerdict([]effectiveNsgGroup{nsg, inboundAdmin})
+	assert.False(t, v.known)
+	assert.False(t, v.admits)
+
+	// An NSG that admits nothing closes the NIC even when another admits.
+	closed := effectiveNsgGroup{nsgID: "subnet-nsg", rules: []map[string]any{nsg.rules[1]}}
+	v = nicIngressVerdict([]effectiveNsgGroup{closed, nsg, admin})
+	assert.True(t, v.known)
+	assert.False(t, v.admits)
+	assert.False(t, v.noNsg)
 }

@@ -727,3 +727,35 @@ func TestSourcesAdmitPublicAddress(t *testing.T) {
 		assert.False(t, sourcesAdmitPublicAddress(src), "%v admits no public address", src)
 	}
 }
+
+// effectiveNsgPayload is a NIC's effectiveNetworkSecurityGroups response with
+// an NSG on the NIC, none on the subnet, and the security admin rules a Virtual
+// Network Manager applies. Shape and rules from a live response on a running
+// VM; IDs replaced and the long prefix lists cut.
+const effectiveNsgPayload = `{"value":[
+ {"networkSecurityGroup":{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/nsg1"},
+  "association":{"networkInterface":{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic1"}},
+  "effectiveSecurityRules":[
+   {"name":"securityRules/allow-ssh-any","protocol":"Tcp","sourcePortRange":"0-65535","destinationPortRange":"22-22","sourceAddressPrefix":"Internet","sourceAddressPrefixes":["Internet"],"expandedSourceAddressPrefix":["1.0.0.0/8","2.0.0.0/7"],"destinationAddressPrefix":"0.0.0.0/0","destinationAddressPrefixes":["0.0.0.0/0","::/0"],"access":"Allow","priority":200,"direction":"Inbound"},
+   {"name":"defaultSecurityRules/DenyAllInBound","protocol":"All","sourcePortRange":"0-65535","destinationPortRange":"0-65535","sourceAddressPrefix":"0.0.0.0/0","sourceAddressPrefixes":["0.0.0.0/0","::/0"],"destinationAddressPrefix":"0.0.0.0/0","destinationAddressPrefixes":["0.0.0.0/0","::/0"],"access":"Deny","priority":65500,"direction":"Inbound"}]},
+ {"networkSecurityGroup":{},
+  "association":{"networkManager":{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/adminNetworkSecurityGroups/_admin","resourceGroup":"rg"}},
+  "effectiveSecurityRules":[
+   {"name":"securityRules/DefaultIPv6OutboundDeny","protocol":"All","sourcePortRange":"0-65535","destinationPortRange":"0-65535","sourceAddressPrefix":"::/0","sourceAddressPrefixes":["::/0"],"destinationAddressPrefix":"2603:1000:103::1d/128","destinationAddressPrefixes":["2603:1000:103::1d/128"],"access":"Deny","priority":0,"direction":"Outbound"}]}
+]}`
+
+// TestDecodeEffectiveNsgGroups checks that the entry of Virtual Network
+// Manager admin rules is marked as such and the NSG entry is not.
+func TestDecodeEffectiveNsgGroups(t *testing.T) {
+	groups, err := decodeEffectiveNsgGroups(strings.NewReader(effectiveNsgPayload))
+	require.NoError(t, err)
+	require.Len(t, groups, 2)
+
+	assert.True(t, strings.HasSuffix(groups[0].nsgID, "/networkSecurityGroups/nsg1"))
+	assert.False(t, groups[0].adminRules)
+	assert.Len(t, groups[0].rules, 2)
+
+	assert.Empty(t, groups[1].nsgID)
+	assert.True(t, groups[1].adminRules)
+	assert.Len(t, groups[1].rules, 1)
+}
