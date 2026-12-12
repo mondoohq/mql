@@ -163,6 +163,21 @@ private exoscale.compute.instance @defaults("name zone state") {
   snapshots() []exoscale.compute.snapshot
   // Block storage volumes attached to the instance
   blockStorageVolumes() []exoscale.blockStorage.volume
+  // Organization the instance belongs to
+  organization() exoscale.organization
+  // SKS node pool that manages the instance; null when no node pool manages it
+  sksNodepool() exoscale.sks.nodepool
+  // Deploy target the instance runs on
+  //
+  // The dedicated or edge hypervisor placement of the instance, with its `id`,
+  // `name`, `type` (dedicated or edge), and `description`. Null when the
+  // instance runs on shared infrastructure.
+  deployTarget() dict
+  // Ingress rules that admit the internet
+  //
+  // Rules of the attached security groups whose openToInternet holds. Empty
+  // when no attached group admits inbound traffic from the internet.
+  internetIngressRules() []exoscale.securityGroup.rule
   // Whether the instance has a public address
   //
   // True when the instance has a public IPv4 address, a public IPv6 address,
@@ -335,6 +350,15 @@ private exoscale.securityGroup @defaults("name") {
   externalSources []string
   // Ingress and egress rules
   rules() []exoscale.securityGroup.rule
+  // Organization the security group belongs to
+  organization() exoscale.organization
+  // Compute instances the security group is attached to
+  instances() []exoscale.compute.instance
+  // Whether the security group admits inbound traffic from the internet
+  //
+  // True when at least one ingress rule's openToInternet holds. An instance
+  // with a public address that carries such a group is reachable through it.
+  openToInternet() bool
 }
 
 // Exoscale security group rule
@@ -494,15 +518,18 @@ private exoscale.nlb @defaults("name zone ip") {
   labels map[string]string
   // Services (listeners) of the load balancer
   services() []exoscale.nlb.service
+  // Organization the load balancer belongs to
+  organization() exoscale.organization
   // Whether the load balancer has a public IP address
   publicNetworkAccess() bool
   // Whether the load balancer is reachable from the internet
   //
   // True when publicNetworkAccess holds and at least one service forwards to
-  // an instance pool whose security groups have an ingress rule open to the
-  // internet that covers the service's protocol and target port. The load
-  // balancer forwards client traffic to the pool members, so their security
-  // groups decide who gets through.
+  // a backend (its instance pool, or an instance its label selector matches)
+  // whose security groups have an ingress rule open to the internet that
+  // covers the service's protocol and target port. The load balancer forwards
+  // client traffic to the backends, so their security groups decide who gets
+  // through.
   internetReachable() bool
 }
 
@@ -526,6 +553,14 @@ private exoscale.nlb.service @defaults("name protocol port targetPort") {
   state string
   // Instance pool receiving the traffic
   instancePool() exoscale.compute.instancePool
+  // Labels that select backend instances
+  //
+  // Instances carrying all of these labels receive the traffic, in addition
+  // to the members of instancePool. Empty when the service has no label
+  // selector.
+  labelSelector map[string]string
+  // Backend instances the traffic is forwarded to, from the instance pool and the label selector
+  instances() []exoscale.compute.instance
   // Health check mode: tcp, http, or https
   healthcheckMode string
   // Health check port
@@ -577,6 +612,11 @@ private exoscale.sks.cluster @defaults("name zone version state") {
   autoUpgrade bool
   // Whether kube-proxy is deployed
   enableKubeProxy bool
+  // Whether the API server trusts the operators certificate authority
+  //
+  // When true, the operators certificate authority (CA) is added to the CAs
+  // the Kubernetes API server trusts. Null when the API does not report it.
+  enableOperatorsCa bool
   // Kubernetes feature gates enabled on the control plane
   featureGates []string
   // Add-ons installed on the cluster, for example exoscale-cloud-controller or metrics-server
@@ -607,6 +647,8 @@ private exoscale.sks.cluster @defaults("name zone version state") {
   defaultSecurityGroup() exoscale.securityGroup
   // Node pools of the cluster
   nodepools() []exoscale.sks.nodepool
+  // Organization the cluster belongs to
+  organization() exoscale.organization
   // Whether the Kubernetes API server has a public endpoint
   publicNetworkAccess() bool
   // Whether the Kubernetes API server is reachable from the internet
@@ -760,6 +802,18 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   version() string
   // CIDRs allowed to connect to the service; 0.0.0.0/0 allows any source
   ipFilter() []string
+  // Connection endpoints of the service
+  //
+  // One entry per component (the database, its connection pooler, replicas,
+  // metrics, and other endpoints), with its `component`, `host`, `port`,
+  // `route` (dynamic, public, private, or privatelink), `usage` (primary or
+  // replica), `ssl` (false for an endpoint that accepts plaintext, null for an
+  // engine whose endpoints are always encrypted), and for Kafka
+  // `kafkaAuthenticationMethod` (certificate or sasl). Null when the API
+  // reports no components.
+  endpoints() []dict
+  // Organization the service belongs to
+  organization() exoscale.organization
   // Day of week of the maintenance window
   maintenanceDow() string
   // Start time (UTC) of the maintenance window

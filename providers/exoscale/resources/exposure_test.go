@@ -214,3 +214,16 @@ func TestDbaasInternetReachable(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, r.InternetReachable.IsNull())
 }
+
+// Synthetic: the same group reached through a pool and a backend instance.
+func TestUniqueSecurityGroups(t *testing.T) {
+	sg := func(id string) *mqlExoscaleSecurityGroup {
+		g := &mqlExoscaleSecurityGroup{}
+		g.Id = plugin.TValue[string]{Data: id, State: plugin.StateIsSet}
+		return g
+	}
+	a, b, c := sg("a"), sg("b"), sg("c")
+	got := uniqueSecurityGroups([]any{a, b}, []any{b, c}, nil)
+	assert.Equal(t, []any{a, b, c}, got)
+	assert.Equal(t, []any{}, uniqueSecurityGroups())
+}

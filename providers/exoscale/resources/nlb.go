@@ -86,6 +86,20 @@ func initExoscaleNlb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 
 type mqlExoscaleNlbServiceInternal struct {
 	cacheInstancePoolID string
+	cacheInstanceIDs    []string
+}
+
+func (r *mqlExoscaleNlb) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+// labelSelectorData renders a service's label selector; a service without
+// one selects no instance by label.
+func labelSelectorData(sel *v3.LoadBalancerServiceLabelSelector) *llx.RawData {
+	if sel == nil {
+		return labelData(v3.Labels{})
+	}
+	return labelData(sel.Labels)
 }
 
 func (r *mqlExoscaleNlb) services() ([]any, error) {
@@ -108,6 +122,7 @@ func (r *mqlExoscaleNlb) services() ([]any, error) {
 			"healthcheckTimeout":  llx.NilData,
 			"healthcheckRetries":  llx.NilData,
 			"healthcheckTlsSni":   llx.StringData(""),
+			"labelSelector":       labelSelectorData(s.LabelSelector),
 		}
 		if h := s.Healthcheck; h != nil {
 			args["healthcheckMode"] = llx.StringData(string(h.Mode))
@@ -125,6 +140,7 @@ func (r *mqlExoscaleNlb) services() ([]any, error) {
 		if s.InstancePool != nil {
 			res.(*mqlExoscaleNlbService).cacheInstancePoolID = string(s.InstancePool.ID)
 		}
+		res.(*mqlExoscaleNlbService).cacheInstanceIDs = uuidStrings(s.Instances, func(i v3.LoadBalancerServiceInstance) v3.UUID { return i.ID })
 		out = append(out, res)
 	}
 	return out, nil
@@ -132,4 +148,10 @@ func (r *mqlExoscaleNlb) services() ([]any, error) {
 
 func (r *mqlExoscaleNlbService) instancePool() (*mqlExoscaleComputeInstancePool, error) {
 	return instancePoolByID(r.MqlRuntime, r.cacheInstancePoolID, &r.InstancePool)
+}
+
+// instances resolves the backends the API reports for the service, from its
+// instance pool and its label selector.
+func (r *mqlExoscaleNlbService) instances() ([]any, error) {
+	return instancesByID(r.MqlRuntime, r.cacheInstanceIDs)
 }

@@ -47,6 +47,51 @@ func TestDbaasApplyDetailAbsentValues(t *testing.T) {
 	assert.True(t, r.Version.IsNull())
 }
 
+// Synthetic: a PostgreSQL service with a public primary and a private
+// replica, and a Valkey component that reports plaintext.
+func TestDbaasEndpoints(t *testing.T) {
+	plain := false
+	d := newDbaasDetail(nil, nil, nil, []dbaasComponent{
+		{component: "pg", host: "db-a.example.com", port: 21699, route: "dynamic", usage: "primary"},
+		{component: "pg", host: "replica-db-a.example.com", port: 21699, route: "private", usage: "replica"},
+		{component: "valkey", host: "cache.example.com", port: 6379, route: "public", usage: "primary", ssl: &plain},
+	})
+	assert.Equal(t, []string{"dynamic", "private", "public"}, d.routes)
+
+	r := &mqlExoscaleDbaasService{}
+	r.applyDetail(d)
+	require.False(t, r.Endpoints.IsNull())
+	require.Len(t, r.Endpoints.Data, 3)
+	assert.Equal(t, map[string]any{
+		"component":                 "pg",
+		"host":                      "db-a.example.com",
+		"port":                      int64(21699),
+		"route":                     "dynamic",
+		"usage":                     "primary",
+		"ssl":                       nil,
+		"kafkaAuthenticationMethod": "",
+	}, r.Endpoints.Data[0])
+	assert.Equal(t, false, r.Endpoints.Data[2].(map[string]any)["ssl"])
+
+	// No components reported: endpoints and routes are unknown.
+	d = newDbaasDetail(nil, nil, nil, nil)
+	assert.Nil(t, d.routes)
+	r = &mqlExoscaleDbaasService{}
+	r.applyDetail(d)
+	assert.True(t, r.Endpoints.IsNull())
+}
+
+// Synthetic: the Kafka component conversion keeps the authentication method.
+func TestMapComponents(t *testing.T) {
+	got := mapComponents([]v3.DBAASServiceKafkaComponents{{Component: "kafka", Host: "k.example.com", Port: 9092, Route: "public", Usage: "primary", KafkaAuthenticationMethod: "sasl"}},
+		func(c v3.DBAASServiceKafkaComponents) dbaasComponent {
+			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), kafkaAuth: string(c.KafkaAuthenticationMethod)}
+		})
+	require.Len(t, got, 1)
+	assert.Equal(t, "sasl", endpointDicts(got)[0].(map[string]any)["kafkaAuthenticationMethod"])
+	assert.Nil(t, mapComponents([]v3.DBAASServicePGComponents{}, func(v3.DBAASServicePGComponents) dbaasComponent { return dbaasComponent{} }))
+}
+
 //go:fix inline
 func strPtr(s string) *string { return new(s) }
 
