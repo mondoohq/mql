@@ -341,6 +341,10 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 			if t.ImportPlaybook == "" {
 				t.ImportPlaybook = string(taskFileValue(v))
 			}
+		case "include_playbook":
+			if t.IncludePlaybook == "" {
+				t.IncludePlaybook = string(taskFileValue(v))
+			}
 		default:
 			continue
 		}

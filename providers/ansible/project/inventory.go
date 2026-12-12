@@ -459,7 +459,9 @@ func splitHostPort(pattern string) (string, *int64) {
 		case '[':
 			depth++
 		case ']':
-			depth--
+			if depth > 0 {
+				depth--
+			}
 		case ':':
 			if depth == 0 {
 				colons = append(colons, i)

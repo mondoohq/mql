@@ -529,9 +529,10 @@ func TestTaskFQCNIncludeKeywords(t *testing.T) {
 - ansible.builtin.import_playbook: other.yml
 - ansible.builtin.include_role:
     name: common
+- ansible.legacy.include_playbook: more.yml
 `))
 	require.NoError(t, err)
-	require.Len(t, tasks, 5)
+	require.Len(t, tasks, 6)
 
 	assert.Equal(t, TaskFile("setup.yml"), tasks[0].IncludeTasks)
 	assert.Equal(t, "", tasks[0].Module())
@@ -545,6 +546,9 @@ func TestTaskFQCNIncludeKeywords(t *testing.T) {
 
 	// include_role is a module, not a keyword with its own field.
 	assert.Equal(t, "ansible.builtin.include_role", tasks[4].Module())
+
+	assert.Equal(t, "more.yml", tasks[5].IncludePlaybook)
+	assert.Equal(t, "", tasks[5].Module())
 }
 
 // Synthetic: each case pairs a module with a task keyword that sorts before it
