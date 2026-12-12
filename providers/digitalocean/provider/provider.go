@@ -31,6 +31,8 @@ var filterOptPrefixes = []string{
 	"exclude:regions",
 	"tags",
 	"exclude:tags",
+	"projects",
+	"exclude:projects",
 }
 
 // parseFlagsToFiltersOpts flattens the --filters key-value flag into connection
