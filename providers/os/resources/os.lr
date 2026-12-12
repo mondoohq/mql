@@ -14457,21 +14457,27 @@ logindefs {
 // The umask settings that apply when users log in: UMASK in login.defs and
 // its drop-ins (the files `logindefs` reads, and those pam_umask reads, which
 // can differ), UMASK in /etc/default/login, on AIX the umask attribute of
-// /etc/security/user that login applies, the pam_umask session lines, and
-// umask statements in the startup files every Bourne-compatible login or
-// interactive shell reads: /etc/profile,
+// /etc/security/user that login applies, the umask capability of each login
+// class in /etc/login.conf (FreeBSD and the other BSDs), the pam_umask
+// session lines, umask statements in the startup files every
+// Bourne-compatible login or interactive shell reads: /etc/profile,
 // /etc/profile.local, the *.sh files of /etc/profile.d (and of SUSE's
 // /usr/etc/profile.d, unless /etc/profile.d has a file of the same name),
 // /etc/profile.d/sh.local, /etc/bashrc, /etc/bash.bashrc and
-// /etc/bash.bashrc.local. /etc/profile.local and /etc/bash.bashrc.local are
-// read only when /etc/profile and /etc/bash.bashrc source them, as on SUSE.
+// /etc/bash.bashrc.local, and those in the startup files of csh and tcsh,
+// /etc/csh.cshrc and /etc/csh.login. /etc/profile.local and
+// /etc/bash.bashrc.local are read only when /etc/profile and /etc/bash.bashrc
+// source them, as on SUSE. Login reads the compiled /etc/login.conf.db, which
+// cap_mkdb builds from /etc/login.conf, so an edit of login.conf applies only
+// once cap_mkdb has run.
 // Each setting has its mask normalized from octal or
 // symbolic form, with the permissions new files keep, so a check for 027 or
 // more restrictive reads
 // `umask.settings.where(source == "shell").all(groupWriteable == false && otherReadable == false && otherWriteable == false && otherExecutable == false)`.
 // Initialize with a user name, `umask(user: "root")`, to also read that
-// user's ~/.bash_profile, ~/.bash_login, ~/.profile and ~/.bashrc, and on
-// AIX the umask of the user's stanza in /etc/security/user.
+// user's ~/.login_conf, ~/.bash_profile, ~/.bash_login, ~/.profile, ~/.bashrc,
+// ~/.tcshrc, ~/.cshrc and ~/.login, and on AIX the umask of the user's stanza
+// in /etc/security/user.
 umask @defaults("loginDefs") {
   init(user? string)
   // User whose own shell startup files are read
@@ -14509,11 +14515,19 @@ private umask.setting @defaults("source value") {
   // One of `login.defs` (login.defs or a drop-in), `default-login`
   // (/etc/default/login), `aix-security-user` (the umask attribute of the
   // default stanza or the user's stanza in AIX /etc/security/user, octal
-  // without a leading zero, such as 22), `pam` (a pam_umask `umask=`
-  // argument), `shell` (a
-  // system-wide shell startup file) or `user` (a startup file in the home
-  // directory of `umask.user`).
+  // without a leading zero, such as 22), `login.conf` (the umask capability
+  // of a login class in /etc/login.conf, octal with a leading 0, hexadecimal
+  // with a leading 0x, and decimal otherwise, so 22 is the mask 0026), `pam`
+  // (a pam_umask `umask=` argument), `shell` (a system-wide startup file of a
+  // Bourne-compatible shell), `csh` (a system-wide csh or tcsh startup file)
+  // or `user` (a startup file or ~/.login_conf in the home directory of
+  // `umask.user`).
   source string
+  // Login class the setting applies to
+  //
+  // The class name of the login.conf record, such as `default`, or `me` in
+  // ~/.login_conf. Empty for the other sources.
+  loginClass string
   // File the setting is in
   file file
   // Line number, counted from 1

@@ -14708,6 +14708,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"umask.setting.source": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUmaskSetting).GetSource()).ToDataRes(types.String)
 	},
+	"umask.setting.loginClass": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUmaskSetting).GetLoginClass()).ToDataRes(types.String)
+	},
 	"umask.setting.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUmaskSetting).GetFile()).ToDataRes(types.Resource("file"))
 	},
@@ -42063,6 +42066,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"umask.setting.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUmaskSetting).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"umask.setting.loginClass": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUmaskSetting).LoginClass, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"umask.setting.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -102797,6 +102804,7 @@ type mqlUmaskSetting struct {
 	__id       string
 	// optional: if you define mqlUmaskSettingInternal it will be used here
 	Source          plugin.TValue[string]
+	LoginClass      plugin.TValue[string]
 	File            plugin.TValue[*mqlFile]
 	Line            plugin.TValue[int64]
 	Value           plugin.TValue[string]
@@ -102849,6 +102857,10 @@ func (c *mqlUmaskSetting) MqlID() string {
 
 func (c *mqlUmaskSetting) GetSource() *plugin.TValue[string] {
 	return &c.Source
+}
+
+func (c *mqlUmaskSetting) GetLoginClass() *plugin.TValue[string] {
+	return &c.LoginClass
 }
 
 func (c *mqlUmaskSetting) GetFile() *plugin.TValue[*mqlFile] {

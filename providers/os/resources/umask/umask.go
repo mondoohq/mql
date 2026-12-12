@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package umask parses umask values and the statements that set them: the
-// umask builtin in shell startup files, and UMASK keys in login.defs and
-// /etc/default/login.
+// umask builtin in sh and csh startup files, UMASK keys in login.defs and
+// /etc/default/login, and the umask capability of login.conf.
 package umask
 
 import (
@@ -159,11 +159,28 @@ type Statement struct {
 // expanded argument such as $UMASK are listed only when they set it: the
 // first is skipped, the second is listed with its argument as written.
 func ParseShell(r io.Reader) []Statement {
+	var st shellState
+	return scanStatements(r, st.statements)
+}
+
+// ParseCsh finds the umask statements of a csh or tcsh startup file, such as
+// /etc/csh.cshrc or ~/.cshrc, the way ParseShell does for a POSIX shell. A
+// statement is conditional inside an if ... endif, foreach, while or switch
+// block, after a one-line `if (expr)`, in a subshell, or after && or ||.
+func ParseCsh(r io.Reader) []Statement {
+	var st cshState
+	return scanStatements(r, st.statements)
+}
+
+// scanStatements joins the lines of r that end in a backslash and passes the
+// tokens of each command line to statements, which keeps its state across
+// lines. Each statement gets the number of the line its command line starts
+// on.
+func scanStatements(r io.Reader, statements func([]token) []Statement) []Statement {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), math.MaxInt)
 
 	var res []Statement
-	var st shellState
 	lineNo := 0
 	var pending string
 	pendingStart := 0
@@ -183,13 +200,13 @@ func ParseShell(r io.Reader) []Statement {
 		} else {
 			pendingStart = lineNo
 		}
-		for _, s := range st.statements(tokenize(line)) {
+		for _, s := range statements(tokenize(line)) {
 			s.Line = pendingStart
 			res = append(res, s)
 		}
 	}
 	if pending != "" {
-		for _, s := range st.statements(tokenize(pending)) {
+		for _, s := range statements(tokenize(pending)) {
 			s.Line = pendingStart
 			res = append(res, s)
 		}
@@ -407,25 +424,8 @@ func (st *shellState) statements(toks []token) []Statement {
 		case "command", "builtin":
 			start = true
 		case "umask":
-			var args []string
-			for j := i + 1; j < len(toks) && !toks[j].op; j++ {
-				args = append(args, toks[j].text)
-				i = j
-			}
-			value := ""
-			for k, a := range args {
-				if a == "--" {
-					if k+1 < len(args) {
-						value = args[k+1]
-					}
-					break
-				}
-				if strings.HasPrefix(a, "-") && len(a) > 1 && !strings.ContainsAny(a[1:], "=+-") {
-					continue
-				}
-				value = a
-				break
-			}
+			var value string
+			value, i = umaskArgument(toks, i)
 			if value != "" {
 				res = append(res, Statement{
 					Value:       value,
@@ -440,6 +440,236 @@ func (st *shellState) statements(toks []token) []Statement {
 		}
 	}
 	return res
+}
+
+// umaskArgument returns the mode argument of the umask command at toks[i],
+// skipping options such as -S, and the index of the command's last word.
+func umaskArgument(toks []token, i int) (string, int) {
+	var args []string
+	for j := i + 1; j < len(toks) && !toks[j].op; j++ {
+		args = append(args, toks[j].text)
+		i = j
+	}
+	for k, a := range args {
+		if a == "--" {
+			if k+1 < len(args) {
+				return args[k+1], i
+			}
+			return "", i
+		}
+		if strings.HasPrefix(a, "-") && len(a) > 1 && !strings.ContainsAny(a[1:], "=+-") {
+			continue
+		}
+		return a, i
+	}
+	return "", i
+}
+
+// cshState follows the csh blocks open across lines.
+type cshState struct {
+	shellState
+}
+
+// statements walks the tokens of one csh command line and returns its umask
+// statements.
+func (st *cshState) statements(toks []token) []Statement {
+	var res []Statement
+	start := true
+	// afterAndOr is set once && or || appeared on this command line
+	afterAndOr := false
+	// guarded is set for the command of a one-line `if (expr) command`
+	guarded := false
+	// afterElse is set after else, so that `else if (expr) then` continues
+	// the open if block rather than opening another
+	afterElse := false
+
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		if t.op {
+			switch t.text {
+			case "&&", "||":
+				afterAndOr = true
+			case ";", "&":
+				afterAndOr = false
+				guarded = false
+			case "(":
+				if start {
+					st.push(blockSubshell)
+				}
+			case ")":
+				if b, ok := st.top(); ok && b == blockSubshell {
+					st.pop(blockSubshell)
+				}
+			}
+			start = true
+			continue
+		}
+		if !start {
+			continue
+		}
+		start = false
+
+		switch t.text {
+		case "if":
+			j := skipParens(toks, i+1)
+			if j < len(toks) && !toks[j].op && toks[j].text == "then" {
+				if !afterElse {
+					st.push(blockCond)
+				}
+				i = j
+			} else {
+				// the rest of the line is the command the expression guards
+				guarded = true
+				i = j - 1
+			}
+			afterElse = false
+			start = true
+		case "else":
+			afterElse = true
+			start = true
+		case "endif", "end", "endsw":
+			st.pop(blockCond)
+		case "foreach", "while", "switch":
+			st.push(blockCond)
+			i = len(toks)
+		case "case", "default":
+			// a label of a switch
+			i = len(toks)
+		case "umask":
+			var value string
+			value, i = umaskArgument(toks, i)
+			if value != "" {
+				res = append(res, Statement{
+					Value:       value,
+					Conditional: afterAndOr || guarded || st.conditional(),
+				})
+			}
+		}
+	}
+	return res
+}
+
+// skipParens returns the index after the parenthesized expression that
+// starts at toks[i], or i when toks[i] does not open one.
+func skipParens(toks []token, i int) int {
+	if i >= len(toks) || !toks[i].op || toks[i].text != "(" {
+		return i
+	}
+	depth := 0
+	for j := i; j < len(toks); j++ {
+		if !toks[j].op {
+			continue
+		}
+		switch toks[j].text {
+		case "(":
+			depth++
+		case ")":
+			depth--
+			if depth == 0 {
+				return j + 1
+			}
+		}
+	}
+	return len(toks)
+}
+
+// ClassSetting is the umask capability of one login class in a login.conf
+// file.
+type ClassSetting struct {
+	// Class is the name of the login class, the first name of its record.
+	Class string
+	// Line is the line number of the capability, counted from 1.
+	Line int
+	// Value is the capability's value as written, such as 022.
+	Value string
+}
+
+// ParseLoginConf finds the umask capabilities of a login class capability
+// database in the getcap(3) format, such as FreeBSD /etc/login.conf or
+// ~/.login_conf. A record is one line, continued onto the next by a trailing
+// backslash; it starts with the class names separated by |, and its
+// capabilities follow, separated by colons. Lines starting with # are
+// comments. Both umask=value and umask#value are listed; umask@, which
+// removes the capability from the record, is not.
+func ParseLoginConf(r io.Reader) []ClassSetting {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), math.MaxInt)
+
+	var res []ClassSetting
+	lineNo := 0
+	inRecord := false
+	class := ""
+	for scanner.Scan() {
+		lineNo++
+		line := scanner.Text()
+		if strings.HasPrefix(line, "#") || (!inRecord && strings.TrimSpace(line) == "") {
+			continue
+		}
+		body, continued := strings.CutSuffix(line, "\\")
+		fields := strings.Split(body, ":")
+		if !inRecord {
+			names, _, _ := strings.Cut(fields[0], "|")
+			class = strings.TrimSpace(names)
+			fields = fields[1:]
+		}
+		for _, f := range fields {
+			f = strings.TrimSpace(f)
+			value, ok := strings.CutPrefix(f, "umask=")
+			if !ok {
+				value, ok = strings.CutPrefix(f, "umask#")
+			}
+			if ok {
+				res = append(res, ClassSetting{Class: class, Line: lineNo, Value: value})
+			}
+		}
+		inRecord = continued
+	}
+	return res
+}
+
+// ParseLoginConfNumber parses the value of a login.conf umask capability the
+// way FreeBSD's login_getcapnum reads it, with strtoq and base 0: a leading
+// 0x is hexadecimal, a leading 0 octal, and anything else decimal, so 022 is
+// the mask 0022 but 22 is 0026. A value outside 0 to 65535 is refused, as
+// setusercontext refuses it, and so is inherit, which keeps the umask
+// unchanged.
+func ParseLoginConfNumber(s string) (Mask, error) {
+	str := strings.TrimLeft(s, " \t")
+	neg := false
+	if rest, ok := strings.CutPrefix(str, "-"); ok {
+		neg, str = true, rest
+	} else {
+		str = strings.TrimPrefix(str, "+")
+	}
+	base := 10
+	switch {
+	case len(str) > 2 && (str[:2] == "0x" || str[:2] == "0X") && isDigit(str[2], 16):
+		base, str = 16, str[2:]
+	case strings.HasPrefix(str, "0"):
+		base = 8
+	}
+	end := 0
+	for end < len(str) && isDigit(str[end], base) {
+		end++
+	}
+	if end == 0 {
+		return Mask{}, fmt.Errorf("umask %q is not a number", s)
+	}
+	v, err := strconv.ParseInt(str[:end], base, 64)
+	if err != nil || neg && v != 0 || v > math.MaxUint16 {
+		return Mask{}, fmt.Errorf("umask %q is out of range", s)
+	}
+	return Mask{Bits: uint32(v) & 0o777}, nil
+}
+
+func isDigit(c byte, base int) bool {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c-'0') < base
+	case base == 16 && (c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'):
+		return true
+	}
+	return false
 }
 
 // Assignment is one KEY=value or KEY value line of a configuration file such
