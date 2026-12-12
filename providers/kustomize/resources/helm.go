@@ -236,11 +236,11 @@ func checkRemoteReferences(k *kustomizeTypes.Kustomization) error {
 		}
 	}
 	files := slices.Concat(k.Crds, k.Configurations)
-	for _, p := range slices.Concat(k.Patches, k.PatchesJson6902) {
+	for _, p := range slices.Concat(k.Patches, k.PatchesJson6902) { //nolint:staticcheck // krusty still applies the deprecated field
 		files = append(files, p.Path)
 	}
 	rmf := newResMapFactory()
-	for _, p := range k.PatchesStrategicMerge {
+	for _, p := range k.PatchesStrategicMerge { //nolint:staticcheck // krusty still applies the deprecated field
 		// krusty reads an entry that parses as resources as an inline patch.
 		if _, err := rmf.NewResMapFromBytes([]byte(p)); err != nil {
 			files = append(files, string(p))
