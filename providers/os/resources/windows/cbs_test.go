@@ -283,3 +283,75 @@ func TestCBSChildKeyPath(t *testing.T) {
 		`HKEY_LOCAL_MACHINE\TmpReg_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\Package_for_HotpatchFix_33222~31bf3856ad364e35~amd64~~26100.33222.1.16`,
 		cbsChildKeyPath(k))
 }
+
+// Measured: Windows Server 2025 Datacenter Azure Edition, build 26100.33922,
+// hotpatching on, 2026-12-13. The output of HotpatchUpdatesCommand on that
+// host; Get-WindowsPackage reported the package as "Fix for KB5143588",
+// installed 12/10/2026 5:26:34 AM.
+const measuredHotpatchUpdates = `[
+    {
+        "PackageName":  "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0",
+        "Identifier":  "KB5143588",
+        "ReleaseType":  "Security Update",
+        "InstallTimeHigh":  31295591,
+        "InstallTimeLow":  93732572
+    }
+]`
+
+func TestParseHotpatchUpdates(t *testing.T) {
+	got, err := ParseHotpatchUpdates(strings.NewReader(measuredHotpatchUpdates))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "KB5143588", got[0].KB)
+	assert.Equal(t, "Security Update", got[0].ReleaseType)
+	assert.Equal(t, "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0", got[0].PackageName)
+	require.NotNil(t, got[0].InstalledOn)
+	assert.Equal(t, time.Date(2026, 12, 10, 5, 26, 34, 0, time.UTC), got[0].InstalledOn.Truncate(time.Second))
+
+	// Synthetic: a host without hotpatches prints an empty list.
+	got, err = ParseHotpatchUpdates(strings.NewReader("[]\r\n"))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Synthetic: no output at all is a failed command, not an empty list.
+	_, err = ParseHotpatchUpdates(strings.NewReader(""))
+	require.Error(t, err)
+
+	// Synthetic: PowerShell 5.1 can print a lone object instead of a list; a
+	// manifest without a KB is skipped, a KB is upper-cased and kept once, and
+	// a package with no install time has none.
+	got, err = ParseHotpatchUpdates(strings.NewReader(`{"PackageName":"Package_for_HotpatchFix_1~x~amd64~~26100.1.1.0","Identifier":"kb5000001","ReleaseType":"Security Update","InstallTimeHigh":0,"InstallTimeLow":0}`))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "KB5000001", got[0].KB)
+	assert.Nil(t, got[0].InstalledOn)
+
+	got, err = ParseHotpatchUpdates(strings.NewReader(`[
+		{"PackageName":"Package_for_HotpatchFix_2~x~amd64~~26100.2.1.0","Identifier":"KB5000002","ReleaseType":"Security Update"},
+		{"PackageName":"Package_for_HotpatchFix_3~x~amd64~~26100.3.1.0","Identifier":"","ReleaseType":""},
+		{"PackageName":"Package_for_HotpatchFix_2~x~amd64~~26100.2.2.0","Identifier":"KB5000002","ReleaseType":"Security Update"}]`))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "Package_for_HotpatchFix_2~x~amd64~~26100.2.1.0", got[0].PackageName)
+}
+
+// Synthetic: the cumulative update and the hotpatch can carry the same KB, and
+// InstalledCBSUpdates keeps the first package of a KB. The hotpatch list must
+// keep the hotpatch package and leave the other updates out.
+func TestInstalledHotpatchUpdates(t *testing.T) {
+	f := newFakeCBS()
+	f.add("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.33900.1.0", CBSStateInstalled, mumFor("KB5143588", "Security Update"))
+	f.add("Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0", CBSStateInstalled, mumFor("KB5143588", "Security Update"))
+	f.add("Package_for_HotpatchFix_33800~31bf3856ad364e35~amd64~~26100.33800.1.0", 5, mumFor("KB5130000", "Security Update"))
+	f.add("Package_for_KB5137282~31bf3856ad364e35~amd64~~26100.1.1.0", CBSStateInstalled, mumFor("KB5137282", "Update"))
+
+	got, err := InstalledHotpatchUpdates(f)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "KB5143588", got[0].KB)
+	assert.Equal(t, "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0", got[0].PackageName)
+
+	f.listErr = errors.New("cannot list")
+	_, err = InstalledHotpatchUpdates(f)
+	require.Error(t, err)
+}

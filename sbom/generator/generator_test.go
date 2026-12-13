@@ -264,14 +264,16 @@ func TestKpatchLivepatchInSbom(t *testing.T) {
 }
 
 // TestWindowsHotpatchInSbom covers Windows, which has no kernel live patch:
-// a hotpatch is a Windows update that raises the OS build like any other, and
-// the host's hotpatch enrollment is a platform label. Both reach the SBOM with
-// the platform, and no kernel is listed.
+// a hotpatch is a Windows update that raises the OS build like any other. The
+// build and the enrollment label reach the SBOM with the platform, the
+// hotpatch state and the installed hotpatch packages with the asset, and no
+// kernel is listed.
 //
 // Measured: Windows Server 2025 Datacenter Azure Edition with hotpatching on,
-// 2026-12-13. The asset values are what `mql run ssh` returned; the installed
-// hotpatch package was Package_for_HotpatchFix_33922 (26100.33922.1.0), the
-// same number as the build.
+// 2026-12-13. The query values are what `mql run ssh` returned; on the host,
+// Get-WindowsPackage listed Package_for_HotpatchFix_33922 (26100.33922.1.0) as
+// "Fix for KB5143588", installed 12/10/2026 5:26:34 AM UTC, the same number
+// as the build.
 func TestWindowsHotpatchInSbom(t *testing.T) {
 	report, err := LoadReport("testdata/windows-hotpatch.json")
 	require.NoError(t, err)
@@ -282,6 +284,61 @@ func TestWindowsHotpatchInSbom(t *testing.T) {
 	assert.Equal(t, "33922", bom.Asset.Platform.Build)
 	assert.Equal(t, "true", bom.Asset.Platform.Labels["windows.mondoo.com/hotpatch"])
 	assert.Empty(t, bom.Asset.GetKernels())
+	assert.Equal(t, sbom.Status_STATUS_SUCCEEDED, bom.Status)
+
+	hp := bom.Asset.GetWindowsHotpatch()
+	require.NotNil(t, hp)
+	require.NotNil(t, hp.Eligible)
+	assert.True(t, hp.GetEligible())
+	require.NotNil(t, hp.Enrolled)
+	assert.True(t, hp.GetEnrolled())
+	assert.Equal(t, "lt_release_svc_hotpatch_im", hp.GetServicingBranch())
+	assert.Empty(t, hp.GetEnrollmentPackage())
+	assert.Equal(t, int64(8192), hp.GetHotPatchTableSize())
+	assert.Nil(t, hp.RebootlessUpdatesPolicy, "null on a server")
+	assert.True(t, hp.GetVbsConfigured())
+	assert.True(t, hp.GetVbsRunning())
+
+	require.Len(t, hp.GetUpdates(), 1)
+	u := hp.GetUpdates()[0]
+	assert.Equal(t, "KB5143588", u.GetKb())
+	assert.Equal(t, "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0", u.GetPackageName())
+	// the build the hotpatch brings the host to is the platform's version and build
+	assert.Equal(t, bom.Asset.Platform.Version+"."+bom.Asset.Platform.Build, u.GetBuild())
+	assert.Equal(t, "2026-12-10T05:26:34Z", u.GetInstalledAt())
+}
+
+// Synthetic: the two hotpatch queries fail on their own. A failed query is a
+// failed field, not a host without hotpatches.
+func TestWindowsHotpatchQueryErrors(t *testing.T) {
+	var rb BomFields
+	require.Error(t, json.Unmarshal([]byte(`{"windows.hotpatch":{"error":"cannot find resource for identifier 'windows.hotpatch'"}}`), &rb))
+	require.Error(t, json.Unmarshal([]byte(`{"windows.hotpatch.updates":{"error":"cannot find field 'updates' in windows.hotpatch"}}`), &rb))
+
+	// the state without its updates, as from a provider before the updates
+	// field, still reaches the SBOM
+	hp := windowsHotpatch(&WindowsHotpatchState{ServicingBranch: "lt_release_svc_prod1"}, nil)
+	require.NotNil(t, hp)
+	assert.Equal(t, "lt_release_svc_prod1", hp.GetServicingBranch())
+	assert.Nil(t, hp.Eligible)
+	assert.Empty(t, hp.GetUpdates())
+
+	assert.Nil(t, windowsHotpatch(nil, nil), "nothing on a host where neither query ran")
+}
+
+// Synthetic: package names and times hotpatchBuild and utcTimestamp must
+// handle besides the measured one.
+func TestHotpatchBuildAndTimestamp(t *testing.T) {
+	assert.Equal(t, "26100.33922", hotpatchBuild("Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0"))
+	assert.Equal(t, "20348.3091", hotpatchBuild("Package_for_HotpatchFix_3091~31bf3856ad364e35~amd64~~20348.3091.1.4"))
+	assert.Empty(t, hotpatchBuild("Package_for_HotpatchFix_1"))
+	assert.Empty(t, hotpatchBuild("Package_for_HotpatchFix_1~x~amd64~~26100"))
+	assert.Empty(t, hotpatchBuild("Package_for_HotpatchFix_1~x~amd64~~a.b.1.0"))
+	assert.Empty(t, hotpatchBuild(""))
+
+	assert.Equal(t, "2026-12-10T05:26:34Z", utcTimestamp("2026-12-10T06:26:34.7724508+01:00"))
+	assert.Equal(t, "", utcTimestamp(""))
+	assert.Equal(t, "12/10/2026", utcTimestamp("12/10/2026"), "kept as it is when it does not parse")
 }
 
 // An os provider older than 14.6.1 has no kernel.livepatch, so the livepatch

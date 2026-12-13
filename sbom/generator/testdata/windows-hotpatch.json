@@ -32,6 +32,31 @@
               }
             }
           }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-windows-hotpatch": {
+          "content": {
+            "windows.hotpatch": {
+              "vbsConfigured": true,
+              "rebootlessUpdatesPolicy": null,
+              "vbsRunning": true,
+              "eligible": true,
+              "hotPatchTableSize": 8192,
+              "enrollmentPackage": null,
+              "enrolled": true,
+              "servicingBranch": "lt_release_svc_hotpatch_im"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-windows-hotpatch-updates": {
+          "content": {
+            "windows.hotpatch.updates": [
+              {
+                "date": "2026-12-10T06:26:34.7724508+01:00",
+                "kbId": "KB5143588",
+                "updateId": "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0"
+              }
+            ]
+          }
         }
       }
     }

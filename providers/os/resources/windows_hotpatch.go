@@ -5,6 +5,9 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"io"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -12,6 +15,8 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	detwin "go.mondoo.com/mql/providers/os/detector/windows"
+	"go.mondoo.com/mql/providers/os/registry"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 // =============================================================================
@@ -172,4 +177,62 @@ func (w *mqlWindowsHotpatch) vbsRunning() (bool, error) {
 		return false, err
 	}
 	return nullBool(st.VBSRunning(), &w.VbsRunning)
+}
+
+// updates lists the installed hotpatch packages: over PowerShell where
+// commands run, otherwise from the SOFTWARE hive and package manifests of an
+// offline filesystem, which needs the scanner to run on Windows.
+func (w *mqlWindowsHotpatch) updates() ([]any, error) {
+	conn, ok := w.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("windows.hotpatch is not supported on this connection")
+	}
+	if _, err := hotpatchPlatform(conn); err != nil {
+		return nil, err
+	}
+
+	var ups []windows.CBSUpdate
+	switch {
+	case conn.Capabilities().Has(shared.Capability_RunCommand):
+		cmd, err := conn.RunCommand(windows.HotpatchUpdatesCommand())
+		if err != nil {
+			return nil, err
+		}
+		if cmd.ExitStatus != 0 {
+			stderr, _ := io.ReadAll(cmd.Stderr)
+			return nil, fmt.Errorf("could not list the windows hotpatch updates: %s", strings.TrimSpace(string(stderr)))
+		}
+		ups, err = windows.ParseHotpatchUpdates(cmd.Stdout)
+		if err != nil {
+			return nil, err
+		}
+	case conn.Capabilities().Has(shared.Capability_File):
+		fi, err := conn.FileInfo(registry.SoftwareRegPath)
+		if err != nil {
+			return nil, err
+		}
+		reader, unload, err := windows.LoadOfflineCBSReader(fi.Path, conn.FileSystem())
+		if err != nil {
+			return nil, err
+		}
+		defer unload()
+		ups, err = windows.InstalledHotpatchUpdates(reader)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		return nil, errors.New("windows hotpatch updates cannot be read on this connection")
+	}
+
+	res := make([]any, 0, len(ups))
+	for _, u := range ups {
+		args := cbsEntryArgs(u)
+		args["__id"] = llx.StringData(updateEntryID("hotpatch", u.PackageName, 0))
+		o, err := CreateResource(w.MqlRuntime, "windows.update.entry", args)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, o)
+	}
+	return res, nil
 }

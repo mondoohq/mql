@@ -110,14 +110,56 @@ type KernelLivepatchState struct {
 // livepatch query counts as a failed field rather than as a kernel with no
 // live patches.
 func (s *KernelLivepatchState) UnmarshalJSON(data []byte) error {
+	if err := refuseQueryError(data, "kernel.livepatch"); err != nil {
+		return err
+	}
+	type plain KernelLivepatchState
+	return json.Unmarshal(data, (*plain)(s))
+}
+
+// refuseQueryError returns an error when a query's value is the error object
+// of a failed query rather than the resource it asked for.
+func refuseQueryError(data []byte, query string) error {
 	var probe struct {
 		Error *string `json:"error"`
 	}
 	if err := json.Unmarshal(data, &probe); err == nil && probe.Error != nil {
-		return errors.New("kernel.livepatch: " + *probe.Error)
+		return errors.New(query + ": " + *probe.Error)
 	}
-	type plain KernelLivepatchState
+	return nil
+}
+
+// WindowsHotpatchState is `windows.hotpatch { eligible enrolled
+// enrollmentPackage servicingBranch hotPatchTableSize rebootlessUpdatesPolicy
+// vbsConfigured vbsRunning }`. A field is null when the provider cannot
+// read it.
+type WindowsHotpatchState struct {
+	Eligible                *bool  `json:"eligible"`
+	Enrolled                *bool  `json:"enrolled"`
+	EnrollmentPackage       string `json:"enrollmentPackage"`
+	ServicingBranch         string `json:"servicingBranch"`
+	HotPatchTableSize       *int64 `json:"hotPatchTableSize"`
+	RebootlessUpdatesPolicy *bool  `json:"rebootlessUpdatesPolicy"`
+	VbsConfigured           *bool  `json:"vbsConfigured"`
+	VbsRunning              *bool  `json:"vbsRunning"`
+}
+
+// UnmarshalJSON refuses a query error in place of the state, so a failed
+// query counts as a failed field.
+func (s *WindowsHotpatchState) UnmarshalJSON(data []byte) error {
+	if err := refuseQueryError(data, "windows.hotpatch"); err != nil {
+		return err
+	}
+	type plain WindowsHotpatchState
 	return json.Unmarshal(data, (*plain)(s))
+}
+
+// WindowsHotpatchUpdate is one row of `windows.hotpatch.updates { kbId
+// updateId date }`: the KB, the servicing package and its install time.
+type WindowsHotpatchUpdate struct {
+	KbID     string `json:"kbId"`
+	UpdateID string `json:"updateId"`
+	Date     string `json:"date"`
 }
 
 type BomFields struct {
@@ -157,6 +199,12 @@ type BomFields struct {
 	// own query so that a provider without kernel.livepatch (before os 14.6.1)
 	// fails only it, not the kernel list. It belongs to the running kernel.
 	KernelLivepatch *KernelLivepatchState `json:"kernel.livepatch,omitempty"`
+	// WindowsHotpatch and WindowsHotpatchUpdates are the SBOM pack's two
+	// Windows hotpatch queries. The updates are their own query so that a
+	// provider without windows.hotpatch.updates (before os 14.67.1) fails
+	// only it, and the state survives.
+	WindowsHotpatch        *WindowsHotpatchState   `json:"windows.hotpatch,omitempty"`
+	WindowsHotpatchUpdates []WindowsHotpatchUpdate `json:"windows.hotpatch.updates,omitempty"`
 	// PrinterDrivers are read from the Windows print spooler rather than from
 	// installed software: a driver delivered as an INF/CAB package lands in the
 	// driver store and creates no Add/Remove Programs entry, so a software

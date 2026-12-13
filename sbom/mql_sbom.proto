@@ -270,6 +270,57 @@ message Asset {
 
   // In case this is a Linux asset, you can specify the different kernels here.
   repeated Kernel kernels = 20;
+
+  // On Windows, whether the host receives security updates without a reboot
+  // (hotpatch), and the hotpatches installed on it. Unset on other platforms.
+  WindowsHotpatch windows_hotpatch = 21;
+}
+
+// WindowsHotpatch is the hotpatch state of a Windows host. A hotpatch raises
+// the OS build like any other update, so the platform build already reflects
+// it; this says that the host is on the hotpatch track and which hotpatch
+// packages brought it to that build.
+message WindowsHotpatch {
+  // Whether the OS, edition, build and architecture allow hotpatch. Unset when
+  // the product type or build is unknown.
+  optional bool eligible = 1;
+  // Whether the host is set up to receive hotpatches. Unset when the product
+  // type or build is unknown.
+  optional bool enrolled = 2;
+  // The installed hotpatch enrollment package, such as `Hotpatch Enrollment
+  // Package`. Empty when absent, which is normal on clients and on Azure
+  // Edition.
+  string enrollment_package = 3;
+  // The servicing branch the OS runs from. It contains `hotpatch`, such as
+  // `lt_release_svc_hotpatch_im`, while a hotpatch is applied. Empty when
+  // absent, which is normal on clients.
+  string servicing_branch = 4;
+  // The hotpatch table size the memory manager reserves. Unset when absent.
+  optional int64 hot_patch_table_size = 5;
+  // Whether the client hotpatch policy (AllowRebootlessUpdates) is on. Unset
+  // on servers and when absent.
+  optional bool rebootless_updates_policy = 6;
+  // Whether Virtualization-Based Security is configured. Unset when absent.
+  optional bool vbs_configured = 7;
+  // Whether Virtualization-Based Security is running. Unset when it cannot be
+  // read, as in a scan of a disk image.
+  optional bool vbs_running = 8;
+  // The hotpatch packages installed on the host.
+  repeated WindowsHotpatchUpdate updates = 9;
+}
+
+// WindowsHotpatchUpdate is one installed hotpatch package.
+message WindowsHotpatchUpdate {
+  // The knowledge base id, such as `KB5143588`.
+  string kb = 1;
+  // The servicing package, such as
+  // `Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0`.
+  string package_name = 2;
+  // The OS build the hotpatch raises the host to, from the package version,
+  // such as `26100.33922`. Empty when the package name carries no version.
+  string build = 3;
+  // When the package was installed, RFC 3339 in UTC. Empty when unknown.
+  string installed_at = 4;
 }
 
 // Platform describes the technical platform or environment of an asset. This

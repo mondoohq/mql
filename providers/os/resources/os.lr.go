@@ -18422,6 +18422,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"windows.hotpatch.vbsRunning": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsHotpatch).GetVbsRunning()).ToDataRes(types.Bool)
 	},
+	"windows.hotpatch.updates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsHotpatch).GetUpdates()).ToDataRes(types.Array(types.Resource("windows.update.entry")))
+	},
 	"windows.serverFeature.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsServerFeature).GetPath()).ToDataRes(types.String)
 	},
@@ -47734,6 +47737,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"windows.hotpatch.vbsRunning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWindowsHotpatch).VbsRunning, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"windows.hotpatch.updates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsHotpatch).Updates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"windows.serverFeature.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -120083,6 +120090,7 @@ type mqlWindowsHotpatch struct {
 	RebootlessUpdatesPolicy plugin.TValue[bool]
 	VbsConfigured           plugin.TValue[bool]
 	VbsRunning              plugin.TValue[bool]
+	Updates                 plugin.TValue[[]any]
 }
 
 // createWindowsHotpatch creates a new instance of this resource
@@ -120167,6 +120175,22 @@ func (c *mqlWindowsHotpatch) GetVbsConfigured() *plugin.TValue[bool] {
 func (c *mqlWindowsHotpatch) GetVbsRunning() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.VbsRunning, func() (bool, error) {
 		return c.vbsRunning()
+	})
+}
+
+func (c *mqlWindowsHotpatch) GetUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Updates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("windows.hotpatch", c.__id, "updates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.updates()
 	})
 }
 

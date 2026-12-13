@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -152,6 +153,9 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		// the patches are attached to the running kernel once both are read.
 		var kernels []*sbom.Kernel
 		var livepatch *KernelLivepatchState
+		// the Windows hotpatch state and its updates are two queries too
+		var hotpatch *WindowsHotpatchState
+		var hotpatchUpdates []WindowsHotpatchUpdate
 		for _, k := range keys {
 			dataValue := dataPoints.Values[k]
 			jsondata, err := reporter.JsonValue(dataValue.Content)
@@ -200,6 +204,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 			if rb.KernelLivepatch != nil {
 				livepatch = rb.KernelLivepatch
 			}
+			if rb.WindowsHotpatch != nil {
+				hotpatch = rb.WindowsHotpatch
+			}
+			hotpatchUpdates = append(hotpatchUpdates, rb.WindowsHotpatchUpdates...)
 
 			// Windows print drivers. Their purl is built by the resource
 			// (providers/os/resources/windows/printerdriver.go) and is empty
@@ -365,6 +373,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		}
 		applyPackageSources(bom.Packages, packageSources)
 		bom.Asset.Kernels = withLivepatch(kernels, livepatch)
+		bom.Asset.WindowsHotpatch = windowsHotpatch(hotpatch, hotpatchUpdates)
 
 		if len(fieldErrors) > 0 {
 			if decodedCount == 0 {
@@ -563,4 +572,66 @@ func withLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.
 		break
 	}
 	return kernels
+}
+
+// windowsHotpatch builds the SBOM's hotpatch state from the two hotpatch
+// queries. Either can fail on its own; nil when neither returned anything.
+func windowsHotpatch(state *WindowsHotpatchState, updates []WindowsHotpatchUpdate) *sbom.WindowsHotpatch {
+	if state == nil && len(updates) == 0 {
+		return nil
+	}
+	res := &sbom.WindowsHotpatch{}
+	if state != nil {
+		res.Eligible = state.Eligible
+		res.Enrolled = state.Enrolled
+		res.EnrollmentPackage = state.EnrollmentPackage
+		res.ServicingBranch = state.ServicingBranch
+		res.HotPatchTableSize = state.HotPatchTableSize
+		res.RebootlessUpdatesPolicy = state.RebootlessUpdatesPolicy
+		res.VbsConfigured = state.VbsConfigured
+		res.VbsRunning = state.VbsRunning
+	}
+	for _, u := range updates {
+		res.Updates = append(res.Updates, &sbom.WindowsHotpatchUpdate{
+			Kb:          u.KbID,
+			PackageName: u.UpdateID,
+			Build:       hotpatchBuild(u.UpdateID),
+			InstalledAt: utcTimestamp(u.Date),
+		})
+	}
+	return res
+}
+
+// hotpatchBuild returns the OS build a hotpatch package raises the host to,
+// the first two parts of the package version:
+// Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0 is
+// 26100.33922. Empty when the name has no version.
+func hotpatchBuild(pkg string) string {
+	i := strings.LastIndex(pkg, "~")
+	if i < 0 {
+		return ""
+	}
+	parts := strings.Split(pkg[i+1:], ".")
+	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	for _, p := range parts[:2] {
+		if _, err := strconv.Atoi(p); err != nil {
+			return ""
+		}
+	}
+	return parts[0] + "." + parts[1]
+}
+
+// utcTimestamp normalizes an RFC 3339 time to UTC, to the second. A value
+// that does not parse is kept as it is; an empty one stays empty.
+func utcTimestamp(v string) string {
+	if v == "" {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return v
+	}
+	return t.UTC().Truncate(time.Second).Format(time.RFC3339)
 }
