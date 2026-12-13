@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/package-url/packageurl-go"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 )
 
 // PurlTypeModule identifies a Terraform module.
@@ -227,12 +228,18 @@ func NewModulePackageUrl(m ModuleSource, version string) string {
 		if m.Host == "" || m.Name == "" {
 			return ""
 		}
+		// The source as written may carry credentials (userinfo, a signed
+		// query), and the purl travels into every SBOM.
+		var qualifiers packageurl.Qualifiers
+		if u := languages.ScrubURL(m.Raw); u != "" {
+			qualifiers = packageurl.Qualifiers{{Key: "download_url", Value: u}}
+		}
 		return packageurl.NewPackageURL(
 			packageurl.TypeGeneric,
 			strings.Join([]string{m.Host, m.Namespace}, "/"),
 			m.Name,
 			"",
-			packageurl.Qualifiers{{Key: "download_url", Value: m.Raw}},
+			qualifiers,
 			m.Subdir,
 		).String()
 	}
