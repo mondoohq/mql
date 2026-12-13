@@ -13,7 +13,7 @@
           "content": {
             "asset": {
               "version": "26100",
-              "build": "4851",
+              "build": "33922",
               "arch": "AMD64",
               "platform": "windows",
               "family": [
@@ -25,7 +25,10 @@
               ],
               "name": "windows-hotpatch",
               "labels": {
-                "windows.mondoo.com/hotpatch": "true"
+                "windows.mondoo.com/display-version": "24H2",
+                "windows.mondoo.com/edition-id": "ServerTurbine",
+                "windows.mondoo.com/hotpatch": "true",
+                "windows.mondoo.com/product-type": "3"
               }
             }
           }

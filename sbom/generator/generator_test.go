@@ -268,8 +268,10 @@ func TestKpatchLivepatchInSbom(t *testing.T) {
 // the host's hotpatch enrollment is a platform label. Both reach the SBOM with
 // the platform, and no kernel is listed.
 //
-// Synthetic: the build and label have the form the os provider's Windows
-// detector writes (providers/os/detector/windows/hotpatch.go).
+// Measured: Windows Server 2025 Datacenter Azure Edition with hotpatching on,
+// 2026-12-13. The asset values are what `mql run ssh` returned; the installed
+// hotpatch package was Package_for_HotpatchFix_33922 (26100.33922.1.0), the
+// same number as the build.
 func TestWindowsHotpatchInSbom(t *testing.T) {
 	report, err := LoadReport("testdata/windows-hotpatch.json")
 	require.NoError(t, err)
@@ -277,7 +279,7 @@ func TestWindowsHotpatchInSbom(t *testing.T) {
 	require.Len(t, boms, 1)
 	bom := boms[0]
 	assert.Equal(t, "windows", bom.Asset.Platform.Name)
-	assert.Equal(t, "4851", bom.Asset.Platform.Build)
+	assert.Equal(t, "33922", bom.Asset.Platform.Build)
 	assert.Equal(t, "true", bom.Asset.Platform.Labels["windows.mondoo.com/hotpatch"])
 	assert.Empty(t, bom.Asset.GetKernels())
 }
