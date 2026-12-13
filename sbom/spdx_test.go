@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -377,6 +378,9 @@ func TestSpdxDecoderSkipsTheDescribedSubject(t *testing.T) {
 // operating system names the platform. Trivy's Alpine purls carry only the
 // version in the distro qualifier (`distro=3.25.0`), which on its own read as
 // a platform named "3.25.0" with no family.
+//
+// Measured: trivy 0.77.0 `image --format spdx-json alpine:3` (linux/arm64),
+// 2026-12-12, trimmed to a few packages.
 func TestSpdxJsonDecoder_Alpine_trivy(t *testing.T) {
 	f, err := os.Open("testdata/alpine-3.25.trivy.spdx.json")
 	require.NoError(t, err)
@@ -391,4 +395,62 @@ func TestSpdxJsonDecoder_Alpine_trivy(t *testing.T) {
 	assert.Equal(t, "3.25.0", sbomReport.Asset.Platform.Version)
 	assert.Equal(t, "aarch64", sbomReport.Asset.Platform.Arch)
 	assert.Equal(t, []string{"linux", "unix", "os"}, sbomReport.Asset.Platform.Family)
+}
+
+// osPackageSpdx is an SPDX 2.3 JSON document with an operating-system package
+// and one installed package whose purl is given.
+func osPackageSpdx(osName, osVersion, purl string) string {
+	return `{
+  "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "registry.example.com/app:1.0",
+  "documentNamespace": "https://example.com/spdx/os-package",
+  "creationInfo": {"created": "2026-12-12T00:00:00Z", "creators": ["Tool: test"]},
+  "packages": [
+    {"SPDXID": "SPDXRef-OS", "name": "` + osName + `", "versionInfo": "` + osVersion + `",
+     "downloadLocation": "NONE", "primaryPackagePurpose": "OPERATING-SYSTEM"},
+    {"SPDXID": "SPDXRef-P1", "name": "pkg", "versionInfo": "1.0", "downloadLocation": "NONE",
+     "primaryPackagePurpose": "LIBRARY",
+     "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl",
+       "referenceLocator": "` + purl + `"}]}
+  ]
+}`
+}
+
+// TestSpdxJsonDecoder_OSPackageAndDistro covers documents that name the
+// platform both ways. Synthetic: in the shape Trivy writes for Debian (an
+// operating-system package and a `distro=<name>-<version>` qualifier); no
+// target showed the two disagree.
+func TestSpdxJsonDecoder_OSPackageAndDistro(t *testing.T) {
+	parse := func(t *testing.T, doc string) *sbom.Sbom {
+		t.Helper()
+		out, err := sbom.NewSPDX(sbom.FormatSpdxJSON).Parse(strings.NewReader(doc))
+		require.NoError(t, err)
+		require.NotNil(t, out.Asset.Platform)
+		return out
+	}
+
+	t.Run("they agree", func(t *testing.T) {
+		out := parse(t, osPackageSpdx("debian", "13.8", "pkg:deb/debian/pkg@1.0?arch=amd64&distro=debian-13.8"))
+		assert.Equal(t, "debian-13.8", out.Asset.Name)
+		assert.Equal(t, "debian", out.Asset.Platform.Name)
+		assert.Equal(t, "13.8", out.Asset.Platform.Version)
+		assert.Equal(t, "amd64", out.Asset.Platform.Arch)
+	})
+
+	t.Run("the operating-system package wins", func(t *testing.T) {
+		out := parse(t, osPackageSpdx("debian", "13.8", "pkg:deb/debian/pkg@1.0?arch=amd64&distro=debian-12"))
+		assert.Equal(t, "debian-13.8", out.Asset.Name)
+		assert.Equal(t, "debian", out.Asset.Platform.Name)
+		assert.Equal(t, "13.8", out.Asset.Platform.Version)
+	})
+
+	t.Run("no distro qualifier", func(t *testing.T) {
+		out := parse(t, osPackageSpdx("alpine", "3.25.0", "pkg:apk/alpine/pkg@1.0?arch=x86_64"))
+		// The document's name stays the asset's name; the platform and its
+		// arch still come from the operating-system package and the purls.
+		assert.Equal(t, "registry.example.com/app:1.0", out.Asset.Name)
+		assert.Equal(t, "alpine", out.Asset.Platform.Name)
+		assert.Equal(t, "3.25.0", out.Asset.Platform.Version)
+		assert.Equal(t, "x86_64", out.Asset.Platform.Arch)
+	})
 }

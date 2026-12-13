@@ -395,6 +395,10 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	name := ""
 	var pf *Platform
 	var osPkg *spdx.Package
+	// arch is the first arch qualifier of any purl. purlDistroPlatform
+	// keeps it only once a distro qualifier has made a platform, and a
+	// document can name its operating system by package alone.
+	arch := ""
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
@@ -435,6 +439,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 				pkgUrl, err := packageurl.FromString(ref.Locator)
 				if err == nil {
 					bomPkg.Type = pkgUrl.Type
+					if a := pkgUrl.Qualifiers.Map()["arch"]; arch == "" && a != "" {
+						arch = a
+					}
 					var distro string
 					if pf, distro = purlDistroPlatform(pkgUrl, pf); distro != "" {
 						name = distro
@@ -467,12 +474,21 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		pf.Name = osPkg.PackageName
 		pf.Version = osPkg.PackageVersion
 		pf.Family = platformFamily(pf.Name)
-		// named like the distro qualifier, e.g. debian-13.8
-		name = pf.Name
-		if pf.Version != "" {
-			name += "-" + pf.Version
+		if pf.Arch == "" {
+			pf.Arch = arch
 		}
-		pf.Title = name
+		// named like the distro qualifier, e.g. debian-13.8
+		title := pf.Name
+		if pf.Version != "" {
+			title += "-" + pf.Version
+		}
+		pf.Title = title
+		// The asset is named after the platform where a distro qualifier
+		// named it, and the qualifier's name is replaced. Without one the
+		// document's own name (an image reference, for example) is kept.
+		if name != "" {
+			name = title
+		}
 	}
 
 	if name != "" {
