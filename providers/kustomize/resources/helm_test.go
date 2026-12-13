@@ -5,9 +5,12 @@ package resources
 
 import (
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -245,4 +248,215 @@ func TestWithHelmEnv(t *testing.T) {
 	assert.False(t, set)
 	_, err := os.Stat(pluginsDir)
 	assert.True(t, os.IsNotExist(err), "the temporary directory is removed")
+}
+
+// helmGeneratorConfigYAML is a HelmChartInflationGenerator config for the demo
+// chart from a repo that doesn't resolve, so a `helm pull` would fail.
+const helmGeneratorConfigYAML = `apiVersion: builtin
+kind: HelmChartInflationGenerator
+metadata:
+  name: demo
+name: demo
+releaseName: web
+repo: https://charts.example.invalid
+version: 0.1.0
+`
+
+// Synthetic: a HelmChartInflationGenerator listed inline in generators names
+// a chart that is not vendored. It fails without starting helm, and no chart
+// home is created.
+func TestRenderKustomization_InlineHelmGeneratorNotVendored(t *testing.T) {
+	kust := "generators:\n  - |\n" + indent(helmGeneratorConfigYAML, "    ")
+	dir := helmFixture(t, kust, "")
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), `helm chart "demo" (0.1.0) is not vendored under`)
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+}
+
+// Synthetic: the same generator in a file listed in generators is checked
+// against the listing kustomization's directory.
+func TestRenderKustomization_HelmGeneratorFileNotVendored(t *testing.T) {
+	dir := helmFixture(t, "generators:\n  - helm.yaml\n", "")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), `helm chart "demo" (0.1.0) is not vendored under`)
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+}
+
+// Synthetic: a generator file with an absolute chart home outside the
+// kustomization directory is refused.
+func TestRenderKustomization_HelmGeneratorChartHomeOutside(t *testing.T) {
+	outside := t.TempDir()
+	dir := helmFixture(t, "generators:\n  - helm.yaml\n", "")
+	cfg := helmGeneratorConfigYAML + "chartHome: " + outside + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(cfg), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), "resolves outside the kustomization directory")
+	assert.Empty(t, listFiles(t, outside)[1:], "nothing may be written into the chart home")
+}
+
+// Synthetic: a directory listed in generators is built by krusty and its
+// output loaded as plugin configs, so it is refused before anything in it is
+// read as one.
+func TestRenderKustomization_HelmGeneratorThroughDirectory(t *testing.T) {
+	dir := helmFixture(t, "generators:\n  - gens\n", "")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "gens"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gens", "kustomization.yaml"), []byte("resources:\n  - helm.yaml\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gens", "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), `plugin directory "gens" is not supported during a scan`)
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+	assert.NoDirExists(t, filepath.Join(dir, "gens", "charts"))
+}
+
+// Synthetic: a file holding a generator config that no kustomization lists by
+// path, here listed as a resource, fails its read.
+func TestRenderKustomization_HelmGeneratorAsResource(t *testing.T) {
+	dir := helmFixture(t, "resources:\n  - helm.yaml\n", "")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), "holds a HelmChartInflationGenerator that is not listed by path")
+}
+
+// Synthetic: the kind spelled with a YAML escape decodes to the same kind, so
+// it is checked like the plain spelling, listed as a generator or not.
+func TestRenderKustomization_HelmGeneratorEscapedKind(t *testing.T) {
+	escaped := strings.Replace(helmGeneratorConfigYAML, "kind: HelmChartInflationGenerator", `kind: "HelmChart\x49nflationGenerator"`, 1)
+	require.NotContains(t, escaped, "HelmChartInflationGenerator")
+	for field, want := range map[string]string{
+		"generators": `helm chart "demo" (0.1.0) is not vendored under`,
+		"resources":  "holds a HelmChartInflationGenerator that is not listed by path",
+	} {
+		t.Run(field, func(t *testing.T) {
+			dir := helmFixture(t, field+":\n  - helm.yaml\n", "")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(escaped), 0o600))
+			err := renderWithoutHelm(t, dir)
+			assert.Contains(t, err.Error(), want)
+			assert.NoDirExists(t, filepath.Join(dir, "charts"))
+		})
+	}
+}
+
+// Synthetic: one generator file listed by two kustomizations is checked
+// against each listing directory. Its chart is vendored below the base that
+// lists it, not below the overlay that lists it too, so the overlay fails.
+func TestRenderKustomization_HelmGeneratorFileUnderTwoRoots(t *testing.T) {
+	dir := helmFixture(t, "resources:\n  - base\ngenerators:\n  - base/helm.yaml\n", "")
+	base := filepath.Join(dir, "base")
+	copyDir(t, "../testdata/helm-chart/charts/demo", filepath.Join(base, "charts", "demo-0.1.0", "demo"))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "kustomization.yaml"), []byte("generators:\n  - helm.yaml\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "helm.yaml"), []byte(helmGeneratorConfigYAML), 0o600))
+	err := renderWithoutHelm(t, dir)
+	realDir, rerr := filepath.EvalSymlinks(dir)
+	require.NoError(t, rerr)
+	assert.Contains(t, err.Error(), `helm chart "demo" (0.1.0) is not vendored under `+filepath.Join(realDir, "charts", "demo-0.1.0")+";")
+	assert.NoDirExists(t, filepath.Join(dir, "charts"))
+}
+
+// Synthetic: a remote plugin config entry is refused like a remote resource.
+func TestRenderKustomization_RemoteGeneratorEntry(t *testing.T) {
+	srv := failOnRequest(t)
+	dir := helmFixture(t, "generators:\n  - "+srv.URL+"/helm.yaml\n", "")
+	err := renderWithoutHelm(t, dir)
+	assert.Contains(t, err.Error(), "is not fetched during a scan")
+}
+
+// failOnRequest starts an HTTP server that fails the test when anything
+// requests from it.
+func failOnRequest(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("remote reference was fetched: %s", r.URL)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Synthetic: remote references in every field krusty would fetch them from
+// fail the render before anything is fetched or cloned. The server fails the
+// test if krusty reaches it.
+func TestRenderKustomization_RemoteReferences(t *testing.T) {
+	srv := failOnRequest(t)
+	for name, kust := range map[string]string{
+		"https resource":         "resources:\n  - " + srv.URL + "/deploy.yaml\n",
+		"git resource":           "resources:\n  - github.com/example/repo//deploy?ref=v1\n",
+		"scp resource":           "resources:\n  - git@example.com:org/repo.git//deploy\n",
+		"component":              "components:\n  - https://example.com/org/repo.git//c\n",
+		"crd":                    "crds:\n  - " + srv.URL + "/crd.yaml\n",
+		"patch":                  "patches:\n  - path: " + srv.URL + "/p.yaml\n",
+		"strategic merge patch":  "patchesStrategicMerge:\n  - " + srv.URL + "/p.yaml\n",
+		"replacement":            "replacements:\n  - path: " + srv.URL + "/r.yaml\n",
+		"openapi":                "openapi:\n  path: " + srv.URL + "/schema.json\n",
+		"configmap file":         "configMapGenerator:\n  - name: c\n    files:\n      - key=" + srv.URL + "/f\n",
+		"secret env":             "secretGenerator:\n  - name: s\n    envs:\n      - " + srv.URL + "/e.env\n",
+		"transformer config":     "configurations:\n  - " + srv.URL + "/t.yaml\n",
+		"deprecated bases field": "bases:\n  - " + srv.URL + "/base\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := helmFixture(t, kust, "")
+			err := renderWithoutHelm(t, dir)
+			assert.Contains(t, err.Error(), "is not fetched during a scan")
+		})
+	}
+}
+
+// Synthetic: a resource entry the repository parser accepts is refused even
+// when a local file of that name exists, because krusty clones when the local
+// file fails to load; no target showed this.
+func TestRenderKustomization_RepoShapedLocalFileRefused(t *testing.T) {
+	dir := helmFixture(t, "resources:\n  - github.com/app.yaml\n", "")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "github.com"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "github.com", "app.yaml"), []byte("not: [valid"), 0o600))
+	err := renderWithoutHelm(t, dir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not fetched during a scan")
+}
+
+// Synthetic: local references, and an inline patch that mentions a URL, still
+// render.
+func TestRenderKustomization_LocalReferencesRender(t *testing.T) {
+	dir := helmFixture(t, `resources:
+  - cm.yaml
+patches:
+  - patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: c
+        annotations:
+          docs: https://example.com/docs
+`, "")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cm.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"), 0o600))
+	rendered, err := renderKustomization(dir, filepath.Join(t.TempDir(), "helm"))
+	require.NoError(t, err)
+	require.Len(t, rendered, 1)
+	assert.Equal(t, "https://example.com/docs", rendered[0]["metadata"].(map[string]any)["annotations"].(map[string]any)["docs"])
+}
+
+// Synthetic: an inline generator whose chart is vendored under krusty's
+// <chartHome>/<name>-<version>/<name> layout renders from the vendored copy.
+func TestRenderKustomization_InlineHelmGeneratorVendored(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not on PATH")
+	}
+	kust := "generators:\n  - |\n" + indent(helmGeneratorConfigYAML, "    ")
+	dir := helmFixture(t, kust, "charts/demo-0.1.0/demo")
+	before := listFiles(t, dir)
+	rendered, err := renderKustomization(dir, helm)
+	require.NoError(t, err)
+	assert.Len(t, rendered, 2)
+	assert.Equal(t, before, listFiles(t, dir), "nothing may be written into the scanned tree")
+}
+
+// indent prefixes every non-empty line of s with prefix.
+func indent(s, prefix string) string {
+	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	for i, l := range lines {
+		if l != "" {
+			lines[i] = prefix + l
+		}
+	}
+	return strings.Join(lines, "\n") + "\n"
 }

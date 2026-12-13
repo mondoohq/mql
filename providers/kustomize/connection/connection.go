@@ -196,35 +196,37 @@ func loadKustomizations(kustomizePath string) ([]*KustomizationEntry, error) {
 		return nil, fmt.Errorf("kustomize path must be a directory: %s: %w", kustomizePath, plugin.ErrNoMatch)
 	}
 
-	// Check if this directory has a kustomization file.
-	// "no kustomization file found" → fall through to subdir scan.
-	// Any other error (malformed YAML, unreadable file) is a real
-	// failure the caller should see, not silently swallow.
+	// The directory's own kustomization comes first. A file that is present
+	// but won't parse fails the connection; a missing one means the
+	// kustomizations live below.
+	var entries []*KustomizationEntry
 	entry, err := loadSingleKustomization(kustomizePath)
-	if err == nil {
-		return []*KustomizationEntry{entry}, nil
-	}
-	if !errors.Is(err, ErrNoKustomization) {
+	switch {
+	case err == nil:
+		entries = append(entries, entry)
+	case !errors.Is(err, ErrNoKustomization):
 		return nil, err
 	}
 
-	// Otherwise scan subdirectories recursively. A one-level scan silently
-	// missed the canonical Kustomize layout (base/ next to overlays/<env>/),
-	// where the actual deployment overlays live two levels below the repo
-	// root — the tool would find only the base and drop every overlay.
-	var entries []*KustomizationEntry
-	if err := scanForKustomizations(kustomizePath, 0, &entries); err != nil {
+	// Every kustomization below is an entry of its own, including those
+	// under a directory that has one: a base usually sits next to or above
+	// overlays/<env>/, where the deployments are defined.
+	var malformed []error
+	if err := scanForKustomizations(kustomizePath, 0, &entries, &malformed); err != nil {
 		return nil, err
+	}
+	if len(malformed) > 0 {
+		return nil, errors.Join(malformed...)
 	}
 	return entries, nil
 }
 
-// scanForKustomizations walks subdirectories of dir looking for kustomization
-// files. A directory that itself contains a kustomization owns its whole
-// subtree (its resources and overlays are its own concern), so the scan
-// records it and does not descend into it; only kustomization-free glue
-// directories (e.g. overlays/) are recursed through to reach nested overlays.
-func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry) error {
+// scanForKustomizations walks the subdirectories of dir, down to
+// maxScanDepth, and records every kustomization it finds. Hidden and
+// well-known build or dependency directories are skipped. A kustomization
+// file that exists but won't parse is collected in malformed with its
+// directory, so the caller can name every broken one.
+func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry, malformed *[]error) error {
 	if depth > maxScanDepth {
 		return nil
 	}
@@ -260,17 +262,13 @@ func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry
 		entry, err := loadSingleKustomization(subPath)
 		switch {
 		case err == nil:
-			// Found a kustomization here; this directory owns its subtree,
-			// so don't descend further into it.
 			*entries = append(*entries, entry)
 		case errors.Is(err, ErrNoKustomization):
-			// No kustomization at this level; descend to find nested overlays.
-			if err := scanForKustomizations(subPath, depth+1, entries); err != nil {
-				return err
-			}
 		default:
-			// A file exists but won't parse: loud warning, then skip.
-			log.Warn().Err(err).Str("path", subPath).Msg("failed to load kustomization; skipping")
+			*malformed = append(*malformed, fmt.Errorf("kustomization in %s: %w", subPath, err))
+		}
+		if err := scanForKustomizations(subPath, depth+1, entries, malformed); err != nil {
+			return err
 		}
 	}
 

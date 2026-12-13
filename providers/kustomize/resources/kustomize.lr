@@ -76,11 +76,14 @@ kustomize.kustomization @defaults("path") {
   // Rendered Kubernetes resources (kustomize build output)
   //
   // The output of `kustomize build --enable-helm`. Charts declared in
-  // `helmCharts` are rendered with the `helm` binary on PATH, only from the
-  // chart home inside the kustomization directory, and are never downloaded.
-  // The field is an error, not an empty list, when the build fails: a chart
-  // that is not in the chart home, a chart path that leaves the
-  // kustomization directory or holds a symlink, or no helm binary on PATH.
+  // `helmCharts` or in a HelmChartInflationGenerator are rendered with the
+  // `helm` binary on PATH, only from the chart home inside the kustomization
+  // directory, and are never downloaded. Remote resources, bases, components
+  // and files (URLs and git repositories) are not fetched. The field is an
+  // error, not an empty list, when the build fails: a remote reference, a
+  // chart that is not in the chart home, a chart path that leaves the
+  // kustomization directory or holds a symlink, a directory listed as a
+  // plugin, or no helm binary on PATH.
   resources() []kustomize.resource
   // Replacements (var-free field substitution)
   replacements() []kustomize.replacement
@@ -286,6 +289,9 @@ private kustomize.generator @defaults("name type") {
   // Env file sources
   envs []string
   // Behavior: "create", "replace", or "merge"
+  //
+  // How the generated object combines with an existing one of the same name.
+  // "create" when the generator doesn't set it, as kustomize does.
   behavior string
   // Namespace
   namespace string
