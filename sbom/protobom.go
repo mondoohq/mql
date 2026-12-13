@@ -201,8 +201,8 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 		// it -- mql's own SPDX renderer among them. Keying the import on it
 		// dropped EVERY package whose purpose was unstated, so an SPDX document
 		// round-tripped through this package arrived empty: `Render` then `Parse`
-		// of a three-package SBOM returned zero. `xgrep scan --sbom <spdx>` read
-		// that as a project with no dependencies rather than as a document it
+		// of a three-package SBOM returned zero. A scan of that SBOM read
+		// it as a project with no dependencies rather than as a document it
 		// could not interpret, which is the silent-empty failure the format's
 		// optional fields are most likely to produce.
 		//
