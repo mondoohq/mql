@@ -454,3 +454,37 @@ func TestSpdxJsonDecoder_OSPackageAndDistro(t *testing.T) {
 		assert.Equal(t, "x86_64", out.Asset.Platform.Arch)
 	})
 }
+
+// Synthetic: identity evidence as an import can leave it, with no technique
+// or no score. SPDX states it in the package comment without inventing
+// either: no "by ... from" without a technique, and no confidence of 0 for
+// a score nobody attached.
+func TestSpdxIdentityCommentWithoutTechniqueOrScore(t *testing.T) {
+	in := &sbom.Sbom{
+		Asset: &sbom.Asset{Name: "app", Platform: &sbom.Platform{Name: "filesystem"}},
+		Packages: []*sbom.Package{{
+			Name: "left-pad", Version: "1.3.0", Purl: "pkg:npm/left-pad@1.3.0", Type: "npm",
+			IdentityEvidence: []*sbom.IdentityEvidence{
+				{Field: "name", ConcludedValue: "left-pad", Confidence: 0.8},
+				{Field: "version", ConcludedValue: "1.3.0", Technique: "filename", Value: "left-pad-1.3.0.tgz"},
+			},
+		}},
+	}
+	var buf bytes.Buffer
+	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&buf, in))
+	var doc struct {
+		Packages []struct {
+			Name    string `json:"name"`
+			Comment string `json:"comment"`
+		} `json:"packages"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	var comment string
+	for _, p := range doc.Packages {
+		if p.Name == "left-pad" {
+			comment = p.Comment
+		}
+	}
+	assert.Equal(t, "mondoo:identity:name: left-pad (confidence 0.8)\n"+
+		"mondoo:identity:version: 1.3.0 by filename from left-pad-1.3.0.tgz", comment)
+}

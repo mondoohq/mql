@@ -750,23 +750,35 @@ func isSPDXIdentifierShaped(s string) bool {
 // cycloneDXIdentityEvidence renders how a package's identity was concluded as
 // CycloneDX evidence.identity entries, one per concluded field, or nil when
 // there is none.
+//
+// A confidence of 0 means no score was attached, and is left out: CycloneDX
+// reads a written 0 as "not confident at all", which no producer said.
 func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceIdentity {
 	var identities []cyclonedx.EvidenceIdentity
 	for _, e := range list {
-		if e.GetField() == "" || e.GetTechnique() == "" {
+		if e.GetField() == "" {
 			continue
 		}
-		confidence := float32(e.GetConfidence())
-		identities = append(identities, cyclonedx.EvidenceIdentity{
+		var confidence *float32
+		if c := e.GetConfidence(); c > 0 {
+			f := float32(c)
+			confidence = &f
+		}
+		id := cyclonedx.EvidenceIdentity{
 			Field:          cyclonedx.EvidenceIdentityFieldType(e.GetField()),
-			Confidence:     &confidence,
+			Confidence:     confidence,
 			ConcludedValue: e.GetConcludedValue(),
-			Methods: &[]cyclonedx.EvidenceIdentityMethod{{
+		}
+		// A method needs its technique. An identity read from a document
+		// that named none is written without one, as it was read.
+		if e.GetTechnique() != "" {
+			id.Methods = &[]cyclonedx.EvidenceIdentityMethod{{
 				Technique:  cyclonedx.EvidenceIdentityTechnique(e.GetTechnique()),
-				Confidence: &confidence,
+				Confidence: confidence,
 				Value:      e.GetValue(),
-			}},
-		})
+			}}
+		}
+		identities = append(identities, id)
 	}
 	if len(identities) == 0 {
 		return nil
@@ -776,6 +788,11 @@ func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceId
 
 // identityEvidenceFromCycloneDX reads evidence.identity back, one entry per
 // method, in either the array form or the single object of CycloneDX 1.5.
+//
+// methods is optional. An identity without one still states its field, its
+// concluded value and its confidence, and is kept as one entry with no
+// technique. A method without a confidence of its own takes the identity's.
+// A confidence that is absent stays 0, which means no score was attached.
 func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*IdentityEvidence {
 	if choice == nil {
 		return nil
@@ -789,7 +806,19 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 	}
 	var res []*IdentityEvidence
 	for _, id := range identities {
-		if id.Methods == nil {
+		if id.Field == "" {
+			continue
+		}
+		var idConfidence float64
+		if id.Confidence != nil {
+			idConfidence = float64(*id.Confidence)
+		}
+		if id.Methods == nil || len(*id.Methods) == 0 {
+			res = append(res, &IdentityEvidence{
+				Field:          string(id.Field),
+				ConcludedValue: id.ConcludedValue,
+				Confidence:     idConfidence,
+			})
 			continue
 		}
 		for _, m := range *id.Methods {
@@ -798,6 +827,7 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 				ConcludedValue: id.ConcludedValue,
 				Technique:      string(m.Technique),
 				Value:          m.Value,
+				Confidence:     idConfidence,
 			}
 			if m.Confidence != nil {
 				e.Confidence = float64(*m.Confidence)
