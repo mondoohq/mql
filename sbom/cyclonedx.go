@@ -752,7 +752,13 @@ func isSPDXIdentifierShaped(s string) bool {
 // there is none.
 //
 // A confidence of 0 means no score was attached, and is left out: CycloneDX
-// reads a written 0 as "not confident at all", which no producer said.
+// reads a written 0 as "not confident at all", which no producer said. A
+// negative one is outside the (0,1] the model allows, and is left out the
+// same way rather than written as a score.
+//
+// The model keeps one confidence per entry, so the identity and its method
+// are written with the same value. Where a document scored only the method,
+// the identity's confidence here is that score, not one the document stated.
 func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceIdentity {
 	var identities []cyclonedx.EvidenceIdentity
 	for _, e := range list {
