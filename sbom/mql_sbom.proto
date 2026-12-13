@@ -547,4 +547,19 @@ message Kernel {
   string version = 2;
   // Is the kernel currently running or not
   bool running = 3;
+  // The live patches loaded into this kernel, from /sys/kernel/livepatch.
+  // Set only on the running kernel; empty when the running kernel's state
+  // cannot be read, as in an image or filesystem scan.
+  repeated KernelLivepatch livepatches = 4;
+}
+
+// KernelLivepatch is one live patch loaded into the running kernel
+message KernelLivepatch {
+  // The patch name, which is also the name of the kernel module that carries
+  // it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
+  string name = 1;
+  // Whether the patch is enabled
+  bool enabled = 2;
+  // Whether tasks are still moving to or from the patched code
+  bool transition = 3;
 }

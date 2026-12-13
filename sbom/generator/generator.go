@@ -148,6 +148,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		// entries; they are merged once every data point is read, since the
 		// queries come in no fixed order.
 		packageSources := map[string]BomPackage{}
+		// kernels and livepatches come from two queries in no fixed order;
+		// the patches are attached to the running kernel once both are read.
+		var kernels []*sbom.Kernel
+		var livepatches []*sbom.KernelLivepatch
 		for _, k := range keys {
 			dataValue := dataPoints.Values[k]
 			jsondata, err := reporter.JsonValue(dataValue.Content)
@@ -187,6 +191,18 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 				if kernel.Running {
 					bom.Asset.Labels[LABEL_KERNEL_RUNNING] = kernel.Version
 				}
+				kernels = append(kernels, &sbom.Kernel{
+					Name:    kernel.Name,
+					Version: kernel.Version,
+					Running: kernel.Running,
+				})
+			}
+			for _, p := range rb.KernelLivepatches {
+				livepatches = append(livepatches, &sbom.KernelLivepatch{
+					Name:       p.Name,
+					Enabled:    p.Enabled,
+					Transition: p.Transition,
+				})
 			}
 
 			// Windows print drivers. Their purl is built by the resource
@@ -352,6 +368,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 			}
 		}
 		applyPackageSources(bom.Packages, packageSources)
+		bom.Asset.Kernels = withLivepatches(kernels, livepatches)
 
 		if len(fieldErrors) > 0 {
 			if decodedCount == 0 {
@@ -522,4 +539,21 @@ func applyPackageSources(pkgs []*sbom.Package, sources map[string]BomPackage) {
 			pkg.Source = &sbom.PackageSource{Channel: src.Source.Channel, Name: src.Source.Name, Url: src.Source.URL}
 		}
 	}
+}
+
+// withLivepatches puts the live patches on the running kernel and returns the
+// kernels. A live patch changes only the kernel in memory, so the other
+// installed kernels never carry one. Patches without a running kernel to hold
+// them, because the kernel query failed, are dropped.
+func withLivepatches(kernels []*sbom.Kernel, livepatches []*sbom.KernelLivepatch) []*sbom.Kernel {
+	if len(livepatches) == 0 {
+		return kernels
+	}
+	for _, k := range kernels {
+		if k.Running {
+			k.Livepatches = livepatches
+			break
+		}
+	}
+	return kernels
 }

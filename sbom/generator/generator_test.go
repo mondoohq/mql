@@ -169,3 +169,75 @@ func TestPlatformLabels(t *testing.T) {
 		assert.Equal(t, map[string]string{"ubuntu/pro": "enabled"}, platformLabels(nil, map[string]string{"ubuntu/pro": "enabled"}))
 	})
 }
+
+// TestKernelsAndLivepatchesInSbom covers the installed kernels reaching the
+// SBOM, with the live patches on the running one.
+//
+// Synthetic: no live-patched host was scanned for this fixture. The kernel rows
+// have the shape kernel.installed returns on Ubuntu (name is the release,
+// version the linux-image package version, see debianKernelVersion), and the
+// patch name has the form of Canonical's modules
+// (providers/os/resources/kernel_livepatch.go).
+func TestKernelsAndLivepatchesInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/kernel-livepatch.json")
+	require.NoError(t, err)
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+	bom := boms[0]
+	assert.Equal(t, sbom.Status_STATUS_SUCCEEDED, bom.Status)
+	assert.Equal(t, "6.8.0-1047.50", bom.Asset.Labels[LABEL_KERNEL_RUNNING])
+
+	kernels := bom.Asset.GetKernels()
+	require.Len(t, kernels, 2)
+	byName := map[string]*sbom.Kernel{}
+	for _, k := range kernels {
+		byName[k.GetName()] = k
+	}
+
+	running := byName["6.8.0-1047-aws"]
+	require.NotNil(t, running)
+	assert.True(t, running.GetRunning())
+	assert.Equal(t, "6.8.0-1047.50", running.GetVersion())
+	require.Len(t, running.GetLivepatches(), 1)
+	assert.Equal(t, "lkp_Ubuntu_6_8_0_1047_50_aws_121", running.GetLivepatches()[0].GetName())
+	assert.True(t, running.GetLivepatches()[0].GetEnabled())
+	assert.False(t, running.GetLivepatches()[0].GetTransition())
+
+	// a live patch changes only the kernel in memory
+	installed := byName["6.8.0-1065-aws"]
+	require.NotNil(t, installed)
+	assert.False(t, installed.GetRunning())
+	assert.Empty(t, installed.GetLivepatches())
+}
+
+// An os provider older than 14.6.1 has no kernel.livepatch, so the livepatch
+// query fails. The kernels come from their own query and must survive.
+//
+// Synthetic: the error text stands for any failure of that one query.
+func TestKernelsSurviveFailedLivepatchQuery(t *testing.T) {
+	report, err := LoadReport("testdata/kernel-livepatch-unsupported.json")
+	require.NoError(t, err)
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+	bom := boms[0]
+	assert.Equal(t, sbom.Status_STATUS_PARTIALLY_SUCCEEDED, bom.Status)
+
+	kernels := bom.Asset.GetKernels()
+	require.Len(t, kernels, 2)
+	for _, k := range kernels {
+		assert.Empty(t, k.GetLivepatches(), k.GetName())
+	}
+}
+
+// Synthetic: patches without a running kernel, because the kernel query
+// failed, have nothing to belong to and are dropped.
+func TestWithLivepatchesNeedsRunningKernel(t *testing.T) {
+	patches := []*sbom.KernelLivepatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}}
+
+	assert.Nil(t, withLivepatches(nil, patches))
+
+	notRunning := []*sbom.Kernel{{Name: "6.8.0-1065-aws", Version: "6.8.0-1065.68"}}
+	got := withLivepatches(notRunning, patches)
+	require.Len(t, got, 1)
+	assert.Empty(t, got[0].GetLivepatches())
+}

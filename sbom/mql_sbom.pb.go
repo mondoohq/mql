@@ -1884,7 +1884,11 @@ type Kernel struct {
 	// The version of the kernel.
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// Is the kernel currently running or not
-	Running       bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	Running bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	// The live patches loaded into this kernel, from /sys/kernel/livepatch.
+	// Set only on the running kernel; empty when the running kernel's state
+	// cannot be read, as in an image or filesystem scan.
+	Livepatches   []*KernelLivepatch `protobuf:"bytes,4,rep,name=livepatches,proto3" json:"livepatches,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1936,6 +1940,78 @@ func (x *Kernel) GetVersion() string {
 func (x *Kernel) GetRunning() bool {
 	if x != nil {
 		return x.Running
+	}
+	return false
+}
+
+func (x *Kernel) GetLivepatches() []*KernelLivepatch {
+	if x != nil {
+		return x.Livepatches
+	}
+	return nil
+}
+
+// KernelLivepatch is one live patch loaded into the running kernel
+type KernelLivepatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The patch name, which is also the name of the kernel module that carries
+	// it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether the patch is enabled
+	Enabled bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Whether tasks are still moving to or from the patched code
+	Transition    bool `protobuf:"varint,3,opt,name=transition,proto3" json:"transition,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KernelLivepatch) Reset() {
+	*x = KernelLivepatch{}
+	mi := &file_mql_sbom_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KernelLivepatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KernelLivepatch) ProtoMessage() {}
+
+func (x *KernelLivepatch) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KernelLivepatch.ProtoReflect.Descriptor instead.
+func (*KernelLivepatch) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *KernelLivepatch) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *KernelLivepatch) GetTransition() bool {
+	if x != nil {
+		return x.Transition
 	}
 	return false
 }
@@ -2072,11 +2148,18 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"R\n" +
 	"\bEvidence\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mondoo.sbom.v1.EvidenceTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"P\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x93\x01\n" +
 	"\x06Kernel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
-	"\arunning\x18\x03 \x01(\bR\arunning*}\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\x12A\n" +
+	"\vlivepatches\x18\x04 \x03(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\vlivepatches\"_\n" +
+	"\x0fKernelLivepatch\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1e\n" +
+	"\n" +
+	"transition\x18\x03 \x01(\bR\n" +
+	"transition*}\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10STATUS_SUCCEEDED\x10\x01\x12\x1e\n" +
@@ -2111,7 +2194,7 @@ func file_mql_sbom_proto_rawDescGZIP() []byte {
 }
 
 var file_mql_sbom_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_mql_sbom_proto_goTypes = []any{
 	(Status)(0),              // 0: mondoo.sbom.v1.Status
 	(ExternalIDType)(0),      // 1: mondoo.sbom.v1.ExternalIDType
@@ -2133,8 +2216,9 @@ var file_mql_sbom_proto_goTypes = []any{
 	(*Hash)(nil),             // 17: mondoo.sbom.v1.Hash
 	(*Evidence)(nil),         // 18: mondoo.sbom.v1.Evidence
 	(*Kernel)(nil),           // 19: mondoo.sbom.v1.Kernel
-	nil,                      // 20: mondoo.sbom.v1.Asset.LabelsEntry
-	nil,                      // 21: mondoo.sbom.v1.Platform.LabelsEntry
+	(*KernelLivepatch)(nil),  // 20: mondoo.sbom.v1.KernelLivepatch
+	nil,                      // 21: mondoo.sbom.v1.Asset.LabelsEntry
+	nil,                      // 22: mondoo.sbom.v1.Platform.LabelsEntry
 }
 var file_mql_sbom_proto_depIdxs = []int32{
 	8,  // 0: mondoo.sbom.v1.Sbom.generator:type_name -> mondoo.sbom.v1.Generator
@@ -2146,9 +2230,9 @@ var file_mql_sbom_proto_depIdxs = []int32{
 	1,  // 6: mondoo.sbom.v1.ExternalID.type:type_name -> mondoo.sbom.v1.ExternalIDType
 	9,  // 7: mondoo.sbom.v1.Asset.external_ids:type_name -> mondoo.sbom.v1.ExternalID
 	11, // 8: mondoo.sbom.v1.Asset.platform:type_name -> mondoo.sbom.v1.Platform
-	20, // 9: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
+	21, // 9: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
 	19, // 10: mondoo.sbom.v1.Asset.kernels:type_name -> mondoo.sbom.v1.Kernel
-	21, // 11: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
+	22, // 11: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
 	18, // 12: mondoo.sbom.v1.Package.evidence_list:type_name -> mondoo.sbom.v1.Evidence
 	17, // 13: mondoo.sbom.v1.Package.hashes:type_name -> mondoo.sbom.v1.Hash
 	16, // 14: mondoo.sbom.v1.Package.licenses:type_name -> mondoo.sbom.v1.License
@@ -2158,11 +2242,12 @@ var file_mql_sbom_proto_depIdxs = []int32{
 	6,  // 18: mondoo.sbom.v1.Package.presence_intervals:type_name -> mondoo.sbom.v1.PresenceInterval
 	2,  // 19: mondoo.sbom.v1.License.acquisition:type_name -> mondoo.sbom.v1.LicenseAcquisition
 	3,  // 20: mondoo.sbom.v1.Evidence.type:type_name -> mondoo.sbom.v1.EvidenceType
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	20, // 21: mondoo.sbom.v1.Kernel.livepatches:type_name -> mondoo.sbom.v1.KernelLivepatch
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_mql_sbom_proto_init() }
@@ -2177,7 +2262,7 @@ func file_mql_sbom_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mql_sbom_proto_rawDesc), len(file_mql_sbom_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -85,6 +85,14 @@ type KernelInstalled struct {
 	Version string
 }
 
+// KernelLivepatch is one row of `kernel.livepatch.patches { name enabled
+// transition }`, a live patch loaded into the running kernel.
+type KernelLivepatch struct {
+	Name       string `json:"name"`
+	Enabled    bool   `json:"enabled"`
+	Transition bool   `json:"transition"`
+}
+
 type BomFields struct {
 	Asset    *BomAsset    `json:"asset,omitempty"`
 	Packages []BomPackage `json:"packages.list,omitempty"`
@@ -118,6 +126,11 @@ type BomFields struct {
 	LuaPackages           []BomPackage      `json:"lua.packages.list,omitempty"`
 	FirmwareDevices       []BomPackage      `json:"firmware.devices,omitempty"`
 	KernelInstalled       []KernelInstalled `json:"kernel.installed,omitempty"`
+	// KernelLivepatches is the SBOM pack's separate livepatch query. It is its
+	// own query so that a provider without kernel.livepatch (before os 14.6.1)
+	// fails only it, not the kernel list. The patches belong to the running
+	// kernel.
+	KernelLivepatches []KernelLivepatch `json:"kernel.livepatch.patches,omitempty"`
 	// PrinterDrivers are read from the Windows print spooler rather than from
 	// installed software: a driver delivered as an INF/CAB package lands in the
 	// driver store and creates no Add/Remove Programs entry, so a software
