@@ -202,12 +202,75 @@ func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 	assert.Equal(t, "lkp_Ubuntu_6_8_0_1047_50_aws_121", running.GetLivepatches()[0].GetName())
 	assert.True(t, running.GetLivepatches()[0].GetEnabled())
 	assert.False(t, running.GetLivepatches()[0].GetTransition())
+	// what the Canonical Livepatch client reports: the CVEs the patches fix
+	assert.Equal(t, "canonical-livepatch", running.GetLivepatchProvider())
+	assert.Equal(t, "121.4", running.GetLivepatchVersion())
+	assert.Equal(t, "applied", running.GetLivepatchState())
+	assert.Equal(t, []string{"CVE-2026-31431", "CVE-2026-38202"}, running.GetLivepatchCves())
 
 	// a live patch changes only the kernel in memory
 	installed := byName["6.8.0-1065-aws"]
 	require.NotNil(t, installed)
 	assert.False(t, installed.GetRunning())
 	assert.Empty(t, installed.GetLivepatches())
+	assert.Empty(t, installed.GetLivepatchProvider())
+	assert.Empty(t, installed.GetLivepatchCves())
+}
+
+// TestKpatchLivepatchInSbom covers Red Hat Enterprise Linux, where kpatch
+// loads live patches through the same kernel interface and no client reports
+// CVEs: the provider is klp, and the CVEs a patch fixes are named by the
+// advisories of the kpatch-patch package that installed it, which the SBOM
+// lists with the other packages.
+//
+// Synthetic: no live-patched RHEL host was scanned for this fixture. The
+// patch module and package names follow the kpatch_<kernel>_<n>_<n> and
+// kpatch-patch-<kernel> forms Red Hat documents.
+func TestKpatchLivepatchInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/kernel-livepatch-rhel.json")
+	require.NoError(t, err)
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+	bom := boms[0]
+	assert.Equal(t, sbom.Status_STATUS_SUCCEEDED, bom.Status)
+
+	kernels := bom.Asset.GetKernels()
+	require.Len(t, kernels, 1)
+	running := kernels[0]
+	assert.True(t, running.GetRunning())
+	require.Len(t, running.GetLivepatches(), 1)
+	assert.Equal(t, "kpatch_5_14_0_427_13_1_1_2", running.GetLivepatches()[0].GetName())
+	assert.True(t, running.GetLivepatches()[0].GetEnabled())
+	assert.Equal(t, "klp", running.GetLivepatchProvider())
+	// no client reports a version, a state or CVEs for kpatch
+	assert.Empty(t, running.GetLivepatchVersion())
+	assert.Empty(t, running.GetLivepatchState())
+	assert.Empty(t, running.GetLivepatchCves())
+
+	names := []string{}
+	for _, p := range bom.Packages {
+		names = append(names, p.GetName())
+	}
+	assert.Contains(t, names, "kpatch-patch-5_14_0-427_13_1")
+}
+
+// TestWindowsHotpatchInSbom covers Windows, which has no kernel live patch:
+// a hotpatch is a Windows update that raises the OS build like any other, and
+// the host's hotpatch enrollment is a platform label. Both reach the SBOM with
+// the platform, and no kernel is listed.
+//
+// Synthetic: the build and label have the form the os provider's Windows
+// detector writes (providers/os/detector/windows/hotpatch.go).
+func TestWindowsHotpatchInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/windows-hotpatch.json")
+	require.NoError(t, err)
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+	bom := boms[0]
+	assert.Equal(t, "windows", bom.Asset.Platform.Name)
+	assert.Equal(t, "4851", bom.Asset.Platform.Build)
+	assert.Equal(t, "true", bom.Asset.Platform.Labels["windows.mondoo.com/hotpatch"])
+	assert.Empty(t, bom.Asset.GetKernels())
 }
 
 // An os provider older than 14.6.1 has no kernel.livepatch, so the livepatch
@@ -229,15 +292,29 @@ func TestKernelsSurviveFailedLivepatchQuery(t *testing.T) {
 	}
 }
 
-// Synthetic: patches without a running kernel, because the kernel query
-// failed, have nothing to belong to and are dropped.
-func TestWithLivepatchesNeedsRunningKernel(t *testing.T) {
-	patches := []*sbom.KernelLivepatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}}
+// Synthetic: a live patch state without a running kernel, because the kernel
+// query failed, has nothing to belong to and is dropped.
+func TestWithLivepatchNeedsRunningKernel(t *testing.T) {
+	state := &KernelLivepatchState{
+		Provider: "canonical-livepatch",
+		CVEs:     []string{"CVE-2026-31431"},
+		Patches:  []KernelLivepatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}},
+	}
 
-	assert.Nil(t, withLivepatches(nil, patches))
+	assert.Nil(t, withLivepatch(nil, state))
 
 	notRunning := []*sbom.Kernel{{Name: "6.8.0-1065-aws", Version: "6.8.0-1065.68"}}
-	got := withLivepatches(notRunning, patches)
+	got := withLivepatch(notRunning, state)
 	require.Len(t, got, 1)
 	assert.Empty(t, got[0].GetLivepatches())
+	assert.Empty(t, got[0].GetLivepatchCves())
+}
+
+// Synthetic: a failed query reports an error object where the state belongs.
+// It is a failed field, not a kernel with no live patches.
+func TestKernelLivepatchStateRefusesAnError(t *testing.T) {
+	var s KernelLivepatchState
+	require.Error(t, json.Unmarshal([]byte(`{"error":"cannot find resource for identifier 'kernel.livepatch'"}`), &s))
+	require.NoError(t, json.Unmarshal([]byte(`{"provider":null,"version":null,"state":null,"cves":null,"patches":null}`), &s))
+	assert.Empty(t, s.Patches)
 }

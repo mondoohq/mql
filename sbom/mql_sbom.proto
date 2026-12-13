@@ -547,10 +547,28 @@ message Kernel {
   string version = 2;
   // Is the kernel currently running or not
   bool running = 3;
-  // The live patches loaded into this kernel, from /sys/kernel/livepatch.
-  // Set only on the running kernel; empty when the running kernel's state
-  // cannot be read, as in an image or filesystem scan.
+  // The live patches loaded into this kernel, from /sys/kernel/livepatch,
+  // whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
+  // Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE. Set only
+  // on the running kernel; empty when the running kernel's state cannot be
+  // read, as in an image or filesystem scan.
   repeated KernelLivepatch livepatches = 4;
+  // The tool that applied the live patches: `canonical-livepatch` when the
+  // Canonical Livepatch client is installed or one of its patches is loaded,
+  // `klp` for patches from another source, such as kpatch. Set only on the
+  // running kernel.
+  string livepatch_provider = 5;
+  // The patch version the live patch client reports, such as `121.4`. Only
+  // the Canonical Livepatch client reports one.
+  string livepatch_version = 6;
+  // The patch state the live patch client reports, such as `applied` or
+  // `nothing-to-apply`. Only the Canonical Livepatch client reports one.
+  string livepatch_state = 7;
+  // The CVEs the live patch client reports as fixed in the running kernel,
+  // such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
+  // them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
+  // kpatch-patch package, whose advisories name the CVEs it fixes.
+  repeated string livepatch_cves = 8;
 }
 
 // KernelLivepatch is one live patch loaded into the running kernel

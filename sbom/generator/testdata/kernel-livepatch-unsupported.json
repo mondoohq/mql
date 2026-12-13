@@ -46,7 +46,7 @@
         },
         "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-livepatch": {
           "content": {
-            "kernel.livepatch.patches": {
+            "kernel.livepatch": {
               "error": "cannot find resource for identifier 'kernel.livepatch'"
             }
           }

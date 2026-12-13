@@ -46,13 +46,22 @@
         },
         "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-livepatch": {
           "content": {
-            "kernel.livepatch.patches": [
-              {
-                "name": "lkp_Ubuntu_6_8_0_1047_50_aws_121",
-                "enabled": true,
-                "transition": false
-              }
-            ]
+            "kernel.livepatch": {
+              "provider": "canonical-livepatch",
+              "version": "121.4",
+              "state": "applied",
+              "cves": [
+                "CVE-2026-31431",
+                "CVE-2026-38202"
+              ],
+              "patches": [
+                {
+                  "name": "lkp_Ubuntu_6_8_0_1047_50_aws_121",
+                  "enabled": true,
+                  "transition": false
+                }
+              ]
+            }
           }
         }
       }

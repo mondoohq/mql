@@ -1,0 +1,36 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/windows-hotpatch": {
+      "mrn": "//explorer.api.mondoo.com/assets/windows-hotpatch",
+      "name": "windows-hotpatch",
+      "trace_id": "trace-windows-hotpatch"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/windows-hotpatch": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "26100",
+              "build": "4851",
+              "arch": "AMD64",
+              "platform": "windows",
+              "family": [
+                "windows",
+                "os"
+              ],
+              "ids": [
+                "//platformid.api.mondoo.app/hostname/windows-hotpatch"
+              ],
+              "name": "windows-hotpatch",
+              "labels": {
+                "windows.mondoo.com/hotpatch": "true"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

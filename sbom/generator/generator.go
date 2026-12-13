@@ -151,7 +151,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		// kernels and livepatches come from two queries in no fixed order;
 		// the patches are attached to the running kernel once both are read.
 		var kernels []*sbom.Kernel
-		var livepatches []*sbom.KernelLivepatch
+		var livepatch *KernelLivepatchState
 		for _, k := range keys {
 			dataValue := dataPoints.Values[k]
 			jsondata, err := reporter.JsonValue(dataValue.Content)
@@ -197,12 +197,8 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 					Running: kernel.Running,
 				})
 			}
-			for _, p := range rb.KernelLivepatches {
-				livepatches = append(livepatches, &sbom.KernelLivepatch{
-					Name:       p.Name,
-					Enabled:    p.Enabled,
-					Transition: p.Transition,
-				})
+			if rb.KernelLivepatch != nil {
+				livepatch = rb.KernelLivepatch
 			}
 
 			// Windows print drivers. Their purl is built by the resource
@@ -368,7 +364,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 			}
 		}
 		applyPackageSources(bom.Packages, packageSources)
-		bom.Asset.Kernels = withLivepatches(kernels, livepatches)
+		bom.Asset.Kernels = withLivepatch(kernels, livepatch)
 
 		if len(fieldErrors) > 0 {
 			if decodedCount == 0 {
@@ -541,19 +537,30 @@ func applyPackageSources(pkgs []*sbom.Package, sources map[string]BomPackage) {
 	}
 }
 
-// withLivepatches puts the live patches on the running kernel and returns the
-// kernels. A live patch changes only the kernel in memory, so the other
-// installed kernels never carry one. Patches without a running kernel to hold
-// them, because the kernel query failed, are dropped.
-func withLivepatches(kernels []*sbom.Kernel, livepatches []*sbom.KernelLivepatch) []*sbom.Kernel {
-	if len(livepatches) == 0 {
+// withLivepatch puts the live patch state on the running kernel and returns
+// the kernels. A live patch changes only the kernel in memory, so the other
+// installed kernels never carry one. A state without a running kernel to hold
+// it, because the kernel query failed, is dropped.
+func withLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.Kernel {
+	if state == nil {
 		return kernels
 	}
 	for _, k := range kernels {
-		if k.Running {
-			k.Livepatches = livepatches
-			break
+		if !k.Running {
+			continue
 		}
+		for _, p := range state.Patches {
+			k.Livepatches = append(k.Livepatches, &sbom.KernelLivepatch{
+				Name:       p.Name,
+				Enabled:    p.Enabled,
+				Transition: p.Transition,
+			})
+		}
+		k.LivepatchProvider = state.Provider
+		k.LivepatchVersion = state.Version
+		k.LivepatchState = state.State
+		k.LivepatchCves = state.CVEs
+		break
 	}
 	return kernels
 }

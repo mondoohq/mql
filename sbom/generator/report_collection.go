@@ -5,6 +5,7 @@ package generator
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 
 	"go.mondoo.com/mql/cli/reporter"
@@ -93,6 +94,32 @@ type KernelLivepatch struct {
 	Transition bool   `json:"transition"`
 }
 
+// KernelLivepatchState is `kernel.livepatch { provider version state cves
+// patches { name enabled transition } }`. Every field is null when the running
+// kernel's state cannot be read; version, state and cves are null unless the
+// Canonical Livepatch client reports on the running kernel.
+type KernelLivepatchState struct {
+	Provider string            `json:"provider"`
+	Version  string            `json:"version"`
+	State    string            `json:"state"`
+	CVEs     []string          `json:"cves"`
+	Patches  []KernelLivepatch `json:"patches"`
+}
+
+// UnmarshalJSON refuses a query error in place of the state, so a failed
+// livepatch query counts as a failed field rather than as a kernel with no
+// live patches.
+func (s *KernelLivepatchState) UnmarshalJSON(data []byte) error {
+	var probe struct {
+		Error *string `json:"error"`
+	}
+	if err := json.Unmarshal(data, &probe); err == nil && probe.Error != nil {
+		return errors.New("kernel.livepatch: " + *probe.Error)
+	}
+	type plain KernelLivepatchState
+	return json.Unmarshal(data, (*plain)(s))
+}
+
 type BomFields struct {
 	Asset    *BomAsset    `json:"asset,omitempty"`
 	Packages []BomPackage `json:"packages.list,omitempty"`
@@ -126,11 +153,10 @@ type BomFields struct {
 	LuaPackages           []BomPackage      `json:"lua.packages.list,omitempty"`
 	FirmwareDevices       []BomPackage      `json:"firmware.devices,omitempty"`
 	KernelInstalled       []KernelInstalled `json:"kernel.installed,omitempty"`
-	// KernelLivepatches is the SBOM pack's separate livepatch query. It is its
+	// KernelLivepatch is the SBOM pack's separate livepatch query. It is its
 	// own query so that a provider without kernel.livepatch (before os 14.6.1)
-	// fails only it, not the kernel list. The patches belong to the running
-	// kernel.
-	KernelLivepatches []KernelLivepatch `json:"kernel.livepatch.patches,omitempty"`
+	// fails only it, not the kernel list. It belongs to the running kernel.
+	KernelLivepatch *KernelLivepatchState `json:"kernel.livepatch,omitempty"`
 	// PrinterDrivers are read from the Windows print spooler rather than from
 	// installed software: a driver delivered as an INF/CAB package lands in the
 	// driver store and creates no Add/Remove Programs entry, so a software

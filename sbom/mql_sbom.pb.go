@@ -1885,10 +1885,28 @@ type Kernel struct {
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// Is the kernel currently running or not
 	Running bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
-	// The live patches loaded into this kernel, from /sys/kernel/livepatch.
-	// Set only on the running kernel; empty when the running kernel's state
-	// cannot be read, as in an image or filesystem scan.
-	Livepatches   []*KernelLivepatch `protobuf:"bytes,4,rep,name=livepatches,proto3" json:"livepatches,omitempty"`
+	// The live patches loaded into this kernel, from /sys/kernel/livepatch,
+	// whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
+	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE. Set only
+	// on the running kernel; empty when the running kernel's state cannot be
+	// read, as in an image or filesystem scan.
+	Livepatches []*KernelLivepatch `protobuf:"bytes,4,rep,name=livepatches,proto3" json:"livepatches,omitempty"`
+	// The tool that applied the live patches: `canonical-livepatch` when the
+	// Canonical Livepatch client is installed or one of its patches is loaded,
+	// `klp` for patches from another source, such as kpatch. Set only on the
+	// running kernel.
+	LivepatchProvider string `protobuf:"bytes,5,opt,name=livepatch_provider,json=livepatchProvider,proto3" json:"livepatch_provider,omitempty"`
+	// The patch version the live patch client reports, such as `121.4`. Only
+	// the Canonical Livepatch client reports one.
+	LivepatchVersion string `protobuf:"bytes,6,opt,name=livepatch_version,json=livepatchVersion,proto3" json:"livepatch_version,omitempty"`
+	// The patch state the live patch client reports, such as `applied` or
+	// `nothing-to-apply`. Only the Canonical Livepatch client reports one.
+	LivepatchState string `protobuf:"bytes,7,opt,name=livepatch_state,json=livepatchState,proto3" json:"livepatch_state,omitempty"`
+	// The CVEs the live patch client reports as fixed in the running kernel,
+	// such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
+	// them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
+	// kpatch-patch package, whose advisories name the CVEs it fixes.
+	LivepatchCves []string `protobuf:"bytes,8,rep,name=livepatch_cves,json=livepatchCves,proto3" json:"livepatch_cves,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1947,6 +1965,34 @@ func (x *Kernel) GetRunning() bool {
 func (x *Kernel) GetLivepatches() []*KernelLivepatch {
 	if x != nil {
 		return x.Livepatches
+	}
+	return nil
+}
+
+func (x *Kernel) GetLivepatchProvider() string {
+	if x != nil {
+		return x.LivepatchProvider
+	}
+	return ""
+}
+
+func (x *Kernel) GetLivepatchVersion() string {
+	if x != nil {
+		return x.LivepatchVersion
+	}
+	return ""
+}
+
+func (x *Kernel) GetLivepatchState() string {
+	if x != nil {
+		return x.LivepatchState
+	}
+	return ""
+}
+
+func (x *Kernel) GetLivepatchCves() []string {
+	if x != nil {
+		return x.LivepatchCves
 	}
 	return nil
 }
@@ -2148,12 +2194,16 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"R\n" +
 	"\bEvidence\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mondoo.sbom.v1.EvidenceTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\x93\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xbf\x02\n" +
 	"\x06Kernel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
 	"\arunning\x18\x03 \x01(\bR\arunning\x12A\n" +
-	"\vlivepatches\x18\x04 \x03(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\vlivepatches\"_\n" +
+	"\vlivepatches\x18\x04 \x03(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\vlivepatches\x12-\n" +
+	"\x12livepatch_provider\x18\x05 \x01(\tR\x11livepatchProvider\x12+\n" +
+	"\x11livepatch_version\x18\x06 \x01(\tR\x10livepatchVersion\x12'\n" +
+	"\x0flivepatch_state\x18\a \x01(\tR\x0elivepatchState\x12%\n" +
+	"\x0elivepatch_cves\x18\b \x03(\tR\rlivepatchCves\"_\n" +
 	"\x0fKernelLivepatch\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1e\n" +
