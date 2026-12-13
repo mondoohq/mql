@@ -182,5 +182,5 @@ func TestSpdxPackageFileNameOnlyForBinaries(t *testing.T) {
 		}},
 	}
 	assert.Equal(t, "", spdxPackageFileName(pkg))
-	assert.Equal(t, "", spdxPackageComment(pkg))
+	assert.Equal(t, "", spdxPackageComment(pkg, true))
 }

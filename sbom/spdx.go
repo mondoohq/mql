@@ -173,7 +173,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			PackageExternalReferences: refs,
 			PackageFileName:           spdxPackageFileName(pkg),
 			PackageChecksums:          checksums,
-			PackageComment:            spdxPackageComment(pkg),
+			PackageComment:            spdxPackageComment(pkg, s.opts.IncludeEvidence),
 		})
 		// A LicenseRef-* identifier is not on the SPDX license list, so the
 		// specification requires the document to define it before it may be
@@ -458,6 +458,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 				Type:  EvidenceType_EVIDENCE_TYPE_FILE,
 				Value: pkg.PackageFileName,
 			})
+		}
+		if s.opts.IncludeEvidence {
+			bomPkg.EvidenceList = append(bomPkg.EvidenceList, networkEvidenceFromComment(pkg.PackageComment)...)
 		}
 
 		bom.Packages = append(bom.Packages, bomPkg)
@@ -1190,9 +1193,11 @@ func spdxPackageFileName(pkg *Package) string {
 }
 
 // spdxPackageComment states what SPDX has no field for: how a binary's
-// identity was concluded and its code signature, one statement per line, in
-// the property names the CycloneDX rendering uses. Empty when there is none.
-func spdxPackageComment(pkg *Package) string {
+// identity was concluded, the network services it was observed on and its code
+// signature, one statement per line, in the property names the CycloneDX
+// rendering uses. Empty when there is none. Network services are evidence, and
+// are stated only when evidence is included, as in CycloneDX.
+func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 	var lines []string
 	for _, e := range pkg.GetIdentityEvidence() {
 		if e.GetField() == "" || e.GetTechnique() == "" {
@@ -1200,6 +1205,11 @@ func spdxPackageComment(pkg *Package) string {
 		}
 		lines = append(lines, fmt.Sprintf("mondoo:identity:%s: %s by %s from %s (confidence %g)",
 			e.GetField(), e.GetConcludedValue(), e.GetTechnique(), e.GetValue(), e.GetConfidence()))
+	}
+	if includeEvidence {
+		for _, p := range networkEvidenceProperties(pkg) {
+			lines = append(lines, p.Name+": "+p.Value)
+		}
 	}
 	if sig := pkg.GetSignature(); sig != nil {
 		for _, p := range [][2]string{
