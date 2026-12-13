@@ -173,11 +173,10 @@ func TestPlatformLabels(t *testing.T) {
 // TestKernelsAndLivepatchesInSbom covers the installed kernels reaching the
 // SBOM, with the live patches on the running one.
 //
-// Synthetic: no live-patched host was scanned for this fixture. The kernel rows
-// have the shape kernel.installed returns on Ubuntu (name is the release,
-// version the linux-image package version, see debianKernelVersion), and the
-// patch name has the form of Canonical's modules
-// (providers/os/resources/kernel_livepatch.go).
+// Measured: Ubuntu 24.04 Pro on Azure, kernel 6.8.0-1046-azure with Canonical
+// Livepatch 119.1 applied, 2026-12-13. The values are what `mql run ssh`
+// returned for the two queries; `canonical-livepatch status` on the host
+// reported the same patch version, state and three CVEs.
 func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 	report, err := LoadReport("testdata/kernel-livepatch.json")
 	require.NoError(t, err)
@@ -185,7 +184,7 @@ func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 	require.Len(t, boms, 1)
 	bom := boms[0]
 	assert.Equal(t, sbom.Status_STATUS_SUCCEEDED, bom.Status)
-	assert.Equal(t, "6.8.0-1047.50", bom.Asset.Labels[LABEL_KERNEL_RUNNING])
+	assert.Equal(t, "6.8.0-1046.52", bom.Asset.Labels[LABEL_KERNEL_RUNNING])
 
 	kernels := bom.Asset.GetKernels()
 	require.Len(t, kernels, 2)
@@ -194,22 +193,22 @@ func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 		byName[k.GetName()] = k
 	}
 
-	running := byName["6.8.0-1047-aws"]
+	running := byName["6.8.0-1046-azure"]
 	require.NotNil(t, running)
 	assert.True(t, running.GetRunning())
-	assert.Equal(t, "6.8.0-1047.50", running.GetVersion())
+	assert.Equal(t, "6.8.0-1046.52", running.GetVersion())
 	require.Len(t, running.GetLivepatches(), 1)
-	assert.Equal(t, "lkp_Ubuntu_6_8_0_1047_50_aws_121", running.GetLivepatches()[0].GetName())
+	assert.Equal(t, "lkp_Ubuntu_6_8_0_1046_52_azure_119", running.GetLivepatches()[0].GetName())
 	assert.True(t, running.GetLivepatches()[0].GetEnabled())
 	assert.False(t, running.GetLivepatches()[0].GetTransition())
 	// what the Canonical Livepatch client reports: the CVEs the patches fix
 	assert.Equal(t, "canonical-livepatch", running.GetLivepatchProvider())
-	assert.Equal(t, "121.4", running.GetLivepatchVersion())
+	assert.Equal(t, "119.1", running.GetLivepatchVersion())
 	assert.Equal(t, "applied", running.GetLivepatchState())
-	assert.Equal(t, []string{"CVE-2026-31431", "CVE-2026-38202"}, running.GetLivepatchCves())
+	assert.Equal(t, []string{"CVE-2026-23111", "CVE-2026-23268", "CVE-2026-23269"}, running.GetLivepatchCves())
 
 	// a live patch changes only the kernel in memory
-	installed := byName["6.8.0-1065-aws"]
+	installed := byName["6.8.0-1052-azure"]
 	require.NotNil(t, installed)
 	assert.False(t, installed.GetRunning())
 	assert.Empty(t, installed.GetLivepatches())
@@ -223,9 +222,10 @@ func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 // advisories of the kpatch-patch package that installed it, which the SBOM
 // lists with the other packages.
 //
-// Synthetic: no live-patched RHEL host was scanned for this fixture. The
-// patch module and package names follow the kpatch_<kernel>_<n>_<n> and
-// kpatch-patch-<kernel> forms Red Hat documents.
+// Measured: RHEL 9.9 on Azure, kernel 5.14.0-741.27.1.el9_9 with
+// kpatch-patch-5_14_0-741_27_1 1-1.el9_9 loaded, 2026-12-13. The livepatch
+// values are what `mql run ssh` returned for the combined query; the second,
+// not running kernel is the one the image booted first.
 func TestKpatchLivepatchInSbom(t *testing.T) {
 	report, err := LoadReport("testdata/kernel-livepatch-rhel.json")
 	require.NoError(t, err)
@@ -235,11 +235,20 @@ func TestKpatchLivepatchInSbom(t *testing.T) {
 	assert.Equal(t, sbom.Status_STATUS_SUCCEEDED, bom.Status)
 
 	kernels := bom.Asset.GetKernels()
-	require.Len(t, kernels, 1)
-	running := kernels[0]
-	assert.True(t, running.GetRunning())
+	require.Len(t, kernels, 2)
+	var running *sbom.Kernel
+	for _, k := range kernels {
+		if k.GetRunning() {
+			running = k
+		} else {
+			assert.Empty(t, k.GetLivepatches(), k.GetVersion())
+			assert.Empty(t, k.GetLivepatchProvider(), k.GetVersion())
+		}
+	}
+	require.NotNil(t, running)
+	assert.Equal(t, "5.14.0-741.27.1.el9_9", running.GetVersion())
 	require.Len(t, running.GetLivepatches(), 1)
-	assert.Equal(t, "kpatch_5_14_0_427_13_1_1_2", running.GetLivepatches()[0].GetName())
+	assert.Equal(t, "kpatch_5_14_0_741_27_1_1_1", running.GetLivepatches()[0].GetName())
 	assert.True(t, running.GetLivepatches()[0].GetEnabled())
 	assert.Equal(t, "klp", running.GetLivepatchProvider())
 	// no client reports a version, a state or CVEs for kpatch
@@ -251,7 +260,7 @@ func TestKpatchLivepatchInSbom(t *testing.T) {
 	for _, p := range bom.Packages {
 		names = append(names, p.GetName())
 	}
-	assert.Contains(t, names, "kpatch-patch-5_14_0-427_13_1")
+	assert.Contains(t, names, "kpatch-patch-5_14_0-741_27_1")
 }
 
 // TestWindowsHotpatchInSbom covers Windows, which has no kernel live patch:
