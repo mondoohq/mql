@@ -272,3 +272,32 @@ func hasWireField(msg []byte, want protowire.Number) bool {
 	}
 	return false
 }
+
+func TestFindingIdentities(t *testing.T) {
+	// Synthetic: identity lists for a renamed check; no target involved.
+	t.Run("id first then aliases in order", func(t *testing.T) {
+		f := &FindingExchange{Id: "mhunt-dast-m-048", Aliases: []string{"zap-mhunt-dast-m-048", "zap-40019"}}
+		assert.Equal(t, []string{"mhunt-dast-m-048", "zap-mhunt-dast-m-048", "zap-40019"}, FindingIdentities(f))
+	})
+	t.Run("drops empty values, repeats and an alias equal to the id", func(t *testing.T) {
+		f := &FindingExchange{Id: "a", Aliases: []string{"", "a", "b", "b"}}
+		assert.Equal(t, []string{"a", "b"}, FindingIdentities(f))
+	})
+	t.Run("no id still yields the aliases", func(t *testing.T) {
+		f := &FindingExchange{Aliases: []string{"b"}}
+		assert.Equal(t, []string{"b"}, FindingIdentities(f))
+	})
+	t.Run("nil finding", func(t *testing.T) {
+		assert.Nil(t, FindingIdentities(nil))
+	})
+}
+
+func TestFindingAliasesRoundTrip(t *testing.T) {
+	// Synthetic: the aliases field survives the vtproto marshal path the upload uses.
+	f := &FindingExchange{Id: "mhunt-dast-10038-1", Aliases: []string{"zap-10038-1"}}
+	b, err := f.MarshalVT()
+	require.NoError(t, err)
+	var got FindingExchange
+	require.NoError(t, got.UnmarshalVT(b))
+	assert.Equal(t, []string{"zap-10038-1"}, got.GetAliases())
+}

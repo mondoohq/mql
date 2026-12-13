@@ -1965,7 +1965,16 @@ type FindingExchange struct {
 	// the asset's posture. When present, `status` is STATUS_UNDER_INVESTIGATION
 	// so a reader that ignores this field still does not treat the finding as
 	// affected or not affected.
-	ScanError     *ScanError `protobuf:"bytes,23,opt,name=scan_error,json=scanError,proto3" json:"scan_error,omitempty"`
+	ScanError *ScanError `protobuf:"bytes,23,opt,name=scan_error,json=scanError,proto3" json:"scan_error,omitempty"`
+	// Optional. Other identifiers this same finding was, or is, reported under.
+	// A scanner that changes how it names a finding (a rule renamed, a check
+	// moved from a third-party engine to the scanner's own) lists the earlier
+	// ids here, so a consumer that already stores a finding under one of them
+	// continues that finding's history instead of closing it and opening a new
+	// one. An alias is an id in the same namespace as `id` for the same `source`.
+	// It identifies the same weakness on the same component, never a related
+	// one. `id` stays the canonical identifier, and an alias must not equal it.
+	Aliases       []string `protobuf:"bytes,24,rep,name=aliases,proto3" json:"aliases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2108,6 +2117,13 @@ func (x *FindingExchange) GetSubFindings() []*FindingExchange {
 func (x *FindingExchange) GetScanError() *ScanError {
 	if x != nil {
 		return x.ScanError
+	}
+	return nil
+}
+
+func (x *FindingExchange) GetAliases() []string {
+	if x != nil {
+		return x.Aliases
 	}
 	return nil
 }
@@ -4494,7 +4510,7 @@ const file_fex_proto_rawDesc = "" +
 	"\rNoneAvailable\x10\x02\x12\a\n" +
 	"\x03Fix\x10\x03\x12\x0e\n" +
 	"\n" +
-	"Workaround\x10\x04\"\xdc\x05\n" +
+	"Workaround\x10\x04\"\xf6\x05\n" +
 	"\x0fFindingExchange\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x10\n" +
@@ -4514,7 +4530,8 @@ const file_fex_proto_rawDesc = "" +
 	"\fremediations\x18\x15 \x03(\v2\x17.mql.fex.v1.RemediationR\fremediations\x12>\n" +
 	"\fsub_findings\x18\x16 \x03(\v2\x1b.mql.fex.v1.FindingExchangeR\vsubFindings\x124\n" +
 	"\n" +
-	"scan_error\x18\x17 \x01(\v2\x15.mql.fex.v1.ScanErrorR\tscanError\"\xa1\x02\n" +
+	"scan_error\x18\x17 \x01(\v2\x15.mql.fex.v1.ScanErrorR\tscanError\x12\x18\n" +
+	"\aaliases\x18\x18 \x03(\tR\aaliases\"\xa1\x02\n" +
 	"\tScanError\x12-\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x19.mql.fex.v1.ScanErrorKindR\x04kind\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12'\n" +
