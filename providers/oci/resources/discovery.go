@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,12 +19,18 @@ import (
 )
 
 // Discovery target constants. `auto` covers the tenancy plus every listed
-// fine-grained API resource; `all` is currently identical to `auto`. Users
-// may also pass any individual target directly (e.g. `--discover identity-users`).
+// fine-grained API resource; `all` is currently identical to `auto`;
+// `resources` is every API resource without the tenancy. Users may also pass
+// any individual target directly (e.g. `--discover identity-users`).
+//
+// As in the AWS provider, the tenancy is an asset only when a target asks for
+// it: a scan with `--discover resources` or a list of resource targets scans
+// those resources and not the tenancy.
 const (
-	DiscoveryAuto    = "auto"
-	DiscoveryAll     = "all"
-	DiscoveryTenancy = "tenancy"
+	DiscoveryAuto      = "auto"
+	DiscoveryAll       = "all"
+	DiscoveryResources = "resources"
+	DiscoveryTenancy   = "tenancy"
 
 	DiscoverySecurityLists         = "network-securitylists"
 	DiscoveryUsers                 = "identity-users"
@@ -416,6 +423,8 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 		switch target {
 		case DiscoveryAuto:
 			res = append(res, Auto...)
+		case DiscoveryResources:
+			res = append(res, AllAPIResources...)
 		default:
 			res = append(res, target)
 		}
@@ -424,10 +433,12 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 }
 
 func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target string) ([]*inventory.Asset, error) {
-	// The tenancy asset already exists in the request (the user connected to it
-	// directly), so there is no work to do for it here.
 	if target == DiscoveryTenancy {
-		return nil, nil
+		asset, err := TenancyAsset(conn)
+		if err != nil {
+			return nil, err
+		}
+		return []*inventory.Asset{asset}, nil
 	}
 
 	t, ok := ociDiscoveryTargetsByName[target]
@@ -465,6 +476,79 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 		}, t.Platform, obj.name, obj.labels, conn))
 	}
 	return assetList, nil
+}
+
+// TenancyAsset is the tenancy as a discovered asset, the way the AWS provider
+// emits the account for its `accounts` target. The root asset the user
+// connected to carries no platform id while discovery runs (see the provider's
+// detect), so without this target the tenancy is not scanned.
+//
+// The connection keeps the root's filters: the tenancy's checks read the same
+// compartments and regions they did when the root asset itself was scanned.
+func TenancyAsset(conn *connection.OciConnection) (*inventory.Asset, error) {
+	name, err := TenancyName(conn)
+	if err != nil {
+		return nil, err
+	}
+	return tenancyAsset(conn.Conf, conn.TenantID(), name), nil
+}
+
+func tenancyAsset(conf *inventory.Config, tenantID string, name string) *inventory.Asset {
+	platformID := TenancyPlatformID(tenantID)
+	clonedConfig := conf.Clone(
+		inventory.WithoutDiscovery(),
+		inventory.WithParentConnectionId(conf.Id),
+	)
+	clonedConfig.PlatformId = platformID
+	return &inventory.Asset{
+		PlatformIds: []string{platformID},
+		Name:        name,
+		Platform:    TenancyPlatform(),
+		Labels:      map[string]string{},
+		Connections: []*inventory.Config{clonedConfig},
+	}
+}
+
+// TenancyName is the tenancy asset's display name: "OCI Tenant <name>", or the
+// connection's host when the tenancy has no display name.
+func TenancyName(conn *connection.OciConnection) (string, error) {
+	info, err := conn.Tenant(context.Background())
+	if err != nil {
+		return "", err
+	}
+	// Tenant() returns a non-nil tenancy whenever err is nil, but Name is
+	// optional on the SDK model and is absent for a tenancy with no display
+	// name, so it needs its own guard.
+	if info != nil && info.Name != nil {
+		return fmt.Sprintf("OCI Tenant %s", *info.Name), nil
+	}
+	return conn.Conf.Host, nil
+}
+
+// TenancyPlatform is the platform of the tenancy asset.
+func TenancyPlatform() *inventory.Platform {
+	platform := &inventory.Platform{
+		TechnologyUrlSegments: []string{"oci", "tenancy"},
+	}
+	PlatformByName("oci").Apply(platform)
+	return platform
+}
+
+// TenancyPlatformID is the tenancy asset's platform id.
+func TenancyPlatformID(tenantID string) string {
+	return "//platformid.api.mondoo.app/runtime/oci/" + tenantID
+}
+
+// RootPlatformIDs are the platform ids of the root asset the user connected
+// to. Only a connection without discovery gets one, and with it the root is
+// the tenancy asset. With discovery it gets none, so the scan does not treat
+// the root as an asset, and the tenancy is scanned only when the `tenancy`
+// target asks for it (TenancyAsset), as the AWS provider handles its account.
+func RootPlatformIDs(conf *inventory.Config, tenantID string) []string {
+	if len(conf.GetDiscover().GetTargets()) > 0 {
+		return nil
+	}
+	return []string{TenancyPlatformID(tenantID)}
 }
 
 // appendIfNotNil guards the common ociObjectToAsset call pattern against
