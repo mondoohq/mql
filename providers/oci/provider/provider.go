@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -278,26 +277,18 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	return runtime.Connection.(*connection.OciConnection), nil
 }
 
+// detect names the root asset and gives it the tenancy platform. Its platform
+// ids, which make the scan treat it as an asset, come from
+// resources.RootPlatformIDs: none while discovery runs, so `--discover
+// resources` scans the resources and not the tenancy, and `auto` still scans
+// the tenancy, under the same platform id, through the `tenancy` target.
 func (s *Service) detect(asset *inventory.Asset, conn *connection.OciConnection) error {
-	asset.Name = conn.Conf.Host
-
-	info, err := conn.Tenant(context.Background())
+	name, err := resources.TenancyName(conn)
 	if err != nil {
 		return err
 	}
-	// Tenant() returns a non-nil tenancy whenever err is nil, but Name is
-	// optional on the SDK model and is absent for a tenancy with no display
-	// name, so it needs its own guard.
-	if info != nil && info.Name != nil {
-		asset.Name = fmt.Sprintf("OCI Tenant %s", *info.Name)
-	}
-
-	asset.Platform = &inventory.Platform{
-		TechnologyUrlSegments: []string{"oci", "tenancy"},
-	}
-	resources.PlatformByName("oci").Apply(asset.Platform)
-
-	platformID := "//platformid.api.mondoo.app/runtime/oci/" + conn.TenantID()
-	asset.PlatformIds = []string{platformID}
+	asset.Name = name
+	asset.Platform = resources.TenancyPlatform()
+	asset.PlatformIds = resources.RootPlatformIDs(conn.Conf, conn.TenantID())
 	return nil
 }
