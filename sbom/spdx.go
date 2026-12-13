@@ -394,6 +394,11 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	name := ""
 	var pf *Platform
+	var osPkg *spdx.Package
+	// arch is the first arch qualifier of any purl. purlDistroPlatform
+	// keeps it only once a distro qualifier has made a platform, and a
+	// document can name its operating system by package alone.
+	arch := ""
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
@@ -401,6 +406,13 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
+		// Read before the subject is skipped below: the package that names
+		// the operating system names the platform even when it is the
+		// element the document describes.
+		if osPkg == nil && strings.EqualFold(strings.TrimSpace(pkg.PrimaryPackagePurpose), "OPERATING-SYSTEM") &&
+			pkg.PackageName != "" {
+			osPkg = pkg
+		}
 		if !yocto && described[pkg.PackageSPDXIdentifier] && spdxIsSubjectOnly(pkg) {
 			// The element the document describes is the scanned subject (a
 			// directory, an image, this writer's own root), not a package
@@ -427,6 +439,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 				pkgUrl, err := packageurl.FromString(ref.Locator)
 				if err == nil {
 					bomPkg.Type = pkgUrl.Type
+					if a := pkgUrl.Qualifiers.Map()["arch"]; arch == "" && a != "" {
+						arch = a
+					}
 					var distro string
 					if pf, distro = purlDistroPlatform(pkgUrl, pf); distro != "" {
 						name = distro
@@ -446,6 +461,34 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		bom.Packages = append(bom.Packages, bomPkg)
+	}
+
+	// A package marked as the operating system names the platform, as it does
+	// for SPDX 3 and CycloneDX documents. The distro qualifier is not enough on
+	// its own: Trivy writes only the version there for Alpine
+	// (`distro=3.25.0`), which read as a platform named "3.25.0".
+	if osPkg != nil {
+		if pf == nil {
+			pf = &Platform{}
+		}
+		pf.Name = osPkg.PackageName
+		pf.Version = osPkg.PackageVersion
+		pf.Family = platformFamily(pf.Name)
+		if pf.Arch == "" {
+			pf.Arch = arch
+		}
+		// named like the distro qualifier, e.g. debian-13.8
+		title := pf.Name
+		if pf.Version != "" {
+			title += "-" + pf.Version
+		}
+		pf.Title = title
+		// The asset is named after the platform where a distro qualifier
+		// named it, and the qualifier's name is replaced. Without one the
+		// document's own name (an image reference, for example) is kept.
+		if name != "" {
+			name = title
+		}
 	}
 
 	if name != "" {
