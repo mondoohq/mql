@@ -1200,11 +1200,18 @@ func spdxPackageFileName(pkg *Package) string {
 func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 	var lines []string
 	for _, e := range pkg.GetIdentityEvidence() {
-		if e.GetField() == "" || e.GetTechnique() == "" {
+		if e.GetField() == "" {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("mondoo:identity:%s: %s by %s from %s (confidence %g)",
-			e.GetField(), e.GetConcludedValue(), e.GetTechnique(), e.GetValue(), e.GetConfidence()))
+		line := fmt.Sprintf("mondoo:identity:%s: %s", e.GetField(), e.GetConcludedValue())
+		if e.GetTechnique() != "" {
+			line += fmt.Sprintf(" by %s from %s", e.GetTechnique(), e.GetValue())
+		}
+		// 0 means no score was attached, which is not a confidence of 0.
+		if c := e.GetConfidence(); c > 0 {
+			line += fmt.Sprintf(" (confidence %g)", c)
+		}
+		lines = append(lines, line)
 	}
 	if includeEvidence {
 		for _, p := range networkEvidenceProperties(pkg) {
