@@ -155,7 +155,7 @@ func TestSpdxHashes(t *testing.T) {
 // and dropped every package whose purpose was unstated.
 //
 // The failure was silent in the worst way: Render then Parse of this
-// three-package SBOM returned ZERO packages, so `xgrep scan --sbom <spdx>` read
+// three-package SBOM returned ZERO packages, so a scan of an SPDX file read
 // a real document as a project with no dependencies rather than as one it could
 // not interpret. Verified against the parent commit, where this returns 0.
 func TestSpdxParseKeepsPackagesWithoutAPurpose(t *testing.T) {
