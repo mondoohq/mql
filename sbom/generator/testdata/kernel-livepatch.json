@@ -1,0 +1,61 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/ubuntu-livepatch": {
+      "mrn": "//explorer.api.mondoo.com/assets/ubuntu-livepatch",
+      "name": "ubuntu-livepatch",
+      "trace_id": "trace-ubuntu-livepatch"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/ubuntu-livepatch": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "24.04",
+              "arch": "x86_64",
+              "platform": "ubuntu",
+              "family": [
+                "debian",
+                "linux",
+                "unix",
+                "os"
+              ],
+              "ids": [
+                "//platformid.api.mondoo.app/hostname/ubuntu-livepatch"
+              ],
+              "name": "ubuntu-livepatch"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-installed": {
+          "content": {
+            "kernel.installed": [
+              {
+                "name": "6.8.0-1047-aws",
+                "version": "6.8.0-1047.50",
+                "running": true
+              },
+              {
+                "name": "6.8.0-1065-aws",
+                "version": "6.8.0-1065.68",
+                "running": false
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-livepatch": {
+          "content": {
+            "kernel.livepatch.patches": [
+              {
+                "name": "lkp_Ubuntu_6_8_0_1047_50_aws_121",
+                "enabled": true,
+                "transition": false
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
