@@ -167,3 +167,28 @@ func TestRangeFloor(t *testing.T) {
 		assert.Equal(t, want != "", ok, "%q", spec)
 	}
 }
+
+// TestPartialVersionWildcardHasNoCeiling: a wildcard matches every version, so
+// next and the caret and tilde ceilings report no bound instead of indexing
+// before the first part.
+func TestPartialVersionWildcardHasNoCeiling(t *testing.T) {
+	for _, s := range []string{"*", "x", "X"} {
+		p, ok := parsePartial(s)
+		if !ok || p.fixed != 0 {
+			t.Fatalf("parsePartial(%q) = %+v, %v; want a wildcard", s, p, ok)
+		}
+		if v, ok := p.next(); ok {
+			t.Errorf("%q.next() = %v, true; want no bound", s, v)
+		}
+		if v, ok := p.caretCeiling(); ok {
+			t.Errorf("%q.caretCeiling() = %v, true; want no bound", s, v)
+		}
+		if v, ok := p.tildeCeiling(); ok {
+			t.Errorf("%q.tildeCeiling() = %v, true; want no bound", s, v)
+		}
+	}
+	p, _ := parsePartial("1.2")
+	if v, ok := p.next(); !ok || v != (semverTuple{1, 3, 0}) {
+		t.Errorf("1.2.next() = %v, %v; want 1.3.0, true", v, ok)
+	}
+}

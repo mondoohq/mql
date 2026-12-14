@@ -87,9 +87,13 @@ func (p partialVersion) floor() semverTuple {
 }
 
 // next is the lowest release above every version the partial version matches:
-// 1.2.3 → 1.2.4, 1.2 → 1.3.0, 1 → 2.0.0.
-func (p partialVersion) next() semverTuple {
-	return p.bump(p.fixed - 1)
+// 1.2.3 → 1.2.4, 1.2 → 1.3.0, 1 → 2.0.0. ok is false for a wildcard ("*",
+// "x"), which matches every version and so has nothing above it.
+func (p partialVersion) next() (semverTuple, bool) {
+	if p.fixed == 0 {
+		return semverTuple{}, false
+	}
+	return p.bump(p.fixed - 1), true
 }
 
 // bump increments part i and zeroes the parts after it.
@@ -104,21 +108,21 @@ func (p partialVersion) bump(i int) semverTuple {
 
 // caretCeiling is the exclusive upper bound of a caret range: the first
 // non-zero part may not change, so ^1.2.3 → 2.0.0, ^0.2.3 → 0.3.0,
-// ^0.0.3 → 0.0.4 and ^0.x → 1.0.0.
-func (p partialVersion) caretCeiling() semverTuple {
+// ^0.0.3 → 0.0.4 and ^0.x → 1.0.0. ok is false for a wildcard, as for next.
+func (p partialVersion) caretCeiling() (semverTuple, bool) {
 	for i := 0; i < p.fixed; i++ {
 		if p.parts[i] != 0 {
-			return p.bump(i)
+			return p.bump(i), true
 		}
 	}
 	return p.next()
 }
 
 // tildeCeiling is the exclusive upper bound of a tilde range: ~1.2.3 → 1.3.0,
-// ~1.2 → 1.3.0 and ~1 → 2.0.0.
-func (p partialVersion) tildeCeiling() semverTuple {
+// ~1.2 → 1.3.0 and ~1 → 2.0.0. ok is false for a wildcard, as for next.
+func (p partialVersion) tildeCeiling() (semverTuple, bool) {
 	if p.fixed >= 2 {
-		return p.bump(1)
+		return p.bump(1), true
 	}
 	return p.next()
 }
@@ -142,7 +146,7 @@ func alternativeFloor(alt string) (semverTuple, bool) {
 		if !ok {
 			return semverTuple{}, false
 		}
-		if hi.fixed > 0 && !lo.floor().less(hi.next()) {
+		if ceiling, ok := hi.next(); ok && !lo.floor().less(ceiling) {
 			return semverTuple{}, false
 		}
 		return lo.floor(), true
@@ -154,12 +158,20 @@ func alternativeFloor(alt string) (semverTuple, bool) {
 		ceiling  semverTuple // exclusive upper bound
 		hasCeil  bool
 	)
-	raise := func(v semverTuple) {
+	// raise and lower ignore a bound that is not there (ok false), so a
+	// wildcard never becomes a floor or a ceiling.
+	raise := func(v semverTuple, ok bool) {
+		if !ok {
+			return
+		}
 		if !hasFloor || floor.less(v) {
 			floor, hasFloor = v, true
 		}
 	}
-	lower := func(v semverTuple) {
+	lower := func(v semverTuple, ok bool) {
+		if !ok {
+			return
+		}
 		if !hasCeil || v.less(ceiling) {
 			ceiling, hasCeil = v, true
 		}
@@ -180,7 +192,7 @@ func alternativeFloor(alt string) (semverTuple, bool) {
 		}
 		switch op {
 		case "", "=", ">=", "^", "~", "~>":
-			raise(p.floor())
+			raise(p.floor(), true)
 		case ">":
 			raise(p.next())
 		}
@@ -192,7 +204,7 @@ func alternativeFloor(alt string) (semverTuple, bool) {
 		case "~", "~>":
 			lower(p.tildeCeiling())
 		case "<":
-			lower(p.floor())
+			lower(p.floor(), true)
 		}
 	}
 
