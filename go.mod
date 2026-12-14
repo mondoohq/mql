@@ -99,7 +99,11 @@ require (
 	github.com/sigstore/sigstore v1.11.4
 	github.com/sigstore/sigstore-go v1.4.1
 	github.com/spdx/tools-golang v0.5.7
-	github.com/spf13/afero v1.16.1
+	// afero v1.16 changes MemMapFs behaviour that providers/os tests build on:
+	// FileInfo.Sys returns a *syscall.Stat_t instead of nil, and Open checks
+	// permission bits. Hold it until those tests are adapted.
+	// pin v1.15.0
+	github.com/spf13/afero v1.15.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
