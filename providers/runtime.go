@@ -239,7 +239,7 @@ func (r *Runtime) UseBuiltinProvider(id string, features []byte) error {
 			Connections: []*inventory.Config{{Type: "in-process"}},
 		},
 		Features:       features,
-		FindingStreams: r.hasFindingsSink(),
+		FindingStreams: true,
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect builtin provider '" + id + "': " + err.Error())
@@ -295,7 +295,7 @@ func (r *Runtime) UseInProcessProvider(config plugin.Provider, schema resources.
 			Connections: []*inventory.Config{{Type: config.Name}},
 		},
 		Features:       features,
-		FindingStreams: r.hasFindingsSink(),
+		FindingStreams: true,
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect in-process provider '" + config.Name + "': " + err.Error())
@@ -508,7 +508,11 @@ func (r *Runtime) Connect(req *plugin.ConnectReq) error {
 	// A builtin provider runs in this process, where no SDK gRPC server reads
 	// the features for it (ADR 046 §9).
 	plugin.ReadFeatures(req.Features)
-	req.FindingStreams = r.hasFindingsSink()
+	// This host implements the finding stream calls on every callback it hands
+	// out, whether or not a sink is installed yet: OpenFindings answers for the
+	// sink at the time it is called (ADR-202612141344). The request is kept for
+	// a reconnect, which therefore advertises streams too.
+	req.FindingStreams = true
 	callbacks := providerCallbacks{
 		runtime:  r,
 		provider: r.Provider.Instance,
@@ -1549,7 +1553,7 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 		Features:       r.features,
 		Upstream:       r.UpstreamConfig,
 		Asset:          r.crossProviderAsset(),
-		FindingStreams: r.hasFindingsSink(),
+		FindingStreams: true,
 	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, res.ConnectionError
@@ -1711,7 +1715,7 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 		Features:       r.features,
 		Upstream:       r.UpstreamConfig,
 		Asset:          r.crossProviderAsset(),
-		FindingStreams: r.hasFindingsSink(),
+		FindingStreams: true,
 	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, nil, res.ConnectionError

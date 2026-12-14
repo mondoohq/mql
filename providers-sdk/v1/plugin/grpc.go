@@ -271,9 +271,13 @@ func (m *GRPCServer) StoreData(ctx context.Context, req *StoreReq) (resp *StoreR
 // talks over RPC. It also implements FindingsCallback.
 type GRPCProviderCallbackClient struct {
 	client ProviderCallbackClient
-	// findingStreams is the host's ConnectReq.FindingStreams: the host has a
-	// sink for this connection. Without it, OpenFindings does not call the
-	// host, which may not implement the call at all.
+	// findingStreams is the host's ConnectReq.FindingStreams: the host
+	// implements the finding stream calls. Without it, OpenFindings does not
+	// call the host, which may not implement the call at all. With it, the
+	// host answers each OpenFindings for the sink it has at that moment, so a
+	// refusal (no sink yet) is not remembered: a sink the host installs later
+	// takes the next stream, at the cost of one refused call per OpenFindings
+	// on a host that never installs one.
 	findingStreams bool
 }
 

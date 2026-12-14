@@ -107,24 +107,19 @@ type findingsState struct {
 }
 
 // SetFindingsSink installs the sink that receives the findings providers
-// stream for this runtime's asset. Install it before Connect: the runtime
-// advertises finding streams to a provider when it connects it, so a provider
-// connected before the sink was installed is never told it may stream. It
-// covers every provider connected under this runtime, the main one and the
-// peers a query starts beside it. A nil sink uninstalls it; streams still open
-// then fail.
+// stream for this runtime's asset. It covers every provider connected under
+// this runtime, the main one and the peers a query starts beside it, whenever
+// they were connected: the runtime tells every provider it connects that it
+// implements finding streams (ConnectReq.FindingStreams), and decides whether
+// a sink exists when a provider opens a stream. Install it any time before the
+// query that streams. A nil sink uninstalls it. A sink takes effect for the
+// streams opened after it is installed; a stream still open when the sink is
+// removed fails on its next batch, and one open when the sink is replaced sends
+// its next batches to the new sink.
 func (r *Runtime) SetFindingsSink(sink FindingsSink) {
 	r.findings.mu.Lock()
 	r.findings.sink = sink
 	r.findings.mu.Unlock()
-}
-
-// hasFindingsSink reports whether a sink is installed, which is what the
-// runtime advertises as ConnectReq.FindingStreams.
-func (r *Runtime) hasFindingsSink() bool {
-	r.findings.mu.Lock()
-	defer r.findings.mu.Unlock()
-	return r.findings.sink != nil
 }
 
 // FinishFindings closes the books: it returns one verdict per source that had

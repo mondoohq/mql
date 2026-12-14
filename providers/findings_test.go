@@ -354,6 +354,42 @@ func TestFindingStreams_EndToEnd(t *testing.T) {
 		assert.Empty(t, r.FinishFindings())
 	})
 
+	t.Run("a sink installed after Connect receives findings", func(t *testing.T) {
+		// A host such as cnspec connects the asset's providers during discovery,
+		// before it installs a sink for the asset.
+		r := newCoordinator().NewRuntime()
+		conn := connectStreaming(t, r, plug, "yara-test", "yara")
+
+		sink := &recordingSink{}
+		r.SetFindingsSink(sink)
+		out := runStream(t, plug, conn, "yara", 300, "complete")
+		assert.Equal(t, streamOutcome{Counts: plugin.FindingStreamCounts{Emitted: 300, Accepted: 300}}, out)
+		assert.Equal(t, 2, sink.batches)
+		assert.Len(t, sink.docs, 300)
+		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Streams: 1, Accepted: 300}}, r.FinishFindings())
+	})
+
+	t.Run("a refused stream does not hide a sink installed later", func(t *testing.T) {
+		r := newCoordinator().NewRuntime()
+		conn := connectStreaming(t, r, plug, "yara-test", "yara")
+
+		out := runStream(t, plug, conn, "yara", 5, "complete")
+		assert.Equal(t, streamOutcome{Unsupported: true}, out, "no sink yet")
+
+		sink := &recordingSink{}
+		r.SetFindingsSink(sink)
+		out = runStream(t, plug, conn, "yara", 5, "complete")
+		assert.Equal(t, streamOutcome{Counts: plugin.FindingStreamCounts{Emitted: 5, Accepted: 5}}, out)
+		assert.Len(t, sink.docs, 5)
+
+		// Removing the sink takes effect for the next stream.
+		r.SetFindingsSink(nil)
+		out = runStream(t, plug, conn, "yara", 5, "complete")
+		assert.Equal(t, streamOutcome{Unsupported: true}, out)
+		assert.Len(t, sink.docs, 5)
+		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Streams: 1, Accepted: 5}}, r.FinishFindings())
+	})
+
 	t.Run("one sink covers every provider of the runtime", func(t *testing.T) {
 		sink := &recordingSink{}
 		r := newCoordinator().NewRuntime()

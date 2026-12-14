@@ -141,9 +141,10 @@ type ConnectReq struct {
 	HasRecording   bool                     `protobuf:"varint,20,opt,name=has_recording,json=hasRecording,proto3" json:"has_recording,omitempty"`
 	CallbackServer uint32                   `protobuf:"varint,21,opt,name=callback_server,json=callbackServer,proto3" json:"callback_server,omitempty"`
 	Upstream       *upstream.UpstreamConfig `protobuf:"bytes,22,opt,name=upstream,proto3" json:"upstream,omitempty"`
-	// The host accepts finding streams on this connection's callback
-	// (OpenFindings, EmitFindings, CloseFindings). Set only when the host has a
-	// findings sink installed for the asset. A provider must not open a stream
+	// The host implements finding streams on this connection's callback
+	// (OpenFindings, EmitFindings, CloseFindings). It does not say that a
+	// findings sink is installed: the host answers OpenFindings with
+	// FAILED_PRECONDITION while it has none. A provider must not open a stream
 	// when it is false: an older host does not implement the calls at all.
 	FindingStreams bool `protobuf:"varint,23,opt,name=finding_streams,json=findingStreams,proto3" json:"finding_streams,omitempty"`
 	unknownFields  protoimpl.UnknownFields

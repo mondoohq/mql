@@ -122,8 +122,9 @@ func (r *Runtime) OpenFindings(source string, scope string) (FindingStream, erro
 		}
 		switch status.Code(err) {
 		// Unimplemented: an older host, or a callback server that cannot
-		// stream. FailedPrecondition: the host has no sink, which an in-process
-		// provider learns only by asking.
+		// stream. FailedPrecondition: the host has no sink right now, which a
+		// provider learns only by asking. The answer is not remembered: the
+		// host may install a sink before the next stream is opened.
 		case codes.Unimplemented, codes.FailedPrecondition:
 			return nil, fmt.Errorf("%w: %s", ErrFindingsUnsupported, status.Convert(err).Message())
 		}
