@@ -327,3 +327,58 @@ vulnerability.exchange @defaults("id source") @maturity("experimental") @global 
   // Source/registry that published the vulnerability record (e.g., NVD, GHSA)
   source string
 }
+
+// Finding Exchange information (experimental)
+//
+// Single non-vulnerability finding that a query states about the asset,
+// such as a threat, a malware match, or an exposed secret. Construct it
+// with named arguments, for example
+// `finding.exchange(source: "yara", ref: "EICAR_Test_File", category: "malware", severity: "high", filePath: "/tmp/eicar.com")`.
+// Only `source` and `ref` are required; every other field reads as an
+// empty value when not given. The field names follow the public Finding
+// Exchange (FEX) types: `summary` and `id` match FindingExchange,
+// `category`, `severity`, `description`, `references`, and `properties`
+// match FindingDetail, and `filePath` and `fileSha256` match the file
+// evidence. A query result made of these records can be read by any
+// consumer of scan results and mapped onto FEX field by field.
+finding.exchange @defaults("source ref severity") @maturity("experimental") @global {
+  // Identifier of this finding within its source
+  //
+  // Taken as given when set. When empty, it is derived from `ref`,
+  // `filePath`, and `fileSha256` as the first 16 hex characters of a
+  // SHA-256 digest, so the same finding on the same file always gets the
+  // same identifier.
+  id string
+  // Producer of the finding, as a lowercase token (e.g., yara, trivy)
+  source string
+  // Identifier of what was found, such as a rule or check name
+  //
+  // Findings with the same `ref` from the same `source` describe the same
+  // kind of problem and group together.
+  ref string
+  // Category of the finding
+  //
+  // One of security, vulnerability, advisory, threat, malware,
+  // informational, or secret, matching the FEX FindingDetail category
+  // names. Empty when not given.
+  category string
+  // Severity of the finding
+  //
+  // One of critical, high, medium, low, or none, matching the FEX
+  // severity rating names. Empty when the severity is unknown.
+  severity string
+  // Brief summary of the finding
+  summary string
+  // Detailed description of the finding
+  description string
+  // URLs with more information about the finding
+  references []string
+  // Path of the file the finding is about
+  //
+  // Empty when the finding is not about a file.
+  filePath string
+  // SHA-256 digest of the file the finding is about, as lowercase hex
+  fileSha256 string
+  // Additional key/value properties defined by the producer of the finding
+  properties map[string]string
+}

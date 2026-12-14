@@ -30,6 +30,7 @@ const (
 	ResourceUnicodeCharInfo                string = "unicode.charInfo"
 	ResourceUnicodeCategory                string = "unicode.category"
 	ResourceVulnerabilityExchange          string = "vulnerability.exchange"
+	ResourceFindingExchange                string = "finding.exchange"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -91,6 +92,10 @@ func init() {
 		"vulnerability.exchange": {
 			// to override args, implement: initVulnerabilityExchange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVulnerabilityExchange,
+		},
+		"finding.exchange": {
+			// to override args, implement: initFindingExchange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFindingExchange,
 		},
 	}
 }
@@ -405,6 +410,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vulnerability.exchange.source": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVulnerabilityExchange).GetSource()).ToDataRes(types.String)
+	},
+	"finding.exchange.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetId()).ToDataRes(types.String)
+	},
+	"finding.exchange.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetSource()).ToDataRes(types.String)
+	},
+	"finding.exchange.ref": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetRef()).ToDataRes(types.String)
+	},
+	"finding.exchange.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetCategory()).ToDataRes(types.String)
+	},
+	"finding.exchange.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetSeverity()).ToDataRes(types.String)
+	},
+	"finding.exchange.summary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetSummary()).ToDataRes(types.String)
+	},
+	"finding.exchange.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetDescription()).ToDataRes(types.String)
+	},
+	"finding.exchange.references": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetReferences()).ToDataRes(types.Array(types.String))
+	},
+	"finding.exchange.filePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetFilePath()).ToDataRes(types.String)
+	},
+	"finding.exchange.fileSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetFileSha256()).ToDataRes(types.String)
+	},
+	"finding.exchange.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFindingExchange).GetProperties()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -796,6 +834,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vulnerability.exchange.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVulnerabilityExchange).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).__id, ok = v.Value.(string)
+		return
+	},
+	"finding.exchange.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.ref": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Ref, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.summary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Summary, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.references": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).References, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.filePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).FilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.fileSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).FileSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"finding.exchange.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFindingExchange).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -1907,4 +1993,103 @@ func (c *mqlVulnerabilityExchange) GetId() *plugin.TValue[string] {
 
 func (c *mqlVulnerabilityExchange) GetSource() *plugin.TValue[string] {
 	return &c.Source
+}
+
+// mqlFindingExchange for the finding.exchange resource
+type mqlFindingExchange struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFindingExchangeInternal it will be used here
+	Id          plugin.TValue[string]
+	Source      plugin.TValue[string]
+	Ref         plugin.TValue[string]
+	Category    plugin.TValue[string]
+	Severity    plugin.TValue[string]
+	Summary     plugin.TValue[string]
+	Description plugin.TValue[string]
+	References  plugin.TValue[[]any]
+	FilePath    plugin.TValue[string]
+	FileSha256  plugin.TValue[string]
+	Properties  plugin.TValue[map[string]any]
+}
+
+// createFindingExchange creates a new instance of this resource
+func createFindingExchange(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFindingExchange{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("finding.exchange", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFindingExchange) MqlName() string {
+	return "finding.exchange"
+}
+
+func (c *mqlFindingExchange) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFindingExchange) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlFindingExchange) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlFindingExchange) GetRef() *plugin.TValue[string] {
+	return &c.Ref
+}
+
+func (c *mqlFindingExchange) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlFindingExchange) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlFindingExchange) GetSummary() *plugin.TValue[string] {
+	return &c.Summary
+}
+
+func (c *mqlFindingExchange) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlFindingExchange) GetReferences() *plugin.TValue[[]any] {
+	return &c.References
+}
+
+func (c *mqlFindingExchange) GetFilePath() *plugin.TValue[string] {
+	return &c.FilePath
+}
+
+func (c *mqlFindingExchange) GetFileSha256() *plugin.TValue[string] {
+	return &c.FileSha256
+}
+
+func (c *mqlFindingExchange) GetProperties() *plugin.TValue[map[string]any] {
+	return &c.Properties
 }
