@@ -12038,6 +12038,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.daemon.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetHosts()).ToDataRes(types.Array(types.String))
 	},
+	"docker.daemon.sockets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerDaemon).GetSockets()).ToDataRes(types.Array(types.Resource("file")))
+	},
 	"docker.daemon.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetTls()).ToDataRes(types.Bool)
 	},
@@ -12142,6 +12145,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"containerd.grpcGid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerd).GetGrpcGid()).ToDataRes(types.Int)
+	},
+	"containerd.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerd).GetSocket()).ToDataRes(types.Resource("file"))
 	},
 	"containerd.grpcTcpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerd).GetGrpcTcpAddress()).ToDataRes(types.String)
@@ -12481,6 +12487,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"crio.streamTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrio).GetStreamTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"crio.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCrio).GetSocket()).ToDataRes(types.Resource("file"))
 	},
 	"crio.namespaceSignaturePolicy.namespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrioNamespaceSignaturePolicy).GetNamespace()).ToDataRes(types.String)
@@ -38128,6 +38137,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerDaemon).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.daemon.sockets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerDaemon).Sockets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.daemon.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerDaemon).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -38274,6 +38287,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"containerd.grpcGid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContainerd).GrpcGid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"containerd.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerd).Socket, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"containerd.grpcTcpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -38750,6 +38767,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"crio.streamTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCrio).StreamTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"crio.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCrio).Socket, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"crio.namespaceSignaturePolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91990,6 +92011,7 @@ type mqlDockerDaemon struct {
 	RegistryMirrors      plugin.TValue[[]any]
 	AuthorizationPlugins plugin.TValue[[]any]
 	Hosts                plugin.TValue[[]any]
+	Sockets              plugin.TValue[[]any]
 	Tls                  plugin.TValue[bool]
 	TlsVerify            plugin.TValue[bool]
 	TlsCaCert            plugin.TValue[*mqlFile]
@@ -92150,6 +92172,22 @@ func (c *mqlDockerDaemon) GetAuthorizationPlugins() *plugin.TValue[[]any] {
 func (c *mqlDockerDaemon) GetHosts() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Hosts, func() ([]any, error) {
 		return c.hosts()
+	})
+}
+
+func (c *mqlDockerDaemon) GetSockets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sockets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.daemon", c.__id, "sockets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sockets()
 	})
 }
 
@@ -92399,6 +92437,7 @@ type mqlContainerd struct {
 	GrpcAddress                        plugin.TValue[string]
 	GrpcUid                            plugin.TValue[int64]
 	GrpcGid                            plugin.TValue[int64]
+	Socket                             plugin.TValue[*mqlFile]
 	GrpcTcpAddress                     plugin.TValue[string]
 	DisabledPlugins                    plugin.TValue[[]any]
 	SandboxImage                       plugin.TValue[string]
@@ -92576,6 +92615,22 @@ func (c *mqlContainerd) GetGrpcUid() *plugin.TValue[int64] {
 func (c *mqlContainerd) GetGrpcGid() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.GrpcGid, func() (int64, error) {
 		return c.grpcGid()
+	})
+}
+
+func (c *mqlContainerd) GetSocket() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.Socket, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("containerd", c.__id, "socket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.socket()
 	})
 }
 
@@ -93417,6 +93472,7 @@ type mqlCrio struct {
 	StreamAddress              plugin.TValue[string]
 	StreamPort                 plugin.TValue[int64]
 	StreamTlsEnabled           plugin.TValue[bool]
+	Socket                     plugin.TValue[*mqlFile]
 }
 
 // createCrio creates a new instance of this resource
@@ -93622,6 +93678,22 @@ func (c *mqlCrio) GetStreamPort() *plugin.TValue[int64] {
 func (c *mqlCrio) GetStreamTlsEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.StreamTlsEnabled, func() (bool, error) {
 		return c.streamTlsEnabled()
+	})
+}
+
+func (c *mqlCrio) GetSocket() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.Socket, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("crio", c.__id, "socket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.socket()
 	})
 }
 
