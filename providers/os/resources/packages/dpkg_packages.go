@@ -429,7 +429,14 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	if fErr != nil && dErr != nil {
 		log.Debug().Err(fErr).Str("path", dpkgStatusFile).Msg("cannot find status file")
 		log.Debug().Err(dErr).Str("path", dpkgStatusDir).Msg("cannot find status dir")
-		return nil, fmt.Errorf("could not find dpkg package list")
+		// A chiseled Ubuntu image has no dpkg database, only chisel's manifest.
+		fi, err := fs.Open(chiselManifestPath)
+		if err != nil {
+			return nil, fmt.Errorf("could not find dpkg package list")
+		}
+		defer fi.Close()
+		log.Debug().Str("file", chiselManifestPath).Msg("parse chisel manifest")
+		return parseChiselManifest(dpm.platform, fi)
 	}
 
 	pkgList := []Package{}
