@@ -63,8 +63,10 @@ func initHttpGet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 		if scheme == "" {
 			scheme = defaultHTTPScheme(conn.Conf.Port)
 		}
+		// The server name, not the address: a host probed for a domain asks
+		// for the domain, and the connection dials the address.
 		url, err := NewResource(runtime, "url", map[string]*llx.RawData{
-			"host":   llx.StringData(conn.Conf.Host),
+			"host":   llx.StringData(conn.ServerName()),
 			"port":   llx.IntData(int64(conn.Conf.Port)),
 			"scheme": llx.StringData(scheme),
 		})

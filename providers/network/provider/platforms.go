@@ -8,10 +8,27 @@ import (
 )
 
 // Platforms is the static catalog of platforms this provider can emit.
+//
+// A name is a domain and an address is a host: `cnspec scan host
+// example.com` connects as the domain and discovers a host per address it
+// resolves to. Hosts scanned by name before domains existed keep the `host`
+// platform.
 var Platforms = []*plugin.PlatformInfo{
 	{
 		Name:   "host",
 		Title:  "Network Host",
+		Family: []string{"network"},
+		Kind:   []string{"network"},
+	},
+	{
+		Name:   "domain",
+		Title:  "Domain",
+		Family: []string{"network"},
+		Kind:   []string{"network"},
+	},
+	{
+		Name:   "domain-namespace",
+		Title:  "Domain Namespace",
 		Family: []string{"network"},
 		Kind:   []string{"network"},
 	},

@@ -106,7 +106,7 @@ func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 		}
 
 		args["socket"] = llx.ResourceData(socket, "socket")
-		args["domainName"] = llx.StringData(conn.Conf.Host)
+		args["domainName"] = llx.StringData(conn.ServerName())
 	}
 
 	return args, nil, nil
@@ -128,8 +128,15 @@ type mqlTlsInternal struct {
 	connStateDone bool
 }
 
+// id carries the domain name when it is not the socket's own address: one host
+// probed for several names keeps one result per name. A target
+// dialed by its own name keeps the id it always had.
 func (s *mqlTls) id() (string, error) {
-	return "tls+" + s.Socket.Data.__id, nil
+	id := "tls+" + s.Socket.Data.__id
+	if s.DomainName.Data != "" && s.DomainName.Data != s.Socket.Data.Address.Data {
+		id += "+" + s.DomainName.Data
+	}
+	return id, nil
 }
 
 // withChainRevocations returns known plus a determination for every certificate
