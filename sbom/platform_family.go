@@ -78,6 +78,7 @@ var osFamilies = map[string][]string{
 	"debian":                       {"debian", "linux", "unix", "os"},
 	"debian-like":                  {"debian", "linux", "unix", "os"},
 	"deepin":                       {"debian", "linux", "unix", "os"},
+	"dhi":                          {"linux", "unix", "os"},
 	"dragonflybsd":                 {"bsd", "unix", "os"},
 	"echo":                         {"linux", "unix", "os"},
 	"elementary":                   {"debian", "linux", "unix", "os"},

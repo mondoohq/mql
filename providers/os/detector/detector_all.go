@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -230,6 +231,68 @@ var cleanstart = &PlatformResolver{
 	IsFamily: false,
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		return pf.Name == "cleanstart", nil
+	},
+}
+
+// Docker Hardened Images (DHI) are Docker's minimal container images, built on
+// either Debian or Alpine from packages Docker rebuilds and signs itself
+// (Debian versions carry a "+dhi" suffix, Alpine packages come from
+// dhi.io/apk). Both bases are the same product and report as one platform,
+// "dhi"; the family tells the bases apart, and so does the version (13 for
+// Debian trixie, 3.24 for Alpine 3.24).
+//
+// Current images set ID=dhi with ID_LIKE=debian or ID_LIKE=alpine. The Alpine
+// 3.23 images still set ID=alpine, and only NAME says what they are ("Docker
+// Hardened Images (Alpine)"), so the name is checked as well as the ID.
+// Neither base ships /etc/alpine-release, and the Debian images keep Debian's
+// own /usr/lib/os-release behind theirs in /etc.
+func isDockerHardenedImage(osr map[string]string) bool {
+	return osr["ID"] == "dhi" || strings.HasPrefix(osr["NAME"], "Docker Hardened Images")
+}
+
+// dhiBase reports whether os-release names base as the distribution the image
+// is built on, through ID or ID_LIKE.
+func dhiBase(osr map[string]string, base string) bool {
+	if osr["ID"] == base {
+		return true
+	}
+	return slices.Contains(strings.Fields(osr["ID_LIKE"]), base)
+}
+
+// dhiDebian claims the Debian-based Docker Hardened Images. It sits first in
+// the debian family, ahead of the debian resolver, so the images keep the
+// debian family (and with it the dpkg package manager) under their own name.
+var dhiDebian = &PlatformResolver{
+	Name:     "dhi",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		osr, err := NewOSReleaseDetector(conn).osrelease()
+		if err != nil || !isDockerHardenedImage(osr) || !dhiBase(osr, "debian") {
+			return false, nil
+		}
+		pf.Name = "dhi"
+		return true, nil
+	},
+}
+
+// dhiAlpine claims the Alpine-based Docker Hardened Images. It runs before the
+// alpine resolver, which would otherwise take the 3.23 images that still say
+// ID=alpine.
+//
+// It emits the same name as dhiDebian. The catalog has one entry per name, and
+// this resolver comes later in the tree, so the catalog lists dhi under the
+// linux family the two bases share, not under debian.
+var dhiAlpine = &PlatformResolver{
+	Name:     "dhi-alpine",
+	IsFamily: false,
+	Emits:    []string{"dhi"},
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		osr, err := NewOSReleaseDetector(conn).osrelease()
+		if err != nil || !isDockerHardenedImage(osr) || !dhiBase(osr, "alpine") {
+			return false, nil
+		}
+		pf.Name = "dhi"
+		return true, nil
 	},
 }
 
@@ -1828,7 +1891,7 @@ var redhatFamily = &PlatformResolver{
 var debianFamily = &PlatformResolver{
 	Name:     "debian",
 	IsFamily: true,
-	Children: []*PlatformResolver{mxlinux, debian, ubuntu, raspbian, kali, linuxmint, popos, elementary, zorin, parrot, cumulus, gardenlinux, tails, kdeneon, elxr, deepin, openkylin, debianLike},
+	Children: []*PlatformResolver{dhiDebian, mxlinux, debian, ubuntu, raspbian, kali, linuxmint, popos, elementary, zorin, parrot, cumulus, gardenlinux, tails, kdeneon, elxr, deepin, openkylin, debianLike},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		return true, nil
 	},
@@ -1940,7 +2003,7 @@ var linuxFamily = &PlatformResolver{
 	IsFamily: true,
 	// NOTE: altlinux runs before the redhat family, whose members probe
 	// /etc/redhat-release and /etc/fedora-release, both of which ALT ships.
-	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, yocto, defaultLinux},
+	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, dhiAlpine, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, yocto, defaultLinux},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		detected := false
 		osrd := NewOSReleaseDetector(conn)
