@@ -1205,6 +1205,26 @@ func TestUnparsableRedhatReleaseWithoutLineage(t *testing.T) {
 	assert.NotContains(t, pf.Family, "redhat")
 }
 
+// Fails if no resolver in the redhat family claims ID=sangoma: the family reads
+// the release file, then the system resolved as generic linux without the
+// redhat family.
+func TestSangomaDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-sangoma-7.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "sangoma", di.Name)
+	assert.Equal(t, "Sangoma Linux 7 (Core)", di.Title)
+	assert.Equal(t, "7.8.2003", di.Version, "the release file is more precise than VERSION_ID")
+	assert.Equal(t, "x86_64", di.Arch)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-sangoma-7.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved)
+	assert.Equal(t, sangoma, leaf)
+}
+
 func TestCleanstartIsClaimedByItsOwnResolver(t *testing.T) {
 	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-cleanstart.toml"))
 	require.NoError(t, err)

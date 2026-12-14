@@ -129,6 +129,7 @@ var osFamilies = map[string][]string{
 	"redhat":                       {"redhat", "linux", "unix", "os"},
 	"rhcos":                        {"redhat", "linux", "unix", "os"},
 	"rockylinux":                   {"redhat", "linux", "unix", "os"},
+	"sangoma":                      {"redhat", "linux", "unix", "os"},
 	"scientific":                   {"redhat", "linux", "unix", "os"},
 	"sles":                         {"suse", "linux", "unix", "os"},
 	"solaris":                      {"unix", "os"},
