@@ -6,6 +6,7 @@ package cnquery.providers.v1;
 
 import "llx/llx.proto";
 import "providers-sdk/v1/inventory/inventory.proto";
+import "providers-sdk/v1/upstream/fex/fex.proto";
 import "providers-sdk/v1/upstream/upstream.proto";
 
 option go_package = "go.mondoo.com/mql/providers-sdk/v1/plugin";
@@ -28,6 +29,11 @@ message ConnectReq {
   bool has_recording = 20;
   uint32 callback_server = 21;
   mondoo.mql.upstream.v1.UpstreamConfig upstream = 22;
+  // The host accepts finding streams on this connection's callback
+  // (OpenFindings, EmitFindings, CloseFindings). Set only when the host has a
+  // findings sink installed for the asset. A provider must not open a stream
+  // when it is false: an older host does not implement the calls at all.
+  bool finding_streams = 23;
 }
 
 message ConnectRes {
@@ -184,6 +190,57 @@ message ResolveAssetRes {
   Asset asset = 1;
 }
 
+// OpenFindingsReq opens a finding stream: a sequence of batches of findings
+// for one source, sent by a provider to the host beside the resource data path.
+message OpenFindingsReq {
+  // The finding source, which every document of the stream carries as its
+  // source name. The host accepts only sources the provider declares.
+  string source = 1;
+  // What the stream covers, for the host's records, e.g. the path a file
+  // scan started at. Free text, not interpreted by the host.
+  string scope = 2;
+}
+
+message OpenFindingsRes {
+  // Identifies the stream in EmitFindings and CloseFindings.
+  string stream_id = 1;
+  // The most documents the host accepts in one EmitFindings call.
+  uint32 max_batch_docs = 2;
+  // The most bytes of encoded documents the host accepts in one EmitFindings
+  // call.
+  uint32 max_batch_bytes = 3;
+  // The most bytes one encoded document may have. A larger document is
+  // rejected, not truncated.
+  uint32 max_doc_bytes = 4;
+}
+
+message EmitFindingsReq {
+  string stream_id = 1;
+  repeated mql.fex.v1.FindingDocument findings = 2;
+}
+
+message EmitFindingsRes {
+  // Documents the host's sink took.
+  uint32 accepted = 1;
+  // Documents the host refused (wrong source, no id or ref, too large). A
+  // rejected document makes the source incomplete.
+  uint32 rejected = 2;
+}
+
+message CloseFindingsReq {
+  string stream_id = 1;
+  // The provider produced every finding it meant to for this stream. The host
+  // still decides whether the source is complete (see FinishFindings).
+  bool complete = 2;
+  // Why the stream is incomplete, when it is.
+  string reason = 3;
+  // Counts the provider wants recorded, e.g. "emitted" or "files_scanned".
+  map<string, uint64> stats = 4;
+}
+
+message CloseFindingsRes {
+}
+
 service ProviderPlugin {
   rpc Heartbeat(HeartbeatReq) returns (HeartbeatRes);
   rpc Translations(TranslationsReq) returns (TranslationsRes);
@@ -201,4 +258,9 @@ service ProviderCallback {
   rpc Collect(DataRes) returns (CollectRes);
   rpc GetRecording(DataReq) returns (ResourceData);
   rpc GetData(DataReq) returns (DataRes);
+  // Finding streams. Unary on purpose: EmitFindings returns after the host's
+  // sink took the batch, which is the backpressure.
+  rpc OpenFindings(OpenFindingsReq) returns (OpenFindingsRes);
+  rpc EmitFindings(EmitFindingsReq) returns (EmitFindingsRes);
+  rpc CloseFindings(CloseFindingsReq) returns (CloseFindingsRes);
 }

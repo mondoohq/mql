@@ -77,6 +77,11 @@ type Provider struct {
 	// meta-target's --discover value alone, resolved through
 	// ProviderLookup{Target, Discovery} before the tree is read.
 	Targets []TargetOptIn `json:",omitempty"`
+	// FindingSources are the finding sources this provider may stream to the
+	// host (ADR-202612141344), for example "yara". The host refuses a stream
+	// for any other source, so a provider cannot write findings in another
+	// source's name. Each is lowercase, `[a-z0-9][a-z0-9._-]{0,63}`.
+	FindingSources []string `json:",omitempty"`
 }
 
 // ProviderDep is one declared dependency on another provider.

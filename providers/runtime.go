@@ -78,6 +78,11 @@ type Runtime struct {
 	// the default does not fit. Zero means the default.
 	assetReachTimeoutOverride time.Duration
 
+	// findings is the finding stream bookkeeping (ADR-202612141344). It lives
+	// on the runtime, not on a provider connection, so a sink installed for the
+	// asset covers every provider connected under it.
+	findings findingsState
+
 	// used to lock unsafe tasks
 	mu sync.Mutex
 }
@@ -228,12 +233,13 @@ func (r *Runtime) UseBuiltinProvider(id string, features []byte) error {
 	r.features = features
 	plugin.ReadFeatures(features)
 
-	callbacks := &providerCallbacks{runtime: r}
+	callbacks := &providerCallbacks{runtime: r, provider: r.Provider.Instance}
 	conn, err := r.Provider.Instance.Plugin.Connect(&plugin.ConnectReq{
 		Asset: &inventory.Asset{
 			Connections: []*inventory.Config{{Type: "in-process"}},
 		},
-		Features: features,
+		Features:       features,
+		FindingStreams: r.hasFindingsSink(),
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect builtin provider '" + id + "': " + err.Error())
@@ -278,15 +284,18 @@ func (r *Runtime) UseInProcessProvider(config plugin.Provider, schema resources.
 		Schema:   schema,
 		Requires: config.Requires,
 		Root:     config.Root,
+
+		FindingSources: config.FindingSources,
 	}
 	connected := &ConnectedProvider{Instance: running}
 
-	callbacks := &providerCallbacks{runtime: r}
+	callbacks := &providerCallbacks{runtime: r, provider: running}
 	conn, err := plug.Connect(&plugin.ConnectReq{
 		Asset: &inventory.Asset{
 			Connections: []*inventory.Config{{Type: config.Name}},
 		},
-		Features: features,
+		Features:       features,
+		FindingStreams: r.hasFindingsSink(),
 	}, callbacks)
 	if err != nil {
 		return errors.New("failed to connect in-process provider '" + config.Name + "': " + err.Error())
@@ -499,8 +508,10 @@ func (r *Runtime) Connect(req *plugin.ConnectReq) error {
 	// A builtin provider runs in this process, where no SDK gRPC server reads
 	// the features for it (ADR 046 §9).
 	plugin.ReadFeatures(req.Features)
+	req.FindingStreams = r.hasFindingsSink()
 	callbacks := providerCallbacks{
-		runtime: r,
+		runtime:  r,
+		provider: r.Provider.Instance,
 	}
 
 	// TODO: we probably want to check here if the provider is dead and restart it
@@ -542,7 +553,11 @@ func (r *Runtime) Connect(req *plugin.ConnectReq) error {
 			return err
 		}
 
-		conn, err := r.Provider.Instance.Plugin.Connect(req, &callbacks)
+		// A callback names the provider it was handed to, which is whose
+		// declared finding sources it checks; the switched-to provider gets
+		// its own.
+		switched := providerCallbacks{runtime: r, provider: r.Provider.Instance}
+		conn, err := r.Provider.Instance.Plugin.Connect(req, &switched)
 		if err != nil {
 			_, err = r.handlePluginError(err, r.Provider, "", "")
 		}
@@ -1167,6 +1182,11 @@ func buildCrashDiagnostics(p *RunningProvider) string {
 type providerCallbacks struct {
 	recording *recording.Asset
 	runtime   *Runtime
+	// provider is the provider this callback was handed to on connect. A
+	// finding stream it opens is checked against that provider's declared
+	// finding sources. Nil for callbacks not tied to one provider, which then
+	// cannot open finding streams.
+	provider *RunningProvider
 }
 
 // peerCallbacks is the callback a peer provider is connected with: one started
@@ -1178,8 +1198,8 @@ type providerCallbacks struct {
 // runtime. Connecting a peer with no callback leaves the plugin's callback
 // server without an implementation, and its first such call dereferences nil
 // in the host process.
-func (r *Runtime) peerCallbacks() *providerCallbacks {
-	return &providerCallbacks{runtime: r}
+func (r *Runtime) peerCallbacks(peer *RunningProvider) *providerCallbacks {
+	return &providerCallbacks{runtime: r, provider: peer}
 }
 
 // runtimeFromCallback recovers the runtime a builtin provider service is
@@ -1400,6 +1420,7 @@ func (r *Runtime) SetMockRecording(anyRecording llx.Recording, providerID string
 		callbacks := providerCallbacks{
 			recording: assetRecording,
 			runtime:   r,
+			provider:  provider.Instance,
 		}
 
 		provider.Connection, provider.ConnectionError = provider.Instance.Plugin.Connect(&plugin.ConnectReq{
@@ -1525,10 +1546,11 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 	}
 
 	res.Connection, res.ConnectionError = res.Instance.Plugin.Connect(&plugin.ConnectReq{
-		Features: r.features,
-		Upstream: r.UpstreamConfig,
-		Asset:    r.crossProviderAsset(),
-	}, r.peerCallbacks())
+		Features:       r.features,
+		Upstream:       r.UpstreamConfig,
+		Asset:          r.crossProviderAsset(),
+		FindingStreams: r.hasFindingsSink(),
+	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, res.ConnectionError
 	}
@@ -1686,10 +1708,11 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 	}
 
 	res.Connection, res.ConnectionError = res.Instance.Plugin.Connect(&plugin.ConnectReq{
-		Features: r.features,
-		Upstream: r.UpstreamConfig,
-		Asset:    r.crossProviderAsset(),
-	}, r.peerCallbacks())
+		Features:       r.features,
+		Upstream:       r.UpstreamConfig,
+		Asset:          r.crossProviderAsset(),
+		FindingStreams: r.hasFindingsSink(),
+	}, r.peerCallbacks(res.Instance))
 	if res.ConnectionError != nil {
 		return nil, nil, nil, res.ConnectionError
 	}

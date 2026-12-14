@@ -403,6 +403,9 @@ type RunningProvider struct {
 	// carried here for the same reason as Requires: the compiler asks for it on
 	// every compile, and it must not cost a coordinator lookup.
 	Root string
+	// FindingSources are the finding sources the provider declares
+	// (ADR-202612141344); the runtime refuses a finding stream for any other.
+	FindingSources []string
 
 	// isClosed is true for any provider that is not running anymore,
 	// either via shutdown or via crash

@@ -190,7 +190,7 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	// Note: we do not close the connection from this side. It will get closed
 	// when the plugin caller decides to kill the process.
 
-	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
+	a := &GRPCProviderCallbackClient{client: NewProviderCallbackClient(conn), findingStreams: req.FindingStreams}
 	res, err := m.Impl.Connect(req, a)
 	if err != nil {
 		// Normalize here rather than trusting every provider to wrap in a fixed
@@ -234,7 +234,7 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 	// Note: we do not close the connection from this side. It will get closed
 	// when the plugin caller decides to kill the process.
 
-	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
+	a := &GRPCProviderCallbackClient{client: NewProviderCallbackClient(conn), findingStreams: req.FindingStreams}
 	res, err := m.Impl.MockConnect(req, a)
 	if err != nil {
 		// Normalize here rather than trusting every provider to wrap in a fixed
@@ -267,8 +267,38 @@ func (m *GRPCServer) StoreData(ctx context.Context, req *StoreReq) (resp *StoreR
 	return StoreDataContext(ctx, m.Impl, req)
 }
 
-// GRPCClient is an implementation of ProviderCallback that talks over RPC.
-type GRPCProviderCallbackClient struct{ client ProviderCallbackClient }
+// GRPCProviderCallbackClient is an implementation of ProviderCallback that
+// talks over RPC. It also implements FindingsCallback.
+type GRPCProviderCallbackClient struct {
+	client ProviderCallbackClient
+	// findingStreams is the host's ConnectReq.FindingStreams: the host has a
+	// sink for this connection. Without it, OpenFindings does not call the
+	// host, which may not implement the call at all.
+	findingStreams bool
+}
+
+// NewGRPCProviderCallbackClient wraps a callback connection. findingStreams
+// is what the host advertised in ConnectReq.FindingStreams.
+func NewGRPCProviderCallbackClient(client ProviderCallbackClient, findingStreams bool) *GRPCProviderCallbackClient {
+	return &GRPCProviderCallbackClient{client: client, findingStreams: findingStreams}
+}
+
+var _ FindingsCallback = &GRPCProviderCallbackClient{}
+
+func (m *GRPCProviderCallbackClient) OpenFindings(req *OpenFindingsReq) (*OpenFindingsRes, error) {
+	if !m.findingStreams {
+		return nil, ErrFindingsUnsupported
+	}
+	return m.client.OpenFindings(context.Background(), req)
+}
+
+func (m *GRPCProviderCallbackClient) EmitFindings(req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	return m.client.EmitFindings(context.Background(), req)
+}
+
+func (m *GRPCProviderCallbackClient) CloseFindings(req *CloseFindingsReq) (*CloseFindingsRes, error) {
+	return m.client.CloseFindings(context.Background(), req)
+}
 
 func (m *GRPCProviderCallbackClient) Collect(req *DataRes) error {
 	_, err := m.client.Collect(context.Background(), req)
@@ -312,6 +342,40 @@ func (m *GRPCProviderCallbackServer) GetData(ctx context.Context, req *DataReq) 
 	}
 	sanitizeDataRes(resp)
 	return resp, nil
+}
+
+// findings returns the implementation's FindingsCallback, or an Unimplemented
+// status when it has none, which is what a provider reads as "no stream".
+func (m *GRPCProviderCallbackServer) findings() (FindingsCallback, error) {
+	fc, ok := m.Impl.(FindingsCallback)
+	if !ok || fc == nil {
+		return nil, status.Error(codes.Unimplemented, "this host does not accept finding streams")
+	}
+	return fc, nil
+}
+
+func (m *GRPCProviderCallbackServer) OpenFindings(ctx context.Context, req *OpenFindingsReq) (*OpenFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.OpenFindings(req)
+}
+
+func (m *GRPCProviderCallbackServer) EmitFindings(ctx context.Context, req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.EmitFindings(req)
+}
+
+func (m *GRPCProviderCallbackServer) CloseFindings(ctx context.Context, req *CloseFindingsReq) (*CloseFindingsRes, error) {
+	fc, err := m.findings()
+	if err != nil {
+		return nil, err
+	}
+	return fc.CloseFindings(req)
 }
 
 func sanitizeDataRes(res *DataRes) {
