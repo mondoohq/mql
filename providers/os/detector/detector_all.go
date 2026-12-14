@@ -1041,6 +1041,19 @@ var anolis = &PlatformResolver{
 // Its releases are numbered 2 and 3, not after the RHEL release they track
 // (3 is built on Anolis OS 8), so anything that reads a redhat version number
 // as a RHEL major has to treat it separately.
+// Sangoma Linux is the CentOS 7 rebuild under the FreePBX 15 and 16
+// distribution. os-release sets ID=sangoma and ID_LIKE="centos rhel fedora";
+// /etc/redhat-release links to /etc/sangoma-release ("Sangoma Linux release
+// 7.8.2003 (Core)"), which the family reads the version from. It runs before
+// centos, which a rebuild can otherwise fall to.
+var sangoma = &PlatformResolver{
+	Name:     "sangoma",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		return pf.Name == "sangoma", nil
+	},
+}
+
 var alinux = &PlatformResolver{
 	Name:     "alinux",
 	IsFamily: false,
@@ -1870,7 +1883,7 @@ var redhatFamily = &PlatformResolver{
 	// mere existence of /etc/centos-release, which a rebuild may ship for compatibility
 	// NOTE: netscoutHardenedOS runs before fedora, which claims any system that ships
 	// /etc/fedora-release, as this Fedora-based appliance OS does
-	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes, hummingbird},
+	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, sangoma, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes, hummingbird},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		f, err := conn.FileSystem().Open("/etc/redhat-release")
 		if err != nil {

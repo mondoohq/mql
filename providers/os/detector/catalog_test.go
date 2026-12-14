@@ -83,6 +83,8 @@ func TestCatalogPlatforms(t *testing.T) {
 	assert.True(t, byName["cleanstart"], "cleanstart should be a catalogued platform")
 	assert.Equal(t, []string{"os", "unix", "linux", "redhat"}, osTree["hummingbird"],
 		"Red Hat's Hummingbird images are in the redhat family")
+	assert.Equal(t, []string{"os", "unix", "linux", "redhat"}, osTree["sangoma"],
+		"Sangoma Linux, a CentOS 7 rebuild, is in the redhat family")
 
 	// Docker Hardened Images report as dhi on Debian and on Alpine. The two
 	// resolvers emit the same name, and the catalog keeps the family the bases
