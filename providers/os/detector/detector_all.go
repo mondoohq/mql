@@ -1383,11 +1383,42 @@ var nixos = &PlatformResolver{
 		if nixStoreExists {
 			pf.Name = "nixos"
 			pf.Title = "NixOS"
+			if pf.Version == "" {
+				pf.Version, pf.Build = nixpkgsChannelRelease(conn)
+			}
 			return true, nil
 		}
 
 		return false, nil
 	},
+}
+
+// nixpkgsChannelPath is the nixpkgs source of root's default channel. The
+// nixos/nix image links /nix/var/nix/profiles/per-user/root/channels to a
+// channel-nixos store path whose nixpkgs entry links to the nixpkgs source.
+const nixpkgsChannelPath = "/nix/var/nix/profiles/per-user/root/channels/nixpkgs"
+
+// nixpkgsChannelRelease returns the nixpkgs release of an image's default
+// channel, in the shape NixOS's own os-release gives VERSION_ID and BUILD_ID:
+// lib/.version is the release ("26.11"), and .version-suffix the channel
+// build (".2320.ff8c1669a92f"). An image without the channel, such as one
+// built with dockerTools, has no release to read and keeps an empty version.
+func nixpkgsChannelRelease(conn shared.Connection) (version, build string) {
+	fs := conn.FileSystem()
+	raw, err := afero.ReadFile(fs, nixpkgsChannelPath+"/lib/.version")
+	if err != nil {
+		return "", ""
+	}
+	version = strings.TrimSpace(string(raw))
+	if version == "" {
+		return "", ""
+	}
+	if suffix, err := afero.ReadFile(fs, nixpkgsChannelPath+"/.version-suffix"); err == nil {
+		if s := strings.TrimSpace(string(suffix)); s != "" {
+			build = version + s
+		}
+	}
+	return version, build
 }
 
 var gentoo = &PlatformResolver{

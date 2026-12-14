@@ -974,6 +974,21 @@ func TestNixOSContainerDetector(t *testing.T) {
 	assert.Equal(t, "nixos", di.Name, "os name should be identified")
 	assert.Equal(t, "NixOS", di.Title, "os title should be identified")
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
+	// Synthetic: only /nix/store, as an image built with dockerTools has.
+	// Without a channel there is no release to report.
+	assert.Empty(t, di.Version)
+	assert.Empty(t, di.Build)
+}
+
+// Fails if a Nix image's version is not read from its nixpkgs channel: it was
+// empty before.
+func TestNixImageChannelRelease(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-nix-image-channel.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "nixos", di.Name)
+	assert.Equal(t, "26.11", di.Version, "the nixpkgs release, as NixOS's VERSION_ID gives it")
+	assert.Equal(t, "26.11.2320.ff8c1669a92f", di.Build, "release and channel build, as NixOS's BUILD_ID gives them")
 }
 
 func TestGentooLinuxDetector(t *testing.T) {
