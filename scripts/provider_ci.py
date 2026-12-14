@@ -50,6 +50,8 @@ def inventory():
     )
     builds, tests = [], []
     for line in result.stdout.splitlines():
+        if not line.strip():
+            continue
         kind, name = line.split()
         names(name)
         if kind == "build":

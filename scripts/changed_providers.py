@@ -11,6 +11,14 @@ import subprocess
 import sys
 
 
+PROVIDER_WORKFLOWS = {
+    ".github/workflows/pr-test-generated-files.yaml",
+    ".github/workflows/pr-test-lint.yml",
+    ".github/workflows/pr-extended-linting.yml",
+    ".github/workflows/reusable-lint-providers.yml",
+}
+
+
 def git(*args):
     return subprocess.run(
         ["git", *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
@@ -31,12 +39,14 @@ def shared_change(path):
     if path.startswith(("providers-sdk/", "providers/core/", "providers/os/",
                         "providers/network/", "providers/iac/")):
         return True
+    if path in PROVIDER_WORKFLOWS:
+        return True
     if path in {"Makefile", "providers.yaml", "go.mod", "go.sum", ".github/env",
                 ".golangci.yaml", "sbom/cyclonedx_license_ids.txt",
                 "sbom/spdx_license_ids.txt", "sbom/spdx_exception_ids.txt"}:
         return True
     if path.startswith(("scripts/changed", "scripts/provider_ci",
-                        ".github/actions/", ".github/workflows/")):
+                        ".github/actions/")):
         return True
     # Root module packages (llx, mqlc, exec, utils, etc.) are shared too.
     # A test file or its fixture cannot change an imported implementation.

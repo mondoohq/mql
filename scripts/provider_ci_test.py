@@ -65,6 +65,24 @@ class ProviderCITest(unittest.TestCase):
         run.return_value.stdout = "build iac\nbuild aws\ntest core\ntest aws\n"
         self.assertEqual(provider_ci.inventory(), (["aws", "core", "iac"], ["aws", "core"]))
 
+    @mock.patch("provider_ci.subprocess.run")
+    def test_inventory_ignores_blank_lines(self, run):
+        # Synthetic: harmless Make output spacing; no CI run showed this.
+        for output in ("\nbuild aws\ntest aws\n", "build aws\n  \t\ntest aws\n",
+                       "build aws\ntest aws\n\n"):
+            with self.subTest(output=output):
+                run.return_value.stdout = output
+                self.assertEqual(provider_ci.inventory(), (["aws"], ["aws"]))
+
+    @mock.patch("provider_ci.subprocess.run")
+    def test_inventory_still_rejects_malformed_records(self, run):
+        # Synthetic: ignoring blank lines must not hide actual inventory errors.
+        for output in ("build\n", "build aws extra\n", "unknown aws\n"):
+            with self.subTest(output=output):
+                run.return_value.stdout = output
+                with self.assertRaises(ValueError):
+                    provider_ci.inventory()
+
 
 if __name__ == "__main__":
     unittest.main()

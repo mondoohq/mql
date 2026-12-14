@@ -55,6 +55,27 @@ class ChangedProvidersTest(unittest.TestCase):
             "sbom/testdata/input.json", "test/commands/cli_test.go", "docs/guide.md"
         ]), (False, []))
 
+    def test_provider_workflows_require_all(self):
+        # Synthetic: changing how providers are checked must exercise all of them.
+        for path in (".github/workflows/pr-test-generated-files.yaml",
+                     ".github/workflows/pr-test-lint.yml",
+                     ".github/workflows/pr-extended-linting.yml",
+                     ".github/workflows/reusable-lint-providers.yml"):
+            with self.subTest(path=path):
+                self.assertEqual(selector.select_providers(self.root, [path]), (True, []))
+
+    def test_unrelated_workflows_preserve_empty_and_scoped_selections(self):
+        # Synthetic: a provider edit accompanied by a Windows/release workflow
+        # edit should not expand the provider scope to the whole inventory.
+        for path in (".github/workflows/pr-test-windows.yml",
+                     ".github/workflows/goreleaser.yml",
+                     ".github/workflows/test-scripts.yml"):
+            with self.subTest(path=path):
+                self.assertEqual(selector.select_providers(self.root, [path]), (False, []))
+                self.assertEqual(selector.select_providers(self.root, [
+                    path, "providers/alpha/resources/alpha.go"
+                ]), (False, ["alpha"]))
+
     def test_provider_change_is_scoped(self):
         self.assertEqual(selector.select_providers(self.root, [
             "providers/alpha/resources/alpha.go"
