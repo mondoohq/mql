@@ -47,24 +47,7 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 			entry := hosts[i]
 			host := entry.(*mqlNmapHost)
 
-			childOpts := map[string]string{}
-			if ports, ok := conf.Options["ports"]; ok && ports != "" {
-				childOpts["ports"] = ports
-			}
-
-			a := &inventory.Asset{
-				Name: host.GetName().Data,
-				Connections: []*inventory.Config{
-					{
-						Type:        "nmap",
-						Host:        host.GetName().Data,
-						Credentials: conf.Credentials,
-						Options:     childOpts,
-					},
-				},
-			}
-
-			assetList = append(assetList, a)
+			assetList = append(assetList, discoveredHostAsset(conf, host.GetName().Data))
 		}
 	}
 
@@ -72,6 +55,31 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 		Assets: assetList,
 	}}
 	return in, nil
+}
+
+// discoveredHostAsset builds the asset for a host found on a scanned network.
+// The child connection searches for that host, the same as
+// `nmap host <target>`, so the asset is detected as nmap-host, gets a
+// platform id of its own, and nmap.host resolves without an argument.
+func discoveredHostAsset(conf *inventory.Config, name string) *inventory.Asset {
+	childOpts := map[string]string{
+		"search": "host",
+	}
+	if ports, ok := conf.Options["ports"]; ok && ports != "" {
+		childOpts["ports"] = ports
+	}
+
+	return &inventory.Asset{
+		Name: name,
+		Connections: []*inventory.Config{
+			{
+				Type:        "nmap",
+				Host:        name,
+				Credentials: conf.Credentials,
+				Options:     childOpts,
+			},
+		},
+	}
 }
 
 // splitNetworks parses the comma-separated "networks" discovery option into
