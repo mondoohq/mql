@@ -128,13 +128,20 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 	}
 
-	// TODO: discovery of related assets and use them in the inventory below
+	var inv *inventory.Inventory
+	if req.Asset.GetPlatform().GetName() == "domain" && discoversHosts(conn.Conf) {
+		addresses := resolveAddresses(context.Background(), conn.Conf.Host)
+		hosts := discoverHosts(req.Asset, conn.Conf, conn.ID(), addresses)
+		if len(hosts) > 0 {
+			inv = &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: hosts}}
+		}
+	}
 
 	return &plugin.ConnectRes{
 		Id:        uint32(conn.ID()),
 		Name:      conn.Name(),
 		Asset:     req.Asset,
-		Inventory: nil,
+		Inventory: inv,
 	}, nil
 }
 
@@ -197,23 +204,31 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	return runtime.Connection.(*connection.HostConnection), nil
 }
 
+// detect classifies the target: an address is a host, a name is a
+// domain, related to its namespace. A host discovered for a domain carries the
+// domain as its server name and is the host of its address.
 func (s *Service) detect(asset *inventory.Asset, conn *connection.HostConnection) error {
-	if conn.Conf.Runtime != "" {
-		hostWithScheme := conn.Conf.Runtime + "://" + conn.Conf.Host
-		asset.Name = hostWithScheme
-	} else {
-		asset.Name = conn.Conf.Host
+	if address, ok := canonicalAddress(conn.Conf.Host); ok {
+		host := hostAsset(address)
+		asset.Name = host.Name
+		asset.Platform = host.Platform
+		asset.PlatformIds = host.PlatformIds
+		if conn.Conf.Options[connection.OPTION_SERVER_NAME] == "" {
+			asset.Fqdn = address
+		}
+		return nil
 	}
-	platform := &inventory.Platform{
-		TechnologyUrlSegments: []string{"network", "host"},
-	}
-	if pi, ok := PlatformByName("host"); ok {
-		pi.Apply(platform)
-	}
-	asset.Platform = platform
 
-	asset.Fqdn = conn.FQDN()
-	asset.PlatformIds = []string{"//platformid.api.mondoo.app/runtime/network/host/" + conn.Conf.Runtime + conn.Conf.Host}
-
+	name := canonicalName(conn.Conf.Host)
+	domain := domainAsset(name)
+	asset.Name = domain.Name
+	asset.Fqdn = domain.Fqdn
+	asset.Platform = domain.Platform
+	asset.PlatformIds = domain.PlatformIds
+	// An apex shares its name with its namespace, not its asset: it is related
+	// to the namespace like any other domain.
+	if ns := namespaceAsset(name); ns != nil {
+		asset.RelatedAssets = append(asset.RelatedAssets, ns)
+	}
 	return nil
 }
