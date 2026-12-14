@@ -161,6 +161,30 @@ func aliasOfSibling(afs *afero.Afero, moduleRoot string, pkgPath string, manifes
 	return bytes.Equal(manifest, other)
 }
 
+// declaresBundledDependencies reports whether a package.json says the package
+// ships dependencies inside its own node_modules: bundleDependencies (or its
+// alias bundledDependencies) is a list of names, or true for all of them.
+func declaresBundledDependencies(manifest []byte) bool {
+	var m struct {
+		Bundle  json.RawMessage `json:"bundleDependencies"`
+		Bundled json.RawMessage `json:"bundledDependencies"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return false
+	}
+	for _, raw := range []json.RawMessage{m.Bundle, m.Bundled} {
+		var names []string
+		if err := json.Unmarshal(raw, &names); err == nil && len(names) > 0 {
+			return true
+		}
+		var all bool
+		if err := json.Unmarshal(raw, &all); err == nil && all {
+			return true
+		}
+	}
+	return false
+}
+
 // maxNestedNodeModulesDepth bounds how many node_modules levels
 // nestedNodeModulePackages descends below a package. npm hoists dependencies,
 // so installed trees nest only a few levels (three in the npm 10.9.9 that nvm
