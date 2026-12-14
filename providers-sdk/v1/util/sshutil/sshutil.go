@@ -184,6 +184,13 @@ func blobKeyType(blob []byte) string {
 	return string(blob[4 : 4+n])
 }
 
+// DSAKeyBits returns the length of the prime p of an ssh-dss public key
+// blob, without golang.org/x/crypto/ssh, which refuses DSA. ok is false when
+// the blob is not a complete ssh-dss key.
+func DSAKeyBits(blob []byte) (int64, bool) {
+	return dsaBits(blob)
+}
+
 // dsaBits returns the length of the prime p of an ssh-dss key blob (RFC 4253
 // section 6.6: string "ssh-dss", mpint p, q, g, y). ok is false when the blob
 // is not a complete ssh-dss key.

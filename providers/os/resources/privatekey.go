@@ -125,8 +125,8 @@ func inspectOpenSSHKeyHeader(data []byte) (privateKeyInfo, bool) {
 }
 
 // openSSHKeyTypeAlgorithmBits names the algorithm and size of a public key
-// blob whose type golang.org/x/crypto/ssh does not know, such as
-// ssh-mldsa44-ed25519, as ssh-keygen -l prints them. Both are unknown ("", 0)
+// blob golang.org/x/crypto/ssh does not read: ssh-dss, or a type it does not
+// know, such as ssh-mldsa44-ed25519@openssh.com, as ssh-keygen -l prints them. Both are unknown ("", 0)
 // for a type sshutil does not list or a blob that does not decode.
 func openSSHKeyTypeAlgorithmBits(blob []byte) (string, int64) {
 	var hdr struct {
@@ -135,6 +135,14 @@ func openSSHKeyTypeAlgorithmBits(blob []byte) (string, int64) {
 	}
 	if err := ssh.Unmarshal(blob, &hdr); err != nil || len(hdr.Rest) == 0 {
 		return "", 0
+	}
+	// golang.org/x/crypto/ssh refuses ssh-dss public keys from v0.61 on.
+	if hdr.Type == "ssh-dss" {
+		bits, ok := sshutil.DSAKeyBits(blob)
+		if !ok {
+			return "", 0
+		}
+		return "DSA", bits
 	}
 	t, ok := sshutil.OpenSSHKeyType(hdr.Type)
 	if !ok {
@@ -163,6 +171,8 @@ func privateKeyAlgorithmBits(key any) (string, int64) {
 		return "DSA", int64(k.P.BitLen())
 	case *mldsa.PrivateKey:
 		return publicKeyAlgorithmBits(k.PublicKey())
+	case *ssh.CompositePrivateKey:
+		return publicKeyAlgorithmBits(k.Public())
 	default:
 		return "", 0
 	}
@@ -183,6 +193,19 @@ func publicKeyAlgorithmBits(key any) (string, int64) {
 		return "DSA", int64(k.P.BitLen())
 	case *mldsa.PublicKey:
 		return "ML-DSA", int64(k.Parameters().PublicKeySize() * 8)
+	case *ssh.CompositePublicKey:
+		// golang.org/x/crypto/ssh reads composite keys such as
+		// ssh-mldsa44-ed25519 from v0.61 on; report them as ssh-keygen -l
+		// does, the same as when it could not read them.
+		pub, err := ssh.NewPublicKey(k)
+		if err != nil {
+			return "", 0
+		}
+		t, ok := sshutil.OpenSSHKeyType(pub.Type())
+		if !ok {
+			return "", 0
+		}
+		return t.ShortName, t.Bits
 	default:
 		return "", 0
 	}

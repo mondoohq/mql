@@ -125,7 +125,8 @@ func TestParseKeepsKeysOfTypesXCryptoCannotRead(t *testing.T) {
 
 	mldsa := res.Entries[1]
 	assert.Equal(t, int64(2), mldsa.Line)
-	assert.Nil(t, mldsa.Key)
+	// golang.org/x/crypto/ssh reads this type from v0.61 on, so the entry
+	// may come from either path; what it reports must not change.
 	assert.Equal(t, "ssh-mldsa44-ed25519", mldsa.Type)
 	assert.Equal(t, "mldsa@test", mldsa.Label)
 	assert.Equal(t, []string{`from="192.0.2.0/24"`, `command="echo hi"`}, mldsa.Options)
