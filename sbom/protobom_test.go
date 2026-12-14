@@ -4,6 +4,7 @@
 package sbom
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -231,4 +232,12 @@ func TestImportedLicenseValue(t *testing.T) {
 	} {
 		assert.Equal(t, want, importedLicenseValue(in))
 	}
+}
+
+func TestSpdxCarriesAVersionRangeThroughProtobom(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewSPDX(FormatSpdxJSON).Render(&buf, versionRangeBom()))
+	out, err := NewProtobom().Parse(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	assertVersionRangesRestored(t, out)
 }

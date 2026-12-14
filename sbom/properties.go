@@ -145,16 +145,16 @@ func applyPackageProperties(pkg *Package, props *[]cyclonedx.Property) {
 			}
 		case propPackageSourceChannel:
 			packageSource(pkg).Channel = prop.Value
+		case propPackageSourceName:
+			packageSource(pkg).Name = prop.Value
+		case propPackageSourceURL:
+			packageSource(pkg).Url = prop.Value
 		case propPackageVersionRange:
 			pkg.VersionRange = prop.Value
 		case propPackageVersionIsFloor:
 			if v, err := strconv.ParseBool(prop.Value); err == nil {
 				pkg.VersionIsFloor = &v
 			}
-		case propPackageSourceName:
-			packageSource(pkg).Name = prop.Value
-		case propPackageSourceURL:
-			packageSource(pkg).Url = prop.Value
 		}
 	}
 }
@@ -176,8 +176,12 @@ func packageSource(pkg *Package) *PackageSource {
 
 // versionRangeProperties renders a declared version range and whether the
 // version is its floor. A nil floor flag writes nothing: absent means the
-// version was resolved.
+// version was resolved. Without a range nothing is written, since a floor flag
+// only means something next to the range it is the floor of.
 func versionRangeProperties(pkg *Package) []cyclonedx.Property {
+	if pkg.GetVersionRange() == "" {
+		return nil
+	}
 	props := appendProp(nil, propPackageVersionRange, pkg.GetVersionRange())
 	if pkg.VersionIsFloor != nil {
 		props = append(props, cyclonedx.Property{
