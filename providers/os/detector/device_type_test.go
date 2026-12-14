@@ -342,6 +342,16 @@ func TestDetectDeviceType_LinuxWithVariantID(t *testing.T) {
 			},
 			expected: DeviceTypeServer,
 		},
+		{
+			// Synthetic: NetScout Hardened OS is an appliance OS; its os-release has no VARIANT_ID, so only the name match can classify it.
+			name: "netscout hardened os",
+			pf: &inventory.Platform{
+				Name:   "netscout-hardened-os",
+				Title:  "NetScout Hardened OS",
+				Family: []string{"redhat", "linux", "unix", "os"},
+			},
+			expected: DeviceTypeServer,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

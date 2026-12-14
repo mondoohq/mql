@@ -104,6 +104,7 @@ var osFamilies = map[string][]string{
 	"mx":                           {"debian", "linux", "unix", "os"},
 	"neon":                         {"debian", "linux", "unix", "os"},
 	"netbsd":                       {"bsd", "unix", "os"},
+	"netscout-hardened-os":         {"redhat", "linux", "unix", "os"},
 	"nixos":                        {"linux", "unix", "os"},
 	"nobara":                       {"redhat", "linux", "unix", "os"},
 	"openbsd":                      {"bsd", "unix", "os"},
