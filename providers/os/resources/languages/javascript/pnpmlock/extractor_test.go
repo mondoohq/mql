@@ -275,3 +275,61 @@ func TestParseGitURLKeys(t *testing.T) {
 		assert.NoError(t, err, p.Purl)
 	}
 }
+
+// TestParseVersionlessGitAndTarball reads git and tarball packages whose
+// package.json states no version, so their lockfile entry has none. They were
+// dropped from the inventory; they are kept by name, and the purl's vcs_url or
+// download_url says which commit or archive they are.
+func TestParseVersionlessGitAndTarball(t *testing.T) {
+	// Synthetic: the shape pnpm 9 writes for git, GitHub shorthand and tarball
+	// dependencies when the package.json has no version field.
+	f, err := os.Open("testdata/v9-versionless.yaml")
+	require.NoError(t, err)
+	defer f.Close()
+
+	bom, err := (&Extractor{}).Parse(f, "testdata/v9-versionless.yaml")
+	require.NoError(t, err)
+	pkgs := bom.Transitive()
+	require.Len(t, pkgs, 6)
+
+	tests := []struct {
+		name string
+		purl string
+	}{
+		// Direct dependencies of the importer.
+		{"git-https", "pkg:npm/git-https?vcs_url=git%2Bhttps:%2F%2Fgithub.com%2Fexample%2Fgit-https.git%401111111111111111111111111111111111111111"},
+		{"git-ssh", "pkg:npm/git-ssh?vcs_url=git%2Bssh:%2F%2Fexample.com%2Fexample%2Fgit-ssh.git%402222222222222222222222222222222222222222"},
+		{"shorthand", "pkg:npm/shorthand?download_url=https:%2F%2Fcodeload.github.com%2Fexample%2Fshorthand%2Ftar.gz%2F3333333333333333333333333333333333333333"},
+		{"tarball", "pkg:npm/tarball?download_url=https:%2F%2Fexample.com%2Ftarball.tgz"},
+		// A transitive dependency, reached only through consumer.
+		{"helper", "pkg:npm/helper?vcs_url=git%2Bhttps:%2F%2Fgithub.com%2Fexample%2Fhelper.git%404444444444444444444444444444444444444444"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := pkgs.Find(tt.name)
+			require.NotNil(t, p)
+			assert.Empty(t, p.Version)
+			assert.Equal(t, tt.purl, p.Purl)
+			assert.Empty(t, p.Cpes, "a CPE without a version would match every release")
+			_, err := packageurl.FromString(p.Purl)
+			assert.NoError(t, err)
+		})
+	}
+
+	consumer := pkgs.Find("consumer")
+	require.NotNil(t, consumer)
+	assert.Equal(t, "pkg:npm/consumer@1.0.0", consumer.Purl)
+	assert.NotEmpty(t, consumer.Cpes)
+}
+
+// TestParseVersionlessRegistryPackage: an entry with neither a version nor a
+// location to name it by is still left out.
+func TestParseVersionlessRegistryPackage(t *testing.T) {
+	// Synthetic: a malformed key no pnpm version writes.
+	lock := "lockfileVersion: '9.0'\npackages:\n  broken: {}\n  ok@1.0.0:\n    resolution: {integrity: sha512-ok==}\n"
+	bom, err := (&Extractor{}).Parse(strings.NewReader(lock), "pnpm-lock.yaml")
+	require.NoError(t, err)
+	pkgs := bom.Transitive()
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "ok", pkgs[0].Name)
+}

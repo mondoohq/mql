@@ -434,6 +434,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		readSpdxPackageLicensing(bomPkg, pkg)
+		readVersionRangeComment(bomPkg, pkg.PackageComment)
 
 		for _, ref := range pkg.PackageExternalReferences {
 			if ref.RefType == spdx.PackageManagerPURL {
@@ -1218,6 +1219,7 @@ func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 		}
 		lines = append(lines, line)
 	}
+	lines = append(lines, versionRangeCommentLines(pkg)...)
 	if includeEvidence {
 		for _, p := range networkEvidenceProperties(pkg) {
 			lines = append(lines, p.Name+": "+p.Value)

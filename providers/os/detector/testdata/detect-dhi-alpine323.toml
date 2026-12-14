@@ -1,0 +1,22 @@
+# Measured: dhi.io/alpine-base:3.23 (linux/amd64), pulled 2026-12-14.
+#
+# The Alpine 3.23 images predate ID=dhi: os-release says ID=alpine and only
+# NAME and PRETTY_NAME name the product. There is no /etc/alpine-release, and
+# /etc/apk/repositories lists dhi.io/apk/alpine/v3.23/main ahead of the
+# Alpine mirrors.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/os-release"]
+content = """
+NAME="Docker Hardened Images (Alpine)"
+ID="alpine"
+VERSION_ID="3.23"
+VERSION_CODENAME=""
+PRETTY_NAME="Docker Hardened Images/Alpine Linux v3.23"
+HOME_URL="https://docker.com/products/hardened-images/"
+BUG_REPORT_URL="https://docker.com/support/"
+"""

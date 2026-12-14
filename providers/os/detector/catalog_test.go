@@ -82,6 +82,12 @@ func TestCatalogPlatforms(t *testing.T) {
 	assert.True(t, byName["echo"], "echo should be a catalogued platform")
 	assert.True(t, byName["cleanstart"], "cleanstart should be a catalogued platform")
 
+	// Docker Hardened Images report as dhi on Debian and on Alpine. The two
+	// resolvers emit the same name, and the catalog keeps the family the bases
+	// share: a debian chain there would be wrong for the Alpine images.
+	assert.True(t, byName["dhi"], "dhi should be a catalogued platform")
+	assert.Equal(t, []string{"os", "unix", "linux"}, osTree["dhi"])
+
 	// SUSE Linux Micro 6 sets ID=sl-micro (6.0, 6.1) or ID=sles (6.2), and is
 	// reported as suse-microos, like SUSE Linux Enterprise Micro 5.
 	assert.True(t, byName["suse-microos"], "suse-microos should be a catalogued platform")

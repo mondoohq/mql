@@ -78,6 +78,7 @@ var osFamilies = map[string][]string{
 	"debian":                       {"debian", "linux", "unix", "os"},
 	"debian-like":                  {"debian", "linux", "unix", "os"},
 	"deepin":                       {"debian", "linux", "unix", "os"},
+	"dhi":                          {"linux", "unix", "os"}, // Debian or Alpine based; a foreign SBOM does not say which
 	"dragonflybsd":                 {"bsd", "unix", "os"},
 	"echo":                         {"linux", "unix", "os"},
 	"elementary":                   {"debian", "linux", "unix", "os"},

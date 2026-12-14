@@ -262,8 +262,8 @@ func TestPackageJson(t *testing.T) {
 		{
 			Fixture: "./testdata/workspaces.json",
 			Expected: packageJson{
-				Name: "workspace-example",
-				// we do not parse workspaces so it should be empty
+				Name:       "workspace-example",
+				Workspaces: workspacesField{"./packages/*"},
 			},
 		},
 		{
