@@ -81,6 +81,8 @@ func TestCatalogPlatforms(t *testing.T) {
 	assert.True(t, byName["minimos"], "minimos should be a catalogued platform")
 	assert.True(t, byName["echo"], "echo should be a catalogued platform")
 	assert.True(t, byName["cleanstart"], "cleanstart should be a catalogued platform")
+	assert.Equal(t, []string{"os", "unix", "linux", "redhat"}, osTree["hummingbird"],
+		"Red Hat's Hummingbird images are in the redhat family")
 
 	// SUSE Linux Micro 6 sets ID=sl-micro (6.0, 6.1) or ID=sles (6.2), and is
 	// reported as suse-microos, like SUSE Linux Enterprise Micro 5.

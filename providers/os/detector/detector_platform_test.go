@@ -1155,6 +1155,56 @@ func TestCleanstartDetector(t *testing.T) {
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
 }
 
+// Fails if the redhat family does not take a system whose release file has no
+// number: Hummingbird then resolved as a generic linux system without the
+// redhat family.
+func TestHummingbirdDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-hummingbird.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "hummingbird", di.Name)
+	assert.Equal(t, "Hummingbird OS 20251124", di.Title)
+	assert.Equal(t, "20251124", di.Version, "VERSION_ID is a date stamp")
+	assert.Equal(t, "x86_64", di.Arch)
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-hummingbird.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved)
+	assert.Equal(t, hummingbird, leaf)
+}
+
+func TestHasRedhatLineage(t *testing.T) {
+	// Measured: quay.io/hummingbird/curl:8
+	assert.True(t, hasRedhatLineage(map[string]string{"ID_LIKE": "fedora rhel"}))
+	// Synthetic: other lineages; no target showed these here
+	assert.True(t, hasRedhatLineage(map[string]string{"ID_LIKE": "rhel centos fedora"}))
+	assert.False(t, hasRedhatLineage(map[string]string{"ID_LIKE": "debian"}))
+	assert.False(t, hasRedhatLineage(map[string]string{"ID_LIKE": "rhelish"}))
+	assert.False(t, hasRedhatLineage(map[string]string{}))
+}
+
+// Synthetic: an unparsable release file with no Red Hat lineage in os-release
+// stays out of the redhat family, as before.
+func TestUnparsableRedhatReleaseWithoutLineage(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"uname -s": {Stdout: "Linux"},
+			"uname -m": {Stdout: "x86_64"},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/etc/redhat-release": {Content: "Acme OS release\n"},
+			"/etc/os-release":     {Content: "ID=acme\nNAME=\"Acme OS\"\nVERSION_ID=1\n"},
+		},
+	}))
+	require.NoError(t, err)
+	pf, _, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, conn)
+	require.True(t, resolved)
+	assert.Equal(t, "acme", pf.Name)
+	assert.NotContains(t, pf.Family, "redhat")
+}
+
 func TestCleanstartIsClaimedByItsOwnResolver(t *testing.T) {
 	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-cleanstart.toml"))
 	require.NoError(t, err)

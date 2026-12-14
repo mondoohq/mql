@@ -644,6 +644,33 @@ var nobara = &PlatformResolver{
 	},
 }
 
+// hasRedhatLineage reports whether os-release declares a Red Hat lineage
+// through ID_LIKE.
+func hasRedhatLineage(osr map[string]string) bool {
+	for like := range strings.FieldsSeq(osr["ID_LIKE"]) {
+		switch like {
+		case "rhel", "fedora", "centos":
+			return true
+		}
+	}
+	return false
+}
+
+// Hummingbird OS is the distribution behind Red Hat's Project Hummingbird
+// hardened container images (quay.io/hummingbird). os-release sets
+// ID=hummingbird, ID_LIKE="fedora rhel" and a date stamp as VERSION_ID
+// ("20251124"). /etc/redhat-release links to /etc/hummingbird-release, which
+// reads "Hummingbird OS release" with no number, so the family takes the
+// system by its ID_LIKE. The packages are in an rpm database at
+// /usr/lib/sysimage/rpm.
+var hummingbird = &PlatformResolver{
+	Name:     "hummingbird",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		return pf.Name == "hummingbird", nil
+	},
+}
+
 var qubes = &PlatformResolver{
 	Name:     "qubes",
 	IsFamily: false,
@@ -1780,7 +1807,7 @@ var redhatFamily = &PlatformResolver{
 	// mere existence of /etc/centos-release, which a rebuild may ship for compatibility
 	// NOTE: netscoutHardenedOS runs before fedora, which claims any system that ships
 	// /etc/fedora-release, as this Fedora-based appliance OS does
-	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes},
+	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes, hummingbird},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		f, err := conn.FileSystem().Open("/etc/redhat-release")
 		if err != nil {
@@ -1818,6 +1845,14 @@ var redhatFamily = &PlatformResolver{
 			// RHEL has multiple support levels, identify them via repository files
 			pf.Metadata["redhat/support-type"] = strings.Join(getActivatedRhelSupportLevels(conn), ",")
 
+			return true, nil
+		}
+
+		// A release file with no release number in it ("Hummingbird OS
+		// release") does not parse. os-release can still place the system in
+		// the family by its lineage; a child resolver has to claim it by name,
+		// and when none does, the system resolves elsewhere as before.
+		if osr, err := NewOSReleaseDetector(conn).osrelease(); err == nil && hasRedhatLineage(osr) {
 			return true, nil
 		}
 
