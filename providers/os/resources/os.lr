@@ -10571,7 +10571,10 @@ docker.daemon @defaults("configFile.path hosts") {
   // and group say who can use the API, which is as good as root on the host.
   // A path with no socket at it is left out, so the list is empty for a
   // daemon that listens on TCP only, for a stopped one without socket
-  // activation, and on Windows, where dockerd listens on a named pipe. The
+  // activation, and on Windows, where dockerd listens on a named pipe. This
+  // reads what is at each path, not whether anything accepts connections
+  // there: a socket file that stays behind after its listener stopped, as
+  // systemd leaves one when a socket unit is stopped, is listed too. The
   // socket of a rootless dockerd that a user runs is not listed. Null when
   // the target has no dockerd.
   sockets() []file
@@ -10724,9 +10727,10 @@ containerd {
   // Its permissions, user and group say who can use the API, which is as good
   // as root on the host. The socket of a second containerd on the target,
   // such as the one dockerd or K3s starts next to a standalone containerd, is
-  // not reported. Null when containerd is not on the target, when no socket
-  // is at that path, as with a stopped containerd, and on Windows, where
-  // containerd listens on a named pipe.
+  // not reported. A socket file that stays behind after containerd stopped
+  // is reported too. Null when containerd is not on the target, when no
+  // socket is at that path, and on Windows, where containerd listens on a
+  // named pipe.
   socket() file
   // TCP address containerd also serves its API on; empty when it serves the socket only
   grpcTcpAddress() string
