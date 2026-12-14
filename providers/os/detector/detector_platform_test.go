@@ -54,6 +54,32 @@ func TestYoctoCustomDistroOSDetector(t *testing.T) {
 	assert.Equal(t, "acme-embedded", di.Labels[LabelDistroID], "original distro id preserved")
 }
 
+// Fails if DISTRO_CODENAME is not read: a dunfell or kirkstone custom distro
+// then reports under its own os-release ID with the generic linux family.
+func TestYoctoDunfellCustomDistroOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-yocto-dunfell-custom-distro.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "yocto", di.Name, "custom DISTRO detected via DISTRO_CODENAME")
+	assert.Equal(t, "dunfell", di.Build)
+	assert.Equal(t, "1.0.3-20250717", di.Version)
+	assert.Equal(t, "acme.OS 1.0.3-20250717 (dunfell)", di.Title)
+	assert.Equal(t, "acme-medical", di.Labels[LabelDistroID], "original distro id preserved")
+}
+
+func TestYoctoCodename(t *testing.T) {
+	// Synthetic, following poky's os-release.bb templates per release
+	assert.Equal(t, "scarthgap", yoctoCodename(map[string]string{"VERSION_CODENAME": "scarthgap", "VERSION": "5.0 (scarthgap)"}))
+	assert.Equal(t, "kirkstone", yoctoCodename(map[string]string{"DISTRO_CODENAME": "kirkstone", "VERSION": "4.0.20 (kirkstone)"}))
+	// a distro that trimmed DISTRO_CODENAME from its fields keeps it in VERSION
+	assert.Equal(t, "dunfell", yoctoCodename(map[string]string{"VERSION": "1.0.3-20250717 (dunfell)"}))
+	// parentheses that are not a Yocto codename name nothing
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "22.04.5 LTS (Jammy Jellyfish)"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "9 (Plow)"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{"VERSION": "1.0"}))
+	assert.Equal(t, "", yoctoCodename(map[string]string{}))
+}
+
 func TestRhel6OSDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-rhel-6.toml")
 	assert.Nil(t, err, "was able to create the provider")
