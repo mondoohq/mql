@@ -148,6 +148,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 		return bom
 	}
 	bom.Asset.Name = doc.Metadata.Name
+	bom.HistoryCoverage = historyCoverageFromComment(doc.Metadata.GetComment())
 
 	if len(doc.Metadata.Tools) > 0 {
 		bom.Generator = &Generator{
@@ -186,6 +187,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 		}
 		readNodeLicensing(pkg, node)
 		readVersionRangeComment(pkg, node.GetComment())
+		pkg.PresenceIntervals = presenceIntervalsFromComment(node.GetComment())
 
 		for key, identifier := range node.GetIdentifiers() {
 			if key == int32(protobom_sbom.SoftwareIdentifierType_PURL) {

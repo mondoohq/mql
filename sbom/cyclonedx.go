@@ -429,12 +429,12 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			sbom.Packages = append(sbom.Packages, pkg)
 		case cyclonedx.ComponentTypeLibrary, cyclonedx.ComponentTypeApplication:
 			applyPackageProperties(pkg, component.Properties)
-			pkg.PresenceIntervals = presenceIntervalsFromProperties(component.Properties)
+			pkg.PresenceIntervals = presenceIntervalsFromProperties(cdxProperties(component.Properties))
 			sbom.Packages = append(sbom.Packages, pkg)
 		}
 	}
 
-	sbom.HistoryCoverage = historyCoverageFromProperties(bom.Metadata.Properties)
+	sbom.HistoryCoverage = historyCoverageFromProperties(cdxProperties(bom.Metadata.Properties))
 
 	sbom.Dependencies = cycloneDXDependencies(bom)
 

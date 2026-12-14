@@ -241,3 +241,14 @@ func TestSpdxCarriesAVersionRangeThroughProtobom(t *testing.T) {
 	require.NoError(t, err)
 	assertVersionRangesRestored(t, out)
 }
+
+// SPDX read through protobom keeps the lockfile history the SPDX renderer
+// states in the document and package comments.
+func TestSpdxKeepsLockfileHistoryThroughProtobom(t *testing.T) {
+	in := historyBom()
+	var buf bytes.Buffer
+	require.NoError(t, NewSPDX(FormatSpdxJSON).Render(&buf, in))
+	out, err := NewProtobom().Parse(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	assertHistoryKept(t, in, out)
+}

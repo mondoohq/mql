@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/CycloneDX/cyclonedx-go"
+	"github.com/rs/zerolog/log"
 )
 
 // Lockfile history has no home in CycloneDX, so it travels as namespaced
@@ -64,10 +65,14 @@ type presenceIntervalValue struct {
 }
 
 // historyValue encodes one entry. The struct encodes in field order, so the
-// same entry always renders the same value.
+// same entry always renders the same value. The structs hold only strings,
+// numbers and booleans, so encoding cannot fail; if it ever does, the entry is
+// left out (appendProp drops an empty value) and the failure is logged rather
+// than written as a value no reader can parse.
 func historyValue(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
+		log.Warn().Err(err).Msg("sbom: cannot encode a lockfile history entry, leaving it out")
 		return ""
 	}
 	return string(b)
@@ -170,13 +175,11 @@ func parsePresenceInterval(value string) *PresenceInterval {
 }
 
 // historyCoverageFromProperties restores what historyCoverageProperties
-// carried, dropping malformed values.
-func historyCoverageFromProperties(props *[]cyclonedx.Property) []*HistoryCoverage {
-	if props == nil {
-		return nil
-	}
+// carried, dropping malformed values. It takes a plain slice so the CycloneDX
+// reader (see cdxProperties) and the SPDX comment reader share it.
+func historyCoverageFromProperties(props []cyclonedx.Property) []*HistoryCoverage {
 	var out []*HistoryCoverage
-	for _, prop := range *props {
+	for _, prop := range props {
 		if prop.Name != propHistoryCoverage {
 			continue
 		}
@@ -189,12 +192,9 @@ func historyCoverageFromProperties(props *[]cyclonedx.Property) []*HistoryCovera
 
 // presenceIntervalsFromProperties restores what presenceIntervalProperties
 // carried, dropping malformed values.
-func presenceIntervalsFromProperties(props *[]cyclonedx.Property) []*PresenceInterval {
-	if props == nil {
-		return nil
-	}
+func presenceIntervalsFromProperties(props []cyclonedx.Property) []*PresenceInterval {
 	var out []*PresenceInterval
-	for _, prop := range *props {
+	for _, prop := range props {
 		if prop.Name != propPackagePresenceInterval {
 			continue
 		}
@@ -216,7 +216,7 @@ func historyCommentLines(props []cyclonedx.Property) []string {
 
 // commentProperties reads the `<name>: <value>` lines of an SPDX comment that
 // carry the named property.
-func commentProperties(comment, name string) *[]cyclonedx.Property {
+func commentProperties(comment, name string) []cyclonedx.Property {
 	var props []cyclonedx.Property
 	for line := range strings.SplitSeq(comment, "\n") {
 		n, value, ok := strings.Cut(line, ": ")
@@ -224,7 +224,7 @@ func commentProperties(comment, name string) *[]cyclonedx.Property {
 			props = append(props, cyclonedx.Property{Name: name, Value: strings.TrimSpace(value)})
 		}
 	}
-	return &props
+	return props
 }
 
 // historyCoverageFromComment restores the coverage an SPDX document comment
@@ -237,4 +237,12 @@ func historyCoverageFromComment(comment string) []*HistoryCoverage {
 // states. Other lines are left alone.
 func presenceIntervalsFromComment(comment string) []*PresenceInterval {
 	return presenceIntervalsFromProperties(commentProperties(comment, propPackagePresenceInterval))
+}
+
+// cdxProperties returns the properties a CycloneDX element holds, nil-safe.
+func cdxProperties(props *[]cyclonedx.Property) []cyclonedx.Property {
+	if props == nil {
+		return nil
+	}
+	return *props
 }

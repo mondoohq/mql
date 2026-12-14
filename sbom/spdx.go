@@ -1201,8 +1201,9 @@ func spdxPackageFileName(pkg *Package) string {
 // spdxPackageComment states what SPDX has no field for: how a binary's
 // identity was concluded, the network services it was observed on, its code
 // signature and the lockfile history it was present in, one statement per
-// line, in the property names the CycloneDX rendering uses. Empty when there is none. Network services are evidence, and
-// are stated only when evidence is included, as in CycloneDX.
+// line, in the property names the CycloneDX rendering uses. Empty when there
+// is none. Network services are evidence, and are stated only when evidence is
+// included, as in CycloneDX.
 func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 	var lines []string
 	for _, e := range pkg.GetIdentityEvidence() {
