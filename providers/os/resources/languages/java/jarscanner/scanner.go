@@ -7,13 +7,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"io"
+	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/resources/languages"
+	"go.mondoo.com/mql/providers/os/resources/languages/java"
 	"go.mondoo.com/mql/providers/os/resources/languages/java/manifestmf"
 	"go.mondoo.com/mql/providers/os/resources/languages/java/pomproperties"
 )
@@ -24,14 +25,41 @@ const MaxArchiveSize = 100 * 1024 * 1024
 // maxNestingDepth limits how deeply nested JARs are scanned to prevent zip bombs.
 const maxNestingDepth = 3
 
-// archiveExtensions are the file extensions we scan.
-var archiveExtensions = []string{".jar", ".war", ".ear", ".par", ".sar", ".nar"}
+// maxScanBytes is how many bytes one scan may read out of nested archives,
+// across all nesting levels together. A single archive can hold many nested
+// archives each under MaxArchiveSize; this bounds their sum.
+const maxScanBytes = 4 * MaxArchiveSize
 
-// nestedLibDirs are directories inside archives that contain nested JARs.
-var nestedLibDirs = []string{
+// NestedLibDirs are directories inside archives that contain nested archives.
+var NestedLibDirs = []string{
 	"WEB-INF/lib/",  // WAR files
 	"BOOT-INF/lib/", // Spring Boot fat JARs
-	"lib/",          // Generic nested libs
+	"lib/",          // Generic nested libs, EAR libraries
+}
+
+// IsNestedLibEntry reports whether the archive entry name is inside one of
+// the NestedLibDirs.
+func IsNestedLibEntry(name string) bool {
+	for _, dir := range NestedLibDirs {
+		if strings.HasPrefix(name, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+// scanState is shared by every nesting level of one scan.
+type scanState struct {
+	// remaining is how many bytes may still be read from nested archives.
+	remaining int64
+	// maxEntry is the largest nested archive that is read.
+	maxEntry int64
+	// skipped lists the nested archives that were not read, as evidence paths.
+	skipped []string
+}
+
+func newScanState() *scanState {
+	return &scanState{remaining: maxScanBytes, maxEntry: MaxArchiveSize}
 }
 
 // ScanArchive extracts package metadata from a single JAR/WAR/EAR file.
@@ -56,19 +84,30 @@ func ScanArchive(afs *afero.Afero, archivePath string) ([]*languages.Package, er
 		return nil, err
 	}
 
-	return scanZipData(data, archivePath, 0)
+	st := newScanState()
+	pkgs, err := scanZipData(data, archivePath, 0, st)
+	if len(st.skipped) > 0 {
+		log.Warn().Str("path", archivePath).Strs("skipped", st.skipped).Msg("skipped nested archives over the size limit")
+	}
+	return pkgs, err
 }
 
 // scanZipData scans ZIP data for Java package metadata.
-// depth tracks nesting level to prevent zip bomb attacks.
-func scanZipData(data []byte, evidencePath string, depth int) ([]*languages.Package, error) {
+// depth tracks nesting level to prevent zip bomb attacks; st is shared by all
+// levels of the scan.
+func scanZipData(data []byte, evidencePath string, depth int, st *scanState) ([]*languages.Package, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
 	}
 
-	var packages []*languages.Package
+	// A plain zip is only a container for archives, at any path; Java
+	// archives keep theirs in the lib directories.
+	isZip := strings.EqualFold(path.Ext(lastLevel(evidencePath)), ".zip")
+
+	var packages, nested []*languages.Package
 	var manifestPkg *languages.Package
+	hasPom := false
 
 	for _, file := range reader.File {
 		name := file.Name
@@ -82,6 +121,7 @@ func scanZipData(data []byte, evidencePath string, depth int) ([]*languages.Pack
 			}
 			if pkg != nil {
 				packages = append(packages, pkg)
+				hasPom = true
 			}
 		}
 
@@ -95,23 +135,24 @@ func scanZipData(data []byte, evidencePath string, depth int) ([]*languages.Pack
 			}
 		}
 
-		// Scan nested JARs (WAR, fat JARs) if within depth limit
-		if isNestedJar(name) && depth < maxNestingDepth {
-			nestedPkgs, err := extractNestedJar(file, evidencePath+"!"+name, depth+1)
+		// Scan nested archives (WAR, EAR, fat JARs) if within depth limit
+		if isNestedArchive(name, isZip) && depth < maxNestingDepth {
+			nestedPkgs, err := extractNestedArchive(file, evidencePath+"!"+name, depth+1, st)
 			if err != nil {
-				log.Debug().Err(err).Str("entry", name).Msg("failed to scan nested JAR")
+				log.Debug().Err(err).Str("entry", name).Msg("failed to scan nested archive")
 				continue
 			}
-			packages = append(packages, nestedPkgs...)
+			nested = append(nested, nestedPkgs...)
 		}
 	}
 
-	// If no pom.properties found, use MANIFEST.MF as fallback
-	if len(packages) == 0 && manifestPkg != nil {
+	// If this archive has no pom.properties of its own, use MANIFEST.MF as
+	// fallback. Packages found in nested archives do not count.
+	if !hasPom && manifestPkg != nil {
 		packages = append(packages, manifestPkg)
 	}
 
-	return packages, nil
+	return append(packages, nested...), nil
 }
 
 func extractPomProperties(file *zip.File, evidencePath string) (*languages.Package, error) {
@@ -146,37 +187,56 @@ func extractManifest(file *zip.File, evidencePath string) (*languages.Package, e
 	return bom.Root(), nil
 }
 
-func extractNestedJar(file *zip.File, evidencePath string, depth int) ([]*languages.Package, error) {
+func extractNestedArchive(file *zip.File, evidencePath string, depth int, st *scanState) ([]*languages.Package, error) {
+	// The header's size is checked first so a large entry is not read at
+	// all, but it is not trusted: the read below enforces the same limits.
+	if size := file.UncompressedSize64; size > uint64(st.maxEntry) || size > uint64(st.remaining) {
+		st.skipped = append(st.skipped, evidencePath)
+		return nil, nil
+	}
+
 	rc, err := file.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer rc.Close()
 
-	// Limit read size to prevent zip bomb memory exhaustion
-	data, err := io.ReadAll(io.LimitReader(rc, MaxArchiveSize))
+	// Read one byte more than allowed, to tell an entry that fits from one
+	// that was cut off.
+	limit := min(st.maxEntry, st.remaining)
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	st.remaining -= min(int64(len(data)), st.remaining)
 	if err != nil {
 		return nil, err
 	}
+	if int64(len(data)) > limit {
+		st.skipped = append(st.skipped, evidencePath)
+		return nil, nil
+	}
 
-	return scanZipData(data, evidencePath, depth)
+	return scanZipData(data, evidencePath, depth, st)
 }
 
-// isNestedJar returns true if the ZIP entry is a JAR inside a known lib directory.
-func isNestedJar(name string) bool {
-	if !strings.HasSuffix(strings.ToLower(name), ".jar") {
+// isNestedArchive reports whether the zip entry is an archive to scan: a Java
+// archive or a zip in one of the NestedLibDirs, or, inside a plain zip, a Java
+// archive at any path.
+func isNestedArchive(name string, inZip bool) bool {
+	ext := path.Ext(name)
+	if inZip {
+		return java.IsArchiveExtension(ext)
+	}
+	if !java.IsArchiveExtension(ext) && !strings.EqualFold(ext, ".zip") {
 		return false
 	}
-	for _, dir := range nestedLibDirs {
-		if strings.HasPrefix(name, dir) {
-			return true
-		}
-	}
-	return false
+	return IsNestedLibEntry(name)
 }
 
-// IsArchive returns true if the file has a JAR/WAR/EAR extension.
-func IsArchive(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	return slices.Contains(archiveExtensions, ext)
+// lastLevel is the innermost archive of an evidence path ("a.jar!lib/b.jar").
+func lastLevel(evidencePath string) string {
+	return evidencePath[strings.LastIndex(evidencePath, "!")+1:]
+}
+
+// IsArchive returns true if the file has a Java archive extension.
+func IsArchive(p string) bool {
+	return java.IsArchiveExtension(filepath.Ext(p))
 }

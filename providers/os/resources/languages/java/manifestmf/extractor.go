@@ -135,9 +135,7 @@ func (m *manifest) artifactFromFileName() string {
 	levels := strings.Split(m.evidence[0], "!")
 	for i := len(levels) - 1; i >= 0; i-- {
 		base := path.Base(strings.ReplaceAll(levels[i], "\\", "/"))
-		ext := path.Ext(base)
-		switch strings.ToLower(ext) {
-		case ".jar", ".war", ".ear", ".hpi", ".jpi":
+		if ext := path.Ext(base); java.IsArchiveExtension(ext) {
 			return jarVersionSuffix.ReplaceAllString(strings.TrimSuffix(base, ext), "")
 		}
 	}

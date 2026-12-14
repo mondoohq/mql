@@ -79,3 +79,12 @@ func TestConcreteVersion(t *testing.T) {
 		assert.Empty(t, ConcreteVersion(in), "names a set, not a release: %q", in)
 	}
 }
+
+func TestIsArchiveExtension(t *testing.T) {
+	for _, ext := range []string{".jar", ".war", ".ear", ".JAR", ".hpi", ".jpi", ".nar"} {
+		assert.True(t, IsArchiveExtension(ext), ext)
+	}
+	for _, ext := range []string{"", ".zip", ".txt", "jar"} {
+		assert.False(t, IsArchiveExtension(ext), ext)
+	}
+}
