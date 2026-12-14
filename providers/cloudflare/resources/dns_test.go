@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestDNSRecords(t *testing.T) {
@@ -52,4 +53,37 @@ func TestDNSRecords(t *testing.T) {
 	cname := records[3].(*mqlCloudflareDnsRecord)
 	assert.Equal(t, "CNAME", cname.Type.Data)
 	assert.Equal(t, "www.example.com", cname.Name.Data)
+}
+
+// A token without DNS Read gets a 403 from a zone that has records. With
+// structured errors on, that is a refusal naming the permission, not an empty
+// list that reads as a zone with no records.
+func TestDNSRecordsRefusal(t *testing.T) {
+	recordsPath := fmt.Sprintf("/zones/%s/dns_records", testZoneID)
+
+	t.Run("403 is forbidden and names DNS Read", func(t *testing.T) {
+		enableStructuredErrors(t)
+		env := setupTestEnv(t)
+		zone := createTestZone(t, env)
+		env.Mux.HandleFunc(recordsPath, refuse(http.StatusForbidden))
+		dns, err := zone.dns()
+		require.NoError(t, err)
+		records, err := dns.records()
+		assert.Nil(t, records)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+		var e *llx.Error
+		require.ErrorAs(t, err, &e)
+		assert.Equal(t, []string{dnsReadPermission}, e.Permissions)
+	})
+
+	t.Run("flag off keeps the empty list", func(t *testing.T) {
+		env := setupTestEnv(t)
+		zone := createTestZone(t, env)
+		env.Mux.HandleFunc(recordsPath, refuse(http.StatusForbidden))
+		dns, err := zone.dns()
+		require.NoError(t, err)
+		records, err := dns.records()
+		require.NoError(t, err)
+		assert.Empty(t, records)
+	})
 }
