@@ -49,14 +49,17 @@ func NewDatadogConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 
 	apiKey := os.Getenv("DD_API_KEY")
 	appKey := os.Getenv("DD_APP_KEY")
+	accessToken := os.Getenv("DD_ACCESS_TOKEN")
 	site := os.Getenv("DD_SITE")
 
-	// Credentials can provide api-key and app-key via the user field
+	// Credentials can provide api-key, app-key and access-token via the user field
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password {
 			switch cred.User {
 			case "app-key":
 				appKey = string(cred.Secret)
+			case "access-token":
+				accessToken = string(cred.Secret)
 			default:
 				// Default password credential is the API key (backward-compatible)
 				apiKey = string(cred.Secret)
@@ -73,26 +76,9 @@ func NewDatadogConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		}
 	}
 
-	if apiKey == "" {
-		return nil, errors.New("a valid Datadog API key is required (set DD_API_KEY or use --api-key)")
-	}
-	if appKey == "" {
-		return nil, errors.New("a valid Datadog application key is required (set DD_APP_KEY or use --app-key)")
-	}
-
-	ctx := context.WithValue(
-		context.Background(),
-		datadog.ContextAPIKeys,
-		map[string]datadog.APIKey{
-			"apiKeyAuth": {Key: apiKey},
-			"appKeyAuth": {Key: appKey},
-		},
-	)
-
-	if site != "" {
-		ctx = context.WithValue(ctx, datadog.ContextServerVariables, map[string]string{
-			"site": site,
-		})
+	ctx, err := newAuthContext(apiKey, appKey, accessToken, site)
+	if err != nil {
+		return nil, err
 	}
 
 	configuration := datadog.NewConfiguration()
@@ -109,6 +95,38 @@ func NewDatadogConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	conn.orgPublicId = orgPublicId
 
 	return conn, nil
+}
+
+// newAuthContext builds the request context that carries the credentials.
+//
+// An OAuth access token, such as the short-lived token Datadog issues through
+// Workload Identity Federation, is sent as a bearer token and replaces the API
+// key and application key pair. Without one, both keys are required.
+func newAuthContext(apiKey, appKey, accessToken, site string) (context.Context, error) {
+	ctx := context.Background()
+
+	if accessToken != "" {
+		ctx = context.WithValue(ctx, datadog.ContextAccessToken, accessToken)
+	} else {
+		if apiKey == "" {
+			return nil, errors.New("a valid Datadog API key is required (set DD_API_KEY or use --api-key), or an access token (set DD_ACCESS_TOKEN or use --access-token)")
+		}
+		if appKey == "" {
+			return nil, errors.New("a valid Datadog application key is required (set DD_APP_KEY or use --app-key), or an access token (set DD_ACCESS_TOKEN or use --access-token)")
+		}
+		ctx = context.WithValue(ctx, datadog.ContextAPIKeys, map[string]datadog.APIKey{
+			"apiKeyAuth": {Key: apiKey},
+			"appKeyAuth": {Key: appKey},
+		})
+	}
+
+	if site != "" {
+		ctx = context.WithValue(ctx, datadog.ContextServerVariables, map[string]string{
+			"site": site,
+		})
+	}
+
+	return ctx, nil
 }
 
 // resolveOrgPublicId determines the public ID of the organization the supplied
