@@ -491,9 +491,6 @@ message FindingDetail {
     CATEGORY_MALWARE = 5;
     CATEGORY_INFORMATIONAL = 6;
     CATEGORY_SECRET = 7;
-    // A misconfiguration in an infrastructure-as-code file: Terraform,
-    // Kubernetes manifests, CloudFormation, Bicep, Dockerfiles.
-    CATEGORY_IAC = 8;
   }
 
   // Category of the finding
