@@ -38,6 +38,19 @@ func TestIsNodeModuleRootPath(t *testing.T) {
 	}
 }
 
+func TestDeclaresBundledDependencies(t *testing.T) {
+	// Measured: dhi.io/node:22-debian13-dev, 2026-12-14; npm's list trimmed,
+	// corepack's manifest has no bundleDependencies
+	assert.True(t, declaresBundledDependencies([]byte(`{"name":"npm","version":"11.21.3","bundleDependencies":["@npmcli/arborist","tar"]}`)))
+	assert.False(t, declaresBundledDependencies([]byte(`{"name":"corepack","version":"0.37.0"}`)))
+	// Synthetic: the other spellings package.json allows; no target showed these
+	assert.True(t, declaresBundledDependencies([]byte(`{"bundledDependencies":["tar"]}`)))
+	assert.True(t, declaresBundledDependencies([]byte(`{"bundleDependencies":true}`)))
+	assert.False(t, declaresBundledDependencies([]byte(`{"bundleDependencies":false}`)))
+	assert.False(t, declaresBundledDependencies([]byte(`{"bundleDependencies":[]}`)))
+	assert.False(t, declaresBundledDependencies([]byte(`not json`)))
+}
+
 // Synthetic: no target showed these; hidden entries and files beside the
 // packages, a directory without a package.json, and a chain deeper than the
 // bound. Fails if hidden entries or files are read as packages, if a scope
