@@ -64,7 +64,9 @@ prefix:
 
 - category: `security`, `vulnerability`, `advisory`, `threat`, `malware`,
   `informational`, `secret`
-- severity: `critical`, `high`, `medium`, `low`, `none`
+- severity: `critical`, `high`, `medium`, `low`, `none`. The words `info` and
+  `informational`, which many rule formats use for the lowest level, are
+  read as `none`.
 
 The empty string stands for the `UNSPECIFIED` value of each enum.
 

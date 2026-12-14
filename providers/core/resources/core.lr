@@ -365,7 +365,8 @@ finding.exchange @defaults("source ref severity") @maturity("experimental") @glo
   // Severity of the finding
   //
   // One of critical, high, medium, low, or none, matching the FEX
-  // severity rating names. Empty when the severity is unknown.
+  // severity rating names. The words info and informational are read as
+  // none. Empty when the severity is unknown.
   severity string
   // Brief summary of the finding
   summary string

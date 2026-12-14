@@ -113,6 +113,22 @@ func TestFindingExchange_NoCacheCollision(t *testing.T) {
 	})
 }
 
+func TestFindingExchange_SeverityAliases(t *testing.T) {
+	x.TestSimple(t, []testutils.SimpleTest{
+		// Synthetic: "info" is the lowest level in many rule formats and reads
+		// as the FEX name for it.
+		{
+			Code:        `finding.exchange(source: "yara", ref: "s1", severity: "Info").severity`,
+			Expectation: "none",
+		},
+		// Synthetic: the long form reads the same.
+		{
+			Code:        `finding.exchange(source: "yara", ref: "s2", severity: "informational").severity`,
+			Expectation: "none",
+		},
+	})
+}
+
 func TestFindingExchange_Validation(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		// Synthetic: a severity outside the FEX severity ratings.
