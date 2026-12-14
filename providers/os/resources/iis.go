@@ -112,7 +112,7 @@ func (i *mqlIis) runCollection() (*windows.IisData, error) {
 	// not installed" rather than as an error — so it fails on every real host,
 	// quietly. Staging it as a file and running it with `-File` removes the
 	// ceiling; see powershell.Stage for why the path is a client-side literal
-	// and why it is named by content hash.
+	// and why it is named by content hash plus a per-run suffix.
 	staged, err := powershell.Stage(conn, "iis", windows.IIS_CONFIGURATION)
 	if err != nil {
 		return nil, err
@@ -123,8 +123,11 @@ func (i *mqlIis) runCollection() (*windows.IisData, error) {
 
 	// Run through the command resource rather than the connection directly, so
 	// the call goes through the provider's execution path and is visible to
-	// recording and replay like any other command.
+	// recording and replay like any other command. The id is staged.Key, not
+	// the command: the live path has a per-run suffix, and a recording filed
+	// under it would never be found again on replay.
 	o, err := CreateResource(i.MqlRuntime, "command", map[string]*llx.RawData{
+		"__id":    llx.StringData(staged.Key),
 		"command": llx.StringData(staged.Command),
 	})
 	if err != nil {
