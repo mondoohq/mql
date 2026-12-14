@@ -119,6 +119,12 @@ func TestParseChiselManifestErrors(t *testing.T) {
 
 	_, err = parseChiselManifest(chiselPlatform, strings.NewReader(chiselManifestMeasured))
 	assert.Error(t, err, "a manifest that is not zstd-compressed")
+
+	// Synthetic: a valid manifest padded past the size cap with blank lines,
+	// which compress to almost nothing.
+	padded := chiselManifestMeasured + strings.Repeat("\n", chiselMaxManifest)
+	_, err = parseChiselManifest(chiselPlatform, bytes.NewReader(zstdBytes(t, padded)))
+	assert.ErrorContains(t, err, "size limit")
 }
 
 func TestDebPkgManagerListChiselManifest(t *testing.T) {

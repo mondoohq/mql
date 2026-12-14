@@ -23,6 +23,12 @@ import (
 // database, so this manifest is their only package list.
 const chiselManifestPath = "/var/lib/chisel/manifest.wall"
 
+// chiselMaxManifest bounds the decompressed manifest. A manifest lists every
+// path an image's slices place: the one of a Python image is 70 KB
+// compressed and a few hundred KB decompressed. The cap stops a crafted image
+// from expanding a small file into gigabytes during a scan.
+const chiselMaxManifest = 64 << 20
+
 // chiselMaxLine bounds one manifest record. Records are short JSON objects; a
 // path record with many slices is the longest.
 const chiselMaxLine = 1 << 20
@@ -45,15 +51,16 @@ type chiselRecord struct {
 // to the first underscore. A manifest with no package record is an error: the
 // tool writes one for every package it cut slices from.
 func parseChiselManifest(pf *inventory.Platform, r io.Reader) ([]Package, error) {
-	zr, err := zstd.NewReader(r)
+	zr, err := zstd.NewReader(r, zstd.WithDecoderMaxMemory(chiselMaxManifest), zstd.WithDecoderConcurrency(1))
 	if err != nil {
 		return nil, err
 	}
 	defer zr.Close()
+	limited := &io.LimitedReader{R: zr, N: chiselMaxManifest + 1}
 
 	var pkgs []Package
 	files := map[string][]FileRecord{}
-	scanner := bufio.NewScanner(zr)
+	scanner := bufio.NewScanner(limited)
 	scanner.Buffer(nil, chiselMaxLine)
 	for scanner.Scan() {
 		line := scanner.Bytes()
@@ -88,6 +95,9 @@ func parseChiselManifest(pf *inventory.Platform, r io.Reader) ([]Package, error)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, errors.New("could not read " + chiselManifestPath + ": " + err.Error())
+	}
+	if limited.N <= 0 {
+		return nil, errors.New(chiselManifestPath + " is larger than the size limit")
 	}
 	if len(pkgs) == 0 {
 		return nil, errors.New("could not find any package in " + chiselManifestPath)
