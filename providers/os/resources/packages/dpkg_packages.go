@@ -456,7 +456,7 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 
 	// e.g. google distroless images stores their pkg data in /var/lib/dpkg/status.d/
 	//
-	// Docker Hardened Images write both: the status file, and a status.d file
+	// Some hardened images write both: the status file, and a status.d file
 	// per package with the same entry minus its Status line. dpkg only updates
 	// the status file, so where that file has an entry for a package it is the
 	// answer. Adding the status.d copy as well would list every package twice,

@@ -780,28 +780,28 @@ func TestDebPkgManagerFilesWithoutListing(t *testing.T) {
 	assert.Equal(t, 1, conn.calls, "a failed listing is not retried per package")
 }
 
-// An image with both /var/lib/dpkg/status and status.d, the shape Docker
-// Hardened Images ship.
+// An image with both /var/lib/dpkg/status and status.d, the shape some
+// hardened Debian base images ship.
 func TestDebPkgManagerListStatusAndStatusD(t *testing.T) {
-	// Measured: dhi.io/debian-base:trixie, 2026-12-14. The status file and
-	// status.d/libc6 hold the same entry; status.d drops the Status line.
-	// (Fields cut down to the ones the parser reads.)
+	// Synthetic: the shape a Debian 13 image showed, with Debian's own libc6
+	// values. The status file and status.d/libc6 hold the same entry; status.d
+	// drops the Status line. (Fields cut down to the ones the parser reads.)
 	const libc6Status = `Package: libc6
 Status: install ok installed
 Source: glibc
-Version: 2.41-12+deb13u6+dhi0
+Version: 2.41-12+deb13u2
 Architecture: amd64
-Maintainer: Docker Hardened Images <dhi@docker.com>
+Maintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>
 Description: GNU C Library: Shared libraries
 `
 	const libc6StatusD = `Package: libc6
 Source: glibc
-Version: 2.41-12+deb13u6+dhi0
+Version: 2.41-12+deb13u2
 Architecture: amd64
-Maintainer: Docker Hardened Images <dhi@docker.com>
+Maintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>
 Description: GNU C Library: Shared libraries
 `
-	// Synthetic: what apt leaves on a -dev image after an upgrade and a
+	// Synthetic: what apt leaves on an image after an upgrade and a
 	// removal; dpkg updates the status file and leaves status.d alone. No
 	// target showed these.
 	const status = libc6Status + `
@@ -812,7 +812,7 @@ Architecture: amd64
 
 Package: bash
 Status: deinstall ok config-files
-Version: 5.2.37-2+dhi0
+Version: 5.2.37-2+b5
 Architecture: amd64
 `
 	fs := afero.NewMemMapFs()
@@ -822,16 +822,16 @@ Architecture: amd64
 	write("/var/lib/dpkg/status", status)
 	write("/var/lib/dpkg/status.d/libc6", libc6StatusD)
 	write("/var/lib/dpkg/status.d/zlib1g", "Package: zlib1g\nVersion: 1:1.3.dfsg+really1.3.1-1\nArchitecture: amd64\n")
-	write("/var/lib/dpkg/status.d/bash", "Package: bash\nVersion: 5.2.37-2+dhi0\nArchitecture: amd64\n")
+	write("/var/lib/dpkg/status.d/bash", "Package: bash\nVersion: 5.2.37-2+b5\nArchitecture: amd64\n")
 	// Synthetic: entries the status file does not have stay, as on distroless
 	// images that have no status file at all; and a second architecture of a
 	// package is a package of its own.
 	write("/var/lib/dpkg/status.d/tzdata", "Package: tzdata\nVersion: 2026a-1\nArchitecture: all\n")
-	write("/var/lib/dpkg/status.d/libc6-i386", "Package: libc6\nVersion: 2.41-12+deb13u6+dhi0\nArchitecture: i386\n")
+	write("/var/lib/dpkg/status.d/libc6-i386", "Package: libc6\nVersion: 2.41-12+deb13u2\nArchitecture: i386\n")
 
 	pm := &DebPkgManager{
 		conn:     &dpkgImageConn{fs: fs},
-		platform: &inventory.Platform{Name: "dhi", Version: "13"},
+		platform: &inventory.Platform{Name: "debian", Version: "13"},
 	}
 	pkgs, err := pm.List()
 	require.NoError(t, err)
@@ -841,10 +841,10 @@ Architecture: amd64
 		got = append(got, p.Name+":"+p.Arch+"="+p.Version)
 	}
 	assert.ElementsMatch(t, []string{
-		"libc6:amd64=2.41-12+deb13u6+dhi0",
+		"libc6:amd64=2.41-12+deb13u2",
 		"zlib1g:amd64=1:1.3.dfsg+really1.3.1-2",
 		"tzdata:all=2026a-1",
-		"libc6:i386=2.41-12+deb13u6+dhi0",
+		"libc6:i386=2.41-12+deb13u2",
 	}, got)
 }
 
