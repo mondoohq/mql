@@ -6,7 +6,6 @@ package packagejson
 import (
 	"encoding/json"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -103,20 +102,16 @@ func (p *packageJson) Direct() languages.Packages {
 	return nil
 }
 
-// exactVersionSpec matches a dependency spec that names exactly one version:
-// a full semver version, optionally written with a leading "=" or "v", as npm
-// accepts it. Anything else is a range, a dist-tag, a URL or a path.
-var exactVersionSpec = regexp.MustCompile(`^=?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$`)
-
-// pinnedVersion returns the version a dependency spec pins, or "" when the spec
-// allows more than one version ("^4.3.4", "~1.2.0", "4", "4.x", "*", "latest",
-// "file:..", "git+https://..").
-func pinnedVersion(spec string) string {
-	m := exactVersionSpec.FindStringSubmatch(strings.TrimSpace(spec))
-	if m == nil {
-		return ""
+// WorkspacePatterns returns the workspace globs a parsed package.json declares
+// in its `workspaces` field, such as "packages/*", for a caller that has to
+// find the member packages of a monorepo. It returns nil for a manifest that
+// declares none, and for a Bom this extractor did not parse.
+func WorkspacePatterns(bom languages.Bom) []string {
+	p, ok := bom.(*packageJson)
+	if !ok || p == nil {
+		return nil
 	}
-	return m[1]
+	return []string(p.Workspaces)
 }
 
 // inNodeModules reports whether a manifest path has a node_modules segment.
@@ -157,8 +152,8 @@ func (p *packageJson) Transitive() languages.Packages {
 	// a lockfile. Only a spec that pins one exact version names the version npm
 	// installs.
 	for k, spec := range p.Dependencies {
-		v := pinnedVersion(spec)
-		if v == "" {
+		v, ok := javascript.ExactVersion(spec)
+		if !ok {
 			continue
 		}
 		transitive = append(transitive, &languages.Package{
