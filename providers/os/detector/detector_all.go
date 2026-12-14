@@ -1909,32 +1909,6 @@ var eulerFamily = &PlatformResolver{
 // (set by the parent) for provenance; pf.Name is normalized so matching works.
 // A custom DISTRO whose ID is unknown AND which overrode its codename cannot be
 // recognized from os-release alone -- the documented self-identification limit.
-// yoctoCodename returns the Yocto release codename an os-release names. poky's
-// os-release recipe writes it as VERSION_CODENAME from scarthgap (5.0) on, and
-// as DISTRO_CODENAME up to kirkstone (4.0), dunfell included. Both releases
-// append it to VERSION in parentheses ("1.0 (dunfell)"), which is read last,
-// for a distro that trimmed the field list, and only for a known codename.
-func yoctoCodename(osr map[string]string) string {
-	if c := osr["VERSION_CODENAME"]; c != "" {
-		return c
-	}
-	if c := osr["DISTRO_CODENAME"]; c != "" {
-		return c
-	}
-	v := strings.TrimSpace(osr["VERSION"])
-	if !strings.HasSuffix(v, ")") {
-		return ""
-	}
-	i := strings.LastIndex(v, " (")
-	if i < 0 {
-		return ""
-	}
-	if c := v[i+2 : len(v)-1]; yoctoReleaseCodenames[c] {
-		return c
-	}
-	return ""
-}
-
 var yocto = &PlatformResolver{
 	Name:     "yocto",
 	IsFamily: false,
@@ -1959,6 +1933,32 @@ var yocto = &PlatformResolver{
 		}
 		return true, nil
 	},
+}
+
+// yoctoCodename returns the Yocto release codename an os-release names. poky's
+// os-release recipe writes it as VERSION_CODENAME from scarthgap (5.0) on, and
+// as DISTRO_CODENAME up to kirkstone (4.0), dunfell included. Both releases
+// append it to VERSION in parentheses ("1.0 (dunfell)"), which is read last,
+// for a distro that trimmed the field list, and only for a known codename.
+func yoctoCodename(osr map[string]string) string {
+	if c := osr["VERSION_CODENAME"]; c != "" {
+		return c
+	}
+	if c := osr["DISTRO_CODENAME"]; c != "" {
+		return c
+	}
+	v := strings.TrimSpace(osr["VERSION"])
+	if !strings.HasSuffix(v, ")") {
+		return ""
+	}
+	i := strings.LastIndex(v, " (")
+	if i < 0 {
+		return ""
+	}
+	if c := v[i+2 : len(v)-1]; yoctoReleaseCodenames[c] {
+		return c
+	}
+	return ""
 }
 
 var linuxFamily = &PlatformResolver{
