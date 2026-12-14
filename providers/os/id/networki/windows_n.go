@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 // Compiled once: the header pattern is matched against every line of ipconfig
@@ -177,7 +178,10 @@ func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interfac
 }
 
 func (n *neti) getWindowsIpconfigCmdInterfaces() (interfaces []Interface, err error) {
-	output, err := n.RunCommand("ipconfig /all")
+	// The parser reads English labels. UTF8Output switches this command's
+	// console to code page 65001, under which ipconfig on a Japanese, Chinese
+	// or Korean system prints English, as it always did here.
+	output, err := n.RunCommand(powershell.UTF8Output + "ipconfig /all")
 	if err != nil {
 		return nil, err
 	}
