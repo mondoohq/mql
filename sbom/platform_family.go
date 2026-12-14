@@ -94,6 +94,7 @@ var osFamilies = map[string][]string{
 	"generic-linux":                {"linux", "unix", "os"},
 	"gentoo":                       {"linux", "unix", "os"},
 	"hce":                          {"euler", "linux", "unix", "os"},
+	"hummingbird":                  {"redhat", "linux", "unix", "os"},
 	"kali":                         {"debian", "linux", "unix", "os"},
 	"lede":                         {"linux", "unix", "os"},
 	"linuxmint":                    {"debian", "linux", "unix", "os"},
