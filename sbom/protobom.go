@@ -185,6 +185,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 			Version: node.Version,
 		}
 		readNodeLicensing(pkg, node)
+		readVersionRangeComment(pkg, node.GetComment())
 
 		for key, identifier := range node.GetIdentifiers() {
 			if key == int32(protobom_sbom.SoftwareIdentifierType_PURL) {

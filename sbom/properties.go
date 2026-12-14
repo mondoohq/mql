@@ -34,6 +34,13 @@ const (
 	propPackageSourceChannel = "mondoo:package:source:channel"
 	propPackageSourceName    = "mondoo:package:source:name"
 	propPackageSourceURL     = "mondoo:package:source:url"
+
+	// A declaration that names a range rather than one version. version-range
+	// keeps the range as written; version-is-floor says the version field
+	// holds its lower bound rather than a resolved version. Absent means the
+	// version was resolved.
+	propPackageVersionRange   = "mondoo:package:version-range"
+	propPackageVersionIsFloor = "mondoo:package:version-is-floor"
 )
 
 // A binary's code signature has no home in CycloneDX: component.signature
@@ -80,6 +87,7 @@ func packageProperties(pkg *Package) *[]cyclonedx.Property {
 		props = appendProp(props, propPackageSourceName, src.GetName())
 		props = appendProp(props, propPackageSourceURL, src.GetUrl())
 	}
+	props = append(props, versionRangeProperties(pkg)...)
 	if len(props) == 0 {
 		return nil
 	}
@@ -137,6 +145,12 @@ func applyPackageProperties(pkg *Package, props *[]cyclonedx.Property) {
 			}
 		case propPackageSourceChannel:
 			packageSource(pkg).Channel = prop.Value
+		case propPackageVersionRange:
+			pkg.VersionRange = prop.Value
+		case propPackageVersionIsFloor:
+			if v, err := strconv.ParseBool(prop.Value); err == nil {
+				pkg.VersionIsFloor = &v
+			}
 		case propPackageSourceName:
 			packageSource(pkg).Name = prop.Value
 		case propPackageSourceURL:
@@ -158,4 +172,47 @@ func packageSource(pkg *Package) *PackageSource {
 		pkg.Source = &PackageSource{}
 	}
 	return pkg.Source
+}
+
+// versionRangeProperties renders a declared version range and whether the
+// version is its floor. A nil floor flag writes nothing: absent means the
+// version was resolved.
+func versionRangeProperties(pkg *Package) []cyclonedx.Property {
+	props := appendProp(nil, propPackageVersionRange, pkg.GetVersionRange())
+	if pkg.VersionIsFloor != nil {
+		props = append(props, cyclonedx.Property{
+			Name: propPackageVersionIsFloor, Value: strconv.FormatBool(pkg.GetVersionIsFloor()),
+		})
+	}
+	return props
+}
+
+// versionRangeCommentLines states versionRangeProperties one per line, the
+// way an SPDX package comment carries what SPDX has no field for.
+func versionRangeCommentLines(pkg *Package) []string {
+	var lines []string
+	for _, p := range versionRangeProperties(pkg) {
+		lines = append(lines, p.Name+": "+p.Value)
+	}
+	return lines
+}
+
+// readVersionRangeComment restores the statements versionRangeCommentLines
+// writes. Other lines are left alone, and a floor flag that is not a boolean
+// is ignored.
+func readVersionRangeComment(pkg *Package, comment string) {
+	for line := range strings.SplitSeq(comment, "\n") {
+		name, value, ok := strings.Cut(line, ": ")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(name) {
+		case propPackageVersionRange:
+			pkg.VersionRange = strings.TrimSpace(value)
+		case propPackageVersionIsFloor:
+			if v, err := strconv.ParseBool(strings.TrimSpace(value)); err == nil {
+				pkg.VersionIsFloor = &v
+			}
+		}
+	}
 }
