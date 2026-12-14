@@ -1168,6 +1168,77 @@ func TestCleanstartIsClaimedByItsOwnResolver(t *testing.T) {
 		"a container image claimed only by the generic resolver is reported as scratch")
 }
 
+// Docker Hardened Images report as dhi on both bases. The family is what tells
+// them apart: the Debian images stay in the debian family for dpkg.
+func TestDockerHardenedImagesDetector(t *testing.T) {
+	tests := []struct {
+		fixture string
+		leaf    *PlatformResolver
+		title   string
+		version string
+		family  []string
+	}{
+		{
+			fixture: "./testdata/detect-dhi-debian13.toml",
+			leaf:    dhiDebian,
+			title:   "Docker Hardened Images/Debian GNU/Linux 13 (trixie)",
+			version: "13",
+			family:  []string{"debian", "linux", "unix", "os"},
+		},
+		{
+			fixture: "./testdata/detect-dhi-alpine324.toml",
+			leaf:    dhiAlpine,
+			title:   "Docker Hardened Images/Alpine Linux v3.24",
+			version: "3.24",
+			family:  []string{"linux", "unix", "os"},
+		},
+		{
+			// ID=alpine: before this resolver, the image reported as alpine
+			fixture: "./testdata/detect-dhi-alpine323.toml",
+			leaf:    dhiAlpine,
+			title:   "Docker Hardened Images/Alpine Linux v3.23",
+			version: "3.23",
+			family:  []string{"linux", "unix", "os"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fixture, func(t *testing.T) {
+			di, err := detectPlatformFromMock(tt.fixture)
+			require.NoError(t, err)
+			assert.Equal(t, "dhi", di.Name)
+			assert.Equal(t, tt.title, di.Title)
+			assert.Equal(t, tt.version, di.Version)
+			assert.Equal(t, "x86_64", di.Arch)
+			assert.Equal(t, tt.family, di.Family)
+
+			mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath(tt.fixture))
+			require.NoError(t, err)
+			_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+			require.True(t, resolved)
+			assert.Equal(t, tt.leaf, leaf)
+		})
+	}
+}
+
+func TestIsDockerHardenedImage(t *testing.T) {
+	// Measured: the dhi.io fixtures above
+	assert.True(t, isDockerHardenedImage(map[string]string{"ID": "dhi", "NAME": "Docker Hardened Images (Debian)"}))
+	assert.True(t, isDockerHardenedImage(map[string]string{"ID": "alpine", "NAME": "Docker Hardened Images (Alpine)"}))
+	// Synthetic: stock images; no DHI target showed these
+	assert.False(t, isDockerHardenedImage(map[string]string{"ID": "alpine", "NAME": "Alpine Linux"}))
+	assert.False(t, isDockerHardenedImage(map[string]string{"ID": "debian", "NAME": "Debian GNU/Linux"}))
+	assert.False(t, isDockerHardenedImage(map[string]string{}))
+}
+
+func TestDhiBase(t *testing.T) {
+	assert.True(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "debian"}, "debian"))
+	assert.True(t, dhiBase(map[string]string{"ID": "alpine"}, "alpine"))
+	// Synthetic: ID_LIKE lists several bases, space-separated
+	assert.True(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "ubuntu debian"}, "debian"))
+	assert.False(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "alpine"}, "debian"))
+	assert.False(t, dhiBase(map[string]string{"ID": "dhi", "ID_LIKE": "debianish"}, "debian"))
+}
+
 // Arch Linux ARM sets ID=archarm and reports as arch.
 func TestArchArmDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-archarm.toml")
