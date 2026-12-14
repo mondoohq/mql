@@ -7,7 +7,7 @@ go 1.27.5
 require (
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	github.com/weaviate/weaviate v1.41.3
+	github.com/weaviate/weaviate v1.38.16-0.20260915093746-7ecf175277a5
 	github.com/weaviate/weaviate-go-client/v5 v5.7.5
 	go.mondoo.com/mql v0.0.0-20261214030550-6a8512967720
 	go.mondoo.com/ranger-rpc v0.8.3
