@@ -19,13 +19,23 @@ var GROUP_OSX_DSCACHEUTIL_REGEX = regexp.MustCompile(`^(\S+):\s(.*?)$`)
 func ParseDscacheutilResult(input io.Reader) ([]*Group, error) {
 	groups := map[string]*Group{}
 
+	order := []string{}
 	add := func(group Group) {
-		// a group must have a username, otherwise it is not valid
+		// a group must have a gid, otherwise it is not valid
 		// this will happen at least for the last item, where we got an empty row
-		// we also need to eliminate duplicates, it happens on macos with dscacheutil -q group
-		if len(group.ID) != 0 {
-			groups[group.ID] = &group
+		if len(group.ID) == 0 {
+			return
 		}
+		// dscacheutil -q group prints every group twice on macOS: first the
+		// Directory Services record, then the /etc/group record. macOS
+		// resolves membership from Directory Services, and /etc/group is not
+		// updated when a user is added to a group (admin lists only root
+		// there), so the first record per gid is the one that counts.
+		if _, ok := groups[group.ID]; ok {
+			return
+		}
+		groups[group.ID] = &group
+		order = append(order, group.ID)
 	}
 
 	scanner := iox.NewLineScanner(input)
@@ -79,9 +89,9 @@ func ParseDscacheutilResult(input io.Reader) ([]*Group, error) {
 	// if the last line is not an empty line we have things in flight, lets check it
 	add(group)
 
-	res := []*Group{}
-	for k := range groups {
-		res = append(res, groups[k])
+	res := make([]*Group, 0, len(order))
+	for _, id := range order {
+		res = append(res, groups[id])
 	}
 
 	return res, nil
