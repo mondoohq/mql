@@ -89,11 +89,21 @@ func dpkgFilesInstalled(status string) bool {
 
 // ParseDpkgPackages parses the dpkg database content located in /var/lib/dpkg/status
 func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, error) {
+	return parseDpkgPackages(pf, input, nil)
+}
+
+// parseDpkgPackages is ParseDpkgPackages, and also calls recorded with the
+// name and architecture of every package the stream has an entry for,
+// including the ones it leaves out because they are not installed.
+func parseDpkgPackages(pf *inventory.Platform, input io.Reader, recorded func(name, arch string)) ([]Package, error) {
 	const STATE_RESET = 0
 	const STATE_DESC = 1
 	pkgs := []Package{}
 
 	add := func(pkg Package) {
+		if recorded != nil && pkg.Name != "" {
+			recorded(pkg.Name, pkg.Arch)
+		}
 		// A package that was removed but not purged stays in the status file
 		// as "deinstall ok config-files": its files are gone, only its
 		// configuration is left. It is not installed.
@@ -423,6 +433,9 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	}
 
 	pkgList := []Package{}
+	// Every package the status file has an entry for, installed or not, keyed
+	// by name and architecture.
+	inStatus := map[string]struct{}{}
 	// main pkg file for debian systems
 	if fErr == nil {
 		log.Debug().Str("file", dpkgStatusFile).Msg("parse dpkg status file")
@@ -432,7 +445,9 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 		}
 		defer fi.Close()
 
-		list, err := ParseDpkgPackages(dpm.platform, fi)
+		list, err := parseDpkgPackages(dpm.platform, fi, func(name, arch string) {
+			inStatus[dpkgPackageKey(name, arch)] = struct{}{}
+		})
 		if err != nil {
 			return nil, fmt.Errorf("could not parse dpkg package list: %w", err)
 		}
@@ -440,6 +455,13 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	}
 
 	// e.g. google distroless images stores their pkg data in /var/lib/dpkg/status.d/
+	//
+	// Some hardened images write both: the status file, and a status.d file
+	// per package with the same entry minus its Status line. dpkg only updates
+	// the status file, so where that file has an entry for a package it is the
+	// answer. Adding the status.d copy as well would list every package twice,
+	// list a package apt upgraded at its old version too, and bring back a
+	// package apt removed, since a status.d entry has no Status to say so.
 	if dErr == nil && dStat.IsDir() {
 		afutil := afero.Afero{Fs: fs}
 		wErr := afutil.Walk(dpkgStatusDir, func(path string, f os.FileInfo, fErr error) error {
@@ -462,7 +484,12 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 			}
 
 			log.Debug().Int("pkgs", len(list)).Msg("completed parsing")
-			pkgList = append(pkgList, list...)
+			for _, pkg := range list {
+				if _, ok := inStatus[dpkgPackageKey(pkg.Name, pkg.Arch)]; ok {
+					continue
+				}
+				pkgList = append(pkgList, pkg)
+			}
 			return nil
 		})
 		if wErr != nil {
@@ -473,6 +500,12 @@ func (dpm *DebPkgManager) List() ([]Package, error) {
 	dpm.applyInstallDates(fs, pkgList)
 
 	return pkgList, nil
+}
+
+// dpkgPackageKey identifies a dpkg package by name and architecture: with
+// multiarch, libc6:amd64 and libc6:i386 are two packages.
+func dpkgPackageKey(name, arch string) string {
+	return name + ":" + arch
 }
 
 // applyInstallDates fills in the install time dpkg recorded for each package.

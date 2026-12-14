@@ -704,6 +704,15 @@ func (c *dpkgListConn) RunCommand(command string) (*shared.Command, error) {
 	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(c.out), Stderr: &bytes.Buffer{}, ExitStatus: c.exit}, nil
 }
 
+// dpkgImageConn is a container image: files only, no command execution.
+type dpkgImageConn struct {
+	shared.Connection
+	fs afero.Fs
+}
+
+func (c *dpkgImageConn) FileSystem() afero.Fs              { return c.fs }
+func (c *dpkgImageConn) Capabilities() shared.Capabilities { return shared.Capability_FileSearch }
+
 // Measured: dpkgListMtimesCmd in a php:8.3-apache container (Debian 13.7,
 // arm64), 2026-11-27, filtered to these packages. libc6 and zlib1g are
 // Multi-Arch: same, tzdata is Architecture: all.
@@ -769,6 +778,74 @@ func TestDebPkgManagerFilesWithoutListing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, files)
 	assert.Equal(t, 1, conn.calls, "a failed listing is not retried per package")
+}
+
+// An image with both /var/lib/dpkg/status and status.d, the shape some
+// hardened Debian base images ship.
+func TestDebPkgManagerListStatusAndStatusD(t *testing.T) {
+	// Synthetic: the shape a Debian 13 image showed, with Debian's own libc6
+	// values. The status file and status.d/libc6 hold the same entry; status.d
+	// drops the Status line. (Fields cut down to the ones the parser reads.)
+	const libc6Status = `Package: libc6
+Status: install ok installed
+Source: glibc
+Version: 2.41-12+deb13u2
+Architecture: amd64
+Maintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>
+Description: GNU C Library: Shared libraries
+`
+	const libc6StatusD = `Package: libc6
+Source: glibc
+Version: 2.41-12+deb13u2
+Architecture: amd64
+Maintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>
+Description: GNU C Library: Shared libraries
+`
+	// Synthetic: what apt leaves on an image after an upgrade and a
+	// removal; dpkg updates the status file and leaves status.d alone. No
+	// target showed these.
+	const status = libc6Status + `
+Package: zlib1g
+Status: install ok installed
+Version: 1:1.3.dfsg+really1.3.1-2
+Architecture: amd64
+
+Package: bash
+Status: deinstall ok config-files
+Version: 5.2.37-2+b5
+Architecture: amd64
+`
+	fs := afero.NewMemMapFs()
+	write := func(path, content string) {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(content), 0o644))
+	}
+	write("/var/lib/dpkg/status", status)
+	write("/var/lib/dpkg/status.d/libc6", libc6StatusD)
+	write("/var/lib/dpkg/status.d/zlib1g", "Package: zlib1g\nVersion: 1:1.3.dfsg+really1.3.1-1\nArchitecture: amd64\n")
+	write("/var/lib/dpkg/status.d/bash", "Package: bash\nVersion: 5.2.37-2+b5\nArchitecture: amd64\n")
+	// Synthetic: entries the status file does not have stay, as on distroless
+	// images that have no status file at all; and a second architecture of a
+	// package is a package of its own.
+	write("/var/lib/dpkg/status.d/tzdata", "Package: tzdata\nVersion: 2026a-1\nArchitecture: all\n")
+	write("/var/lib/dpkg/status.d/libc6-i386", "Package: libc6\nVersion: 2.41-12+deb13u2\nArchitecture: i386\n")
+
+	pm := &DebPkgManager{
+		conn:     &dpkgImageConn{fs: fs},
+		platform: &inventory.Platform{Name: "debian", Version: "13"},
+	}
+	pkgs, err := pm.List()
+	require.NoError(t, err)
+
+	got := []string{}
+	for _, p := range pkgs {
+		got = append(got, p.Name+":"+p.Arch+"="+p.Version)
+	}
+	assert.ElementsMatch(t, []string{
+		"libc6:amd64=2.41-12+deb13u2",
+		"zlib1g:amd64=1:1.3.dfsg+really1.3.1-2",
+		"tzdata:all=2026a-1",
+		"libc6:i386=2.41-12+deb13u2",
+	}, got)
 }
 
 func TestParseDpkgPackagesMarksPythonCandidates(t *testing.T) {
