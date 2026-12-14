@@ -641,29 +641,43 @@ const maxSmallFileSize = 4 << 20
 // engine's settings rather than from the provider: only an absolute path to a
 // regular file of at most maxSize bytes, after following links, so a path to
 // a device, FIFO, socket or huge file cannot hang the scan or exhaust its
-// memory. False when the file is missing, refused, or cannot be read.
-func readSmallRegularFile(runtime *plugin.Runtime, p string, maxSize int64) (string, bool) {
+// memory. False when the file is missing or cannot be read; a refused stat or
+// open is also an llx.Forbidden error, so a caller can tell it from a missing
+// file.
+func readSmallRegularFile(runtime *plugin.Runtime, p string, maxSize int64) (string, bool, error) {
 	if !path.IsAbs(p) {
-		return "", false
+		return "", false, nil
 	}
 	p = path.Clean(p)
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
-		return "", false
+		return "", false, nil
 	}
 	fs := conn.FileSystem()
 	fi, err := fs.Stat(p)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSize {
-		return "", false
+	if err != nil {
+		return "", false, refusedReadError(err)
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > maxSize {
+		return "", false, nil
 	}
 	f, err := fs.Open(p)
 	if err != nil {
-		return "", false
+		return "", false, refusedReadError(err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxSize+1))
 	if err != nil || int64(len(b)) > maxSize {
-		return "", false
+		return "", false, nil
 	}
-	return string(b), true
+	return string(b), true, nil
+}
+
+// refusedReadError is err as llx.Forbidden when it is a permission error, and
+// nil for any other.
+func refusedReadError(err error) error {
+	if errors.Is(err, os.ErrPermission) {
+		return llx.Forbidden(err)
+	}
+	return nil
 }

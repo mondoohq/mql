@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -222,8 +223,22 @@ func TestDurationToString(t *testing.T) {
 }
 
 func TestSecretManagerRegionalAddressing(t *testing.T) {
-	assert.Equal(t, "", secretManagerEndpoint(""), "the global endpoint is the client default")
-	assert.Equal(t, "secretmanager.us-central1.rep.googleapis.com:443", secretManagerEndpoint("us-central1"))
+	ep, err := secretManagerEndpoint("")
+	require.NoError(t, err)
+	assert.Equal(t, "", ep, "the global endpoint is the client default")
+	ep, err = secretManagerEndpoint("us-central1")
+	require.NoError(t, err)
+	assert.Equal(t, "secretmanager.us-central1.rep.googleapis.com:443", ep)
+
+	// Synthetic: a location parsed from a crafted secret name must never
+	// reach the host name, nor fall back to the global endpoint.
+	for _, l := range []string{"evil.com/x", "US-CENTRAL1", "us-central1.attacker", "us-central1:8443", "-"} {
+		ep, err := secretManagerEndpoint(l)
+		assert.Error(t, err, l)
+		assert.Empty(t, ep, l)
+	}
+	_, err = secretManagerEndpoint(secretLocationFromName("projects/p/locations/evil.com/x/secrets/s"))
+	assert.Error(t, err)
 
 	assert.Equal(t, "projects/p", secretManagerParent("p", ""))
 	assert.Equal(t, "projects/p/locations/europe-west4", secretManagerParent("p", "europe-west4"))
@@ -233,4 +248,78 @@ func TestSecretManagerRegionalAddressing(t *testing.T) {
 	assert.Equal(t, "us-east1", secretLocationFromName("projects/p/locations/us-east1/secrets/s"))
 	assert.Equal(t, "us-east1", secretLocationFromName("projects/p/locations/us-east1/secrets/s/versions/3"))
 	assert.Equal(t, "", secretLocationFromName(""))
+}
+
+func TestParseSecretName(t *testing.T) {
+	// Synthetic: both formats the Backup.source_secret docs list, plus malformed names.
+	loc, name, ok := parseSecretName("projects/p/secrets/db-password")
+	assert.True(t, ok)
+	assert.Equal(t, "", loc)
+	assert.Equal(t, "db-password", name)
+
+	loc, name, ok = parseSecretName("projects/p/locations/us-east1/secrets/db-password")
+	assert.True(t, ok)
+	assert.Equal(t, "us-east1", loc)
+	assert.Equal(t, "db-password", name)
+
+	for _, bad := range []string{
+		"",
+		"projects/p",
+		"projects/p/secrets/",
+		"projects/p/secrets/s/versions/1",
+		"projects/p/locations/us-east1/backups/b",
+		"projects//secrets/s",
+		"folders/f/secrets/s",
+	} {
+		_, _, ok := parseSecretName(bad)
+		assert.False(t, ok, bad)
+	}
+}
+
+func TestSecretBackupArgs(t *testing.T) {
+	// Synthetic: a backup shaped after the Backup message in secretmanager v1.25.0.
+	created := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	sourceCreated := time.Date(2025, 1, 15, 8, 30, 0, 0, time.UTC)
+	args := secretBackupArgs("p", "us-east1", &secretmanagerpb.Backup{
+		Name:                   "projects/p/locations/us-east1/backups/nightly",
+		SourceSecret:           "projects/p/secrets/db-password",
+		CreateTime:             timestamppb.New(created),
+		SourceSecretCreateTime: timestamppb.New(sourceCreated),
+		VersionCount:           3,
+		Labels:                 map[string]string{"team": "payments"},
+		State:                  secretmanagerpb.Backup_ACTIVE,
+		Etag:                   "\"abc\"",
+	})
+	assert.Equal(t, "p", args["projectId"].Value)
+	assert.Equal(t, "projects/p/locations/us-east1/backups/nightly", args["resourcePath"].Value)
+	assert.Equal(t, "nightly", args["name"].Value)
+	assert.Equal(t, "us-east1", args["location"].Value)
+	assert.Equal(t, "projects/p/secrets/db-password", args["sourceSecretPath"].Value)
+	assert.Equal(t, &created, args["createTime"].Value)
+	assert.Equal(t, &sourceCreated, args["sourceSecretCreateTime"].Value)
+	assert.Nil(t, args["updateTime"].Value, "an unset update time reads null, not year 1")
+	assert.Equal(t, int64(3), args["versionCount"].Value)
+	assert.Equal(t, map[string]any{"team": "payments"}, args["labels"].Value)
+	assert.Equal(t, "ACTIVE", args["state"].Value)
+	assert.Equal(t, "\"abc\"", args["etag"].Value)
+
+	// Synthetic: a failed backup keeps its state name.
+	failed := secretBackupArgs("p", "us-east1", &secretmanagerpb.Backup{State: secretmanagerpb.Backup_FAILED})
+	assert.Equal(t, "FAILED", failed["state"].Value)
+}
+
+func TestFanOutSecretManagerLocations(t *testing.T) {
+	// Synthetic: one location refuses the call; the others keep their results
+	// in the order of the locations.
+	locations := []string{"us-east1", "europe-west4", "asia-south1"}
+	res := fanOutSecretManagerLocations("p", locations, "things", func(location string) ([]string, error) {
+		if location == "europe-west4" {
+			return nil, errors.New("permission denied")
+		}
+		return []string{location + "/a", location + "/b"}, nil
+	})
+	require.Len(t, res, 3)
+	assert.Equal(t, []string{"us-east1/a", "us-east1/b"}, res[0])
+	assert.Nil(t, res[1])
+	assert.Equal(t, []string{"asia-south1/a", "asia-south1/b"}, res[2])
 }

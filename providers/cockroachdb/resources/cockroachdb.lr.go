@@ -171,6 +171,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cockroachdb.cluster.insecure": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCockroachdbCluster).GetInsecure()).ToDataRes(types.Bool)
 	},
+	"cockroachdb.cluster.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCockroachdbCluster).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"cockroachdb.cluster.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCockroachdbCluster).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"cockroachdb.cluster.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCockroachdbCluster).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"cockroachdb.cluster.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCockroachdbCluster).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
 	"cockroachdb.cluster.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCockroachdbCluster).GetSettings()).ToDataRes(types.Array(types.Resource("cockroachdb.setting")))
 	},
@@ -441,6 +453,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cockroachdb.cluster.insecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCockroachdbCluster).Insecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cockroachdb.cluster.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCockroachdbCluster).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cockroachdb.cluster.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCockroachdbCluster).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cockroachdb.cluster.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCockroachdbCluster).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cockroachdb.cluster.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCockroachdbCluster).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cockroachdb.cluster.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -860,18 +888,22 @@ type mqlCockroachdbCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlCockroachdbClusterInternal it will be used here
-	Id              plugin.TValue[string]
-	Version         plugin.TValue[string]
-	BuildInfo       plugin.TValue[string]
-	ClusterVersion  plugin.TValue[string]
-	Organization    plugin.TValue[string]
-	Insecure        plugin.TValue[bool]
-	Settings        plugin.TValue[[]any]
-	HbaRules        plugin.TValue[[]any]
-	Roles           plugin.TValue[[]any]
-	Databases       plugin.TValue[[]any]
-	Nodes           plugin.TValue[[]any]
-	BackupSchedules plugin.TValue[[]any]
+	Id                         plugin.TValue[string]
+	Version                    plugin.TValue[string]
+	BuildInfo                  plugin.TValue[string]
+	ClusterVersion             plugin.TValue[string]
+	Organization               plugin.TValue[string]
+	Insecure                   plugin.TValue[bool]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	Settings                   plugin.TValue[[]any]
+	HbaRules                   plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
+	Nodes                      plugin.TValue[[]any]
+	BackupSchedules            plugin.TValue[[]any]
 }
 
 // createCockroachdbCluster creates a new instance of this resource
@@ -929,6 +961,40 @@ func (c *mqlCockroachdbCluster) GetOrganization() *plugin.TValue[string] {
 func (c *mqlCockroachdbCluster) GetInsecure() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Insecure, func() (bool, error) {
 		return c.insecure()
+	})
+}
+
+func (c *mqlCockroachdbCluster) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cockroachdb.cluster", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlCockroachdbCluster) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlCockroachdbCluster) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlCockroachdbCluster) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
 	})
 }
 

@@ -90,3 +90,18 @@ func TestSqlFlagOn(t *testing.T) {
 		})
 	}
 }
+
+// TestSqlFlagOnAiFlags covers the flags behind googleMlIntegrationFlagEnabled
+// and vectorSearchEnabled, spelled as the Cloud SQL docs spell them.
+func TestSqlFlagOnAiFlags(t *testing.T) {
+	// Synthetic: flag maps shaped after the instances.get databaseFlags list.
+	pg := map[string]any{"cloudsql.enable_google_ml_integration": "on"}
+	assert.True(t, sqlFlagOn(pg, "cloudsql.enable_google_ml_integration"))
+	assert.False(t, sqlFlagOn(pg, "cloudsql_vector"))
+
+	mysql := map[string]any{"cloudsql_vector": "on"}
+	assert.True(t, sqlFlagOn(mysql, "cloudsql_vector"))
+	assert.False(t, sqlFlagOn(mysql, "cloudsql.enable_google_ml_integration"))
+
+	assert.False(t, sqlFlagOn(map[string]any{"cloudsql_vector": "off"}, "cloudsql_vector"))
+}

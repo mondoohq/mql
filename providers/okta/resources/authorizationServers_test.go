@@ -10,6 +10,7 @@ import (
 	"github.com/okta/okta-sdk-golang/v6/okta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -83,4 +84,14 @@ func TestResourceSetDescriptionIsTypedNotAdditional(t *testing.T) {
 		[]byte(`{"orn":"orn:okta:workflow:x:contained","description":"carved out"}`), res))
 	assert.Equal(t, "carved out", oktaStrFrom(res.AdditionalProperties["description"]),
 		"this one is untyped, so it only arrives via AdditionalProperties")
+}
+
+func TestFindAuthorizationServerKey(t *testing.T) {
+	active := &mqlOktaAuthorizationServerKey{Kid: plugin.TValue[string]{Data: "active"}}
+	next := &mqlOktaAuthorizationServerKey{Kid: plugin.TValue[string]{Data: "next"}}
+	keys := []any{next, active}
+
+	assert.Same(t, active, findAuthorizationServerKey(keys, "active"))
+	assert.Nil(t, findAuthorizationServerKey(keys, "expired"))
+	assert.Nil(t, findAuthorizationServerKey(nil, "active"))
 }

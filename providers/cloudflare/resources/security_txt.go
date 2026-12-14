@@ -3,7 +3,9 @@
 package resources
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -20,17 +22,18 @@ func (c *mqlCloudflareZone) securityTxt() (*mqlCloudflareZoneSecurityTxt, error)
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
 	var env struct {
-		Result struct {
-			Enabled            bool       `json:"enabled"`
-			Contact            []string   `json:"contact"`
-			Expires            *time.Time `json:"expires"`
-			Encryption         []string   `json:"encryption"`
-			Acknowledgments    []string   `json:"acknowledgments"`
-			Canonical          []string   `json:"canonical"`
-			Policy             []string   `json:"policy"`
-			Hiring             []string   `json:"hiring"`
-			PreferredLanguages string     `json:"preferred_languages"`
-		} `json:"result"`
+		Result json.RawMessage `json:"result"`
+	}
+	var txt struct {
+		Enabled            bool       `json:"enabled"`
+		Contact            []string   `json:"contact"`
+		Expires            *time.Time `json:"expires"`
+		Encryption         []string   `json:"encryption"`
+		Acknowledgments    []string   `json:"acknowledgments"`
+		Canonical          []string   `json:"canonical"`
+		Policy             []string   `json:"policy"`
+		Hiring             []string   `json:"hiring"`
+		PreferredLanguages string     `json:"preferred_languages"`
 	}
 	uri := fmt.Sprintf("zones/%s/security-center/securitytxt", c.Id.Data)
 	if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
@@ -41,7 +44,14 @@ func (c *mqlCloudflareZone) securityTxt() (*mqlCloudflareZoneSecurityTxt, error)
 		return nil, err
 	}
 
-	txt := env.Result
+	// A zone that has never configured security.txt answers with
+	// `"result": ""` instead of an object; it publishes nothing, the same as
+	// `{"enabled": false}`.
+	if r := bytes.TrimSpace(env.Result); len(r) > 0 && !bytes.Equal(r, []byte(`""`)) && !bytes.Equal(r, []byte("null")) {
+		if err := json.Unmarshal(r, &txt); err != nil {
+			return nil, err
+		}
+	}
 	res, err := CreateResource(c.MqlRuntime, "cloudflare.zone.securityTxt", map[string]*llx.RawData{
 		"__id":               llx.StringData("cloudflare.zone.securityTxt@" + c.Id.Data),
 		"enabled":            llx.BoolData(txt.Enabled),

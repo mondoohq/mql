@@ -16,10 +16,12 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOpcua          string = "opcua"
-	ResourceOpcuaServer    string = "opcua.server"
-	ResourceOpcuaNamespace string = "opcua.namespace"
-	ResourceOpcuaNode      string = "opcua.node"
+	ResourceOpcua                        string = "opcua"
+	ResourceOpcuaEndpoint                string = "opcua.endpoint"
+	ResourceOpcuaEndpointUserTokenPolicy string = "opcua.endpoint.userTokenPolicy"
+	ResourceOpcuaServer                  string = "opcua.server"
+	ResourceOpcuaNamespace               string = "opcua.namespace"
+	ResourceOpcuaNode                    string = "opcua.node"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -29,6 +31,14 @@ func init() {
 		"opcua": {
 			// to override args, implement: initOpcua(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpcua,
+		},
+		"opcua.endpoint": {
+			// to override args, implement: initOpcuaEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpcuaEndpoint,
+		},
+		"opcua.endpoint.userTokenPolicy": {
+			// to override args, implement: initOpcuaEndpointUserTokenPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpcuaEndpointUserTokenPolicy,
 		},
 		"opcua.server": {
 			Init:   initOpcuaServer,
@@ -122,6 +132,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"opcua.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpcua).GetNodes()).ToDataRes(types.Array(types.Resource("opcua.node")))
 	},
+	"opcua.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcua).GetEndpoints()).ToDataRes(types.Array(types.Resource("opcua.endpoint")))
+	},
+	"opcua.endpoint.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetUrl()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.securityPolicyUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetSecurityPolicyUri()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.securityMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetSecurityMode()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.securityLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetSecurityLevel()).ToDataRes(types.Int)
+	},
+	"opcua.endpoint.transportProfileUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetTransportProfileUri()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"opcua.endpoint.userTokenPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpoint).GetUserTokenPolicies()).ToDataRes(types.Array(types.Resource("opcua.endpoint.userTokenPolicy")))
+	},
+	"opcua.endpoint.userTokenPolicy.policyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpointUserTokenPolicy).GetPolicyId()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.userTokenPolicy.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpointUserTokenPolicy).GetTokenType()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.userTokenPolicy.issuedTokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpointUserTokenPolicy).GetIssuedTokenType()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.userTokenPolicy.issuerEndpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpointUserTokenPolicy).GetIssuerEndpointUrl()).ToDataRes(types.String)
+	},
+	"opcua.endpoint.userTokenPolicy.securityPolicyUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpcuaEndpointUserTokenPolicy).GetSecurityPolicyUri()).ToDataRes(types.String)
+	},
 	"opcua.server.node": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpcuaServer).GetNode()).ToDataRes(types.Resource("opcua.node"))
 	},
@@ -211,6 +260,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opcua.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpcua).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcua).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"opcua.endpoint.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.securityPolicyUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).SecurityPolicyUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.securityMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).SecurityMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.securityLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).SecurityLevel, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.transportProfileUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).TransportProfileUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpoint).UserTokenPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.policyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).PolicyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.issuedTokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).IssuedTokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.issuerEndpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).IssuerEndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opcua.endpoint.userTokenPolicy.securityPolicyUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpcuaEndpointUserTokenPolicy).SecurityPolicyUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"opcua.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -341,6 +450,7 @@ type mqlOpcua struct {
 	Namespaces plugin.TValue[[]any]
 	Root       plugin.TValue[*mqlOpcuaNode]
 	Nodes      plugin.TValue[[]any]
+	Endpoints  plugin.TValue[[]any]
 }
 
 // createOpcua creates a new instance of this resource
@@ -426,6 +536,184 @@ func (c *mqlOpcua) GetNodes() *plugin.TValue[[]any] {
 
 		return c.nodes()
 	})
+}
+
+func (c *mqlOpcua) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opcua", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
+// mqlOpcuaEndpoint for the opcua.endpoint resource
+type mqlOpcuaEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpcuaEndpointInternal
+	Url                 plugin.TValue[string]
+	SecurityPolicyUri   plugin.TValue[string]
+	SecurityMode        plugin.TValue[string]
+	SecurityLevel       plugin.TValue[int64]
+	TransportProfileUri plugin.TValue[string]
+	Certificate         plugin.TValue[plugin.Resource]
+	UserTokenPolicies   plugin.TValue[[]any]
+}
+
+// createOpcuaEndpoint creates a new instance of this resource
+func createOpcuaEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpcuaEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("opcua.endpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpcuaEndpoint) MqlName() string {
+	return "opcua.endpoint"
+}
+
+func (c *mqlOpcuaEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpcuaEndpoint) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlOpcuaEndpoint) GetSecurityPolicyUri() *plugin.TValue[string] {
+	return &c.SecurityPolicyUri
+}
+
+func (c *mqlOpcuaEndpoint) GetSecurityMode() *plugin.TValue[string] {
+	return &c.SecurityMode
+}
+
+func (c *mqlOpcuaEndpoint) GetSecurityLevel() *plugin.TValue[int64] {
+	return &c.SecurityLevel
+}
+
+func (c *mqlOpcuaEndpoint) GetTransportProfileUri() *plugin.TValue[string] {
+	return &c.TransportProfileUri
+}
+
+func (c *mqlOpcuaEndpoint) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opcua.endpoint", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlOpcuaEndpoint) GetUserTokenPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserTokenPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opcua.endpoint", c.__id, "userTokenPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userTokenPolicies()
+	})
+}
+
+// mqlOpcuaEndpointUserTokenPolicy for the opcua.endpoint.userTokenPolicy resource
+type mqlOpcuaEndpointUserTokenPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpcuaEndpointUserTokenPolicyInternal it will be used here
+	PolicyId          plugin.TValue[string]
+	TokenType         plugin.TValue[string]
+	IssuedTokenType   plugin.TValue[string]
+	IssuerEndpointUrl plugin.TValue[string]
+	SecurityPolicyUri plugin.TValue[string]
+}
+
+// createOpcuaEndpointUserTokenPolicy creates a new instance of this resource
+func createOpcuaEndpointUserTokenPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpcuaEndpointUserTokenPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("opcua.endpoint.userTokenPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) MqlName() string {
+	return "opcua.endpoint.userTokenPolicy"
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) GetPolicyId() *plugin.TValue[string] {
+	return &c.PolicyId
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) GetIssuedTokenType() *plugin.TValue[string] {
+	return &c.IssuedTokenType
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) GetIssuerEndpointUrl() *plugin.TValue[string] {
+	return &c.IssuerEndpointUrl
+}
+
+func (c *mqlOpcuaEndpointUserTokenPolicy) GetSecurityPolicyUri() *plugin.TValue[string] {
+	return &c.SecurityPolicyUri
 }
 
 // mqlOpcuaServer for the opcua.server resource

@@ -143,6 +143,13 @@ func (a *mqlAwsEcs) getECSClusters(conn *connection.AwsConnection) []*jobpool.Jo
 					if err != nil {
 						return nil, err
 					}
+					// The cluster init reads the tags with the cluster, so
+					// the tag filters cost no extra call.
+					if conn.Filters.General.HasTags() &&
+						conn.Filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(mqlCluster.(*mqlAwsEcsCluster).Tags.Data)) {
+						log.Debug().Str("cluster", clusterArn).Msg("excluding ecs cluster due to tag filters")
+						continue
+					}
 					res = append(res, mqlCluster)
 				}
 			}
@@ -156,6 +163,12 @@ func (a *mqlAwsEcs) getECSClusters(conn *connection.AwsConnection) []*jobpool.Jo
 func initAwsEcsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsCluster); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	if args["arn"] == nil {
@@ -478,50 +491,10 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		containerInstancesDetail, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{Cluster: &clustera, ContainerInstances: batch, Include: []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags}})
 		if err == nil {
 			for _, ci := range containerInstancesDetail.ContainerInstances {
-				versionInfo, err := convert.JsonToDict(ci.VersionInfo)
+				args, err := ecsContainerInstanceArgs(a.MqlRuntime, ci, region, conn.AccountId())
 				if err != nil {
 					return nil, err
 				}
-				attributes, err := convert.JsonToDictSlice(ci.Attributes)
-				if err != nil {
-					return nil, err
-				}
-				healthStatus := ""
-				if ci.HealthStatus != nil {
-					healthStatus = string(ci.HealthStatus.OverallStatus)
-				}
-				// container instance assets
-				args := map[string]*llx.RawData{
-					"arn":               llx.StringData(convert.ToValue(ci.ContainerInstanceArn)),
-					"agentConnected":    llx.BoolData(ci.AgentConnected),
-					"id":                llx.StringData(convert.ToValue(ci.Ec2InstanceId)),
-					"capacityProvider":  llx.StringData(convert.ToValue(ci.CapacityProviderName)),
-					"region":            llx.StringData(region),
-					"status":            llx.StringData(convert.ToValue(ci.Status)),
-					"statusReason":      llx.StringData(convert.ToValue(ci.StatusReason)),
-					"healthStatus":      llx.StringData(healthStatus),
-					"runningTasksCount": llx.IntData(int64(ci.RunningTasksCount)),
-					"pendingTasksCount": llx.IntData(int64(ci.PendingTasksCount)),
-					"registeredAt":      llx.TimeDataPtr(ci.RegisteredAt),
-					"versionInfo":       llx.DictData(versionInfo),
-					"attributes":        llx.ArrayData(attributes, types.Dict),
-					"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
-					"version":           llx.IntData(ci.Version),
-					"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
-				}
-				if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
-					mqlInstanceResource, err := CreateResource(a.MqlRuntime, "aws.ec2.instance",
-						map[string]*llx.RawData{
-							"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, region, conn.AccountId(), convert.ToValue(ci.Ec2InstanceId))),
-						})
-					if err == nil && mqlInstanceResource != nil {
-						mqlInstance := mqlInstanceResource.(*mqlAwsEc2Instance)
-						args["ec2Instance"] = llx.ResourceData(mqlInstance, mqlInstance.MqlName())
-					}
-				} else {
-					args["ec2Instance"] = llx.NilData
-				}
-
 				mqlEcsInstance, err := CreateResource(a.MqlRuntime, "aws.ecs.instance", args)
 				if err != nil {
 					return nil, err
@@ -533,6 +506,163 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// ecsContainerInstanceArgs builds the resource args for one container instance
+// returned by DescribeContainerInstances (called with Include: TAGS). Every
+// field of aws.ecs.instance that is not computed is set here, so the cluster
+// listing and initAwsEcsInstance create the same resource.
+func ecsContainerInstanceArgs(runtime *plugin.Runtime, ci ecstypes.ContainerInstance, region, accountId string) (map[string]*llx.RawData, error) {
+	versionInfo, err := convert.JsonToDict(ci.VersionInfo)
+	if err != nil {
+		return nil, err
+	}
+	attributes, err := convert.JsonToDictSlice(ci.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	healthStatus := ""
+	if ci.HealthStatus != nil {
+		healthStatus = string(ci.HealthStatus.OverallStatus)
+	}
+	args := map[string]*llx.RawData{
+		"arn":               llx.StringData(convert.ToValue(ci.ContainerInstanceArn)),
+		"agentConnected":    llx.BoolData(ci.AgentConnected),
+		"id":                llx.StringData(convert.ToValue(ci.Ec2InstanceId)),
+		"capacityProvider":  llx.StringData(convert.ToValue(ci.CapacityProviderName)),
+		"region":            llx.StringData(region),
+		"status":            llx.StringData(convert.ToValue(ci.Status)),
+		"statusReason":      llx.StringData(convert.ToValue(ci.StatusReason)),
+		"healthStatus":      llx.StringData(healthStatus),
+		"runningTasksCount": llx.IntData(int64(ci.RunningTasksCount)),
+		"pendingTasksCount": llx.IntData(int64(ci.PendingTasksCount)),
+		"registeredAt":      llx.TimeDataPtr(ci.RegisteredAt),
+		"versionInfo":       llx.DictData(versionInfo),
+		"attributes":        llx.ArrayData(attributes, types.Dict),
+		"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
+		"version":           llx.IntData(ci.Version),
+		"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
+		"ec2Instance":       llx.NilData,
+	}
+	if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
+		mqlInstanceResource, err := CreateResource(runtime, "aws.ec2.instance",
+			map[string]*llx.RawData{
+				"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, region, accountId, convert.ToValue(ci.Ec2InstanceId))),
+			})
+		if err == nil && mqlInstanceResource != nil {
+			mqlInstance := mqlInstanceResource.(*mqlAwsEc2Instance)
+			args["ec2Instance"] = llx.ResourceData(mqlInstance, mqlInstance.MqlName())
+		}
+	}
+	return args, nil
+}
+
+// ecsContainerInstanceCluster returns the cluster name embedded in a container
+// instance ARN in the long format
+// (arn:aws:ecs:<region>:<account>:container-instance/<cluster>/<id>), or ""
+// for the old format (container-instance/<id>), which does not name it.
+func ecsContainerInstanceCluster(parsed arn.ARN) string {
+	parts := strings.Split(parsed.Resource, "/")
+	if len(parts) == 3 && parts[0] == "container-instance" {
+		return parts[1]
+	}
+	return ""
+}
+
+// initAwsEcsInstance resolves aws.ecs.instance from its ARN, or from the
+// scanned asset's ARN when the asset is a discovered ECS container instance.
+// Without it, aws.ecs.instance created without args was an empty resource:
+// every field was unset, so each query against it (for example
+// aws.ecs.instance.tags on any AWS asset) returned no data and no error.
+func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsInstance); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch ecs container instance")
+	}
+	a, ok := args["arn"].Value.(string)
+	if !ok || a == "" {
+		return nil, nil, errors.New("arn required to fetch ecs container instance")
+	}
+	parsedARN, err := validateAndParseARN(a, "ecs")
+	if err != nil {
+		return nil, nil, err
+	}
+	region := parsedARN.Region
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Ecs(region)
+	ctx := context.Background()
+
+	clusters := []string{}
+	searching := false
+	if c := ecsContainerInstanceCluster(*parsedARN); c != "" {
+		clusters = append(clusters, c)
+	} else {
+		// old-format ARNs do not name the cluster; look in each one
+		searching = true
+		paginator := ecsservice.NewListClustersPaginator(svc, &ecsservice.ListClustersInput{})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			clusters = append(clusters, page.ClusterArns...)
+		}
+	}
+
+	ci, err := findEcsContainerInstance(ctx, svc, clusters, a, searching)
+	if err != nil {
+		return nil, nil, err
+	}
+	instArgs, err := ecsContainerInstanceArgs(runtime, *ci, region, parsedARN.AccountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return instArgs, nil, nil
+}
+
+type ecsContainerInstanceDescriber interface {
+	DescribeContainerInstances(ctx context.Context, params *ecsservice.DescribeContainerInstancesInput, optFns ...func(*ecsservice.Options)) (*ecsservice.DescribeContainerInstancesOutput, error)
+}
+
+// findEcsContainerInstance describes the container instance in each cluster
+// until one has it. When searching every cluster of the region (an old-format
+// ARN names none), a cluster that fails is skipped so the instance can still be
+// found in a later one; the error is returned only if no cluster had it.
+func findEcsContainerInstance(ctx context.Context, svc ecsContainerInstanceDescriber, clusters []string, arn string, searching bool) (*ecstypes.ContainerInstance, error) {
+	var firstErr error
+	for i := range clusters {
+		out, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{
+			Cluster:            &clusters[i],
+			ContainerInstances: []string{arn},
+			Include:            []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags},
+		})
+		if err != nil {
+			if !searching {
+				return nil, err
+			}
+			log.Warn().Err(err).Str("cluster", clusters[i]).Msg("skipping cluster while looking up an ecs container instance")
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if len(out.ContainerInstances) == 1 {
+			return &out.ContainerInstances[0], nil
+		}
+	}
+	if firstErr != nil {
+		return nil, errors.Wrapf(firstErr, "ecs container instance %q not found in the clusters that could be read", arn)
+	}
+	return nil, errors.Newf("ecs container instance %q not found", arn)
 }
 
 func (s *mqlAwsEcsInstance) id() (string, error) {
@@ -651,6 +781,17 @@ func initAwsEcsTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		args["ephemeralStorageSizeInGiB"] = llx.IntData(int64(t.EphemeralStorage.SizeInGiB))
 	default:
 		args["ephemeralStorageSizeInGiB"] = llx.NilData
+	}
+
+	args["isolationMode"] = llx.NilData
+	args["attestationPolicyStatus"] = llx.NilData
+	if te := t.TrustedExecutionSummary; te != nil {
+		if te.IsolationMode != "" {
+			args["isolationMode"] = llx.StringData(string(te.IsolationMode))
+		}
+		if te.AttestationPolicyStatus != "" {
+			args["attestationPolicyStatus"] = llx.StringData(string(te.AttestationPolicyStatus))
+		}
 	}
 
 	res, err := CreateResource(runtime, "aws.ecs.task", args)
@@ -799,6 +940,62 @@ func (t *mqlAwsEcsTask) containers() ([]any, error) {
 		containers = append(containers, mqlContainer)
 	}
 	return containers, nil
+}
+
+// initAwsEcsContainer resolves a container from its ARN, or from the scanned
+// asset's ARN on an aws-ecs-container asset. A container ARN
+// (arn:aws:ecs:<region>:<account>:container/<cluster>/<task-id>/<container-id>)
+// names its task, so only that task is described.
+func initAwsEcsContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsContainer); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch ecs container")
+	}
+	containerArn, ok := args["arn"].Value.(string)
+	if !ok || containerArn == "" {
+		return nil, nil, errors.New("arn required to fetch ecs container")
+	}
+
+	taskArn, err := ecsContainerTaskArn(containerArn)
+	if err != nil {
+		return nil, nil, err
+	}
+	task, err := NewResource(runtime, "aws.ecs.task", map[string]*llx.RawData{"arn": llx.StringData(taskArn)})
+	if err != nil {
+		return nil, nil, err
+	}
+	containers := task.(*mqlAwsEcsTask).GetContainers()
+	if containers.Error != nil {
+		return nil, nil, containers.Error
+	}
+	for _, c := range containers.Data {
+		if container := c.(*mqlAwsEcsContainer); container.Arn.Data == containerArn {
+			return args, container, nil
+		}
+	}
+	return nil, nil, errors.Newf("ecs container %q not found", containerArn)
+}
+
+// ecsContainerTaskArn is the ARN of the task a container runs in. Only the
+// current ARN format, which carries the cluster, names the task.
+func ecsContainerTaskArn(containerArn string) (string, error) {
+	parsed, err := validateAndParseARN(containerArn, "ecs")
+	if err != nil {
+		return "", err
+	}
+	parts := strings.Split(parsed.Resource, "/")
+	if len(parts) != 4 || parts[0] != "container" {
+		return "", errors.Newf("ecs container arn %q does not name its cluster and task", containerArn)
+	}
+	parsed.Resource = "task/" + parts[1] + "/" + parts[2]
+	return parsed.String(), nil
 }
 
 type mqlAwsEcsContainerInternal struct {
@@ -1895,6 +2092,17 @@ func (a *mqlAwsEcsTaskDefinition) enableFaultInjection() (bool, error) {
 	return convert.ToValue(a.cachedTD.EnableFaultInjection), nil
 }
 
+func (a *mqlAwsEcsTaskDefinition) isolationMode() (string, error) {
+	if err := a.fetchDetail(); err != nil {
+		return "", err
+	}
+	if a.cachedTD == nil || a.cachedTD.TrustedExecutionConfiguration == nil || a.cachedTD.TrustedExecutionConfiguration.IsolationMode == "" {
+		a.IsolationMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(a.cachedTD.TrustedExecutionConfiguration.IsolationMode), nil
+}
+
 func (a *mqlAwsEcsTaskDefinition) cpu() (string, error) {
 	if err := a.fetchDetail(); err != nil {
 		return "", err
@@ -1914,6 +2122,28 @@ func (a *mqlAwsEcsTaskDefinition) registeredAt() (*time.Time, error) {
 		return nil, err
 	}
 	return a.RegisteredAt.Data, nil
+}
+
+func (a *mqlAwsEcsTaskDefinition) deregisteredAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeregisteredAt == nil {
+		a.DeregisteredAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeregisteredAt, nil
+}
+
+func (a *mqlAwsEcsTaskDefinition) deleteRequestedAt() (*time.Time, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	if a.cachedTD == nil || a.cachedTD.DeleteRequestedAt == nil {
+		a.DeleteRequestedAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return a.cachedTD.DeleteRequestedAt, nil
 }
 
 func (a *mqlAwsEcsTaskDefinition) tags() (map[string]any, error) {
@@ -3159,4 +3389,38 @@ func ecsIamRoleRef(runtime *plugin.Runtime, arnPtr *string, field *plugin.TValue
 type mqlAwsEcsTaskSetInternal struct {
 	cacheClusterArn string
 	cacheServiceArn string
+}
+
+func (a *mqlAwsEcsCluster) associatedCapacityProviders() ([]any, error) {
+	res := []any{}
+	names := a.CapacityProviders.Data
+	if len(names) == 0 {
+		return res, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsEcs, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	all := obj.(*mqlAwsEcs).GetCapacityProviders()
+	if all.Error != nil {
+		return nil, all.Error
+	}
+	byName := map[string]*mqlAwsEcsCapacityProvider{}
+	for _, raw := range all.Data {
+		cp, ok := raw.(*mqlAwsEcsCapacityProvider)
+		if ok && cp.Region.Data == a.Region.Data {
+			byName[cp.Name.Data] = cp
+		}
+	}
+	for _, n := range names {
+		name, _ := n.(string)
+		cp, ok := byName[name]
+		if !ok {
+			log.Debug().Str("cluster", a.Arn.Data).Str("capacityProvider", name).
+				Msg("capacity provider associated with the cluster is not in the capacity provider list, skipping it")
+			continue
+		}
+		res = append(res, cp)
+	}
+	return res, nil
 }

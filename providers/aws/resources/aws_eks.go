@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (a *mqlAwsEks) id() (string, error) {
@@ -541,6 +542,13 @@ func (a *mqlAwsEksCluster) health() (map[string]any, error) {
 
 func (a *mqlAwsEksCluster) certificateAuthority() (string, error) {
 	return "", a.fetchDetail()
+}
+
+func (a *mqlAwsEksCluster) caCertificates() ([]any, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	return encodedCertificates(a.MqlRuntime, a.CertificateAuthority.Data)
 }
 
 func (a *mqlAwsEksCluster) activeCertificateAuthorityId() (string, error) {
@@ -1395,7 +1403,7 @@ func (a *mqlAwsEksAccessEntry) accessPolicies() ([]any, error) {
 					"__id":         llx.StringData(fmt.Sprintf("aws.eks.accessPolicy/%s/%s/%s/%s", a.region, a.clusterName, a.PrincipalArn.Data, convert.ToValue(policy.PolicyArn))),
 					"policyArn":    llx.StringDataPtr(policy.PolicyArn),
 					"scopeType":    llx.StringData(scopeType),
-					"namespaces":   llx.ArrayData(namespaces, "\x02"),
+					"namespaces":   llx.ArrayData(namespaces, types.String),
 					"associatedAt": llx.TimeDataPtr(policy.AssociatedAt),
 					"modifiedAt":   llx.TimeDataPtr(policy.ModifiedAt),
 					"clusterName":  llx.StringData(a.clusterName),
@@ -1729,6 +1737,56 @@ func (a *mqlAwsEksPodIdentityAssociation) ownerArn() (string, error) {
 		return "", err
 	}
 	return convert.ToValue(assoc.OwnerArn), nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityEnabled() (bool, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	if assoc.WorkloadIdentityConfig == nil || assoc.WorkloadIdentityConfig.Enabled == nil {
+		a.WorkloadIdentityEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *assoc.WorkloadIdentityConfig.Enabled, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityProvider() (*mqlAwsIamWorkloadIdentityProvider, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var providerArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		providerArn = assoc.WorkloadIdentityConfig.ProviderArn
+	}
+	res, err := workloadIdentityProviderByArn(a.MqlRuntime, providerArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		templateArn = assoc.WorkloadIdentityConfig.TemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 // OIDC Identity Provider Configs
@@ -2154,8 +2212,8 @@ func (a *mqlAwsEksCluster) availableAddonVersions() ([]any, error) {
 						"__id":                   llx.StringData(fmt.Sprintf("aws.eks.addonVersion/%s/%s/%s", regionVal, addonName, version)),
 						"addonName":              llx.StringData(addonName),
 						"addonVersion":           llx.StringData(version),
-						"architectures":          llx.ArrayData(archs, "\x02"),
-						"computeTypes":           llx.ArrayData(computeTypes, "\x02"),
+						"architectures":          llx.ArrayData(archs, types.String),
+						"computeTypes":           llx.ArrayData(computeTypes, types.String),
 						"requiresConfiguration":  llx.BoolData(versionInfo.RequiresConfiguration),
 						"requiresIamPermissions": llx.BoolData(versionInfo.RequiresIamPermissions),
 					})

@@ -1,0 +1,29 @@
+# Measured: /proc/self/mountinfo of a privileged debian:12 container on Docker
+# Desktop 29.10.1, 2026-12-07 (overlay options and the container id shortened).
+# It has a tmpfs on /mnt/scratch and on "/mnt/sp ace", sshfs mounts of
+# localhost on /mnt/remote and "/mnt/remote sp", an NFSv3 mount on /mnt/nfs,
+# and on /mnt/over an NFSv3 mount hidden by a tmpfs mounted on top of it.
+# The mount points with a space are escaped as \040, as the kernel writes them.
+[files."/proc/self/mountinfo"]
+content = '''
+339 239 0:96 / / rw,relatime - overlay overlay rw,lowerdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/7543/fs,nouserxattr
+341 339 0:134 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+342 339 0:135 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755
+343 342 0:136 / /dev/pts rw,nosuid,noexec,relatime - devpts devpts rw,gid=5,mode=620,ptmxmode=666
+344 339 0:137 / /sys rw,nosuid,nodev,noexec,relatime - sysfs sysfs rw
+345 344 0:41 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - cgroup2 cgroup rw
+346 342 0:132 / /dev/mqueue rw,nosuid,nodev,noexec,relatime - mqueue mqueue rw
+347 342 0:138 / /dev/shm rw,nosuid,nodev,noexec,relatime - tmpfs shm rw,size=65536k
+348 339 254:1 /docker/containers/de90892fff12/hostname /etc/hostname rw,relatime - ext4 /dev/vda1 rw,discard,noauto_da_alloc
+349 339 254:1 /docker/containers/de90892fff12/hosts /etc/hosts rw,relatime - ext4 /dev/vda1 rw,discard,noauto_da_alloc
+350 339 254:1 /docker/containers/de90892fff12/resolv.conf /etc/resolv.conf rw,relatime - ext4 /dev/vda1 rw,discard,noauto_da_alloc
+224 339 0:114 / /mnt/remote rw,nosuid,nodev,relatime - fuse.sshfs root@localhost:/srv/remote rw,user_id=0,group_id=0,allow_other
+227 339 0:115 / /mnt/scratch rw,relatime - tmpfs tmpfs rw
+238 341 0:116 / /proc/fs/nfsd rw,relatime - nfsd nfsd rw
+279 339 0:155 / /srv/nfsexport rw,relatime - tmpfs tmpfs rw
+247 339 0:133 / /mnt/nfs rw,relatime - nfs 127.0.0.1:/srv/nfsexport rw,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,nolock,fatal_neterrors=ENETDOWN:ENETUNREACH,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=127.0.0.1,mountvers=3,mountport=42897,mountproto=udp,local_lock=all,addr=127.0.0.1
+240 339 0:119 / /mnt/sp\040ace rw,relatime - tmpfs g05sp rw
+241 339 0:133 / /mnt/over rw,relatime - nfs 127.0.0.1:/srv/nfsexport rw,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,nolock,fatal_neterrors=ENETDOWN:ENETUNREACH,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=127.0.0.1,mountvers=3,mountport=42897,mountproto=udp,local_lock=all,addr=127.0.0.1
+245 241 0:131 / /mnt/over rw,relatime - tmpfs g05over rw
+242 339 0:139 / /mnt/remote\040sp rw,nosuid,nodev,relatime - fuse.sshfs root@localhost:/srv/remote rw,user_id=0,group_id=0,allow_other
+'''

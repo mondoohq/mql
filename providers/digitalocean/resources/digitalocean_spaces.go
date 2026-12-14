@@ -146,6 +146,10 @@ func (r *mqlDigitalocean) spacesBuckets() ([]any, error) {
 // returns only that region's buckets), so the refs are disjoint.
 func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []string) ([]bucketRef, error) {
 	ctx := context.Background()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 	var (
 		mu   sync.Mutex
 		refs []bucketRef
@@ -155,7 +159,7 @@ func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []str
 		// Filtering here rather than per bucket skips the ListBuckets call for
 		// regions nothing can match. Buckets carry no tags, so an include-tag
 		// filter rules out every region.
-		if skipSpacesBucket(conn.Filters.General, region) {
+		if filter.skipSpacesBucketRegion(region) {
 			continue
 		}
 		jobs = append(jobs, jobpool.NewJob(func() (jobpool.JobResult, error) {
@@ -169,6 +173,11 @@ func listSpacesBucketRefs(conn *connection.DigitaloceanConnection, regions []str
 			}
 			local := make([]bucketRef, 0, len(out.Buckets))
 			for _, b := range out.Buckets {
+				// Spaces buckets report no project, so they are matched on
+				// their URN in the project assignments, one bucket at a time.
+				if filter.skipSpacesBucket(aws.ToString(b.Name)) {
+					continue
+				}
 				local = append(local, bucketRef{region: region, client: client, b: b})
 			}
 			mu.Lock()
@@ -564,4 +573,64 @@ func isAccessDenied(err error) bool {
 		return ae.ErrorCode() == "AccessDenied"
 	}
 	return strings.Contains(err.Error(), "AccessDenied")
+}
+
+// spacesBucketHost is the virtual-host name Spaces serves a bucket under,
+// "<name>.<region>.digitaloceanspaces.com". Empty when the name or the region
+// is unknown.
+func spacesBucketHost(name, region string) string {
+	if name == "" || region == "" {
+		return ""
+	}
+	return name + "." + region + ".digitaloceanspaces.com"
+}
+
+// cdnOriginIsBucket reports whether a CDN origin names the bucket's Spaces
+// host. The API reports the origin as a bare hostname; a scheme, a trailing
+// slash or a trailing dot is tolerated, and the comparison ignores case as DNS
+// does.
+func cdnOriginIsBucket(origin, name, region string) bool {
+	host := spacesBucketHost(name, region)
+	if host == "" {
+		return false
+	}
+	o := strings.TrimSpace(origin)
+	if i := strings.Index(o, "://"); i >= 0 {
+		o = o[i+3:]
+	}
+	o = strings.TrimRight(o, "/.")
+	return strings.EqualFold(o, host)
+}
+
+func (r *mqlDigitaloceanSpacesBucket) endpoint() (string, error) {
+	host := spacesBucketHost(r.Name.Data, r.Region.Data)
+	if host == "" {
+		r.Endpoint.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return "https://" + host, nil
+}
+
+// cdnEndpoints lists the CDN endpoints whose origin is this bucket, read from
+// the account's cached CDN listing.
+func (r *mqlDigitaloceanSpacesBucket) cdnEndpoints() ([]any, error) {
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	cdns := parent.GetCdnEndpoints()
+	if cdns.Error != nil {
+		return nil, cdns.Error
+	}
+	out := []any{}
+	for _, c := range cdns.Data {
+		cdn, ok := c.(*mqlDigitaloceanCdn)
+		if !ok {
+			continue
+		}
+		if cdnOriginIsBucket(cdn.Origin.Data, r.Name.Data, r.Region.Data) {
+			out = append(out, cdn)
+		}
+	}
+	return out, nil
 }

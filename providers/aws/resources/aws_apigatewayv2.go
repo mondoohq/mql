@@ -575,6 +575,18 @@ func newMqlAwsApigatewayv2DomainName(runtime *plugin.Runtime, region string, dn 
 	if arn == "" {
 		arn = fmt.Sprintf("%s/domainNames/%s", region, domain)
 	}
+	mqlConfigs := make([]any, 0, len(dn.DomainNameConfigurations))
+	for i, c := range dn.DomainNameConfigurations {
+		r, err := CreateResource(runtime, ResourceAwsApigatewayv2DomainNameConfiguration,
+			apigatewayv2DomainNameConfigurationArgs(arn, i, c))
+		if err != nil {
+			return nil, err
+		}
+		cfg := r.(*mqlAwsApigatewayv2DomainNameConfiguration)
+		cfg.cacheCertificateArn = c.CertificateArn
+		cfg.cacheOwnershipVerificationCertificateArn = c.OwnershipVerificationCertificateArn
+		mqlConfigs = append(mqlConfigs, cfg)
+	}
 	res, err := CreateResource(runtime, "aws.apigatewayv2.domainName", map[string]*llx.RawData{
 		"__id":                          llx.StringData(arn),
 		"domainName":                    llx.StringData(domain),
@@ -583,6 +595,7 @@ func newMqlAwsApigatewayv2DomainName(runtime *plugin.Runtime, region string, dn 
 		"routingMode":                   llx.StringData(string(dn.RoutingMode)),
 		"apiMappingSelectionExpression": llx.StringDataPtr(dn.ApiMappingSelectionExpression),
 		"domainNameConfigurations":      llx.ArrayData(configs, types.Dict),
+		"configurations":                llx.ArrayData(mqlConfigs, types.Resource(ResourceAwsApigatewayv2DomainNameConfiguration)),
 		"mutualTlsAuthentication":       llx.DictData(mtls),
 		"tags":                          llx.MapData(stringMapToAny(dn.Tags), types.String),
 	})
@@ -594,6 +607,38 @@ func newMqlAwsApigatewayv2DomainName(runtime *plugin.Runtime, region string, dn 
 
 func (a *mqlAwsApigatewayv2DomainName) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+type mqlAwsApigatewayv2DomainNameConfigurationInternal struct {
+	cacheCertificateArn                      *string
+	cacheOwnershipVerificationCertificateArn *string
+}
+
+// apigatewayv2DomainNameConfigurationArgs maps one endpoint configuration of
+// a custom domain name to the resource's fields. The API returns the
+// configurations of a domain name as an ordered list without a key of their
+// own, so the position in that list identifies a configuration.
+func apigatewayv2DomainNameConfigurationArgs(domainArn string, idx int, c apigwv2types.DomainNameConfiguration) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                    llx.StringData(fmt.Sprintf("%s/configurations/%d", domainArn, idx)),
+		"endpointType":            llx.StringData(string(c.EndpointType)),
+		"securityPolicy":          llx.StringData(string(c.SecurityPolicy)),
+		"certificateName":         llx.StringDataPtr(c.CertificateName),
+		"certificateUploadDate":   llx.TimeDataPtr(c.CertificateUploadDate),
+		"apiGatewayDomainName":    llx.StringDataPtr(c.ApiGatewayDomainName),
+		"hostedZoneId":            llx.StringDataPtr(c.HostedZoneId),
+		"ipAddressType":           llx.StringData(string(c.IpAddressType)),
+		"domainNameStatus":        llx.StringData(string(c.DomainNameStatus)),
+		"domainNameStatusMessage": llx.StringDataPtr(c.DomainNameStatusMessage),
+	}
+}
+
+func (a *mqlAwsApigatewayv2DomainNameConfiguration) certificate() (*mqlAwsAcmCertificate, error) {
+	return apigatewayAcmCertificate(a.MqlRuntime, a.cacheCertificateArn, &a.Certificate)
+}
+
+func (a *mqlAwsApigatewayv2DomainNameConfiguration) ownershipVerificationCertificate() (*mqlAwsAcmCertificate, error) {
+	return apigatewayAcmCertificate(a.MqlRuntime, a.cacheOwnershipVerificationCertificateArn, &a.OwnershipVerificationCertificate)
 }
 
 // isPublic reports whether the route can be invoked without authentication —

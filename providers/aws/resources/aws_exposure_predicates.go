@@ -109,29 +109,20 @@ func isAwsAccountId(s string) bool {
 
 // --- Egress exposure ---
 
-// allowsUnrestrictedEgress reports whether any egress rule permits outbound
-// traffic to the public internet (0.0.0.0/0 or ::/0, including via a managed
-// prefix list). Reuses includesPublicSource, where the rule's CIDRs are the
-// destination.
+// allowsUnrestrictedEgress reports whether the egress rules open some port to
+// the public internet: per protocol and port, the destination ranges of every
+// rule covering it, including the entries of managed prefix lists, taken
+// together, admit the internet (openPermissions).
 func (a *mqlAwsEc2Securitygroup) allowsUnrestrictedEgress() (bool, error) {
 	perms := a.GetIpPermissionsEgress()
 	if perms.Error != nil {
 		return false, perms.Error
 	}
-	for _, p := range perms.Data {
-		perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission)
-		if !ok {
-			continue
-		}
-		public := perm.GetIncludesPublicSource()
-		if public.Error != nil {
-			return false, public.Error
-		}
-		if public.Data {
-			return true, nil
-		}
+	open, err := openPermissions(ippermissions(perms.Data))
+	if err != nil {
+		return false, err
 	}
-	return false, nil
+	return len(open) > 0, nil
 }
 
 // --- Embedded-config exposure ---

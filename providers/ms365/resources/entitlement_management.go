@@ -49,6 +49,7 @@ type entitlementManagementData struct {
 
 type mqlMicrosoftIdentityAndAccessInternal struct {
 	entitlementManagement entitlementManagementData
+	lifecyclePriorities   lifecyclePriorityData
 }
 
 type mqlMicrosoftIdentityAndAccessAccessPackageInternal struct {

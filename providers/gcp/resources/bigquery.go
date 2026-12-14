@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/types"
 
 	"cloud.google.com/go/bigquery"
+	bqv2 "google.golang.org/api/bigquery/v2"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
@@ -226,6 +227,9 @@ type mqlGcpProjectBigqueryServiceDatasetInternal struct {
 	clientOnce      sync.Once
 	client          *bigquery.Client
 	clientErr       error
+	restOnce        sync.Once
+	rest            *bqv2.Service
+	restErr         error
 	cacheKmsKeyName string
 }
 
@@ -349,43 +353,11 @@ func (g *mqlGcpProjectBigqueryServiceTableBigLakeConfig) bucket() (*mqlGcpProjec
 // BigQuery reports the connection as projects/{p}/locations/{loc}/connections/{id},
 // matching the connection resource's own name.
 func (g *mqlGcpProjectBigqueryServiceTableBigLakeConfig) connection() (*mqlGcpProjectBigqueryServiceConnection, error) {
-	notFound := func() (*mqlGcpProjectBigqueryServiceConnection, error) {
+	if g.cacheConnectionId == "" || g.cacheProjectId == "" {
 		g.Connection.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	if g.cacheConnectionId == "" || g.cacheProjectId == "" {
-		return notFound()
-	}
-
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.bigqueryService", map[string]*llx.RawData{
-		"projectId": llx.StringData(g.cacheProjectId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	conns := obj.(*mqlGcpProjectBigqueryService).GetConnections()
-	if conns.Error != nil {
-		return nil, conns.Error
-	}
-	wantLocation, wantID, ok := bigqueryConnectionKey(g.cacheConnectionId)
-	if !ok {
-		return notFound()
-	}
-
-	for _, c := range conns.Data {
-		conn, ok := c.(*mqlGcpProjectBigqueryServiceConnection)
-		if !ok || conn.Name.Error != nil {
-			continue
-		}
-		gotLocation, gotID, ok := bigqueryConnectionKey(conn.Name.Data)
-		if !ok {
-			continue
-		}
-		if gotLocation == wantLocation && gotID == wantID {
-			return conn, nil
-		}
-	}
-	return notFound()
+	return bigqueryConnectionByName(g.MqlRuntime, &g.Connection, g.cacheProjectId, g.cacheConnectionId)
 }
 
 // bigqueryConnectionKey reduces the two spellings BigQuery uses for a
@@ -539,23 +511,6 @@ func (g *mqlGcpProjectBigqueryServiceTable) cloneBaseTable() (*mqlGcpProjectBigq
 		g.CloneBaseTable.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return t, nil
-}
-
-type mqlGcpProjectBigqueryServiceModelInternal struct {
-	cacheKmsKeyName string
-}
-
-func (g *mqlGcpProjectBigqueryServiceModel) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
-	if g.cacheKmsKeyName == "" {
-		g.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(g.MqlRuntime, "gcp.project.kmsService.keyring.cryptokey",
-		map[string]*llx.RawData{"resourcePath": llx.StringData(g.cacheKmsKeyName)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
 }
 
 func (g *mqlGcpProjectBigqueryServiceDataset) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -987,67 +942,6 @@ func (g *mqlGcpProjectBigqueryServiceTable) id() (string, error) {
 	return bigqueryTableId(projectId, datasetId, id), nil
 }
 
-func (g *mqlGcpProjectBigqueryServiceDataset) models() ([]any, error) {
-	bigquerySvc, err := g.getClient()
-	if err != nil {
-		return nil, err
-	}
-	ctx := context.Background()
-
-	if g.Id.Error != nil {
-		return nil, g.Id.Error
-	}
-	datasetID := g.Id.Data
-
-	dataset := bigquerySvc.Dataset(datasetID)
-	if dataset == nil {
-		return nil, errors.New("could not find dataset:" + datasetID)
-	}
-
-	it := dataset.Models(ctx)
-	res := []any{}
-	for {
-		model, err := it.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		metadata, err := model.Metadata(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		var kmsName string
-		if metadata.EncryptionConfig != nil {
-			kmsName = metadata.EncryptionConfig.KMSKeyName
-		}
-
-		mqlInstance, err := CreateResource(g.MqlRuntime, "gcp.project.bigqueryService.model", map[string]*llx.RawData{
-			"id":             llx.StringData(model.ModelID),
-			"datasetId":      llx.StringData(model.DatasetID),
-			"projectId":      llx.StringData(model.ProjectID),
-			"name":           llx.StringData(metadata.Name),
-			"description":    llx.StringData(metadata.Description),
-			"location":       llx.StringData(metadata.Location),
-			"labels":         llx.MapData(convert.MapToInterfaceMap(metadata.Labels), types.String),
-			"created":        llx.TimeData(metadata.CreationTime),
-			"modified":       llx.TimeData(metadata.LastModifiedTime),
-			"type":           llx.StringData(string(metadata.Type)),
-			"expirationTime": llx.TimeData(metadata.ExpirationTime),
-		})
-		if err != nil {
-			return nil, err
-		}
-		mqlInstance.(*mqlGcpProjectBigqueryServiceModel).cacheKmsKeyName = kmsName
-		res = append(res, mqlInstance)
-
-	}
-	return res, nil
-}
-
 func (g *mqlGcpProjectBigqueryServiceModel) id() (string, error) {
 	if g.ProjectId.Error != nil {
 		return "", g.ProjectId.Error
@@ -1063,59 +957,6 @@ func (g *mqlGcpProjectBigqueryServiceModel) id() (string, error) {
 	}
 	datasetId := g.DatasetId.Data
 	return fmt.Sprintf("gcp.project.bigqueryService.model/%s/%s/%s", projectId, datasetId, id), nil
-}
-
-func (g *mqlGcpProjectBigqueryServiceDataset) routines() ([]any, error) {
-	bigquerySvc, err := g.getClient()
-	if err != nil {
-		return nil, err
-	}
-	ctx := context.Background()
-
-	if g.Id.Error != nil {
-		return nil, g.Id.Error
-	}
-	datasetID := g.Id.Data
-
-	dataset := bigquerySvc.Dataset(datasetID)
-	if dataset == nil {
-		return nil, errors.New("could not find dataset:" + datasetID)
-	}
-
-	it := dataset.Routines(ctx)
-	res := []any{}
-	for {
-		routine, err := it.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		metadata, err := routine.Metadata(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		mqlInstance, err := CreateResource(g.MqlRuntime, "gcp.project.bigqueryService.routine", map[string]*llx.RawData{
-			"id":          llx.StringData(routine.RoutineID),
-			"datasetId":   llx.StringData(routine.DatasetID),
-			"projectId":   llx.StringData(routine.ProjectID),
-			"language":    llx.StringData(metadata.Language),
-			"description": llx.StringData(metadata.Description),
-			"created":     llx.TimeData(metadata.CreationTime),
-			"modified":    llx.TimeData(metadata.LastModifiedTime),
-			"type":        llx.StringData(string(metadata.Type)),
-			"body":        llx.StringData(metadata.Body),
-		})
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, mqlInstance)
-
-	}
-	return res, nil
 }
 
 func (g *mqlGcpProjectBigqueryServiceRoutine) id() (string, error) {

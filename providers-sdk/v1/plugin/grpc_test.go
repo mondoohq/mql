@@ -101,19 +101,25 @@ func TestRecoverPanic(t *testing.T) {
 		assert.NotContains(t, st.Message(), "goroutine") // stack trace stays in log, not on the wire
 	})
 
-	t.Run("recovers nil pointer panic", func(t *testing.T) {
+	// A runtime error, as a provider bug raises one. An index out of range is
+	// raised by the runtime's bounds check; a nil pointer dereference would go
+	// through a hardware fault and the OS exception handler, which on the
+	// Windows runners intermittently crashed the test binary ("unexpected
+	// return pc for sigtramp", "panic during panic") before recoverPanic ran.
+	t.Run("recovers runtime error panic", func(t *testing.T) {
 		var err error
 		func() {
 			defer recoverPanic("GetData", &err)
-			var s *string
-			_ = *s // nil pointer dereference
+			var s []string
+			i := len(t.Name()) // any index is out of range for an empty slice
+			_ = s[i]
 		}()
 
 		require.Error(t, err)
 		st, ok := status.FromError(err)
 		require.True(t, ok)
 		assert.Equal(t, codes.Internal, st.Code())
-		assert.Contains(t, st.Message(), "panic in provider GetData")
+		assert.Contains(t, st.Message(), "panic in provider GetData: runtime error: index out of range")
 	})
 
 	t.Run("no panic leaves error nil", func(t *testing.T) {

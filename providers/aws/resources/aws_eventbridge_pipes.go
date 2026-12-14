@@ -263,29 +263,30 @@ func pipeResolveArn(runtime *plugin.Runtime, arnVal string) (plugin.Resource, er
 	if arnVal == "" {
 		return nil, nil
 	}
+	svc := arnService(arnVal)
 	switch {
-	case strings.HasPrefix(arnVal, "arn:aws:sqs:"):
+	case svc == "sqs":
 		return NewResource(runtime, "aws.sqs.queue", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:sns:"):
+	case svc == "sns":
 		return NewResource(runtime, "aws.sns.topic", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:kinesis:"):
+	case svc == "kinesis":
 		return NewResource(runtime, "aws.kinesis.stream", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:firehose:"):
+	case svc == "firehose":
 		return NewResource(runtime, "aws.kinesis.firehoseDeliveryStream", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:dynamodb:") && strings.Contains(arnVal, ":table/"):
+	case svc == "dynamodb" && strings.Contains(arnVal, ":table/"):
 		// Both source (with /stream/) and target use the same table init.
 		return NewResource(runtime, "aws.dynamodb.table", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:mq:"):
+	case svc == "mq":
 		return NewResource(runtime, "aws.mq.broker", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:kafka:"):
+	case svc == "kafka":
 		return NewResource(runtime, "aws.msk.cluster", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:lambda:"):
+	case svc == "lambda":
 		return NewResource(runtime, "aws.lambda.function", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:states:"):
+	case svc == "states":
 		return NewResource(runtime, "aws.stepfunctions.stateMachine", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:logs:") && strings.Contains(arnVal, ":log-group:"):
+	case svc == "logs" && strings.Contains(arnVal, ":log-group:"):
 		return NewResource(runtime, "aws.cloudwatch.loggroup", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:events:") && strings.Contains(arnVal, ":event-bus/"):
+	case svc == "events" && strings.Contains(arnVal, ":event-bus/"):
 		// aws.eventbridge.eventBus has neither an id() method nor an init, so
 		// without an explicit "__id" every bus reached this way lands on the
 		// empty cache key and each pipe reports the first pipe's bus. The ARN is
@@ -295,18 +296,18 @@ func pipeResolveArn(runtime *plugin.Runtime, arnVal string) (plugin.Resource, er
 			"__id": llx.StringData(arnVal),
 			"arn":  llx.StringData(arnVal),
 		})
-	case strings.HasPrefix(arnVal, "arn:aws:batch:") && strings.Contains(arnVal, ":job-queue/"):
+	case svc == "batch" && strings.Contains(arnVal, ":job-queue/"):
 		// Same for aws.batch.jobQueue. aws.batch.job.jobQueue() already keys on
 		// the ARN for exactly this reason.
 		return NewResource(runtime, "aws.batch.jobQueue", map[string]*llx.RawData{
 			"__id": llx.StringData(arnVal),
 			"arn":  llx.StringData(arnVal),
 		})
-	case strings.HasPrefix(arnVal, "arn:aws:redshift:"):
+	case svc == "redshift":
 		return NewResource(runtime, "aws.redshift.cluster", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:ecs:") && strings.Contains(arnVal, ":task-definition/"):
+	case svc == "ecs" && strings.Contains(arnVal, ":task-definition/"):
 		return NewResource(runtime, "aws.ecs.taskDefinition", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
-	case strings.HasPrefix(arnVal, "arn:aws:secretsmanager:"):
+	case svc == "secretsmanager":
 		return NewResource(runtime, "aws.secretsmanager.secret", map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
 	}
 	return nil, nil
@@ -359,16 +360,17 @@ func pipeSourceType(sourceArn string, sp *pipes_types.PipeSourceParameters) stri
 		}
 	}
 	// Fall back to ARN inspection (some sources have no parameters block).
+	svc := arnService(sourceArn)
 	switch {
-	case strings.HasPrefix(sourceArn, "arn:aws:sqs:"):
+	case svc == "sqs":
 		return "sqs"
-	case strings.HasPrefix(sourceArn, "arn:aws:kinesis:"):
+	case svc == "kinesis":
 		return "kinesisStream"
-	case strings.HasPrefix(sourceArn, "arn:aws:dynamodb:"):
+	case svc == "dynamodb":
 		return "dynamodbStream"
-	case strings.HasPrefix(sourceArn, "arn:aws:mq:"):
+	case svc == "mq":
 		return "activeMQ"
-	case strings.HasPrefix(sourceArn, "arn:aws:kafka:"):
+	case svc == "kafka":
 		return "msk"
 	}
 	return "unknown"
@@ -806,18 +808,19 @@ func pipeTargetType(targetArn string, tp *pipes_types.PipeTargetParameters) stri
 			return "http"
 		}
 	}
+	svc := arnService(targetArn)
 	switch {
-	case strings.HasPrefix(targetArn, "arn:aws:lambda:"):
+	case svc == "lambda":
 		return "lambda"
-	case strings.HasPrefix(targetArn, "arn:aws:states:"):
+	case svc == "states":
 		return "stepFunctions"
-	case strings.HasPrefix(targetArn, "arn:aws:sqs:"):
+	case svc == "sqs":
 		return "sqs"
-	case strings.HasPrefix(targetArn, "arn:aws:kinesis:"):
+	case svc == "kinesis":
 		return "kinesisStream"
-	case strings.HasPrefix(targetArn, "arn:aws:logs:"):
+	case svc == "logs":
 		return "cloudwatchLogs"
-	case strings.HasPrefix(targetArn, "arn:aws:events:"):
+	case svc == "events":
 		return "eventBridge"
 	}
 	return "unknown"
@@ -1374,7 +1377,7 @@ type mqlAwsEventbridgePipeDeadLetterConfigInternal struct {
 }
 
 func (a *mqlAwsEventbridgePipeDeadLetterConfig) queue() (*mqlAwsSqsQueue, error) {
-	if !strings.HasPrefix(a.cacheDlqArn, "arn:aws:sqs:") {
+	if arnService(a.cacheDlqArn) != "sqs" {
 		a.Queue.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
@@ -1388,7 +1391,7 @@ func (a *mqlAwsEventbridgePipeDeadLetterConfig) queue() (*mqlAwsSqsQueue, error)
 }
 
 func (a *mqlAwsEventbridgePipeDeadLetterConfig) topic() (*mqlAwsSnsTopic, error) {
-	if !strings.HasPrefix(a.cacheDlqArn, "arn:aws:sns:") {
+	if arnService(a.cacheDlqArn) != "sns" {
 		a.Topic.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}

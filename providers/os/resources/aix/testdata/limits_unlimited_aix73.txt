@@ -1,0 +1,17 @@
+* /etc/security/limits of AIX 7.3 TL4 SP2, cut to the default stanza and
+* a user stanza written by hand with values that are not numbers
+* (measured on user mqlscan, renamed to the fixture user mqluser1)
+
+default:
+	fsize = -1
+	core = 2097151
+	cpu = -1
+	data = -1
+	rss = 65536
+	stack = 65536
+	nofiles = 2000
+
+mqluser1:
+	nofiles = unlimited
+	rss = UNLIMITED
+	stack = 12345

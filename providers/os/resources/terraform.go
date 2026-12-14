@@ -62,12 +62,13 @@ func (r *mqlTerraformPackages) gatherData() error {
 	fs := conn.FileSystem()
 	afs := &afero.Afero{Fs: fs}
 
-	path := r.Path.Data
-	if path == "" {
-		path = "."
+	var allDeps []*languages.Package
+	var filePaths []string
+	if r.Path.Data != "" {
+		allDeps, filePaths = collectTerraformPackages(afs, r.Path.Data)
+	} else {
+		allDeps, filePaths = collectTerraformInRoots(afs, defaultTerraformPaths)
 	}
-
-	allDeps, filePaths := collectTerraformPackages(afs, path)
 
 	slices.SortFunc(allDeps, languages.SortFn)
 
@@ -107,8 +108,7 @@ const maxLockSearchDepth = 8
 //
 // The depth cap alone is not a bound: it limits depth, not breadth. Measured on
 // a developer machine, a depth-8 walk of a Go source tree visits 3.6 million
-// directories and takes over a minute — the resource runs against whatever the
-// connection is rooted at, and for an OS or container connection that is /.
+// directories and takes over a minute, and a path argument can name /.
 //
 // 50k is far more than any repository holds and costs about a second. Exceeding
 // it means the root is not a project tree, so the walk stops and says so rather
@@ -129,6 +129,38 @@ var skipLockSearchDirs = map[string]bool{
 	"proc":         true,
 	"sys":          true,
 	"dev":          true,
+}
+
+// defaultTerraformPaths are searched when no path is given: the places a
+// workspace is checked out in application and CI containers, the same roots the
+// other language inventories use. Walking the connection's working directory
+// instead meant walking / for a service or agent, and over SSH every directory
+// is a round trip: the 50k-directory budget took longer than the query timeout.
+var defaultTerraformPaths = []string{
+	"/app",
+	"/usr/src/app",
+	"/home/*/app",
+	"/workspace",
+}
+
+// collectTerraformInRoots searches every existing root, expanding glob
+// patterns, and merges what it finds.
+func collectTerraformInRoots(afs *afero.Afero, roots []string) ([]*languages.Package, []string) {
+	var deps []*languages.Package
+	var files []string
+	for _, root := range roots {
+		matches, err := afero.Glob(afs, root)
+		if err != nil {
+			log.Debug().Err(err).Str("path", root).Msg("could not expand Terraform search path")
+			continue
+		}
+		for _, match := range matches {
+			d, f := collectTerraformPackages(afs, match)
+			deps = append(deps, d...)
+			files = append(files, f...)
+		}
+	}
+	return terraform.Collapse(deps), files
 }
 
 func collectTerraformPackages(afs *afero.Afero, path string) ([]*languages.Package, []string) {

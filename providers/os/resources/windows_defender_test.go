@@ -4,12 +4,16 @@
 package resources
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/windows"
 )
@@ -160,6 +164,36 @@ func TestResolveLocalSettingOverrides(t *testing.T) {
 
 // Get-MpPreference does not report these settings at all, so each must come
 // from the Group Policy value and subkey WindowsDefender.admx defines for it.
+func TestPolicyOrPref(t *testing.T) {
+	yes, no := true, false
+	nis := func(v int64) map[string]registry.RegistryKeyItem {
+		return defenderPolicyItems(map[string]int64{"EnableConvertWarnToBlock": v})
+	}
+	const name = "EnableConvertWarnToBlock"
+
+	t.Run("the policy wins over the false Get-MpPreference reports", func(t *testing.T) {
+		got := policyOrPref(nis(1), name, &no)
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	t.Run("a policy turning it off wins too", func(t *testing.T) {
+		got := policyOrPref(nis(0), name, &yes)
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+
+	t.Run("without the policy the preference stands", func(t *testing.T) {
+		got := policyOrPref(nil, name, &yes)
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	t.Run("neither is null", func(t *testing.T) {
+		assert.Nil(t, policyOrPref(nil, name, nil))
+	})
+}
+
 func TestResolveDefenderPolicyOnly(t *testing.T) {
 	t.Run("not configured is null", func(t *testing.T) {
 		assert.Equal(t, defenderPolicyOnly{}, resolveDefenderPolicyOnly(&defenderPolicy{}))
@@ -207,4 +241,58 @@ func TestResolveDefenderPolicyOnly(t *testing.T) {
 		}
 		assert.Equal(t, defenderPolicyOnly{}, resolveDefenderPolicyOnly(pol))
 	})
+}
+
+// A standard user gets Defender's placeholder sentence instead of the
+// exclusion lists. It must not reach MQL as an exclusion.
+func TestDefenderList(t *testing.T) {
+	// Measured: Windows Server 2025 de-DE, standard user, 2026-12-06.
+	withheld := []string{"N/A: Must be an administrator to view exclusions"}
+
+	t.Run("structured errors", func(t *testing.T) {
+		// ReadFeatures only sets the StructuredErrors flag; restore it as found
+		was := plugin.StructuredErrors()
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		t.Cleanup(func() {
+			if !was {
+				plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+			}
+		})
+
+		list, isWithheld, err := defenderList(withheld)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.True(t, isWithheld)
+		assert.Nil(t, list)
+
+		var field plugin.TValue[[]any]
+		setDefenderListWithheld(&field, isWithheld, err)
+		assert.Equal(t, err, field.Error)
+		assert.True(t, field.IsNull())
+	})
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		list, isWithheld, err := defenderList(withheld)
+		require.NoError(t, err)
+		assert.True(t, isWithheld)
+		assert.Nil(t, list)
+
+		// Null, not an empty list: paths.none(...) must not pass on a host
+		// whose exclusions could not be read.
+		field := plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+		setDefenderListWithheld(&field, isWithheld, err)
+		assert.NoError(t, field.Error)
+		assert.True(t, field.IsNull())
+		assert.Nil(t, field.Data)
+	})
+
+	// Measured: the same host as administrator, with one test exclusion.
+	list, isWithheld, err := defenderList([]string{`C:\mqlexcl-test`})
+	require.NoError(t, err)
+	assert.False(t, isWithheld)
+	assert.Equal(t, []any{`C:\mqlexcl-test`}, list)
+	field := plugin.TValue[[]any]{Data: list, State: plugin.StateIsSet}
+	setDefenderListWithheld(&field, isWithheld, err)
+	assert.False(t, field.IsNull())
 }

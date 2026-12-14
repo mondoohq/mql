@@ -59,7 +59,6 @@ func TestParseWindowsCommand(t *testing.T) {
 			cmd:        `"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.26080.4-0\MpCmdRun.exe" SpyNetServiceDss -RestrictPrivileges -AccessKey 00000000-0000-0000-0000-000000000000 -Reinvoke`,
 			executable: "MpCmdRun",
 			flags: map[string]string{
-				"SpyNetServiceDss":   "",
 				"restrictprivileges": "",
 				"accesskey":          "00000000-0000-0000-0000-000000000000",
 				"reinvoke":           "",
@@ -69,7 +68,7 @@ func TestParseWindowsCommand(t *testing.T) {
 			name:       "quoted argument",
 			cmd:        `"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.26080.4-0\MpDefenderCoreService.exe" "network_client"`,
 			executable: "MpDefenderCoreService",
-			flags:      map[string]string{"network_client": ""},
+			flags:      map[string]string{},
 		},
 		{
 			name:       "svchost",
@@ -85,7 +84,7 @@ func TestParseWindowsCommand(t *testing.T) {
 			name:       "NT object path prefix",
 			cmd:        `\??\C:\Windows\system32\conhost.exe 0x4`,
 			executable: "conhost",
-			flags:      map[string]string{"0x4": ""},
+			flags:      map[string]string{},
 		},
 		{
 			name:       "bare image name, two spaces before the first argument",
@@ -103,19 +102,19 @@ func TestParseWindowsCommand(t *testing.T) {
 			cmd:        `C:\Windows\system32\cmd.exe /C powershell.exe -NoProfile`,
 			executable: "cmd",
 			flags: map[string]string{
-				"/C":             "",
-				"powershell.exe": "",
-				"noprofile":      "",
+				"c":         "powershell.exe",
+				"noprofile": "",
 			},
 		},
 		{
-			name:       "slash switches are operands",
+			// "/name:value" switches are flags with lowercased names
+			name:       "slash switches",
 			cmd:        `"LogonUI.exe" /flags:0x2 /state0:0xa3a15855 /state1:0x41c64e6d`,
 			executable: "LogonUI",
 			flags: map[string]string{
-				"/flags:0x2":         "",
-				"/state0:0xa3a15855": "",
-				"/state1:0x41c64e6d": "",
+				"flags":  "0x2",
+				"state0": "0xa3a15855",
+				"state1": "0x41c64e6d",
 			},
 		},
 		{
@@ -125,8 +124,7 @@ func TestParseWindowsCommand(t *testing.T) {
 			cmd:        `C:\Windows\system32\DllHost.exe -config C:\Program\ Data\x.ini`,
 			executable: "DllHost",
 			flags: map[string]string{
-				"config":     `C:\Program\`,
-				`Data\x.ini`: "",
+				"config": `C:\Program\`,
 			},
 		},
 		{
@@ -156,6 +154,14 @@ func TestParseWindowsCommand(t *testing.T) {
 			cmd:        `C:\Tools\wrapper --run C:\x\child.exe --flag`,
 			executable: "wrapper",
 			flags:      map[string]string{"run": `C:\x\child.exe`, "flag": ""},
+		},
+		{
+			// Synthetic: switch names are case-insensitive on Windows, values
+			// keep their case; no target showed this.
+			name:       "slash switch case",
+			cmd:        `C:\Windows\system32\schtasks.exe /Query /TN MyTask /FO=LIST / //x /:y`,
+			executable: "schtasks",
+			flags:      map[string]string{"query": "", "tn": "MyTask", "fo": "LIST"},
 		},
 	}
 

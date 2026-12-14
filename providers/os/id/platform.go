@@ -16,8 +16,10 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/detector"
+	"go.mondoo.com/mql/providers/os/detector/action1"
 	"go.mondoo.com/mql/providers/os/detector/containerenv"
 	"go.mondoo.com/mql/providers/os/detector/crowdstrike"
+	"go.mondoo.com/mql/providers/os/detector/sentinelone"
 	win "go.mondoo.com/mql/providers/os/detector/windows"
 	"go.mondoo.com/mql/providers/os/id/awsec2"
 	"go.mondoo.com/mql/providers/os/id/awsecs"
@@ -189,20 +191,16 @@ func DefaultIdDetectors(connType shared.ConnectionType, req *plugin.ConnectReq, 
 		features = req.Features
 	}
 	switch connType {
-	case shared.Type_Local:
+	case shared.Type_Local, shared.Type_SSH:
+		// Local and SSH scans of the same host must produce the same ids.
+		// Reading the serial number needs root; without it the detector
+		// yields no id, on either transport.
 		res := []string{ids.IdDetector_CloudDetect, ids.IdDetector_Hostname}
 		if mql.Features(features).IsActive(mql.SerialNumberAsID) {
 			res = append(res, ids.IdDetector_SerialNumber)
 		}
 		// Automatically use BIOS UUID for VMs since serial numbers may not be unique
 		// (e.g., OpenStack passes through the host's serial number to VMs)
-		if mql.Features(features).IsActive(mql.BiosUUIDAsID) || isVM {
-			res = append(res, ids.IdDetector_BiosUUID)
-		}
-		return res
-	case shared.Type_SSH:
-		res := []string{ids.IdDetector_CloudDetect, ids.IdDetector_Hostname}
-		// Use BIOS UUID for SSH connections when explicitly enabled or when VM is detected
 		if mql.Features(features).IsActive(mql.BiosUUIDAsID) || isVM {
 			res = append(res, ids.IdDetector_BiosUUID)
 		}
@@ -324,6 +322,26 @@ func gatherPlatformInfo(conn shared.Connection, pf *inventory.Platform, idDetect
 			}, nil
 		}
 		// not Intune-enrolled, or the tenant is unknown
+		return &platformInfo{}, nil
+	case ids.IdDetector_Action1Endpoint:
+		// PlatformID is "" without an agent, and on a platform Detect does not cover.
+		if identifier := action1.PlatformID(action1.Detect(conn, pf)); identifier != "" {
+			return &platformInfo{
+				IDs:                []string{identifier},
+				Name:               "",
+				RelatedPlatformIDs: []string{},
+			}, nil
+		}
+		return &platformInfo{}, nil
+	case ids.IdDetector_SentinelOneAgent:
+		// PlatformID is "" without an agent, and on a platform Detect does not cover.
+		if identifier := sentinelone.PlatformID(sentinelone.Detect(conn, pf)); identifier != "" {
+			return &platformInfo{
+				IDs:                []string{identifier},
+				Name:               "",
+				RelatedPlatformIDs: []string{},
+			}, nil
+		}
 		return &platformInfo{}, nil
 	case ids.IdDetector_AwsEcs:
 		metadata, err := awsecs.Resolve(conn, pf)

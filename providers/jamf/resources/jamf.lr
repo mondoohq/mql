@@ -45,6 +45,9 @@ jamf @root {
 
   // Retrieve a list of all restricted software definitions configured in Jamf Pro
   restrictedSoftware() []jamf.restrictedSoftware
+
+  // Active certificate authority of the built-in Jamf Pro PKI
+  certificateAuthority() jamf.certificateAuthority
 }
 
 // Jamf Pro user lookup by username
@@ -325,6 +328,55 @@ private jamf.ssoSettings @defaults("ssoEnabled configurationType") {
 
   // OIDC claim used as the username attribute
   oidcUsernameAttributeClaimMapping string
+}
+
+// Active certificate authority of the Jamf Pro built-in PKI
+//
+// The certificate authority Jamf Pro uses to sign device identity and MDM
+// enrollment certificates. Covers the subject, issuer, serial number,
+// validity window, signature algorithm and its OID, key usage, extended key
+// usage, and SHA-256 fingerprint. The API does not return the public key,
+// so `signatureAlgorithm` and `signatureAlgorithmOid` are the only
+// algorithm data available, for example
+// `jamf.certificateAuthority { signatureAlgorithm notAfter }`.
+private jamf.certificateAuthority @defaults("subject signatureAlgorithm notAfter") {
+  // Subject distinguished name
+  subject string
+
+  // Issuer distinguished name
+  issuer string
+
+  // Serial number as a hexadecimal string
+  serialNumber string
+
+  // Start of the validity period
+  notBefore time
+
+  // End of the validity period
+  notAfter time
+
+  // Signature algorithm name
+  //
+  // Java algorithm name, for example SHA256withRSA.
+  signatureAlgorithm string
+
+  // Signature algorithm OID
+  //
+  // For example 1.2.840.113549.1.1.11 (SHA-256 with RSA).
+  signatureAlgorithmOid string
+
+  // Key usage names
+  //
+  // For example keyCertSign and cRLSign.
+  keyUsage []string
+
+  // Extended key usage OIDs
+  //
+  // For example 1.3.6.1.5.5.7.3.2 (client authentication).
+  extendedKeyUsage []string
+
+  // SHA-256 fingerprint of the certificate, as a hexadecimal string
+  sha256Fingerprint string
 }
 
 // Jamf Pro user summary

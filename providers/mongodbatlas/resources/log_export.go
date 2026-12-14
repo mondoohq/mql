@@ -31,11 +31,11 @@ func (r *mqlMongodbatlas) pushBasedLogExport() (*mqlMongodbatlasPushBasedLogConf
 		// Push-based log export is an optional feature that is not configured on
 		// every project; degrade to null rather than failing the scan when it is
 		// unavailable or the credential cannot read it.
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.PushBasedLogExport.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	res, err := CreateResource(r.MqlRuntime, "mongodbatlas.pushBasedLogConfig", map[string]*llx.RawData{

@@ -1,0 +1,40 @@
+HA-Proxy version 1.8.31-930270d 2022/12/09
+Copyright 2000-2022 Willy Tarreau <willy@haproxy.org>
+
+Build options :
+  TARGET  = linux2628
+  CPU     = generic
+  CC      = gcc
+  CFLAGS  = -O2 -g -fno-strict-aliasing -Wdeclaration-after-statement -fwrapv -Wno-null-dereference -Wno-unused-label -Wno-stringop-overflow
+  OPTIONS = USE_GETADDRINFO=1 USE_ZLIB=1 USE_OPENSSL=1 USE_LUA=1 USE_PCRE2=1 USE_PCRE2_JIT=1
+
+Default settings :
+  maxconn = 2000, bufsize = 16384, maxrewrite = 1024, maxpollevents = 200
+
+Built with OpenSSL version : OpenSSL 1.1.1n  15 Mar 2022
+Running on OpenSSL version : OpenSSL 1.1.1n  15 Mar 2022
+OpenSSL library supports TLS extensions : yes
+OpenSSL library supports SNI : yes
+OpenSSL library supports : TLSv1.0 TLSv1.1 TLSv1.2 TLSv1.3
+Built with Lua version : Lua 5.3.3
+Built with transparent proxy support using: IP_TRANSPARENT IPV6_TRANSPARENT IP_FREEBIND
+Encrypted password support via crypt(3): yes
+Built with multi-threading support.
+Built with PCRE2 version : 10.32 2018-09-10
+PCRE2 library supports JIT : yes
+Built with zlib version : 1.2.11
+Running on zlib version : 1.2.11
+Compression algorithms supported : identity("identity"), deflate("deflate"), raw-deflate("deflate"), gzip("gzip")
+Built with network namespace support.
+
+Available polling systems :
+      epoll : pref=300,  test result OK
+       poll : pref=200,  test result OK
+     select : pref=150,  test result OK
+Total: 3 (3 usable), will use epoll.
+
+Available filters :
+	[SPOE] spoe
+	[COMP] compression
+	[TRACE] trace
+

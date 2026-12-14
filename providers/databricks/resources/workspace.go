@@ -64,6 +64,10 @@ func tokenFields(t settings.TokenInfo) map[string]*llx.RawData {
 		"expiryTime":        llx.TimeDataPtr(epochMsTime(t.ExpiryTime)),
 		"lastUsedDay":       llx.TimeDataPtr(epochMsTime(t.LastUsedDay)),
 		"scopes":            llx.ArrayData(strSlice(t.Scopes), types.String),
+		"effectiveScopes":   llx.ArrayData(strSlice(t.EffectiveScopes), types.String),
+		"autoscopeState":    llx.StringData(string(t.AutoscopeState)),
+		"inferredScopes":    llx.ArrayData(strSlice(t.InferredScopes), types.String),
+		"backfillScopes":    llx.ArrayData(strSlice(t.BackfillScopes), types.String),
 	}
 }
 

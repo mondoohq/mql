@@ -82,6 +82,90 @@ func hostRuntimeArgs(hostInfo *mo.HostSystem) (bootTime *time.Time, inMaintenanc
 	return
 }
 
+// hostTrust holds the host's TPM, Intel TXT and encryption-state settings.
+// A nil pointer means the host did not report the value, which surfaces as
+// null rather than an invented false or empty string.
+type hostTrust struct {
+	tpmSupported *bool
+	tpmVersion   *string
+	txtEnabled   *bool
+	cryptoState  *string
+}
+
+func hostTrustFrom(hostInfo *mo.HostSystem) hostTrust {
+	var t hostTrust
+	if hostInfo == nil {
+		return t
+	}
+	if c := hostInfo.Capability; c != nil {
+		tpmSupported := c.TpmSupported
+		tpmVersion := c.TpmVersion
+		t.tpmSupported = &tpmSupported
+		t.tpmVersion = &tpmVersion
+		t.txtEnabled = c.TxtEnabled
+	}
+	if cs := hostInfo.Runtime.CryptoState; cs != "" {
+		t.cryptoState = &cs
+	}
+	return t
+}
+
+// args returns the hostTrust values as vsphere.host resource arguments.
+func (t hostTrust) args() map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"tpmSupported": llx.BoolDataPtr(t.tpmSupported),
+		"tpmVersion":   llx.StringDataPtr(t.tpmVersion),
+		"txtEnabled":   llx.BoolDataPtr(t.txtEnabled),
+		"cryptoState":  llx.StringDataPtr(t.cryptoState),
+	}
+}
+
+// hostInfo returns the cached *mo.HostSystem, fetching it when the resource
+// was created by initVsphereHost without one.
+func (v *mqlVsphereHost) hostInfo() (*mo.HostSystem, error) {
+	if v.host != nil {
+		return v.host, nil
+	}
+	h, err := v.hostObject()
+	if err != nil {
+		return nil, err
+	}
+	info, err := resourceclient.HostInfo(context.Background(), h)
+	if err != nil {
+		return nil, err
+	}
+	v.setHost(info)
+	return v.host, nil
+}
+
+// cryptoKey returns the host key that encrypts the host's core dumps; null
+// when the host has no host key.
+func (v *mqlVsphereHost) cryptoKey() (*mqlVsphereEncryptionKey, error) {
+	info, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+	keyId, providerId := hostCryptoKeyIds(info)
+	if keyId == "" {
+		v.CryptoKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newEncryptionKey(v.MqlRuntime, keyId, providerId)
+}
+
+// hostCryptoKeyIds returns the key and provider IDs of the host key, both
+// empty when the host has none.
+func hostCryptoKeyIds(hostInfo *mo.HostSystem) (keyId, providerId string) {
+	if hostInfo == nil || hostInfo.Runtime.CryptoKeyId == nil {
+		return "", ""
+	}
+	k := hostInfo.Runtime.CryptoKeyId
+	if k.ProviderId != nil {
+		providerId = k.ProviderId.Id
+	}
+	return k.KeyId, providerId
+}
+
 func initVsphereHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 0 {
 		return args, nil, nil
@@ -117,6 +201,9 @@ func initVsphereHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	args["bootTime"] = llx.TimeDataPtr(bootTime)
 	args["inMaintenanceMode"] = llx.BoolData(inMaintenanceMode)
 	args["rebootRequired"] = llx.BoolData(rebootRequired)
+	for k, val := range hostTrustFrom(hostInfo).args() {
+		args[k] = val
+	}
 
 	return args, nil, nil
 }
@@ -1069,6 +1156,13 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 		return nil, err
 	}
 
+	// The full PEM is part of the host's configuration, not of the
+	// certificate manager's info, so it comes from the cached host properties.
+	hostInfo, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+
 	ctx := context.Background()
 	certMgr, err := host.ConfigManager().CertificateManager(ctx)
 	if err != nil {
@@ -1087,32 +1181,74 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 		return nil, err
 	}
 
-	id := "cert/" + path
-	if info.Kind != "" {
-		id += "/" + info.Kind
-	}
-	args := map[string]*llx.RawData{
-		"__id":    llx.StringData(id),
-		"id":      llx.StringData(id),
-		"kind":    llx.StringData(info.Kind),
-		"subject": llx.StringData(info.Subject),
-		"issuer":  llx.StringData(info.Issuer),
-		"status":  llx.StringData(info.Status),
-	}
-	if info.NotBefore != nil {
-		args["notBefore"] = llx.TimeData(*info.NotBefore)
-	} else {
-		args["notBefore"] = llx.TimeData(time.Time{})
-	}
-	if info.NotAfter != nil {
-		args["notAfter"] = llx.TimeData(*info.NotAfter)
-	} else {
-		args["notAfter"] = llx.TimeData(time.Time{})
-	}
-
+	args := hostCertificateArgs(path, info, hostCertificatePEM(hostInfo))
 	mqlCert, err := CreateResource(v.MqlRuntime, "vsphere.host.certificate", args)
 	if err != nil {
 		return nil, err
 	}
 	return mqlCert.(*mqlVsphereHostCertificate), nil
+}
+
+// hostCertificatePEM returns the host certificate PEM from the host's
+// configuration, or nil when the host does not report one.
+func hostCertificatePEM(h *mo.HostSystem) *string {
+	if h == nil || h.Config == nil || len(strings.TrimSpace(string(h.Config.Certificate))) == 0 {
+		return nil
+	}
+	pem := string(h.Config.Certificate)
+	return &pem
+}
+
+// hostCertificateArgs builds the vsphere.host.certificate arguments. A host
+// that reports no certificate dates gets null validity dates, not year 1, and
+// a host that reports no PEM gets a null pem.
+func hostCertificateArgs(path string, info *object.HostCertificateInfo, pem *string) map[string]*llx.RawData {
+	id := "cert/" + path
+	if info.Kind != "" {
+		id += "/" + info.Kind
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(id),
+		"id":        llx.StringData(id),
+		"kind":      llx.StringData(info.Kind),
+		"subject":   llx.StringData(info.Subject),
+		"issuer":    llx.StringData(info.Issuer),
+		"status":    llx.StringData(info.Status),
+		"notBefore": llx.TimeDataPtr(info.NotBefore),
+		"notAfter":  llx.TimeDataPtr(info.NotAfter),
+		"pem":       llx.StringDataPtr(pem),
+	}
+}
+
+// x509Certificate parses the pem field into the network provider's
+// certificate resource. The host configuration holds the one certificate the
+// host serves, so the first parsed certificate is the answer. A null pem is a
+// null certificate. A pem with no certificate that parses fails with the
+// network provider's parse error, so a damaged certificate does not read as
+// none.
+func (c *mqlVsphereHostCertificate) x509Certificate() (plugin.Resource, error) {
+	if c.Pem.IsNull() || strings.TrimSpace(c.Pem.Data) == "" {
+		c.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := c.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(c.Pem.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if len(items) == 0 {
+		c.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
 }

@@ -34,12 +34,8 @@ func (c *mqlHelmChart) lint() (*mqlHelmChartLintResult, error) {
 
 	ro := c.renderOptions()
 	// Lint with the same overrides used for rendering so values-dependent
-	// rules see what would actually be installed. Override-merge failures
-	// fall back to linting with no extra values rather than erroring out.
-	userVals, err := mergeRenderValues(ro)
-	if err != nil {
-		userVals = map[string]any{}
-	}
+	// rules see what would actually be installed.
+	userVals := c.userValues()
 
 	linter := lint.All(c.chartPath, userVals, ro.Namespace, false)
 	passed := linter.HighestSeverity < support.ErrorSev

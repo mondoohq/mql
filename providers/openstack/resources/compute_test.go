@@ -4,10 +4,16 @@
 package resources
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/keypairs"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/servers"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestServerImage(t *testing.T) {
@@ -160,4 +166,90 @@ func TestServerGroupMetadata(t *testing.T) {
 		assert.Equal(t, `{"k":"v"}`, got["nested"])
 		assert.Equal(t, `[1,2]`, got["numbers"])
 	})
+}
+
+func TestListKeypairsRequestsTypeMicroversion(t *testing.T) {
+	// Synthetic: a Nova endpoint that, like real Nova, includes the keypair
+	// type only when the request asks for microversion 2.2 or later.
+	var gotVersion string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotVersion = r.Header.Get("X-OpenStack-Nova-API-Version")
+		keypair := `"name": "deploy", "fingerprint": "aa:bb", "public_key": "ssh-ed25519 AAAA"`
+		if gotVersion != "" && gotVersion != "2.1" {
+			keypair += `, "type": "ssh"`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"keypairs": [{"keypair": {` + keypair + `}}]}`))
+	}))
+	defer srv.Close()
+
+	client := &gophercloud.ServiceClient{
+		ProviderClient: &gophercloud.ProviderClient{HTTPClient: *srv.Client()},
+		Endpoint:       srv.URL + "/",
+		Type:           "compute",
+	}
+	items, err := listKeypairs(context.Background(), client)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, keypairMicroversion, gotVersion)
+	assert.Equal(t, "ssh", items[0].Type)
+	assert.Equal(t, "deploy", items[0].Name)
+	// The shared compute client must stay unpinned for every other Nova call.
+	assert.Empty(t, client.Microversion)
+}
+
+func TestKeypairOwnerID(t *testing.T) {
+	// Synthetic: the list body follows Nova's keypair index view, which
+	// carries name, public_key, fingerprint and (from 2.2) type, never user_id.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"keypairs": [{"keypair": {"name": "deploy", "fingerprint": "aa:bb", "public_key": "ssh-ed25519 AAAA", "type": "ssh"}}]}`))
+	}))
+	defer srv.Close()
+	client := &gophercloud.ServiceClient{
+		ProviderClient: &gophercloud.ProviderClient{HTTPClient: *srv.Client()},
+		Endpoint:       srv.URL + "/",
+		Type:           "compute",
+	}
+	items, err := listKeypairs(context.Background(), client)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+
+	// A listed keypair belongs to the token's user.
+	assert.Equal(t, "token-user", keypairOwnerID(items[0], "token-user"))
+	// Unknown token user: null, not a guess.
+	assert.Empty(t, keypairOwnerID(items[0], ""))
+	// Synthetic: a response that does name the owner keeps it.
+	assert.Equal(t, "other-user", keypairOwnerID(keypairs.KeyPair{Name: "deploy", UserID: "other-user"}, "token-user"))
+}
+
+func TestListServerGroupsRequestsOwnerMicroversion(t *testing.T) {
+	// Synthetic: a Nova endpoint that, like real Nova, includes project_id and
+	// user_id in a server group only when the request asks for 2.13 or later.
+	var gotVersion string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotVersion = r.Header.Get("X-OpenStack-Nova-API-Version")
+		group := `"id": "sg-1", "name": "web", "policies": ["anti-affinity"], "members": [], "metadata": {}`
+		if gotVersion == "2.13" {
+			group += `, "project_id": "p-1", "user_id": "u-1"`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"server_groups": [{` + group + `}]}`))
+	}))
+	defer srv.Close()
+
+	client := &gophercloud.ServiceClient{
+		ProviderClient: &gophercloud.ProviderClient{HTTPClient: *srv.Client()},
+		Endpoint:       srv.URL + "/",
+		Type:           "compute",
+	}
+	items, err := listServerGroups(context.Background(), client)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, serverGroupMicroversion, gotVersion)
+	assert.Equal(t, "p-1", items[0].ProjectID)
+	assert.Equal(t, "u-1", items[0].UserID)
+	assert.Equal(t, []string{"anti-affinity"}, items[0].Policies)
+	// The shared compute client must stay unpinned for every other Nova call.
+	assert.Empty(t, client.Microversion)
 }

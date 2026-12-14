@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -96,10 +97,25 @@ type mqlPackageInternal struct {
 	// a macOS application bundle.
 	macosApp *packages.MacOSApp
 
+	// windowsIdentity backs the windows() accessor. Nil for every package that
+	// is not a Windows application with a known install identity.
+	windowsIdentity *packages.WindowsInstallIdentity
+
 	// updates backs available() and outdated(): the pending updates of the
 	// package manager that listed this package, shared by all its packages.
 	// Nil for a package that list() did not build.
 	updates *pkgUpdates
+
+	// sources backs osProvided() and source(): where the packages of the
+	// manager that listed this package came from, resolved once for all of
+	// them. sourceIdx is this package's position in that manager's list. Nil
+	// for a package that list() did not build.
+	sources   *pkgSources
+	sourceIdx int
+
+	// pm is the package manager that listed this package, which files() asks
+	// for the package's files. Nil for a package that list() did not build.
+	pm packages.OperatingSystemPkgManager
 }
 
 // initPackageMacos keeps `package.macos` from resolving on its own. The
@@ -134,9 +150,41 @@ func (x *mqlPackage) macos() (*mqlPackageMacos, error) {
 	return res.(*mqlPackageMacos), nil
 }
 
+// initPackageWindows keeps `package.windows` from resolving on its own, for
+// the same reason as initPackageMacos.
+func initPackageWindows(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["__id"]; ok {
+		return args, nil, nil
+	}
+	return nil, nil, errors.New("package.windows belongs to a package and cannot be queried on its own, read the windows field of a package instead")
+}
+
+// windows returns the install identity of a Windows application, and null for
+// every other package.
+func (x *mqlPackage) windows() (*mqlPackageWindows, error) {
+	id := x.windowsIdentity
+	if id == nil {
+		x.Windows.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(x.MqlRuntime, ResourcePackageWindows, map[string]*llx.RawData{
+		"__id":              llx.StringData(x.__id + "/windows"),
+		"productCode":       llx.StringData(id.ProductCode),
+		"upgradeCode":       llx.StringData(id.UpgradeCode),
+		"bundleUpgradeCode": llx.StringData(id.BundleUpgradeCode),
+		"appId":             llx.StringData(id.AppID),
+		"installer":         llx.StringData(id.Installer),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlPackageWindows), nil
+}
+
 // installUser resolves the SID that reported this package (installScope ==
 // "user") to a local user account, or on macOS the account name whose home
-// directory holds the application bundle. Matched on SID only -- the same
+// directory holds the application bundle, or for a nix package from a devenv
+// shell the account name that built the shell. A SID is matched on SID only -- the same
 // precedent as windows.logonSession.user (windows_logonsession.go): an
 // account name is not unique across a machine and the domains it trusts.
 // Null when installUserSid is empty (machine-scope, or a backend with no
@@ -163,10 +211,11 @@ func (x *mqlPackage) installUser() (*mqlUser, error) {
 		return nil, list.Error
 	}
 
-	// A macOS bundle is attributed to the home directory it is in, so its
-	// backing value is an account name rather than a SID; macOS accounts
-	// carry no SID to match on.
-	byName := x.Format.Data == packages.MacosPkgFormat
+	// A macOS bundle is attributed to the home directory it is in, and a nix
+	// package from a devenv shell to the account that built the shell, so
+	// their backing value is an account name rather than a SID; macOS and
+	// Linux accounts carry no SID to match on.
+	byName := x.Format.Data == packages.MacosPkgFormat || x.Format.Data == packages.NixPkgFormat
 	for _, entry := range list.Data {
 		usr, ok := entry.(*mqlUser)
 		if !ok {
@@ -237,6 +286,10 @@ func initPackage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 	res.License.State = plugin.StateIsSet | plugin.StateIsNull
 	res.InstallDate.State = plugin.StateIsSet | plugin.StateIsNull
 	res.Macos.State = plugin.StateIsSet | plugin.StateIsNull
+	res.Windows.State = plugin.StateIsSet | plugin.StateIsNull
+	// Nothing came from anywhere when nothing is installed.
+	res.OsProvided.State = plugin.StateIsSet | plugin.StateIsNull
+	res.Source.State = plugin.StateIsSet | plugin.StateIsNull
 	res.__id, _ = res.id()
 	return nil, res, nil
 }
@@ -251,6 +304,10 @@ func (p *mqlPackage) available() (string, error) {
 	if p.updates == nil {
 		return "", nil
 	}
+	if p.updates.unknown() {
+		p.Available.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	return p.updates.lookup(p.Name.Data, p.Arch.Data)
 }
 
@@ -259,11 +316,68 @@ func (p *mqlPackage) outdated() (bool, error) {
 	if available.Error != nil {
 		return false, available.Error
 	}
+	// no newer version is known either way, so neither is whether there is one
+	if available.State&plugin.StateIsNull != 0 {
+		p.Outdated.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return available.Data != "", nil
 }
 
 func (p *mqlPackage) origin() (string, error) {
 	return "", nil
+}
+
+// initPackageSource keeps `package.source` from resolving on its own, for the
+// same reason as initPackageMacos: it describes one package.
+func initPackageSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["__id"]; ok {
+		return args, nil, nil
+	}
+	return nil, nil, errors.New("package.source belongs to a package and cannot be queried on its own, read the source field of a package instead")
+}
+
+// resolvedSource is where this package came from, or nil for a package that
+// list() did not build.
+func (p *mqlPackage) resolvedSource() *packages.Source {
+	if p.sources == nil {
+		return nil
+	}
+	return p.sources.lookup(p.sourceIdx)
+}
+
+// osProvided reports whether the operating system vendor provides this
+// package. Null when nothing on the system answers (see os.lr).
+func (p *mqlPackage) osProvided() (bool, error) {
+	src := p.resolvedSource()
+	if src == nil || src.OSProvided == nil {
+		p.OsProvided.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *src.OSProvided, nil
+}
+
+// source returns where this package came from. A package list() did not build
+// has no source to report.
+func (p *mqlPackage) source() (*mqlPackageSource, error) {
+	src := p.resolvedSource()
+	if src == nil {
+		p.Source.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if src.Err != nil {
+		return nil, src.Err
+	}
+	res, err := CreateResource(p.MqlRuntime, ResourcePackageSource, map[string]*llx.RawData{
+		"__id":    llx.StringData(p.__id + "/source"),
+		"channel": llx.StringData(src.Channel),
+		"name":    llx.StringData(src.Name),
+		"url":     llx.StringData(src.URL),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlPackageSource), nil
 }
 
 // license is the lazy fallback for package managers that don't surface
@@ -293,11 +407,16 @@ func (p *mqlPackage) files() ([]any, error) {
 		// we already have the data
 		filesOnDisk = p.filesOnDisks
 	} else {
-		// we need to retrieve the data on-demand
-		conn := p.MqlRuntime.Connection.(shared.Connection)
-		pms, err := packages.ResolveSystemPkgManagers(conn)
-		if len(pms) == 0 || err != nil {
-			return nil, errors.New("could not detect suitable package manager for platform")
+		// we need to retrieve the data on-demand, from the manager that listed
+		// the package: another manager on the same host knows nothing about
+		// it, and asking all of them per package is what made this costly
+		pms := []packages.OperatingSystemPkgManager{p.pm}
+		if p.pm == nil {
+			var err error
+			pms, err = systemPkgManagers(p.MqlRuntime)
+			if len(pms) == 0 || err != nil {
+				return nil, errors.New("could not detect suitable package manager for platform")
+			}
 		}
 		filesOnDisk = []packages.FileRecord{}
 		for _, pm := range pms {
@@ -322,9 +441,173 @@ func (p *mqlPackage) files() ([]any, error) {
 	return pkgFiles, nil
 }
 
+// pkgSources holds where one package manager's packages came from. The manager
+// is only asked the first time a package reads osProvided or source, and only
+// once per scan however many packages ask: answering can mean reading the apt
+// indexes, the dnf history or the macOS installer receipts, which a plain
+// inventory never needs.
+type pkgSources struct {
+	pm   packages.OperatingSystemPkgManager
+	pkgs []packages.Package
+
+	once    sync.Once
+	sources []packages.Source
+}
+
+func (s *pkgSources) load() {
+	var resolved []packages.Source
+	if r, ok := s.pm.(packages.SourceResolver); ok {
+		var err error
+		resolved, err = r.Sources(s.pkgs)
+		if err != nil {
+			// A resolver that fails answers nothing it was not sure of; the
+			// format still decides what it can (see DefaultSource).
+			log.Debug().Err(err).Str("manager", s.pm.Name()).Msg("mql[packages]> could not resolve package sources")
+			resolved = nil
+		}
+		if resolved != nil && len(resolved) != len(s.pkgs) {
+			log.Debug().Str("manager", s.pm.Name()).Int("packages", len(s.pkgs)).Int("sources", len(resolved)).Msg("mql[packages]> package source count does not match the package list")
+			resolved = nil
+		}
+	}
+	s.sources = make([]packages.Source, len(s.pkgs))
+	for i := range s.pkgs {
+		if resolved != nil {
+			s.sources[i] = resolved[i]
+		} else {
+			s.sources[i] = packages.DefaultSource(s.pkgs[i])
+		}
+	}
+	// the package list is only needed to resolve; drop it once that is done
+	s.pkgs = nil
+}
+
+func (s *pkgSources) lookup(i int) *packages.Source {
+	s.once.Do(s.load)
+	if i < 0 || i >= len(s.sources) {
+		return nil
+	}
+	return &s.sources[i]
+}
+
 type mqlPackagesInternal struct {
 	lock           sync.Mutex
 	packagesByName map[string]*mqlPackage
+
+	// pms are the asset's package managers, resolved once per runtime, see
+	// managers.
+	pmsOnce sync.Once
+	pms     []packages.OperatingSystemPkgManager
+	pmsErr  error
+
+	// pyOwners holds the per-manager inputs of the Python ownership index,
+	// set by list(). pyOwnership is the merged index, built the first time a
+	// python.package reads osOwned or osPackage.
+	pyOwners        []*pkgPythonOwners
+	pyOwnershipOnce sync.Once
+	pyOwnership     *packages.PythonOwnership
+
+	// pyLookupFs is the filesystem the index resolves directory links on,
+	// see packages.PythonLookupFs. Set once, the first time it is needed.
+	pyLookupFsOnce sync.Once
+	pyLookupFs     afero.Fs
+}
+
+// pkgPythonOwners is one package manager's Python ownership lookup, kept
+// until it is asked. Like pkgSources it is only resolved when a query reads a
+// field that needs it, and once per scan.
+type pkgPythonOwners struct {
+	pm   packages.OperatingSystemPkgManager
+	pkgs []packages.Package
+}
+
+// pythonOwnership returns the index of Python metadata paths to the operating
+// system packages that own them, merged over the asset's package managers and
+// built once. Managers without a resolver are not part of it, so a library
+// from one of them (Homebrew or nix on Linux) reads as not owned by the system
+// package manager when that one has a complete index. A manager that fails
+// contributes an unavailable index, which makes the merged answer
+// undetermined. When no manager can resolve, the answer is unavailable
+// without listing packages or running anything.
+func (x *mqlPackages) pythonOwnership() *packages.PythonOwnership {
+	x.pyOwnershipOnce.Do(func() {
+		pms, err := x.managers()
+		hasResolver := false
+		for _, pm := range pms {
+			if _, ok := pm.(packages.PythonOwnerResolver); ok {
+				hasResolver = true
+			}
+		}
+		if err != nil || !hasResolver {
+			x.pyOwnership = packages.UnavailablePythonOwnership()
+			return
+		}
+		// the manager inputs are filled in by list()
+		_ = x.GetList()
+		var parts []*packages.PythonOwnership
+		for _, o := range x.pyOwners {
+			r, ok := o.pm.(packages.PythonOwnerResolver)
+			if !ok {
+				continue
+			}
+			idx, err := r.PythonMetadataOwners(o.pkgs)
+			if err != nil {
+				log.Debug().Err(err).Str("manager", o.pm.Name()).Msg("mql[packages]> could not resolve python metadata owners")
+				idx = nil
+			}
+			parts = append(parts, idx)
+			o.pkgs = nil
+		}
+		x.pyOwnership = packages.MergePythonOwnerships(parts...)
+	})
+	return x.pyOwnership
+}
+
+// pythonLookupFs returns the filesystem Python metadata paths are resolved on
+// before they are looked up in the ownership index, built once.
+func (x *mqlPackages) pythonLookupFs() afero.Fs {
+	x.pyLookupFsOnce.Do(func() {
+		if conn, ok := x.MqlRuntime.Connection.(shared.Connection); ok {
+			x.pyLookupFs = packages.PythonLookupFs(conn.FileSystem(), conn)
+		}
+	})
+	return x.pyLookupFs
+}
+
+// managers returns the asset's package managers, resolved once per runtime.
+//
+// Resolving is not free: besides the platform it probes the filesystem for
+// nix, flatpak and Oracle homes, and over docker exec or SSH every probe is a
+// remote command. It used to run again for every package that read its files.
+// Sharing the instances also shares what they cache for all packages: rpm's
+// database path and dpkg's file lists.
+func (x *mqlPackages) managers() ([]packages.OperatingSystemPkgManager, error) {
+	x.pmsOnce.Do(func() {
+		conn := x.MqlRuntime.Connection.(shared.Connection)
+		x.pms, x.pmsErr = packages.ResolveSystemPkgManagers(conn)
+	})
+	return x.pms, x.pmsErr
+}
+
+// systemPkgManagers returns the package managers of the runtime's asset,
+// resolved once per runtime, see mqlPackages.managers.
+func systemPkgManagers(runtime *plugin.Runtime) ([]packages.OperatingSystemPkgManager, error) {
+	obj, err := CreateResource(runtime, ResourcePackages, nil)
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlPackages).managers()
+}
+
+// pkgOrigin is what list() knows about where one package came from: the
+// manager that listed it, and that manager's update and source lookups,
+// which all of its packages share. sourceIdx is the package's position in
+// that manager's list.
+type pkgOrigin struct {
+	pm        packages.OperatingSystemPkgManager
+	updates   *pkgUpdates
+	sources   *pkgSources
+	sourceIdx int
 }
 
 // pkgUpdates holds one package manager's pending updates. The manager is only
@@ -351,9 +634,21 @@ type pkgUpdates struct {
 	// err is why the manager could not report all of its updates. The maps
 	// hold the ones it did report.
 	err error
+	// noCommands is set for a connection that cannot run commands, a
+	// container image or a disk snapshot, where no manager can be asked.
+	noCommands bool
 }
 
 func (u *pkgUpdates) load() {
+	// No manager can be asked there. Each answered "no newer version" in its
+	// own way, which a policy reads as "everything is patched", and apk
+	// warned about a check that never ran on every image scan.
+	if u.noCommands {
+		if plugin.StructuredErrors() {
+			u.err = llx.NotApplicable(errors.New("available package updates need a running system, and this connection cannot run commands"))
+		}
+		return
+	}
 	available, err := u.pm.Available()
 	if err != nil {
 		// A manager that has no update check (pacman, macOS, COS) reports no
@@ -393,6 +688,13 @@ func (u *pkgUpdates) load() {
 	for name := range ambiguous {
 		delete(u.byName, name)
 	}
+}
+
+// unknown reports whether the manager can say nothing about newer versions
+// (packages.UpdatesUnknown).
+func (u *pkgUpdates) unknown() bool {
+	m, ok := u.pm.(packages.UpdatesUnknown)
+	return ok && m.UpdatesUnknown()
 }
 
 // lookup returns the newer version the package manager offers for a package,
@@ -495,7 +797,7 @@ func (x *mqlPackages) list() ([]any, error) {
 	defer x.lock.Unlock()
 
 	conn := x.MqlRuntime.Connection.(shared.Connection)
-	pms, err := packages.ResolveSystemPkgManagers(conn)
+	pms, err := x.managers()
 	if len(pms) == 0 || err != nil {
 		return nil, errors.New("could not detect suitable package manager for platform")
 	}
@@ -507,10 +809,12 @@ func (x *mqlPackages) list() ([]any, error) {
 	}
 
 	osPkgs := []packages.Package{}
-	// osPkgUpdates[i] holds the pending updates of the manager that listed
-	// osPkgs[i]. Nothing asks the manager for them until a package reads
-	// available or outdated.
-	osPkgUpdates := []*pkgUpdates{}
+	// origins[i] is where osPkgs[i] came from. Nothing asks its manager for
+	// pending updates until a package reads available or outdated, nor for
+	// sources until one reads osProvided or source, nor for files until one
+	// reads files.
+	origins := []pkgOrigin{}
+	var pyOwners []*pkgPythonOwners
 	for _, pm := range pms {
 		// retrieve all system packages
 		pkgs, err := pm.List()
@@ -519,9 +823,29 @@ func (x *mqlPackages) list() ([]any, error) {
 		}
 		osPkgs = append(osPkgs, pkgs...)
 
-		updates := &pkgUpdates{pm: pm}
-		for range pkgs {
-			osPkgUpdates = append(osPkgUpdates, updates)
+		updates := &pkgUpdates{pm: pm, noCommands: !conn.Capabilities().Has(shared.Capability_RunCommand)}
+		sources := &pkgSources{pm: pm, pkgs: pkgs}
+		pyOwners = append(pyOwners, &pkgPythonOwners{pm: pm, pkgs: pkgs})
+		for j := range pkgs {
+			origins = append(origins, pkgOrigin{pm: pm, updates: updates, sources: sources, sourceIdx: j})
+		}
+	}
+
+	// googet registers each package it installs in Add/Remove Programs as well,
+	// so the Windows registry reader lists it a second time. Its origins are
+	// dropped with it, so every later package keeps its own.
+	osPkgs, origins = packages.DropGooGetRegistryDuplicates(osPkgs, origins)
+
+	// A Yocto image can use any package backend -- opkg, rpm or deb -- and each
+	// emits its own purl type (pkg:opkg, pkg:rpm, pkg:deb), none of which match
+	// the Yocto vulnerability advisories. On a Yocto platform a package IS a
+	// Yocto recipe output regardless of the backend that installed it, so it is
+	// identified by its pkg:yocto purl. Rewrite every listed package's purl here,
+	// once, so all backends are unified. SetYoctoPurl is a no-op on any other
+	// platform, so nothing else is affected.
+	if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.Name == "yocto" {
+		for i := range osPkgs {
+			packages.SetYoctoPurl(asset.Platform, &osPkgs[i])
 		}
 	}
 
@@ -561,10 +885,15 @@ func (x *mqlPackages) list() ([]any, error) {
 		// here, same as filesState/filesOnDisks above.
 		s.installUserSid = osPkg.InstallUser
 		s.macosApp = osPkg.MacOS
-		s.updates = osPkgUpdates[i]
+		s.windowsIdentity = osPkg.Windows
+		s.updates = origins[i].updates
+		s.sources = origins[i].sources
+		s.sourceIdx = origins[i].sourceIdx
+		s.pm = origins[i].pm
 		pkgs[i] = s
 	}
 
+	x.pyOwners = pyOwners
 	return pkgs, x.refreshCache(pkgs)
 }
 

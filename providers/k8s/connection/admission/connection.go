@@ -6,6 +6,7 @@ package admission
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 
 	"github.com/rs/zerolog/log"
@@ -96,6 +97,15 @@ func (c *Connection) AssetId() (string, error) {
 	reviews, err := c.AdmissionReviews()
 	if err != nil {
 		return "", err
+	}
+
+	// The platform ID is built from the request UID, so a review without a
+	// request or without a UID cannot be identified.
+	if reviews[0].Request == nil {
+		return "", errors.New("admission review has no request")
+	}
+	if reviews[0].Request.UID == "" {
+		return "", errors.New("admission review request has no uid")
 	}
 
 	return shared.NewPlatformId(string(reviews[0].Request.UID)), nil

@@ -277,6 +277,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"activedirectory.ldapChannelBindingRequired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectory).GetLdapChannelBindingRequired()).ToDataRes(types.Bool)
 	},
+	"activedirectory.ldapTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectory).GetLdapTlsVersion()).ToDataRes(types.String)
+	},
+	"activedirectory.ldapTlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectory).GetLdapTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"activedirectory.ldapTlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectory).GetLdapTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"activedirectory.ldapTlsCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectory).GetLdapTlsCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"activedirectory.domainController.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryDomainController).GetName()).ToDataRes(types.String)
 	},
@@ -811,6 +823,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"activedirectory.certificateAuthority.certificateExpiration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryCertificateAuthority).GetCertificateExpiration()).ToDataRes(types.Time)
 	},
+	"activedirectory.certificateAuthority.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectoryCertificateAuthority).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"activedirectory.certificateAuthority.isVulnerableESC7": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryCertificateAuthority).GetIsVulnerableESC7()).ToDataRes(types.Bool)
 	},
@@ -846,6 +861,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"activedirectory.pkiObject.dangerousAclPrincipals": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryPkiObject).GetDangerousAclPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"activedirectory.pkiObject.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectoryPkiObject).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"activedirectory.dnsZone.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryDnsZone).GetName()).ToDataRes(types.String)
@@ -1026,6 +1044,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"activedirectory.ldapChannelBindingRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlActivedirectory).LdapChannelBindingRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"activedirectory.ldapTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectory).LdapTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"activedirectory.ldapTlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectory).LdapTlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"activedirectory.ldapTlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectory).LdapTlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"activedirectory.ldapTlsCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectory).LdapTlsCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"activedirectory.domainController.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1792,6 +1826,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlActivedirectoryCertificateAuthority).CertificateExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"activedirectory.certificateAuthority.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectoryCertificateAuthority).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"activedirectory.certificateAuthority.isVulnerableESC7": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlActivedirectoryCertificateAuthority).IsVulnerableESC7, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -1842,6 +1880,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"activedirectory.pkiObject.dangerousAclPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlActivedirectoryPkiObject).DangerousAclPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"activedirectory.pkiObject.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectoryPkiObject).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"activedirectory.dnsZone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1958,6 +2000,10 @@ type mqlActivedirectory struct {
 	SmbGuestAccessAllowed       plugin.TValue[bool]
 	SmbHighestDialect           plugin.TValue[string]
 	LdapChannelBindingRequired  plugin.TValue[bool]
+	LdapTlsVersion              plugin.TValue[string]
+	LdapTlsCipherSuite          plugin.TValue[string]
+	LdapTlsKeyExchangeGroup     plugin.TValue[string]
+	LdapTlsCertificate          plugin.TValue[plugin.Resource]
 }
 
 // createActivedirectory creates a new instance of this resource
@@ -2320,6 +2366,40 @@ func (c *mqlActivedirectory) GetSmbHighestDialect() *plugin.TValue[string] {
 func (c *mqlActivedirectory) GetLdapChannelBindingRequired() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.LdapChannelBindingRequired, func() (bool, error) {
 		return c.ldapChannelBindingRequired()
+	})
+}
+
+func (c *mqlActivedirectory) GetLdapTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LdapTlsVersion, func() (string, error) {
+		return c.ldapTlsVersion()
+	})
+}
+
+func (c *mqlActivedirectory) GetLdapTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LdapTlsCipherSuite, func() (string, error) {
+		return c.ldapTlsCipherSuite()
+	})
+}
+
+func (c *mqlActivedirectory) GetLdapTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LdapTlsKeyExchangeGroup, func() (string, error) {
+		return c.ldapTlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlActivedirectory) GetLdapTlsCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.LdapTlsCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("activedirectory", c.__id, "ldapTlsCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.ldapTlsCertificate()
 	})
 }
 
@@ -3763,13 +3843,14 @@ func (c *mqlActivedirectoryCertificateTemplate) GetIsVulnerableESC13() *plugin.T
 type mqlActivedirectoryCertificateAuthority struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlActivedirectoryCertificateAuthorityInternal it will be used here
+	mqlActivedirectoryCertificateAuthorityInternal
 	Name                                  plugin.TValue[string]
 	DistinguishedName                     plugin.TValue[string]
 	DnsHostname                           plugin.TValue[string]
 	CaType                                plugin.TValue[string]
 	CertificateTemplates                  plugin.TValue[[]any]
 	CertificateExpiration                 plugin.TValue[*time.Time]
+	Certificate                           plugin.TValue[plugin.Resource]
 	IsVulnerableESC7                      plugin.TValue[bool]
 	DangerousCAPermissions                plugin.TValue[[]any]
 	HttpEnrollmentEndpoints               plugin.TValue[[]any]
@@ -3838,6 +3919,22 @@ func (c *mqlActivedirectoryCertificateAuthority) GetCertificateExpiration() *plu
 	return &c.CertificateExpiration
 }
 
+func (c *mqlActivedirectoryCertificateAuthority) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("activedirectory.certificateAuthority", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
 func (c *mqlActivedirectoryCertificateAuthority) GetIsVulnerableESC7() *plugin.TValue[bool] {
 	return &c.IsVulnerableESC7
 }
@@ -3862,7 +3959,7 @@ func (c *mqlActivedirectoryCertificateAuthority) GetEnrollmentAgentRestrictionsC
 type mqlActivedirectoryPkiObject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlActivedirectoryPkiObjectInternal it will be used here
+	mqlActivedirectoryPkiObjectInternal
 	Name                   plugin.TValue[string]
 	DistinguishedName      plugin.TValue[string]
 	ObjectClass            plugin.TValue[string]
@@ -3870,6 +3967,7 @@ type mqlActivedirectoryPkiObject struct {
 	WhenChanged            plugin.TValue[*time.Time]
 	IsVulnerableESC5       plugin.TValue[bool]
 	DangerousAclPrincipals plugin.TValue[[]any]
+	Certificates           plugin.TValue[[]any]
 }
 
 // createActivedirectoryPkiObject creates a new instance of this resource
@@ -3935,6 +4033,22 @@ func (c *mqlActivedirectoryPkiObject) GetIsVulnerableESC5() *plugin.TValue[bool]
 
 func (c *mqlActivedirectoryPkiObject) GetDangerousAclPrincipals() *plugin.TValue[[]any] {
 	return &c.DangerousAclPrincipals
+}
+
+func (c *mqlActivedirectoryPkiObject) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("activedirectory.pkiObject", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlActivedirectoryDnsZone for the activedirectory.dnsZone resource

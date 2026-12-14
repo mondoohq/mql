@@ -48,6 +48,13 @@ const (
 	Type_Device            ConnectionType = "device"
 
 	ContainerProxyOption string = "container-proxy"
+	// ImagePlatformOption selects the platform of a multi-platform image:
+	// os/arch[/variant], or "all" for one asset per platform.
+	ImagePlatformOption string = "platform"
+	// ImageTargetOption marks a registry connection whose host is one image
+	// reference rather than a registry or repository. It is set when
+	// --platform all turns an image scan into a discovery of its platforms.
+	ImageTargetOption string = "image-target"
 )
 
 type OSFamily string
@@ -142,6 +149,16 @@ type FileInfo struct {
 	FMode    os.FileMode
 	Uid      int64
 	Gid      int64
+	// Dev is the ID of the device holding the file, as stat reports it.
+	// HasDev is false when the target did not report one.
+	Dev    uint64
+	HasDev bool
+}
+
+// DeviceID returns the ID of the device holding the file, which a file
+// search compares to stay on one filesystem.
+func (f *FileInfo) DeviceID() (uint64, bool) {
+	return f.Dev, f.HasDev
 }
 
 func (f *FileInfo) Name() string {

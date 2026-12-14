@@ -130,6 +130,14 @@ func newVpnConnectionTunnel(runtime *plugin.Runtime, connectionKey, tunnelKey st
 		ipsecLifetime = vpnTunnelLifetime(t.TunnelIpsecConfig.IpsecLifetime)
 	}
 
+	// Only the IPv6 addressing of the BGP session is mapped here.
+	var localBgpIpv6, peerBgpIpv6, tunnelIpv6Cidr *string
+	if t.TunnelBgpConfig != nil {
+		localBgpIpv6 = t.TunnelBgpConfig.LocalBgpIpv6
+		peerBgpIpv6 = t.TunnelBgpConfig.PeerBgpIpv6
+		tunnelIpv6Cidr = t.TunnelBgpConfig.TunnelIpv6Cidr
+	}
+
 	resource, err := CreateResource(runtime, "alicloud.vpc.vpnConnection.tunnel", map[string]*llx.RawData{
 		"__id":                         llx.StringData(connectionKey + "/" + tunnelKey),
 		"tunnelId":                     llx.StringDataPtr(t.TunnelId),
@@ -152,6 +160,11 @@ func newVpnConnectionTunnel(runtime *plugin.Runtime, connectionKey, tunnelKey st
 		"ipsecAuthenticationAlgorithm": llx.StringDataPtr(ipsecAuthAlg),
 		"ipsecPfs":                     llx.StringDataPtr(ipsecPfs),
 		"ipsecLifetime":                llx.IntDataPtr(ipsecLifetime),
+		"adminStatus":                  llx.StringDataPtr(t.AdminStatus),
+		"autoRecoverTime":              llx.TimeDataPtr(configEpochMillis(t.AutoRecoverAfter)),
+		"localBgpIpv6":                 llx.StringDataPtr(localBgpIpv6),
+		"peerBgpIpv6":                  llx.StringDataPtr(peerBgpIpv6),
+		"tunnelIpv6Cidr":               llx.StringDataPtr(tunnelIpv6Cidr),
 	})
 	if err != nil {
 		return nil, err

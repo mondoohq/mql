@@ -1,0 +1,1 @@
+{"request_id":"1cc1994c-fa5c-e594-bbf2-fbdbdfa4b654","lease_id":"","renewable":false,"lease_duration":0,"data":{"key_info":{"users":{"key_type":"ca"}},"keys":["users"]},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"ssh"}

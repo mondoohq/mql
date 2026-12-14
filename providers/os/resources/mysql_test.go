@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/mycnf"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -714,6 +715,7 @@ func versionRuntime(t *testing.T, binary, command, banner string) *plugin.Runtim
 		},
 		Commands: map[string]*mock.Command{
 			command: {Command: command, Stdout: banner + "\n"},
+			"id -u": {Command: "id -u", Stdout: "0\n"},
 		},
 	}))
 	require.NoError(t, err)
@@ -763,6 +765,117 @@ func TestMysql_Version(t *testing.T) {
 			flavor := mysqlResource(t, runtime).GetFlavor()
 			require.NoError(t, flavor.Error)
 			assert.Equal(t, tc.wantFlavor, flavor.Data)
+		})
+	}
+}
+
+// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 from IPS, 2026-12-05.
+// The server is only at /usr/mysql/8.0/bin/mysqld, off PATH. Fails without
+// the Solaris paths in mycnf's mysqldBinaries: version and flavor read null,
+// and with no banner mariadb.conf accepted MySQL's running server as its own.
+func TestMysql_VersionSolaris(t *testing.T) {
+	runtime := versionRuntime(t, "/usr/mysql/8.0/bin/mysqld", "/usr/mysql/8.0/bin/mysqld --version",
+		"/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))")
+
+	version := mysqlResource(t, runtime).GetVersion()
+	require.NoError(t, version.Error)
+	assert.Equal(t, "8.0.43", version.Data)
+
+	flavor := mysqlResource(t, runtime).GetFlavor()
+	require.NoError(t, flavor.Error)
+	assert.Equal(t, "mysql", flavor.Data)
+
+	assert.Equal(t, mycnf.FlavorMySQL, installedServerFlavor(runtime))
+}
+
+// solarisSideBySideRuntime mocks a Solaris host with MySQL 8.0 and 8.4
+// installed and the processes ps lists. stat overrides the stat data of a
+// binary, and extra adds files with the banners they print if run.
+func solarisSideBySideRuntime(t *testing.T, ps string, stat map[string]mock.FileInfo, extra map[string]string) *plugin.Runtime {
+	t.Helper()
+	banners := map[string]string{
+		"/usr/mysql/8.0/bin/mysqld": "/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))",
+		"/usr/mysql/8.4/bin/mysqld": "/usr/mysql/8.4/bin/mysqld  Ver 8.4.6 for solaris11 on i386 (MySQL Community Server (GPL))",
+	}
+	for bin, banner := range extra {
+		banners[bin] = banner
+	}
+	files := map[string]*mock.MockFileData{}
+	commands := map[string]*mock.Command{
+		"id -u":                {Command: "id -u", Stdout: "0\n"},
+		serverlaunch.PsCommand: {Command: serverlaunch.PsCommand, Stdout: ps},
+	}
+	for bin, banner := range banners {
+		files[bin] = &mock.MockFileData{Path: bin, Content: binaryStrings(banner), StatData: stat[bin]}
+		cmd := bin + " --version"
+		commands[cmd] = &mock.Command{Command: cmd, Stdout: banner + "\n"}
+	}
+	asset := &inventory.Asset{
+		Platform: &inventory.Platform{Name: "solaris", Family: []string{"solaris", "unix"}},
+	}
+	conn, err := mock.New(0, asset, mock.WithData(&mock.TomlData{Files: files, Commands: commands}))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// With MySQL 8.0 and 8.4 installed side by side, the version is the running
+// server's, and a process only picks among the known, runnable server
+// binaries: the path a process names is never run itself.
+func TestMysql_VersionPrefersRunningServer(t *testing.T) {
+	// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 and
+	// database/mysql-84 8.4.6 both installed, mysql:version_80 online,
+	// 2026-12-05. Fails without runningServerBinaries: 8.4.6 is reported.
+	running80 := "    1     0 /sbin/init\n12928     1 /usr/mysql/8.0/bin/mysqld --defaults-file=/etc/mysql/8.0/my.cnf --basedir=/usr/mysql/8.0\n"
+	// Synthetic: a decoy reports 6.6.6 if the scan runs it; no target
+	// showed this.
+	const decoy = "mysqld  Ver 6.6.6 for solaris11 on i386 (MySQL Community Server (GPL))"
+
+	for _, tc := range []struct {
+		name  string
+		ps    string
+		stat  map[string]mock.FileInfo
+		extra map[string]string
+		want  string
+	}{
+		{name: "running 8.0", ps: running80, want: "8.0.43"},
+		{name: "nothing running takes the first installed", ps: "    1     0 /sbin/init\n", want: "8.4.6"},
+		{
+			name:  "argv[0] in /tmp owned by another user is never run",
+			ps:    "  666     1 /tmp/x/mysqld\n",
+			stat:  map[string]mock.FileInfo{"/tmp/x/mysqld": {Mode: 0o755, Uid: 1001}},
+			extra: map[string]string{"/tmp/x/mysqld": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name:  "argv[0] naming a root-owned binary off the known server paths is never run",
+			ps:    "  666     1 /usr/local/bin/mysqld\n",
+			extra: map[string]string{"/usr/local/bin/mysqld": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name:  "argv[0] naming a binary that is not a server is never run",
+			ps:    "  666     1 /usr/bin/python3 /usr/mysql/8.0/bin/mysqld\n",
+			extra: map[string]string{"/usr/bin/python3": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name: "a group-writable server binary is never run",
+			ps:   running80,
+			stat: map[string]mock.FileInfo{"/usr/mysql/8.0/bin/mysqld": {Mode: 0o775}},
+			want: "8.4.6",
+		},
+		{
+			name: "a server binary owned by another user is never run",
+			ps:   running80,
+			stat: map[string]mock.FileInfo{"/usr/mysql/8.0/bin/mysqld": {Mode: 0o755, Uid: 1001}},
+			want: "8.4.6",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runtime := solarisSideBySideRuntime(t, tc.ps, tc.stat, tc.extra)
+			version := mysqlResource(t, runtime).GetVersion()
+			require.NoError(t, version.Error)
+			assert.Equal(t, tc.want, version.Data)
 		})
 	}
 }
@@ -1251,4 +1364,99 @@ func TestMysqlRefusalDoesNotSpillIntoMariadb(t *testing.T) {
 	file := raw.(*mqlMariadbConf).GetFile()
 	require.NoError(t, file.Error)
 	assert.Nil(t, file.Data)
+}
+
+// ---------------------------------------------------------------------------
+// MySQL not on the target
+// ---------------------------------------------------------------------------
+
+// Synthetic: a host with MariaDB and per-user option files, as SLES ships it.
+// mysql.conf must not report MySQL's defaults, nor the per-user files MariaDB
+// reads.
+func TestMysqlConf_IsNullWhenMysqlIsAbsent(t *testing.T) {
+	for _, tc := range []struct{ name, serverBin string }{
+		{"mariadb host", "/usr/sbin/mariadbd"},
+		{"no server", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := CreateResource(userOptionFilesRuntime(t, tc.serverBin), "mysql.conf", nil)
+			require.NoError(t, err)
+			conf := raw.(*mqlMysqlConf)
+
+			require.NoError(t, conf.GetFile().Error)
+			assert.Nil(t, conf.GetFile().Data)
+			for name, v := range map[string]interface{ IsNull() bool }{
+				"port":            conf.GetPort(),
+				"skipNetworking":  conf.GetSkipNetworking(),
+				"skipNameResolve": conf.GetSkipNameResolve(),
+				"bindAddress":     conf.GetBindAddress(),
+				"serverOptions":   conf.GetServerOptions(),
+				"userFiles":       conf.GetUserFiles(),
+			} {
+				assert.True(t, v.IsNull(), "%s must be null", name)
+			}
+		})
+	}
+}
+
+// Synthetic: userFiles alone, before any other field resolved the option
+// files, is null as well.
+func TestMysqlConf_UserFilesAloneIsNullWhenMysqlIsAbsent(t *testing.T) {
+	raw, err := CreateResource(userOptionFilesRuntime(t, "/usr/sbin/mariadbd"), "mysql.conf", nil)
+	require.NoError(t, err)
+	userFiles := raw.(*mqlMysqlConf).GetUserFiles()
+	require.NoError(t, userFiles.Error)
+	assert.True(t, userFiles.IsNull())
+}
+
+// Synthetic: a MySQL server binary without any option file runs on its
+// built-in defaults, which are what the fields report.
+func TestMysqlConf_ServerWithoutOptionFileReportsDefaults(t *testing.T) {
+	runtime := newDeniedDirRuntime(t, &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/usr/sbin/mysqld": fileEntry("/usr/sbin/mysqld", "ELF"),
+		},
+		Commands: map[string]*mock.Command{
+			"mysqld --version": {Command: "mysqld --version", Stdout: "/usr/sbin/mysqld  Ver 8.4.11 for Linux on x86_64 (MySQL Community Server - GPL)\n"},
+		},
+	})
+	raw, err := CreateResource(runtime, "mysql.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlMysqlConf)
+	assert.Nil(t, conf.GetFile().Data)
+	assert.Equal(t, int64(3306), conf.GetPort().Data)
+	assert.False(t, conf.GetPort().IsNull())
+}
+
+func mysqlConfAtPath(t *testing.T, runtime *plugin.Runtime, p string) *mqlMysqlConf {
+	t.Helper()
+	raw, err := NewResource(runtime, "mysql.conf", map[string]*llx.RawData{"path": llx.StringData(p)})
+	require.NoError(t, err)
+	return raw.(*mqlMysqlConf)
+}
+
+// Synthetic: an explicit path that does not exist is a not-found error with
+// structured errors on, not an empty file running on defaults.
+func TestMysqlConf_MissingExplicitPathIsNotFound(t *testing.T) {
+	withStructuredErrors(t, true)
+	conf := mysqlConfAtPath(t, mycnfRuntime(t, "mysql_oracle80.toml"), "/etc/does-not-exist.cnf")
+
+	port := conf.GetPort()
+	assert.True(t, errors.Is(port.Error, llx.ErrNotFound), "port: %v (%v)", port.Error, port.Data)
+	assert.True(t, errors.Is(conf.GetSkipNetworking().Error, llx.ErrNotFound))
+}
+
+// Synthetic: without structured errors the missing path reports its fields
+// null. userFiles does not come from that file and is still listed.
+func TestMysqlConf_MissingExplicitPathIsNullWithoutStructuredErrors(t *testing.T) {
+	withStructuredErrors(t, false)
+	conf := mysqlConfAtPath(t, userOptionFilesRuntime(t, "/usr/sbin/mysqld"), "/etc/does-not-exist.cnf")
+
+	port := conf.GetPort()
+	require.NoError(t, port.Error)
+	assert.True(t, port.IsNull(), "port must be null, not %d", port.Data)
+	assert.True(t, conf.GetSkipNetworking().IsNull())
+	userFiles := conf.GetUserFiles()
+	require.NoError(t, userFiles.Error)
+	assert.Len(t, userFiles.Data, 2)
 }

@@ -48,7 +48,7 @@ func (k *mqlK8s) namespaces() ([]any, error) {
 			"id":      llx.StringData(objIdFromK8sObj(&ns.ObjectMeta, objT)),
 			"uid":     llx.StringData(string(ns.UID)),
 			"name":    llx.StringData(ns.Name),
-			"created": llx.TimeData(ts.Time),
+			"created": creationTimestampData(ts),
 			"kind":    llx.StringData(ns.Kind),
 		})
 		if err != nil {
@@ -99,6 +99,10 @@ func (k *mqlK8sNamespace) daemonsets() ([]any, error) {
 
 func (k *mqlK8sNamespace) replicasets() ([]any, error) {
 	return filterByNamespace[*mqlK8sReplicaset](k.MqlRuntime, k.Name.Data, func(c *mqlK8s) *plugin.TValue[[]any] { return c.GetReplicasets() })
+}
+
+func (k *mqlK8sNamespace) events() ([]any, error) {
+	return filterByNamespace[*mqlK8sEvent](k.MqlRuntime, k.Name.Data, func(c *mqlK8s) *plugin.TValue[[]any] { return c.GetEvents() })
 }
 
 func (k *mqlK8sNamespace) jobs() ([]any, error) {

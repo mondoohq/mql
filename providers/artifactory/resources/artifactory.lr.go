@@ -44,6 +44,7 @@ const (
 	ResourceArtifactoryXrayIgnoreRule            string = "artifactory.xray.ignoreRule"
 	ResourceArtifactoryProject                   string = "artifactory.project"
 	ResourceArtifactoryProjectMember             string = "artifactory.project.member"
+	ResourceArtifactoryVaultConfiguration        string = "artifactory.vaultConfiguration"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -162,6 +163,10 @@ func init() {
 			// to override args, implement: initArtifactoryProjectMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createArtifactoryProjectMember,
 		},
+		"artifactory.vaultConfiguration": {
+			// to override args, implement: initArtifactoryVaultConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createArtifactoryVaultConfiguration,
+		},
 	}
 }
 
@@ -259,6 +264,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"artifactory.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlArtifactory).GetProjects()).ToDataRes(types.Array(types.Resource("artifactory.project")))
+	},
+	"artifactory.vaultConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactory).GetVaultConfigurations()).ToDataRes(types.Array(types.Resource("artifactory.vaultConfiguration")))
 	},
 	"artifactory.xray": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlArtifactory).GetXray()).ToDataRes(types.Resource("artifactory.xray"))
@@ -725,6 +733,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"artifactory.samlSettings.hasCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlArtifactorySamlSettings).GetHasCertificate()).ToDataRes(types.Bool)
 	},
+	"artifactory.samlSettings.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactorySamlSettings).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"artifactory.oauthSettings.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlArtifactoryOauthSettings).GetEnabled()).ToDataRes(types.Bool)
 	},
@@ -1133,6 +1144,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"artifactory.project.member.isAdmin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlArtifactoryProjectMember).GetIsAdmin()).ToDataRes(types.Bool)
 	},
+	"artifactory.vaultConfiguration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetName()).ToDataRes(types.String)
+	},
+	"artifactory.vaultConfiguration.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetType()).ToDataRes(types.String)
+	},
+	"artifactory.vaultConfiguration.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetUrl()).ToDataRes(types.String)
+	},
+	"artifactory.vaultConfiguration.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetAuthType()).ToDataRes(types.String)
+	},
+	"artifactory.vaultConfiguration.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"artifactory.vaultConfiguration.mounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlArtifactoryVaultConfiguration).GetMounts()).ToDataRes(types.Array(types.Dict))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1183,6 +1212,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"artifactory.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlArtifactory).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactory).VaultConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"artifactory.xray": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1853,6 +1886,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlArtifactorySamlSettings).HasCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"artifactory.samlSettings.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactorySamlSettings).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"artifactory.oauthSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlArtifactoryOauthSettings).__id, ok = v.Value.(string)
 		return
@@ -2457,6 +2494,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlArtifactoryProjectMember).IsAdmin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"artifactory.vaultConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"artifactory.vaultConfiguration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfiguration.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfiguration.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfiguration.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfiguration.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"artifactory.vaultConfiguration.mounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlArtifactoryVaultConfiguration).Mounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2486,17 +2551,18 @@ type mqlArtifactory struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlArtifactoryInternal it will be used here
-	Repositories      plugin.TValue[[]any]
-	PermissionTargets plugin.TValue[[]any]
-	Users             plugin.TValue[[]any]
-	Groups            plugin.TValue[[]any]
-	AccessTokens      plugin.TValue[[]any]
-	Security          plugin.TValue[*mqlArtifactorySecuritySettings]
-	CleanupPolicies   plugin.TValue[[]any]
-	Backups           plugin.TValue[[]any]
-	Projects          plugin.TValue[[]any]
-	Xray              plugin.TValue[*mqlArtifactoryXray]
-	System            plugin.TValue[*mqlArtifactorySystemInfo]
+	Repositories        plugin.TValue[[]any]
+	PermissionTargets   plugin.TValue[[]any]
+	Users               plugin.TValue[[]any]
+	Groups              plugin.TValue[[]any]
+	AccessTokens        plugin.TValue[[]any]
+	Security            plugin.TValue[*mqlArtifactorySecuritySettings]
+	CleanupPolicies     plugin.TValue[[]any]
+	Backups             plugin.TValue[[]any]
+	Projects            plugin.TValue[[]any]
+	VaultConfigurations plugin.TValue[[]any]
+	Xray                plugin.TValue[*mqlArtifactoryXray]
+	System              plugin.TValue[*mqlArtifactorySystemInfo]
 }
 
 // createArtifactory creates a new instance of this resource
@@ -2677,6 +2743,22 @@ func (c *mqlArtifactory) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlArtifactory) GetVaultConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VaultConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("artifactory", c.__id, "vaultConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vaultConfigurations()
 	})
 }
 
@@ -4302,7 +4384,7 @@ func (c *mqlArtifactoryLdapGroupSetting) GetLdapSetting() *plugin.TValue[*mqlArt
 type mqlArtifactorySamlSettings struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlArtifactorySamlSettingsInternal it will be used here
+	mqlArtifactorySamlSettingsInternal
 	Enabled                   plugin.TValue[bool]
 	LoginUrl                  plugin.TValue[string]
 	LogoutUrl                 plugin.TValue[string]
@@ -4316,6 +4398,7 @@ type mqlArtifactorySamlSettings struct {
 	VerifyAudienceRestriction plugin.TValue[bool]
 	AllowUserToAccessProfile  plugin.TValue[bool]
 	HasCertificate            plugin.TValue[bool]
+	Certificate               plugin.TValue[plugin.Resource]
 }
 
 // createArtifactorySamlSettings creates a new instance of this resource
@@ -4405,6 +4488,22 @@ func (c *mqlArtifactorySamlSettings) GetAllowUserToAccessProfile() *plugin.TValu
 
 func (c *mqlArtifactorySamlSettings) GetHasCertificate() *plugin.TValue[bool] {
 	return &c.HasCertificate
+}
+
+func (c *mqlArtifactorySamlSettings) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("artifactory.samlSettings", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlArtifactoryOauthSettings for the artifactory.oauthSettings resource
@@ -5937,4 +6036,90 @@ func (c *mqlArtifactoryProjectMember) GetUser() *plugin.TValue[*mqlArtifactoryUs
 
 func (c *mqlArtifactoryProjectMember) GetIsAdmin() *plugin.TValue[bool] {
 	return &c.IsAdmin
+}
+
+// mqlArtifactoryVaultConfiguration for the artifactory.vaultConfiguration resource
+type mqlArtifactoryVaultConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlArtifactoryVaultConfigurationInternal
+	Name        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Url         plugin.TValue[string]
+	AuthType    plugin.TValue[string]
+	Certificate plugin.TValue[plugin.Resource]
+	Mounts      plugin.TValue[[]any]
+}
+
+// createArtifactoryVaultConfiguration creates a new instance of this resource
+func createArtifactoryVaultConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlArtifactoryVaultConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("artifactory.vaultConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlArtifactoryVaultConfiguration) MqlName() string {
+	return "artifactory.vaultConfiguration"
+}
+
+func (c *mqlArtifactoryVaultConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("artifactory.vaultConfiguration", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlArtifactoryVaultConfiguration) GetMounts() *plugin.TValue[[]any] {
+	return &c.Mounts
 }

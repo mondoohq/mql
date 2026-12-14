@@ -24,8 +24,56 @@ type Plan struct {
 	ResourceDrift      []ResourceChange   `json:"resource_drift,omitempty"`
 	RelevantAttributes []resourceAttr     `json:"relevant_attributes,omitempty"`
 	OutputChanges      map[string]change  `json:"output_changes,omitempty"`
-	Applyable          bool               `json:"applyable,omitempty"`
-	Errored            bool               `json:"errored,omitempty"`
+	// Applyable and Errored are pointers because not every writer emits them:
+	// OpenTofu omits `applyable` entirely, and older Terraform releases omit
+	// both. An absent key stays nil rather than reading as false.
+	Applyable *bool `json:"applyable,omitempty"`
+	Errored   *bool `json:"errored,omitempty"`
+	// Complete is nil when the key is absent: OpenTofu does not write it.
+	Complete *bool `json:"complete,omitempty"`
+	// Timestamp is the RFC 3339 time the plan was created, empty when absent.
+	Timestamp string `json:"timestamp,omitempty"`
+
+	Checks          []CheckResult            `json:"checks,omitempty"`
+	DeferredChanges []DeferredResourceChange `json:"deferred_changes,omitempty"`
+}
+
+// CheckResult is the result of the custom conditions of one checkable object:
+// a check block, a resource with preconditions or postconditions, an output
+// with preconditions, or an input variable with validations.
+type CheckResult struct {
+	Address   CheckAddress    `json:"address"`
+	Status    string          `json:"status,omitempty"`
+	Instances []CheckInstance `json:"instances,omitempty"`
+}
+
+type CheckAddress struct {
+	Kind      string `json:"kind,omitempty"`
+	ToDisplay string `json:"to_display,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	Type      string `json:"type,omitempty"`
+	Module    string `json:"module,omitempty"`
+	// InstanceKey is a number for count and a string for for_each, absent for
+	// an object that is not repeated.
+	InstanceKey json.RawMessage `json:"instance_key,omitempty"`
+}
+
+type CheckInstance struct {
+	Address  CheckAddress   `json:"address"`
+	Status   string         `json:"status,omitempty"`
+	Problems []CheckProblem `json:"problems,omitempty"`
+}
+
+type CheckProblem struct {
+	Message string `json:"message"`
+}
+
+// DeferredResourceChange is a resource change that Terraform postponed to a
+// later plan, together with the reason it gave.
+type DeferredResourceChange struct {
+	Reason         string         `json:"reason,omitempty"`
+	ResourceChange ResourceChange `json:"resource_change"`
 }
 
 type plannedStateValues struct {
@@ -187,6 +235,15 @@ type change struct {
 	// consists of one or more steps, each of which will be a number or a
 	// string.
 	ReplacePaths json.RawMessage `json:"replace_paths,omitempty"`
+
+	// Importing is present only when the change imports an existing object:
+	// {"id": "..."}, or {"identity": {...}} for an identity-based import, with
+	// "unknown": true when the ID is not known until apply.
+	Importing json.RawMessage `json:"importing,omitempty"`
+
+	// GeneratedConfig is the configuration written by
+	// `plan -generate-config-out` for an imported object, nil when absent.
+	GeneratedConfig *string `json:"generated_config,omitempty"`
 }
 
 // resourceAttr contains the address and attribute of an external for the
@@ -218,7 +275,7 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 	}
 	err = json.Unmarshal(data, &tfPlan)
 	if err != nil {
-		return nil, err
+		return nil, classifyDecodeError(err)
 	}
 
 	return &Connection{
@@ -227,8 +284,47 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 		assetType:  assetType,
 
 		plan: &tfPlan,
-		// As with state files, the plan JSON carries no marker distinguishing
-		// the two tools, so the dialect comes from the connector invoked.
-		dialect: ParseDialect(cc.Options[OptionDialect]),
+		// As with state files, the provider addresses name the registry of the
+		// tool that wrote the plan. A chosen connector is kept; otherwise they
+		// decide.
+		dialect: resolveDocumentDialect(cc.Options[OptionDialect],
+			dialectFromProviderAddresses(tfPlan.providerAddresses()), "plan", planfile),
 	}, nil
+}
+
+// planProviderConfigs is the part of a plan's `configuration` that names the
+// providers it configures.
+type planProviderConfigs struct {
+	ProviderConfig map[string]struct {
+		FullName string `json:"full_name"`
+	} `json:"provider_config"`
+}
+
+// providerAddresses lists the provider addresses a plan names: those of its
+// resource changes, its planned resources across all modules, and its provider
+// configurations.
+func (p *Plan) providerAddresses() []string {
+	var res []string
+	for _, rc := range p.ResourceChanges {
+		res = append(res, rc.ProviderName)
+	}
+	var walk func(m module)
+	walk = func(m module) {
+		for _, r := range m.Resources {
+			res = append(res, r.ProviderName)
+		}
+		for _, c := range m.ChildModules {
+			walk(c)
+		}
+	}
+	walk(p.PlannedValues.RootModule)
+	if len(p.Configuration) > 0 {
+		var cfg planProviderConfigs
+		if err := json.Unmarshal(p.Configuration, &cfg); err == nil {
+			for _, pc := range cfg.ProviderConfig {
+				res = append(res, pc.FullName)
+			}
+		}
+	}
+	return res
 }

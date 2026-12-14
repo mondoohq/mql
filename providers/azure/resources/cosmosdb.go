@@ -54,7 +54,7 @@ func (a *mqlAzureSubscriptionCosmosDbService) accounts() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionCosmosDbService) mongoClusters() ([]any, error) {
@@ -961,4 +961,8 @@ func cosmosKeysMetadataToMql(runtime *plugin.Runtime, accountID string, km *cosm
 		return nil, err
 	}
 	return llx.ResourceData(res, resourceName), nil
+}
+
+func (a *mqlAzureSubscriptionCosmosDbServiceAccountVirtualNetworkRule) subnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.Subnet, a.SubnetId.Data)
 }

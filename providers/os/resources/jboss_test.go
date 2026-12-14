@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -311,6 +312,91 @@ func TestJbossRealmUsersEmptyVersusAbsent(t *testing.T) {
 	})
 }
 
+// jbossMockInstallDenied is jbossMockInstall on a filesystem that refuses to
+// open the denied paths, the way a non-root scan sees a 0600 file owned by
+// the WildFly service account.
+func jbossMockInstallDenied(t *testing.T, extra map[string]*mock.MockFileData, denied ...string) *mqlJboss {
+	t.Helper()
+
+	files := map[string]*mock.MockFileData{
+		jbossTestHome:                        jbossDir(),
+		jbossTestHome + "/jboss-modules.jar": jbossFile("jar"),
+		jbossTestHome + "/bin":               jbossDir(),
+	}
+	maps.Copy(files, extra)
+
+	runtime := jbossMockRuntime(t, files)
+	conn := runtime.Connection.(shared.Connection)
+	deny := map[string]bool{}
+	for _, p := range denied {
+		deny[p] = true
+	}
+	runtime.Connection = &fsWrapConn{Connection: conn, fs: &unlistableFs{Fs: conn.FileSystem(), denied: deny}}
+
+	raw, err := CreateResource(runtime, "jboss", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	return raw.(*mqlJboss)
+}
+
+// Synthetic: realm properties files that exist but cannot be read. A refused
+// users file must not read as a realm without a users file, and a refused
+// roles file must not strip the users' roles.
+func TestJbossRealmUsersUnreadable(t *testing.T) {
+	const conf = jbossTestHome + "/standalone/configuration"
+	files := map[string]*mock.MockFileData{
+		jbossTestHome + "/standalone":          jbossDir(),
+		conf:                                   jbossDir(),
+		conf + "/standalone.xml":               jbossFile(`<server xmlns="urn:jboss:domain:1.7"/>`),
+		conf + "/application-users.properties": jbossFile("alice=0123456789abcdef0123456789abcdef\n"),
+		conf + "/application-roles.properties": jbossFile("alice=admin,deployer\n"),
+	}
+
+	t.Run("users file, v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-users.properties")
+		users := installation.GetApplicationUsers()
+		requireResolvedNull(t, users.State, users.Error, users.Data, "jboss.applicationUsers")
+	})
+
+	t.Run("users file, structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-users.properties")
+		users := installation.GetApplicationUsers()
+		require.Error(t, users.Error)
+		assert.ErrorIs(t, users.Error, llx.ErrForbidden)
+		assert.ErrorIs(t, users.Error, os.ErrPermission)
+		assert.Contains(t, users.Error.Error(), conf+"/application-users.properties")
+	})
+
+	t.Run("roles file, v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-roles.properties")
+		users := installation.GetApplicationUsers()
+		require.NoError(t, users.Error)
+		require.Len(t, users.Data, 1)
+		user := users.Data[0].(*mqlJbossUser)
+		assert.Equal(t, "alice", user.Username.Data)
+		assert.Empty(t, user.Roles.Data, "v13 listed the users without their roles")
+	})
+
+	t.Run("roles file, structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-roles.properties")
+		users := installation.GetApplicationUsers()
+		require.Error(t, users.Error)
+		assert.ErrorIs(t, users.Error, llx.ErrForbidden)
+		assert.Contains(t, users.Error.Error(), conf+"/application-roles.properties")
+	})
+
+	t.Run("both readable", func(t *testing.T) {
+		installation := jbossMockInstallDenied(t, files)
+		users := installation.GetApplicationUsers()
+		require.NoError(t, users.Error)
+		require.Len(t, users.Data, 1)
+		assert.Equal(t, []any{"admin", "deployer"}, users.Data[0].(*mqlJbossUser).Roles.Data)
+	})
+}
+
 // The startup configuration is what turns the Java Security Manager on. When
 // there is no such file the answer is not "off" — it is unknown, and reporting
 // false would be a silent pass on a control that asks whether it is on.
@@ -425,4 +511,31 @@ func TestJbossVersionNeedsAnInstallDir(t *testing.T) {
 	raw, err = CreateResource(rt, "jboss", map[string]*llx.RawData{"home": llx.StringData("/opt/wildfly-26.1.3.Final")})
 	require.NoError(t, err)
 	assert.Equal(t, "26.1.3.Final", raw.(*mqlJboss).GetVersion().Data)
+}
+
+func TestJbossPathsResolve(t *testing.T) {
+	standalone := jbossNamedPaths("/opt/jboss/wildfly", "standalone")
+
+	// Measured: WildFly 20.0.1 standalone.xml, 2026-12-09. ApplicationRealm's
+	// keystore and a vault whose KEYSTORE_URL uses an expression; the server
+	// started with both.
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/application.keystore",
+		standalone.resolve("application.keystore", "jboss.server.config.dir"))
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/vault.keystore",
+		standalone.resolve("${jboss.server.config.dir}/vault.keystore", ""))
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/vault.keystore",
+		standalone.resolve("/opt/jboss/wildfly/standalone/configuration/vault.keystore", ""))
+
+	// Synthetic: cases no target showed.
+	assert.Empty(t, standalone.resolve("vault.keystore", ""), "relative without relative-to")
+	assert.Empty(t, standalone.resolve("app.jks", "custom.dir"), "a path the installation does not define")
+	assert.Empty(t, standalone.resolve("${custom.dir}/app.jks", ""))
+	assert.Equal(t, "/srv/app.jks", standalone.resolve("${custom.dir:/srv}/app.jks", ""), "an expression's default applies")
+	assert.Empty(t, standalone.resolve("", "jboss.server.config.dir"))
+
+	domain := jbossNamedPaths("/opt/jboss", "domain")
+	assert.Equal(t, "/opt/jboss/domain/configuration/host.jks", domain.resolve("host.jks", "jboss.domain.config.dir"))
+	assert.Empty(t, domain.resolve("app.jks", "jboss.server.config.dir"), "a managed server's directories are assigned at runtime")
+
+	assert.Empty(t, jbossNamedPaths("", "standalone").resolve("app.jks", "jboss.server.config.dir"), "no installation")
 }

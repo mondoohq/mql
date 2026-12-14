@@ -298,6 +298,13 @@ type enablementLinks struct {
 	aliasedTo map[string]bool
 }
 
+// EnabledSystemdUnits returns the names of the units an administrator enabled
+// through a .wants, .requires or .upholds link in the configuration
+// directories, including enabled template instances (mariadb@extra.service).
+func EnabledSystemdUnits(fsys afero.Fs) map[string]bool {
+	return systemdEnablementLinks(fsys).wants
+}
+
 // systemdEnablementLinks reads the enablement links of the configuration
 // directories.
 func systemdEnablementLinks(fsys afero.Fs) enablementLinks {

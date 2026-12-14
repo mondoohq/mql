@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (r *mqlDigitalocean) id() (string, error) {
@@ -54,13 +55,16 @@ func initDigitaloceanAccount(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("the DigitalOcean API returned no account")
 	}
 	args["email"] = llx.StringData(acct.Email)
+	args["name"] = llx.StringData(acct.Name)
 	args["uuid"] = llx.StringData(acct.UUID)
 	args["dropletLimit"] = llx.IntData(int64(acct.DropletLimit))
 	args["floatingIpLimit"] = llx.IntData(int64(acct.FloatingIPLimit))
+	args["reservedIpLimit"] = llx.IntData(int64(acct.ReservedIPLimit))
 	args["volumeLimit"] = llx.IntData(int64(acct.VolumeLimit))
 	args["emailVerified"] = llx.BoolData(acct.EmailVerified)
 	args["status"] = llx.StringData(acct.Status)
 	args["statusMessage"] = llx.StringData(acct.StatusMessage)
+	args["isTrial"] = llx.BoolData(acct.IsTrial)
 	teamUuid, teamName := "", ""
 	if acct.Team != nil {
 		teamUuid = acct.Team.UUID
@@ -97,6 +101,33 @@ func formatDoTime(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
+// stringOrNull reports an empty string as null. The API omits optional
+// members rather than sending an empty value, so an empty string means the
+// value was not reported.
+func stringOrNull(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+// intOrNull reports zero as null, for members where zero is not a value the
+// API can report (a port, an interval, a threshold) and so means unset.
+func intOrNull(i int64) *llx.RawData {
+	if i == 0 {
+		return llx.NilData
+	}
+	return llx.IntData(i)
+}
+
+// timeOrNull reports the zero time as null instead of year 1.
+func timeOrNull(t time.Time) *llx.RawData {
+	if t.IsZero() {
+		return llx.NilData
+	}
+	return llx.TimeData(t)
+}
+
 // helper to parse DigitalOcean time strings
 func parseDoTime(s string) *time.Time {
 	if s == "" {
@@ -127,6 +158,9 @@ type mqlDigitaloceanDropletInternal struct {
 	// cacheVPCUUID holds the UUID of the VPC the droplet is attached to so
 	// the typed vpc() accessor can resolve it without a refetch.
 	cacheVPCUUID string
+	// cacheSubnetUUID holds the UUID of the VPC subnet the droplet is placed
+	// in so the typed subnet() accessor can resolve it without a refetch.
+	cacheSubnetUUID string
 }
 
 func (r *mqlDigitalocean) droplets() ([]any, error) {
@@ -223,8 +257,8 @@ func (r *mqlDigitalocean) droplets() ([]any, error) {
 			"publicIpv4":            llx.StringData(publicIPv4),
 			"privateIpv4":           llx.StringData(privateIPv4),
 			"publicIpv6":            llx.StringData(publicIPv6),
-			"tags":                  llx.ArrayData(tags, "\x02"),
-			"features":              llx.ArrayData(features, "\x02"),
+			"tags":                  llx.ArrayData(tags, types.String),
+			"features":              llx.ArrayData(features, types.String),
 			"backupsEnabled":        llx.BoolData(backupsEnabled),
 			"monitoringEnabled":     llx.BoolData(monitoringEnabled),
 			"kernel":                llx.DictData(kernelDict),
@@ -242,6 +276,7 @@ func (r *mqlDigitalocean) droplets() ([]any, error) {
 		mqlDroplet.image = d.Image
 		mqlDroplet.size = d.Size
 		mqlDroplet.cacheVPCUUID = d.VPCUUID
+		mqlDroplet.cacheSubnetUUID = d.SubnetUUID
 		mqlDroplet.cacheVolumeIDs = d.VolumeIDs
 		mqlDroplet.cacheSnapshotIDs = d.SnapshotIDs
 		mqlDroplet.cacheBackupIDs = d.BackupIDs
@@ -257,6 +292,10 @@ func (r *mqlDigitaloceanDroplet) id() (string, error) {
 func (r *mqlDigitalocean) firewalls() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	firewalls, err := paginate(context.Background(), client.Firewalls.List)
 	if err != nil {
@@ -265,7 +304,7 @@ func (r *mqlDigitalocean) firewalls() ([]any, error) {
 
 	all := make([]any, 0, len(firewalls))
 	for _, fw := range firewalls {
-		if skipFirewall(conn.Filters.General, &fw) {
+		if filter.skipFirewall(&fw) {
 			continue
 		}
 		res, err := newMqlFirewall(r.MqlRuntime, &fw)
@@ -284,6 +323,10 @@ func (r *mqlDigitaloceanFirewall) id() (string, error) {
 func (r *mqlDigitalocean) databases() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	dbs, err := paginate(context.Background(), client.Databases.List)
 	if err != nil {
@@ -292,10 +335,10 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 	all := make([]any, 0, len(dbs))
 	for _, db := range dbs {
-		if skipDatabase(conn.Filters.General, &db) {
+		if filter.skipDatabase(&db) {
 			continue
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.database", databaseArgs(&db))
+		res, err := newMqlDatabase(r.MqlRuntime, &db)
 		if err != nil {
 			return nil, err
 		}
@@ -306,27 +349,6 @@ func (r *mqlDigitalocean) databases() ([]any, error) {
 
 func (r *mqlDigitaloceanDatabase) id() (string, error) {
 	return "digitalocean.database/" + r.Id.Data, nil
-}
-
-func (r *mqlDigitaloceanDatabase) firewallRules() ([]any, error) {
-	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
-	client := conn.Client()
-
-	rules, _, err := client.Databases.GetFirewallRules(context.Background(), r.Id.Data)
-	if err != nil {
-		return nil, err
-	}
-
-	var all []any
-	for _, rule := range rules {
-		all = append(all, map[string]any{
-			"uuid":      rule.UUID,
-			"type":      rule.Type,
-			"value":     rule.Value,
-			"createdAt": rule.CreatedAt.Format(time.RFC3339),
-		})
-	}
-	return all, nil
 }
 
 func (r *mqlDigitalocean) domains() ([]any, error) {
@@ -435,7 +457,7 @@ func (r *mqlDigitalocean) volumes() ([]any, error) {
 				"filesystemType":  llx.StringData(v.FilesystemType),
 				"filesystemLabel": llx.StringData(v.FilesystemLabel),
 				"createdAt":       llx.TimeData(v.CreatedAt),
-				"tags":            llx.ArrayData(tags, "\x02"),
+				"tags":            llx.ArrayData(tags, types.String),
 			})
 			if err != nil {
 				return nil, err
@@ -470,6 +492,10 @@ func (r *mqlDigitaloceanVolume) id() (string, error) {
 func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	lbs, err := paginate(context.Background(), client.LoadBalancers.List)
 	if err != nil {
@@ -478,7 +504,7 @@ func (r *mqlDigitalocean) loadBalancers() ([]any, error) {
 
 	all := make([]any, 0, len(lbs))
 	for _, lb := range lbs {
-		if skipLoadBalancer(conn.Filters.General, &lb) {
+		if filter.skipLoadBalancer(&lb) {
 			continue
 		}
 		res, err := newMqlLoadBalancer(r.MqlRuntime, &lb)
@@ -500,9 +526,22 @@ type mqlDigitaloceanLoadBalancerInternal struct {
 	// droplets() accessors can resolve them without a refetch.
 	cacheVPCUUID    string
 	cacheDropletIDs []any
+	// cacheSubnetUUID holds the VPC subnet the load balancer is placed in, so
+	// the typed subnet() accessor can resolve it without a refetch.
+	cacheSubnetUUID string
 	// cacheForwardingRules holds the port mappings the load balancer accepts
 	// connections on, so listeners() can build one resource per rule.
 	cacheForwardingRules []godo.ForwardingRule
+	// cacheDomainCertificateIDs holds the certificates a global load
+	// balancer's domains are bound to, so domainCertificates() can resolve
+	// them without a refetch.
+	cacheDomainCertificateIDs []string
+	// The settings blocks behind the healthProbe, sessionAffinity,
+	// globalSettings, and globalDomains accessors.
+	cacheHealthCheck    *godo.HealthCheck
+	cacheStickySessions *godo.StickySessions
+	cacheGLBSettings    *godo.GLBSettings
+	cacheDomains        []*godo.LBDomain
 }
 
 func (r *mqlDigitaloceanLoadBalancer) id() (string, error) {
@@ -545,6 +584,10 @@ func (r *mqlDigitaloceanVpc) id() (string, error) {
 func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	clusters, err := paginate(context.Background(), client.Kubernetes.List)
 	if err != nil {
@@ -553,7 +596,7 @@ func (r *mqlDigitalocean) kubernetesClusters() ([]any, error) {
 
 	all := make([]any, 0, len(clusters))
 	for _, c := range clusters {
-		if skipKubernetesCluster(conn.Filters.General, c) {
+		if filter.skipKubernetesCluster(c) {
 			continue
 		}
 		res, err := newMqlKubernetesCluster(r.MqlRuntime, c)
@@ -703,7 +746,7 @@ func (r *mqlDigitalocean) certificates() ([]any, error) {
 			"sha1Fingerprint": llx.StringData(c.SHA1Fingerprint),
 			"state":           llx.StringData(c.State),
 			"type":            llx.StringData(c.Type),
-			"dnsNames":        llx.ArrayData(dnsNames, "\x02"),
+			"dnsNames":        llx.ArrayData(dnsNames, types.String),
 			"notAfter":        llx.TimeDataPtr(parseDoTime(c.NotAfter)),
 			"createdAt":       llx.TimeDataPtr(parseDoTime(c.Created)),
 		})

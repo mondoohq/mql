@@ -27,6 +27,33 @@ func detectPlatformFromMock(filepath string) (*inventory.Platform, error) {
 	return di, foundErr
 }
 
+func TestYoctoPokyOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-yocto-poky.toml")
+	require.NoError(t, err)
+
+	// The poky reference distro (os-release ID=poky) is normalized to "yocto",
+	// the name the vulnerability backend keys the Yocto advisory set on.
+	assert.Equal(t, "yocto", di.Name, "poky is normalized to the yocto platform")
+	assert.Equal(t, "5.0", di.Version, "VERSION_ID")
+	assert.Equal(t, "scarthgap", di.Build, "VERSION_CODENAME is carried as the build")
+	assert.Equal(t, "aarch64", di.Arch)
+	assert.Contains(t, di.Family, "linux")
+	// The image's own os-release ID is preserved for provenance.
+	assert.Equal(t, "poky", di.Labels[LabelDistroID])
+}
+
+func TestYoctoCustomDistroOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-yocto-custom-distro.toml")
+	require.NoError(t, err)
+
+	// A custom DISTRO with its own os-release ID but the inherited Yocto
+	// codename is detected via VERSION_CODENAME.
+	assert.Equal(t, "yocto", di.Name, "custom DISTRO detected via the Yocto codename")
+	assert.Equal(t, "scarthgap", di.Build)
+	assert.Contains(t, di.Family, "linux")
+	assert.Equal(t, "acme-embedded", di.Labels[LabelDistroID], "original distro id preserved")
+}
+
 func TestRhel6OSDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-rhel-6.toml")
 	assert.Nil(t, err, "was able to create the provider")
@@ -720,6 +747,26 @@ func TestOpenSuseMicroOsDetector(t *testing.T) {
 	// kernel filter and the suse update manager
 	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
 	assert.Equal(t, map[string]string{"distro-id": "opensuse-microos"}, di.Labels)
+}
+
+// openSUSE Leap Micro sets ID=opensuse-leap-micro, which no resolver claimed,
+// so it carried no suse family. It is the community build of SUSE Linux Micro
+// and keeps its own name, as openSUSE MicroOS does.
+func TestOpenSuseLeapMicroDetector(t *testing.T) {
+	// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, 2026-12-05
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-opensuse-leap-micro.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved, "platform should resolve")
+	assert.Equal(t, suseMicroOs, leaf, "openSUSE Leap Micro must be claimed by the micro resolver")
+
+	di, err := detectPlatformFromMock("./testdata/detect-opensuse-leap-micro.toml")
+	require.NoError(t, err)
+	assert.Equal(t, "opensuse-leap-micro", di.Name)
+	assert.Equal(t, "openSUSE Leap Micro 6.1", di.Title)
+	assert.Equal(t, "6.1", di.Version)
+	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, map[string]string{"distro-id": "opensuse-leap-micro"}, di.Labels)
 }
 
 func TestAmazon1LinuxDetector(t *testing.T) {
@@ -2035,6 +2082,17 @@ func TestWindriver7Detector(t *testing.T) {
 	assert.Equal(t, []string{"linux", "unix", "os"}, di.Family)
 }
 
+func TestNetscoutHardenedOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-netscout-hardened-os.toml")
+	assert.Nil(t, err, "was able to create the provider")
+
+	assert.Equal(t, "netscout-hardened-os", di.Name, "os name should be identified")
+	assert.Equal(t, "NetScout Hardened OS", di.Title, "os title should be identified")
+	assert.Equal(t, "20", di.Version, "os version should be identified")
+	assert.Equal(t, "x86_64", di.Arch, "os arch should be identified")
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+}
+
 func TestQubesOSDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-qubes.toml")
 	assert.Nil(t, err, "was able to create the provider")
@@ -2258,4 +2316,30 @@ func TestFedoraELNDetector(t *testing.T) {
 	assert.Equal(t, "11", di.Version, "os version should be identified")
 	assert.Equal(t, "aarch64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+}
+
+// A host container is built from an ordinary distribution but sees the host's
+// os-release at /etc/bottlerocket-release. The platform stays the host's; the
+// container's own distribution is available for naming its packages.
+func TestBottlerocketHostContainerPlatform(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-bottlerocket-host-container.toml"))
+	require.NoError(t, err)
+
+	di, found := OperatingSystems.Resolve(mockConn)
+	require.True(t, found)
+	assert.Equal(t, "bottlerocket", di.Name)
+	assert.Equal(t, "1.33.0", di.Version)
+
+	cpf := BottlerocketHostContainerPlatform(mockConn)
+	require.NotNil(t, cpf)
+	assert.Equal(t, "amazonlinux", cpf.Name)
+	assert.Equal(t, "2023", cpf.Version)
+	assert.Equal(t, "amzn", cpf.Labels[LabelDistroID])
+}
+
+// On the host there is no /etc/bottlerocket-release (or it matches os-release).
+func TestBottlerocketHostContainerPlatformNilOnHost(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-bottlerocket-ebs.toml"))
+	require.NoError(t, err)
+	assert.Nil(t, BottlerocketHostContainerPlatform(mockConn))
 }

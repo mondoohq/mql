@@ -28,12 +28,17 @@ type mqlHuggingfaceInternal struct {
 	whoami     *hfmodels.User
 	whoamiOnce sync.Once
 	whoamiErr  error
+
+	hardwarePrices map[string]float64
+	hardwareOnce   sync.Once
+	hardwareErr    error
 }
 
 func (r *mqlHuggingface) fetchWhoAmI() (*hfmodels.User, error) {
 	r.whoamiOnce.Do(func() {
 		client := hfConn(r.MqlRuntime).Client()
-		r.whoami, r.whoamiErr = client.WhoAmI(context.Background())
+		user, err := client.WhoAmI(context.Background())
+		r.whoami, r.whoamiErr = user, classifyHFError(err)
 	})
 	return r.whoami, r.whoamiErr
 }
@@ -82,6 +87,10 @@ func (r *mqlHuggingface) organizations() ([]any, error) {
 			"avatarUrl":    llx.StringData(org.AvatarURL),
 			"roleInOrg":    llx.StringData(org.RoleInOrg),
 			"isEnterprise": llx.BoolData(org.IsEnterprise),
+			// A free organization reports no plan; it stays null rather than
+			// reading as an empty plan name.
+			"plan":                 optionalString(org.Plan),
+			"securityRestrictions": stringListPtrOrNull(org.SecurityRestrictions),
 		})
 		if err != nil {
 			return nil, err
@@ -119,7 +128,7 @@ func (r *mqlHuggingface) models() ([]any, error) {
 
 	modelList, err := client.ListModels(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	models := make([]any, 0, len(modelList.Models))
@@ -162,6 +171,7 @@ func createModelResource(runtime *plugin.Runtime, m hfmodels.Model) (*mqlHugging
 	model.listAuthor = m.Author
 	model.listSha = m.Sha
 	model.listCreatedAt = m.CreatedAt
+	model.listed = &m
 	return model, nil
 }
 
@@ -179,28 +189,32 @@ func (r *mqlHuggingface) datasets() ([]any, error) {
 
 	datasetList, err := client.ListDatasets(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	datasets := make([]any, 0, len(datasetList.Datasets))
 	for _, d := range datasetList.Datasets {
 		res, err := CreateResource(r.MqlRuntime, "huggingface.dataset", map[string]*llx.RawData{
-			"__id":             llx.StringData("huggingface.dataset/" + d.ID),
-			"id":               llx.StringData(d.ID),
-			"name":             llx.StringData(d.Name),
-			"description":      llx.StringData(d.Description),
-			"tags":             llx.ArrayData(stringsToInterface(d.Tags), types.String),
-			"author":           llx.StringData(d.Author),
-			"downloads":        llx.IntData(int64(d.Downloads)),
-			"downloadsAllTime": llx.IntData(int64(d.DownloadsAllTime)),
-			"likes":            llx.IntData(int64(d.Likes)),
-			"private":          llx.BoolData(d.Private),
-			"gated":            llx.BoolData(d.Gated.IsGated),
-			"gatedMode":        llx.StringDataPtr(gatedModeValue(d.Gated)),
-			"disabled":         llx.BoolData(d.Disabled),
-			"createdAt":        llx.TimeDataPtr(parseHFTime(d.CreatedAt)),
-			"lastModified":     llx.TimeDataPtr(parseHFTime(d.LastModified)),
-			"sha":              llx.StringData(d.Sha),
+			"__id":              llx.StringData("huggingface.dataset/" + d.ID),
+			"id":                llx.StringData(d.ID),
+			"name":              llx.StringData(d.Name),
+			"description":       llx.StringData(d.Description),
+			"tags":              llx.ArrayData(stringsToInterface(d.Tags), types.String),
+			"author":            llx.StringData(d.Author),
+			"downloads":         llx.IntData(int64(d.Downloads)),
+			"downloadsAllTime":  llx.IntData(int64(d.DownloadsAllTime)),
+			"likes":             llx.IntData(int64(d.Likes)),
+			"private":           llx.BoolData(d.Private),
+			"gated":             llx.BoolData(d.Gated.IsGated),
+			"gatedMode":         llx.StringDataPtr(gatedModeValue(d.Gated)),
+			"disabled":          llx.BoolData(d.Disabled),
+			"createdAt":         llx.TimeDataPtr(parseHFTime(d.CreatedAt)),
+			"lastModified":      llx.TimeDataPtr(parseHFTime(d.LastModified)),
+			"sha":               llx.StringData(d.Sha),
+			"license":           llx.StringData(cardLicense(d.CardData)),
+			"cardData":          cardDataArg(d.CardData),
+			"resourceGroupId":   resourceGroupIDArg(d.ResourceGroup),
+			"resourceGroupName": resourceGroupNameArg(d.ResourceGroup),
 		})
 		if err != nil {
 			return nil, err
@@ -225,27 +239,31 @@ func (r *mqlHuggingface) spaces() ([]any, error) {
 
 	spaceList, err := client.ListSpaces(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	spaces := make([]any, 0, len(spaceList.Spaces))
 	for _, sp := range spaceList.Spaces {
 		res, err := CreateResource(r.MqlRuntime, "huggingface.space", map[string]*llx.RawData{
-			"__id":         llx.StringData("huggingface.space/" + sp.ID),
-			"id":           llx.StringData(sp.ID),
-			"name":         llx.StringData(sp.Name),
-			"description":  llx.StringData(sp.Description),
-			"tags":         llx.ArrayData(stringsToInterface(sp.Tags), types.String),
-			"author":       llx.StringData(sp.Author),
-			"likes":        llx.IntData(int64(sp.Likes)),
-			"private":      llx.BoolData(sp.Private),
-			"sdk":          llx.StringData(sp.SDK),
-			"region":       llx.StringData(sp.Region),
-			"subdomain":    llx.StringData(sp.Subdomain),
-			"disabled":     llx.BoolData(sp.Disabled),
-			"createdAt":    llx.TimeDataPtr(parseHFTime(sp.CreatedAt)),
-			"lastModified": llx.TimeDataPtr(parseHFTime(sp.LastModified)),
-			"sha":          llx.StringData(sp.Sha),
+			"__id":              llx.StringData("huggingface.space/" + sp.ID),
+			"id":                llx.StringData(sp.ID),
+			"name":              llx.StringData(sp.Name),
+			"description":       llx.StringData(sp.Description),
+			"tags":              llx.ArrayData(stringsToInterface(sp.Tags), types.String),
+			"author":            llx.StringData(sp.Author),
+			"likes":             llx.IntData(int64(sp.Likes)),
+			"private":           llx.BoolData(sp.Private),
+			"sdk":               llx.StringData(sp.SDK),
+			"region":            llx.StringData(sp.Region),
+			"subdomain":         llx.StringData(sp.Subdomain),
+			"disabled":          llx.BoolData(sp.Disabled),
+			"createdAt":         llx.TimeDataPtr(parseHFTime(sp.CreatedAt)),
+			"lastModified":      llx.TimeDataPtr(parseHFTime(sp.LastModified)),
+			"sha":               llx.StringData(sp.Sha),
+			"license":           llx.StringData(cardLicense(sp.CardData)),
+			"cardData":          cardDataArg(sp.CardData),
+			"resourceGroupId":   resourceGroupIDArg(sp.ResourceGroup),
+			"resourceGroupName": resourceGroupNameArg(sp.ResourceGroup),
 		})
 		if err != nil {
 			return nil, err
@@ -268,11 +286,11 @@ func (r *mqlHuggingface) webhooks() ([]any, error) {
 	opts.Limit = 1000
 
 	webhookList, err := client.ListWebhooks(context.Background(), opts)
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		if keepLegacyRefusal(err) {
+			return []any{}, nil
+		}
+		return nil, classifyHFError(err)
 	}
 
 	webhooks := make([]any, 0, len(webhookList))
@@ -285,16 +303,12 @@ func (r *mqlHuggingface) webhooks() ([]any, error) {
 			})
 		}
 
-		res, err := CreateResource(r.MqlRuntime, "huggingface.webhook", map[string]*llx.RawData{
-			"__id":       llx.StringData("huggingface.webhook/" + w.ID),
-			"id":         llx.StringData(w.ID),
-			"webhookUrl": llx.StringData(w.URL),
-			"domains":    llx.ArrayData(stringsToInterface(w.Domains), types.String),
-			"disabled":   llx.BoolData(w.Disabled),
-			"watched":    llx.ArrayData(watched, types.Dict),
-		})
+		res, err := CreateResource(r.MqlRuntime, "huggingface.webhook", webhookArgs(w, watched))
 		if err != nil {
 			return nil, err
+		}
+		if w.Job != nil {
+			res.(*mqlHuggingfaceWebhook).jobSpaceID = w.Job.SpaceID
 		}
 		webhooks = append(webhooks, res)
 	}
@@ -302,16 +316,49 @@ func (r *mqlHuggingface) webhooks() ([]any, error) {
 	return webhooks, nil
 }
 
-func isAccessDenied(err error) bool {
-	if err == nil {
-		return false
+// webhookArgs maps a webhook onto resource arguments. The secret is reported
+// by presence only; the Hub never returns its value.
+func webhookArgs(w hfmodels.Webhook, watched []any) map[string]*llx.RawData {
+	var jobImage *string
+	if w.Job != nil && w.Job.DockerImage != "" {
+		jobImage = &w.Job.DockerImage
 	}
-	msg := err.Error()
-	return strings.Contains(msg, "(status: 401)") || strings.Contains(msg, "(status: 403)")
+	return map[string]*llx.RawData{
+		"__id":           llx.StringData("huggingface.webhook/" + w.ID),
+		"id":             llx.StringData(w.ID),
+		"webhookUrl":     llx.StringData(w.URL),
+		"domains":        llx.ArrayData(stringsToInterface(w.Domains), types.String),
+		"disabled":       llx.BoolData(bool(w.Disabled)),
+		"watched":        llx.ArrayData(watched, types.Dict),
+		"hasSecret":      llx.BoolDataPtr(w.HasSecret),
+		"lastTriggerAt":  llx.TimeDataPtr(parseHFTime(w.LastTriggerAt)),
+		"jobDockerImage": llx.StringDataPtr(jobImage),
+	}
 }
 
-func isNotFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "(status: 404)")
+type mqlHuggingfaceWebhookInternal struct {
+	jobSpaceID string
+}
+
+// jobSpace resolves the Space a webhook's job runs from against the Spaces
+// already listed for the account, so it costs no request per webhook.
+func (r *mqlHuggingfaceWebhook) jobSpace() (*mqlHuggingfaceSpace, error) {
+	sp, err := findListedSpace(r.MqlRuntime, r.jobSpaceID)
+	if err != nil {
+		return nil, err
+	}
+	if sp == nil {
+		r.JobSpace.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return sp, nil
+}
+
+func hfRoot(runtime *plugin.Runtime) (*mqlHuggingface, error) {
+	hf, err := CreateResource(runtime, "huggingface", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return hf.(*mqlHuggingface), nil
 }
 
 func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
@@ -323,26 +370,16 @@ func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 
 	endpointList, err := client.ListInferenceEndpoints(context.Background(), ns)
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		if keepLegacyRefusal(err) {
+			return []any{}, nil
+		}
+		return nil, classifyHFError(err)
 	}
 
 	endpoints := make([]any, 0, len(endpointList.Endpoints))
 	for _, ep := range endpointList.Endpoints {
-		res, err := CreateResource(r.MqlRuntime, "huggingface.inferenceEndpoint", map[string]*llx.RawData{
-			"__id":        llx.StringData("huggingface.inferenceEndpoint/" + ep.ID),
-			"id":          llx.StringData(ep.ID),
-			"name":        llx.StringData(ep.Name),
-			"model":       llx.StringData(ep.Model),
-			"framework":   llx.StringData(ep.Framework),
-			"status":      llx.StringData(ep.Status),
-			"endpointUrl": llx.StringData(ep.EndpointURL),
-			"createdAt":   llx.TimeDataPtr(parseHFTime(ep.CreatedAt)),
-			"updatedAt":   llx.TimeDataPtr(parseHFTime(ep.UpdatedAt)),
-		})
+		res, err := CreateResource(r.MqlRuntime, "huggingface.inferenceEndpoint", inferenceEndpointArgs(ns, ep))
 		if err != nil {
 			return nil, err
 		}
@@ -350,6 +387,99 @@ func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
 	}
 
 	return endpoints, nil
+}
+
+// inferenceEndpointArgs maps an endpoint onto resource arguments. The API has
+// no endpoint id; an endpoint is named by its namespace and name, so the id is
+// both joined, which is also what keeps two namespaces' endpoints of the same
+// name apart in the resource cache.
+func inferenceEndpointArgs(namespace string, ep hfmodels.InferenceEndpoint) map[string]*llx.RawData {
+	id := namespace + "/" + ep.Name
+	var scalingMetric string
+	var scalingThreshold *float64
+	if m := ep.Compute.Scaling.Measure; m != nil {
+		scalingMetric, scalingThreshold = m.Metric, m.Threshold
+	}
+	var privateServiceName *string
+	if ep.Status.Private != nil {
+		privateServiceName = ep.Status.Private.ServiceName
+	}
+	var cacheHTTP *bool
+	if ep.ExperimentalFeatures != nil {
+		cacheHTTP = ep.ExperimentalFeatures.CacheHTTPResponses
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("huggingface.inferenceEndpoint/" + id),
+		"id":          llx.StringData(id),
+		"name":        llx.StringData(ep.Name),
+		"model":       llx.StringData(ep.Model.Repository),
+		"framework":   llx.StringData(ep.Model.Framework),
+		"status":      llx.StringData(ep.Status.State),
+		"endpointUrl": llx.StringData(ep.Status.URL),
+		"createdAt":   llx.TimeDataPtr(parseHFTime(ep.Status.CreatedAt)),
+		"updatedAt":   llx.TimeDataPtr(parseHFTime(ep.Status.UpdatedAt)),
+		"type":        optionalString(ep.Type),
+		"revision":    llx.StringDataPtr(ep.Model.Revision),
+		"vendor":      optionalString(ep.Provider.Vendor),
+		"region":      optionalString(ep.Provider.Region),
+		// The replica bounds stay null when unreported: a zero minimum would
+		// claim the endpoint scales to zero.
+		"instanceType": optionalString(ep.Compute.InstanceType),
+		"minReplica":   llx.IntDataPtr(ep.Compute.Scaling.MinReplica),
+		"maxReplica":   llx.IntDataPtr(ep.Compute.Scaling.MaxReplica),
+		"lastUsedAt":   llx.TimeDataPtr(parseHFTimePtr(ep.Status.LastUsedAt)),
+		"createdBy":    optionalString(ep.Status.CreatedBy.Name),
+		"updatedBy":    optionalString(ep.Status.UpdatedBy.Name),
+		// Only the names of the secrets are decoded; their values never are.
+		// An absent secrets map stays null; an empty one is an empty list.
+		"secretNames":        stringListOrNull(ep.Model.Secrets),
+		"accelerator":        optionalString(ep.Compute.Accelerator),
+		"instanceSize":       optionalString(ep.Compute.InstanceSize),
+		"scaleToZeroTimeout": llx.IntDataPtr(ep.Compute.Scaling.ScaleToZeroTimeout),
+		"scalingMetric":      optionalString(scalingMetric),
+		"scalingThreshold":   llx.FloatDataPtr(scalingThreshold),
+		"task":               optionalString(ep.Model.Task),
+		// The image is decoded as its kind and URL only; a custom container's
+		// registry credentials never are.
+		"imageType":          optionalString(ep.Model.Image.Type),
+		"imageUrl":           optionalString(ep.Model.Image.URL),
+		"privateServiceName": llx.StringDataPtr(privateServiceName),
+		"cacheHttpResponses": llx.BoolDataPtr(cacheHTTP),
+		"tags":               stringListOrNull(ep.Tags),
+	}
+}
+
+// deployedModel resolves the endpoint's repository to a model. A model already
+// listed for the account is reused; any other is looked up once by id. A
+// repository the credential cannot read, or that is not a model, reads null.
+func (r *mqlHuggingfaceInferenceEndpoint) deployedModel() (*mqlHuggingfaceModel, error) {
+	repo := r.Model.Data
+	if repo == "" {
+		r.DeployedModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := hfRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	if models := root.GetModels(); models.Error == nil {
+		for _, m := range models.Data {
+			if model, ok := m.(*mqlHuggingfaceModel); ok && model.Id.Data == repo {
+				return model, nil
+			}
+		}
+	}
+	res, err := NewResource(r.MqlRuntime, "huggingface.model", map[string]*llx.RawData{
+		"id": llx.StringData(repo),
+	})
+	if isNotFound(err) || keepLegacyRefusal(err) {
+		r.DeployedModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyHFError(err)
+	}
+	return res.(*mqlHuggingfaceModel), nil
 }
 
 // --- huggingface.user ---
@@ -429,6 +559,7 @@ func (r *mqlHuggingfaceUser) accessToken() (*mqlHuggingfaceAccessToken, error) {
 		"displayName":       llx.StringData(auth.DisplayName),
 		"role":              llx.StringData(auth.Role),
 		"createdAt":         llx.TimeDataPtr(parseHFTime(auth.CreatedAt)),
+		"expiresAt":         llx.TimeDataPtr(parseHFTime(user.Auth.ExpiresAt)),
 		"canReadGatedRepos": llx.BoolData(auth.FineGrained.CanReadGatedRepos),
 		"globalPermissions": llx.ArrayData(globalPerms, types.String),
 		"scopedPermissions": llx.ArrayData(scopedPerms, types.Resource("huggingface.accessToken.scope")),
@@ -465,7 +596,7 @@ func initHuggingfaceModel(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	client := hfConn(runtime).Client()
 	detail, err := client.GetModelDetail(context.Background(), modelID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyHFError(err)
 	}
 
 	createdAt := parseHFTime(detail.CreatedAt)
@@ -502,16 +633,24 @@ type mqlHuggingfaceModelInternal struct {
 	listAuthor    string
 	listSha       string
 	listCreatedAt string
-	detail        *hfmodels.ModelDetail
-	detailOnce    sync.Once
-	detailErr     error
-	scanCache     repoScanCache
+	// listed is the record the model list returned, which carries the card
+	// data and the metadata fields the list asks for. Nil on a model created
+	// by id.
+	listed     *hfmodels.Model
+	detail     *hfmodels.ModelDetail
+	detailOnce sync.Once
+	detailErr  error
+	extras     *hfmodels.Model
+	extrasOnce sync.Once
+	extrasErr  error
+	scanCache  repoScanCache
 }
 
 func (r *mqlHuggingfaceModel) fetchDetail() (*hfmodels.ModelDetail, error) {
 	r.detailOnce.Do(func() {
 		client := hfConn(r.MqlRuntime).Client()
-		r.detail, r.detailErr = client.GetModelDetail(context.Background(), r.Id.Data)
+		detail, err := client.GetModelDetail(context.Background(), r.Id.Data)
+		r.detail, r.detailErr = detail, classifyHFError(err)
 	})
 	return r.detail, r.detailErr
 }
@@ -578,25 +717,33 @@ func (r *mqlHuggingfaceModel) securityStatus() (*mqlHuggingfaceRepositoryScan, e
 }
 
 func (r *mqlHuggingfaceModel) license() (string, error) {
-	detail, err := r.fetchDetail()
+	cd, err := r.fetchCardData()
 	if err != nil {
 		return "", err
 	}
-	if cd := detail.CardData; cd != nil {
-		if v, ok := cd["license"]; ok {
-			return fmt.Sprintf("%v", v), nil
-		}
-	}
-	return "", nil
+	return cardLicense(cd), nil
 }
 
 func (r *mqlHuggingfaceModel) cardData() (any, error) {
-	detail, err := r.fetchDetail()
+	cd, err := r.fetchCardData()
 	if err != nil {
 		return nil, err
 	}
-	if detail.CardData == nil {
+	if cd == nil {
 		return map[string]any{}, nil
+	}
+	return cd, nil
+}
+
+// fetchCardData returns the model card's front matter. The model list asks
+// for it, so a listed model answers without a detail request per model.
+func (r *mqlHuggingfaceModel) fetchCardData() (map[string]any, error) {
+	if r.listed != nil {
+		return r.listed.CardData, nil
+	}
+	detail, err := r.fetchDetail()
+	if err != nil {
+		return nil, err
 	}
 	return detail.CardData, nil
 }
@@ -604,11 +751,11 @@ func (r *mqlHuggingfaceModel) cardData() (any, error) {
 func (r *mqlHuggingfaceModel) modelCard() (string, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	data, err := client.DownloadModelFile(context.Background(), r.Id.Data, "README.md")
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", classifyHFError(err)
 	}
 	return string(data), nil
 }
@@ -616,11 +763,11 @@ func (r *mqlHuggingfaceModel) modelCard() (string, error) {
 func (r *mqlHuggingfaceModel) config() (any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	data, err := client.DownloadModelFile(context.Background(), r.Id.Data, "config.json")
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return map[string]any{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	var cfg map[string]any
@@ -705,7 +852,7 @@ func (r *mqlHuggingfaceSpace) runtime() (*mqlHuggingfaceSpaceRuntimeStatus, erro
 		domains = append(domains, dres)
 	}
 
-	res, err := CreateResource(r.MqlRuntime, "huggingface.space.runtimeStatus", map[string]*llx.RawData{
+	rres, err := CreateResource(r.MqlRuntime, "huggingface.space.runtimeStatus", map[string]*llx.RawData{
 		"__id":  llx.StringData("huggingface.space.runtimeStatus/" + r.Id.Data),
 		"stage": llx.StringData(rt.Stage),
 		// Hardware, replica counts, the sleep timeout and developer mode are
@@ -723,7 +870,10 @@ func (r *mqlHuggingfaceSpace) runtime() (*mqlHuggingfaceSpaceRuntimeStatus, erro
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlHuggingfaceSpaceRuntimeStatus), nil
+	res := rres.(*mqlHuggingfaceSpaceRuntimeStatus)
+	res.currentFlavor = rt.Hardware.Current
+	res.requestedFlavor = rt.Hardware.Requested
+	return res, nil
 }
 
 // --- repository security scan ---
@@ -752,19 +902,20 @@ func (c *repoScanCache) get(runtime *plugin.Runtime, repoType hfmodels.RepoType,
 	return c.scan, c.err
 }
 
-// fetchRepoScan reads the Hub's scan verdict for one repository. A repository
-// the token cannot see, and one the Hub keeps no scan record for, both resolve
-// to nil so the field reads null: an empty result would report a repository
-// nobody could read as one with nothing wrong.
+// fetchRepoScan reads the Hub's scan verdict for one repository. One the Hub
+// keeps no scan record for resolves to nil so the field reads null: an empty
+// result would report a repository nobody scanned as one with nothing wrong. A
+// repository the token cannot see is a refusal; through v14 it also reads
+// null unless structured errors are on.
 func fetchRepoScan(runtime *plugin.Runtime, repoType hfmodels.RepoType, repoID string) (*mqlHuggingfaceRepositoryScan, error) {
 	client := hfConn(runtime).Client()
 
 	scan, err := client.GetRepoScan(context.Background(), repoType, repoID)
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	files := make([]any, 0, len(scan.FilesWithIssues))
@@ -849,6 +1000,37 @@ func gatedModeValue(g hfmodels.GatedValue) *string {
 		return nil
 	}
 	return &g.Mode
+}
+
+// optionalString reads an empty string as null: the Hub leaves optional string
+// fields out rather than sending them empty.
+func optionalString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+// stringListOrNull keeps a list the Hub did not send apart from an empty one.
+func stringListOrNull(s []string) *llx.RawData {
+	if s == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(stringsToInterface(s), types.String)
+}
+
+func stringListPtrOrNull(s *[]string) *llx.RawData {
+	if s == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(stringsToInterface(*s), types.String)
+}
+
+func parseHFTimePtr(s *string) *time.Time {
+	if s == nil {
+		return nil
+	}
+	return parseHFTime(*s)
 }
 
 func stringsToInterface(s []string) []any {

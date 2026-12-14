@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
@@ -162,6 +164,9 @@ func (a *mqlAwsBedrock) getImportedModels(conn *connection.AwsConnection) []*job
 					res = append(res, mqlIMRes)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockImportedModel).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -179,6 +184,70 @@ type mqlAwsBedrockImportedModelInternal struct {
 
 func (a *mqlAwsBedrockImportedModel) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// initAwsBedrockImportedModel resolves an imported model from its ARN, which is
+// how a discovered aws-bedrock-importedmodel asset is scanned. It reads the
+// model with one GetImportedModel call and keeps that response as the model's
+// detail, so the fields it backs need no second call.
+func initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockImportedmodel); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.bedrock.importedModel")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.bedrock.importedModel initialization, it must be a string")
+	}
+	region, _, err := regionAndIdFromArn(arnVal, "bedrock", "imported-model")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Bedrock(region)
+	detail, err := svc.GetImportedModel(context.Background(), &bedrock.GetImportedModelInput{ModelIdentifier: &arnVal})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("bedrock:GetImportedModel"))
+		}
+		return nil, nil, err
+	}
+	if detail == nil || detail.ModelArn == nil {
+		return nil, nil, fmt.Errorf("aws.bedrock.importedModel with arn %q not found", arnVal)
+	}
+
+	res, err := CreateResource(runtime, "aws.bedrock.importedModel", map[string]*llx.RawData{
+		"__id":              llx.StringDataPtr(detail.ModelArn),
+		"arn":               llx.StringDataPtr(detail.ModelArn),
+		"name":              llx.StringDataPtr(detail.ModelName),
+		"region":            llx.StringData(region),
+		"modelArchitecture": llx.StringDataPtr(detail.ModelArchitecture),
+		"instructSupported": llx.BoolDataPtr(detail.InstructSupported),
+		"createdAt":         llx.TimeDataPtr(detail.CreationTime),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	mqlIM := res.(*mqlAwsBedrockImportedModel)
+	// CreateResource hands back the cached model when a list already built it,
+	// and that one may already be in use, so take the lock rather than writing
+	// over live state.
+	mqlIM.fetchLock.Lock()
+	if !mqlIM.fetched {
+		mqlIM.cacheRegion = region
+		mqlIM.detail = detail
+		mqlIM.fetched = true
+	}
+	mqlIM.fetchLock.Unlock()
+	return nil, mqlIM, nil
 }
 
 func (a *mqlAwsBedrockImportedModel) fetchDetail() (*bedrock.GetImportedModelOutput, error) {

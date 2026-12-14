@@ -20,6 +20,47 @@ func managedByFromResourceTags(tags *plugin.TValue[map[string]any]) (string, err
 	return managedByFromTags(tags.Data), nil
 }
 
+// managedByWithStackLookup is managedByFromResourceTags for services that do
+// not tag stack-created resources with aws:cloudformation:*. When the tags
+// name no manager, it reports cloudformation if a stack in the region lists
+// the resource's physical id.
+func managedByWithStackLookup(runtime *plugin.Runtime, region string, tags *plugin.TValue[map[string]any], resourceType, physicalId string) (string, error) {
+	owner, err := managedByFromResourceTags(tags)
+	if err != nil || owner != "" {
+		return owner, err
+	}
+	stack, err := cloudformationStackForPhysicalId(runtime, region, resourceType, physicalId)
+	if err != nil {
+		return "", err
+	}
+	if stack != nil {
+		return "cloudformation", nil
+	}
+	return "", nil
+}
+
+// cloudformationStackWithStackLookup is cloudformationStackFromResourceTags
+// for services that do not tag stack-created resources with
+// aws:cloudformation:*. When the tags name no stack, it finds the stack that
+// lists the resource's physical id.
+func cloudformationStackWithStackLookup(runtime *plugin.Runtime, region string, tags *plugin.TValue[map[string]any], field *plugin.TValue[*mqlAwsCloudformationStack], resourceType, physicalId string) (*mqlAwsCloudformationStack, error) {
+	if tags.Error != nil {
+		return nil, tags.Error
+	}
+	if _, ok := tags.Data["aws:cloudformation:stack-name"]; ok {
+		return cloudformationStackFromResourceTags(runtime, region, tags, field)
+	}
+	stack, err := cloudformationStackForPhysicalId(runtime, region, resourceType, physicalId)
+	if err != nil {
+		return nil, err
+	}
+	if stack == nil {
+		field.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return buildCloudformationStackResource(runtime, region, *stack)
+}
+
 // cloudformationStackFromResourceTags resolves the CloudFormation stack that
 // provisioned a resource from its AWS-injected stack-name tag, setting the
 // field to null when the resource carries no such tag.
@@ -319,4 +360,193 @@ func (a *mqlAwsEmrCluster) cloudformationStack() (*mqlAwsCloudformationStack, er
 		region = parsed.Region
 	}
 	return cloudformationStackFromResourceTags(a.MqlRuntime, region, a.GetTags(), &a.CloudformationStack)
+}
+
+func (a *mqlAwsEcsCluster) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsEcsCluster) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsDocumentdbInstance) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsDocumentdbInstance) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsSagemakerDomain) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsSagemakerDomain) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsSagemakerModel) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsSagemakerModel) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsSagemakerEndpoint) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsSagemakerEndpoint) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsApigatewayv2Api) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsApigatewayv2Api) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsAthenaWorkgroup) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsAthenaWorkgroup) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsAppstreamFleet) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsAppstreamFleet) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBatchJobDefinition) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBatchJobDefinition) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsDirectoryserviceDirectory) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsDirectoryserviceDirectory) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsSnsTopic) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsSnsTopic) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+
+// Amazon SQS does not tag stack-created queues with aws:cloudformation:*, so
+// the queue URL (the physical id CloudFormation records) is looked up instead.
+func (a *mqlAwsSqsQueue) managedBy() (string, error) {
+	return managedByWithStackLookup(a.MqlRuntime, a.Region.Data, a.GetTags(), "AWS::SQS::Queue", a.Url.Data)
+}
+
+func (a *mqlAwsSqsQueue) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackWithStackLookup(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack, "AWS::SQS::Queue", a.Url.Data)
+}
+func (a *mqlAwsCognitoUserPool) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsCognitoUserPool) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsTransferServer) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsTransferServer) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsMemorydbCluster) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsMemorydbCluster) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsCodebuildProject) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsCodebuildProject) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockAgent) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockAgent) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockKnowledgeBase) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockGuardrail) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockGuardrail) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockCustomModel) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockCustomModel) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockImportedModel) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockImportedModel) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockAgentCoreGateway) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+func (a *mqlAwsBedrockAgentCoreRuntime) managedBy() (string, error) {
+	return managedByFromResourceTags(a.GetTags())
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackFromResourceTags(a.MqlRuntime, a.Region.Data, a.GetTags(), &a.CloudformationStack)
+}
+
+// Amazon ECS does not tag stack-created task definitions with
+// aws:cloudformation:*, so the task definition ARN (the physical id
+// CloudFormation records) is looked up instead.
+func (a *mqlAwsEcsTaskDefinition) managedBy() (string, error) {
+	return managedByWithStackLookup(a.MqlRuntime, a.taskDefinitionRegion(), a.GetTags(), "AWS::ECS::TaskDefinition", a.Arn.Data)
+}
+
+func (a *mqlAwsEcsTaskDefinition) cloudformationStack() (*mqlAwsCloudformationStack, error) {
+	return cloudformationStackWithStackLookup(a.MqlRuntime, a.taskDefinitionRegion(), a.GetTags(), &a.CloudformationStack, "AWS::ECS::TaskDefinition", a.Arn.Data)
+}
+
+// taskDefinitionRegion returns the task definition's region. One reached
+// through a reference carries only its ARN until its detail is read, so take
+// the region from the ARN when the field is empty.
+func (a *mqlAwsEcsTaskDefinition) taskDefinitionRegion() string {
+	if a.Region.Data != "" {
+		return a.Region.Data
+	}
+	if parsed, err := arn.Parse(a.Arn.Data); err == nil {
+		return parsed.Region
+	}
+	return ""
 }

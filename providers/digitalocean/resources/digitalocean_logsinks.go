@@ -33,6 +33,11 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if cfg := sinks[i].Config; cfg != nil {
+			sink := res.(*mqlDigitaloceanDatabaseLogsink)
+			sink.cacheCA = cfg.CA
+			sink.cacheCert = cfg.Cert
+		}
 		all = append(all, res)
 	}
 	return all, nil
@@ -43,9 +48,10 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]any, error) {
 // The transport settings a sink does not use stay empty, and the two numeric
 // settings stay null when the API reports no value: port 0 and a retention of
 // 0 days are both readings an audit would act on, and neither is what "the
-// API did not say" means. The CA, client key, and client certificate the sink
-// is configured with are credentials and are deliberately dropped, and so is
-// a password embedded in the sink URL.
+// API did not say" means. The client key the sink is configured with is a
+// credential and is deliberately dropped, and so is a password embedded in
+// the sink URL. The CA and client certificates are public and are parsed by
+// caCertificates() and clientCertificates().
 func logsinkArgs(databaseID string, s *godo.DatabaseLogsink) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.database.logsink", databaseID, s.ID)
 	if err != nil {

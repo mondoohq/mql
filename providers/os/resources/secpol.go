@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -56,9 +57,31 @@ func (s *mqlSecpol) export() (string, error) {
 	}
 	out, err := s.runPowershell(windows.SecpolScript)
 	if err != nil {
-		return "", fmt.Errorf("could not run secedit: %w", err)
+		return "", secpolExportError(err)
 	}
 	return out, nil
+}
+
+// errorElevationRequired is ERROR_ELEVATION_REQUIRED, the exit code of
+// `secedit /export` for a user who is not an administrator, on every display
+// language.
+const errorElevationRequired = 740
+
+func secpolExportError(err error) error {
+	var exitErr *powershellExitError
+	if errors.As(err, &exitErr) && exitErr.code == errorElevationRequired {
+		return llx.Forbidden(fmt.Errorf("could not run secedit: secedit /export needs administrator rights (exit code %d)", exitErr.code))
+	}
+	return fmt.Errorf("could not run secedit: %w", err)
+}
+
+type powershellExitError struct {
+	code   int64
+	detail string
+}
+
+func (e *powershellExitError) Error() string {
+	return fmt.Sprintf("powershell exited with %d: %s", e.code, e.detail)
 }
 
 // resolveSids maps account names to SIDs: an API call on a local Windows scan,
@@ -100,7 +123,7 @@ func (s *mqlSecpol) runPowershell(script string) (string, error) {
 		if detail == "" {
 			detail = "no output"
 		}
-		return "", fmt.Errorf("powershell exited with %d: %s", exit.Data, detail)
+		return "", &powershellExitError{code: exit.Data, detail: detail}
 	}
 
 	out := cmd.GetStdout()

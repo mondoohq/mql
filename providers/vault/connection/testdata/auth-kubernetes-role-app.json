@@ -1,0 +1,30 @@
+{
+  "request_id": "21995bf3-7a25-3c05-2288-dfc9ecbf129f",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "alias_metadata": {},
+    "alias_name_source": "serviceaccount_uid",
+    "bound_service_account_names": [
+      "app"
+    ],
+    "bound_service_account_namespace_selector": "",
+    "bound_service_account_namespaces": [
+      "default"
+    ],
+    "token_bound_cidrs": [],
+    "token_explicit_max_ttl": 0,
+    "token_max_ttl": 0,
+    "token_no_default_policy": false,
+    "token_num_uses": 0,
+    "token_period": 0,
+    "token_policies": [],
+    "token_ttl": 3600,
+    "token_type": "default"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "kubernetes"
+}

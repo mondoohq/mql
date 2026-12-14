@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/redfish"
 option go_package = "go.mondoo.com/mql/providers/redfish/resources"
@@ -90,6 +91,42 @@ redfish.system @defaults("model powerState") {
   // changed since the last reset. Null when the system exposes no Secure Boot
   // resource or the controller does not report the value.
   secureBootCurrentBoot() string
+  // Secure Boot mode the system switches to at its next reset
+  //
+  // One of SetupMode, UserMode, AuditMode, or DeployedMode. A value that
+  // differs from `secureBootMode` is a pending mode change, so an audit can
+  // catch a switch to SetupMode before it takes effect. Null when the system
+  // exposes no Secure Boot resource or the controller does not report the
+  // value.
+  secureBootDesiredMode() string
+  // Whether a BIOS setup password is configured
+  //
+  // Without a setup password anyone at the console can change the boot order,
+  // disable Secure Boot, or reset the firmware settings. The provider reads
+  // only whether the password is set, never the password. Null when the system
+  // exposes no BIOS resource or the controller does not report the password.
+  biosSetupPasswordSet() bool
+  // Whether a BIOS boot password is configured
+  //
+  // A boot password must be entered before the system boots an operating
+  // system. Null when the system exposes no BIOS resource or the controller
+  // does not report the password.
+  biosBootPasswordSet() bool
+  // Whether the processors provide hardware offload for virtualization
+  //
+  // Null when the controller does not report virtualization capabilities.
+  virtualizationCpuOffload bool
+  // Whether the system isolates devices from direct memory access across virtual machines
+  //
+  // True when the system enforces hardware isolation, such as an IOMMU, that
+  // stops a device assigned to one virtual machine from reading the memory of
+  // another. Null when the controller does not report virtualization
+  // capabilities.
+  virtualizationDeviceIsolation bool
+  // Date the system was manufactured
+  //
+  // Null when the controller does not report the date.
+  productionDate time
   // Trusted Platform Modules installed in the system
   //
   // One entry per installed module, with the keys `interfaceType` (TPM1_2,
@@ -146,6 +183,12 @@ redfish.processor @defaults("model totalCores") {
   totalThreads int
   // Maximum clock speed in MHz
   maxSpeedMHz int
+  // Security version of the processor hardware
+  //
+  // The manufacturer raises this version when a hardware revision fixes a
+  // security flaw, so an audit can require a minimum revision. Null when the
+  // controller does not report it.
+  hardwareSecurityVersion string
 }
 
 // Memory module
@@ -256,6 +299,180 @@ redfish.manager @defaults("model firmwareVersion") {
   // which out-of-band management protocols are exposed and on which ports (for
   // example flagging cleartext `http`, `snmp`, or `ipmi` that should be disabled).
   networkProtocol() @maturity("deprecated") dict
+  // In-band interfaces through which the host reaches the controller
+  hostInterfaces() []redfish.hostInterface
+  // TLS and SPDM security policy of the controller
+  //
+  // Null when the controller does not link or does not serve a
+  // SecurityPolicy resource, which many controllers do not implement yet.
+  securityPolicy() redfish.securityPolicy
+}
+
+// Management controller security policy
+//
+// TLS and SPDM policy that a management controller enforces. Covers the TLS
+// protocol versions, cipher suites, and signature algorithms that the
+// controller allows or denies on its HTTPS server and on the TLS connections
+// it opens as a client (LDAP, event push, key management), whether it
+// verifies the certificate of the other side and which certificates it
+// trusts for that, and the SPDM versions and algorithms it accepts for device
+// attestation. An audit can require a TLS version floor, find a policy that
+// still allows a legacy cipher suite, and inventory the signature algorithms
+// to plan a migration to post-quantum cryptography.
+//
+// Each algorithm and version list holds the names the controller reports,
+// such as 1.3, TLS_AES_256_GCM_SHA384, ecdsa_secp384r1_sha384, or
+// TPM_ALG_ECDSA_ECC_NIST_P384. A list that is empty or holds the single value
+// ALL means every value; the single value NONE means no value. A list is null
+// when the controller does not report it. Where the allowed and the denied
+// list of a property disagree, the denied list takes precedence.
+redfish.securityPolicy @defaults("tlsServerAllowedVersions") {
+  // Whether this policy overrides the policy of the controllers that manage this one
+  //
+  // Null when the controller does not report the property, which Redfish
+  // defines as false.
+  overrideParentManager bool
+  // TLS versions that the HTTPS server allows, such as 1.2 or 1.3
+  tlsServerAllowedVersions []string
+  // TLS versions that the HTTPS server denies
+  tlsServerDeniedVersions []string
+  // TLS cipher suites that the HTTPS server allows
+  tlsServerAllowedCipherSuites []string
+  // TLS cipher suites that the HTTPS server denies
+  tlsServerDeniedCipherSuites []string
+  // TLS signature algorithms that the HTTPS server allows
+  //
+  // Each entry is a TLS SignatureScheme name, such as rsa_pss_rsae_sha256 or
+  // ecdsa_secp384r1_sha384, or a signature and hash algorithm pair, such as
+  // rsa_sha256.
+  tlsServerAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the HTTPS server denies
+  tlsServerDeniedSignatureAlgorithms []string
+  // Whether the HTTPS server verifies the certificates that clients present
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsServerVerifyCertificate bool
+  // Certificates that the HTTPS server trusts to verify client certificates
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsServerTrustedCertificates() []redfish.certificate
+  // TLS versions that the controller allows on connections it opens as a client
+  tlsClientAllowedVersions []string
+  // TLS versions that the controller denies on connections it opens as a client
+  tlsClientDeniedVersions []string
+  // TLS cipher suites that the controller allows on connections it opens as a client
+  tlsClientAllowedCipherSuites []string
+  // TLS cipher suites that the controller denies on connections it opens as a client
+  tlsClientDeniedCipherSuites []string
+  // TLS signature algorithms that the controller allows on connections it opens as a client
+  tlsClientAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the controller denies on connections it opens as a client
+  tlsClientDeniedSignatureAlgorithms []string
+  // Whether the controller verifies the certificate of the servers it connects to
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsClientVerifyCertificate bool
+  // Certificates that the controller trusts to verify the servers it connects to
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsClientTrustedCertificates() []redfish.certificate
+  // Whether SPDM communication with devices is enabled
+  //
+  // SPDM (DMTF DSP0274) lets the controller authenticate and attest devices
+  // such as network adapters and drives. Every SPDM boolean is null when the
+  // controller does not report it.
+  spdmEnabled bool
+  // Whether SPDM secure sessions with devices are enabled
+  spdmSecureSessionEnabled bool
+  // Whether the controller verifies the certificates of SPDM devices
+  spdmVerifyCertificate bool
+  // Whether the SPDM extended algorithms defined in DSP0274 are allowed
+  spdmAllowExtendedAlgorithms bool
+  // SPDM versions that the controller allows, such as 1.2 or 1.3
+  spdmAllowedVersions []string
+  // SPDM versions that the controller denies
+  spdmDeniedVersions []string
+  // SPDM asymmetric signature algorithms that the controller allows
+  //
+  // Each entry is a BaseAsymAlgo name from DSP0274, such as
+  // TPM_ALG_ECDSA_ECC_NIST_P384 or TPM_ALG_RSASSA_3072.
+  spdmAllowedBaseAsymAlgorithms []string
+  // SPDM asymmetric signature algorithms that the controller denies
+  spdmDeniedBaseAsymAlgorithms []string
+  // SPDM hash algorithms that the controller allows, such as TPM_ALG_SHA_384
+  spdmAllowedBaseHashAlgorithms []string
+  // SPDM hash algorithms that the controller denies
+  spdmDeniedBaseHashAlgorithms []string
+  // SPDM AEAD algorithms that the controller allows for secure sessions, such as AES-GCM-256
+  spdmAllowedAeadAlgorithms []string
+  // SPDM AEAD algorithms that the controller denies for secure sessions
+  spdmDeniedAeadAlgorithms []string
+  // Certificates that the controller trusts to verify SPDM devices
+  //
+  // Null when the policy links no trusted certificate collection.
+  spdmTrustedCertificates() []redfish.certificate
+}
+
+// Host interface of a management controller
+//
+// In-band interface, such as the Redfish host interface over a USB network
+// device, through which software on the host reaches the management
+// controller without crossing the network. Covers whether the interface is
+// enabled, the authentication modes it accepts, the role granted to
+// unauthenticated, firmware, and kernel callers, and credential bootstrapping,
+// which lets the host create a controller account with no prior login. An
+// audit can flag an interface that accepts AuthNone or that keeps credential
+// bootstrapping enabled after the operating system starts.
+redfish.hostInterface @defaults("name interfaceEnabled credentialBootstrappingEnabled") {
+  // Display name of the interface
+  name string
+  // Kind of interface, such as NetworkHostInterface
+  hostInterfaceType string
+  // Whether the interface is enabled
+  //
+  // Every boolean of this resource is null when the controller does not
+  // report the property, so an audit can tell an unreported setting apart from
+  // one that is switched off.
+  interfaceEnabled bool
+  // Whether the interface can be reached from outside the host
+  externallyAccessible bool
+  // Authentication modes the interface accepts
+  //
+  // Each entry is one of AuthNone, BasicAuth, RedfishSessionAuth, or OemAuth.
+  // AuthNone lets any software on the host use the interface without
+  // credentials, with the privileges of the role in `authNoneRoleId`.
+  authenticationModes []string
+  // Role granted to callers that use the AuthNone mode
+  authNoneRoleId string
+  // Whether system firmware authentication is enabled on the interface
+  firmwareAuthEnabled bool
+  // Role granted to system firmware that authenticates on the interface
+  firmwareAuthRoleId string
+  // Whether operating system kernel authentication is enabled on the interface
+  kernelAuthEnabled bool
+  // Role granted to an operating system kernel that authenticates on the interface
+  kernelAuthRoleId string
+  // Whether credential bootstrapping is enabled
+  //
+  // While enabled, software on the host can ask the controller to create an
+  // account through the interface without presenting any credential, with
+  // the privileges of the role in `credentialBootstrappingRoleId`.
+  credentialBootstrappingEnabled bool
+  // Whether the controller enables credential bootstrapping again after every reset
+  credentialBootstrappingEnableAfterReset bool
+  // Role granted to an account created through credential bootstrapping
+  credentialBootstrappingRoleId string
+  // Whether credential bootstrapping turns itself off after a time window
+  //
+  // When true, the controller disables credential bootstrapping once
+  // `credentialBootstrappingExpirationWindowMinutes` have passed after the
+  // system firmware hands over to the operating system. When false or null,
+  // bootstrapping stays available to the running operating system.
+  credentialBootstrappingExpirationWindowEnabled bool
+  // Minutes credential bootstrapping stays enabled after the operating system starts
+  credentialBootstrappingExpirationWindowMinutes int
 }
 
 // Physical chassis
@@ -278,6 +495,10 @@ redfish.chassisEnclosure @defaults("model chassisType") {
   sku string
   // Current power state of the chassis
   powerState string
+  // Date the chassis was manufactured
+  //
+  // Null when the controller does not report the date.
+  productionDate time
 }
 
 // Management controller user account
@@ -411,6 +632,27 @@ redfish.accountService @defaults("minPasswordLength accountLockoutThreshold http
   // One of Token, KerberosKeytab, UsernameAndPassword, or OEM. The provider
   // reads the method only, never the shared secret.
   tacacsPlusAuthenticationType() string
+  // Whether the credential for the LDAP authentication method is configured
+  //
+  // Reads the flag that matches `ldapAuthenticationType`: whether the password
+  // is set for UsernameAndPassword, the token for Token, or the keytab for
+  // KerberosKeytab. False means the controller is set to bind to the directory
+  // with a credential it does not hold. The provider never reads the
+  // credential. Null when the controller does not report the flag or the
+  // method is OEM.
+  ldapCredentialSet() bool
+  // Whether the credential for the Active Directory authentication method is configured
+  //
+  // Reads the flag that matches `activeDirectoryAuthenticationType`, as
+  // `ldapCredentialSet` does for LDAP. Null when the controller does not
+  // report the flag or the method is OEM.
+  activeDirectoryCredentialSet() bool
+  // Whether the credential for the TACACS+ authentication method is configured
+  //
+  // Reads the flag that matches `tacacsPlusAuthenticationType`, as
+  // `ldapCredentialSet` does for LDAP. Null when the controller does not
+  // report the flag or the method is OEM.
+  tacacsPlusCredentialSet() bool
 }
 
 // Management network protocol settings
@@ -471,6 +713,13 @@ redfish.networkProtocol @defaults("hostName ipmiEnabled telnetEnabled") {
   kvmipEnabled bool
   // TCP port of the KVM over IP console
   kvmipPort int
+  // SSH authentication methods the controller permits, in order of preference
+  //
+  // Each entry is one of Password, PublicKey, or KeyboardInteractive. A method
+  // that is not listed is not permitted, so an audit can require key-based
+  // login by checking that Password is absent. Null when the controller does
+  // not report the SSH methods.
+  sshPreferredAuthentications []string
 }
 
 // Management controller TLS certificate
@@ -478,7 +727,9 @@ redfish.networkProtocol @defaults("hostName ipmiEnabled telnetEnabled") {
 // Certificate that a management controller presents on its HTTPS endpoint.
 // Covers the issuer, the subject, the validity window, and the public key
 // size, so an audit can find expired certificates, self-signed certificates,
-// and keys below the required strength.
+// and keys below the required strength. The certificate field holds the
+// decoded certificate, including the key curve and the signature algorithm
+// name, for a post-quantum inventory.
 redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // Common name of the issuer
   issuerCommonName string
@@ -512,11 +763,20 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   certificateUsageTypes []string
   // Size of the public key in bits, such as 2048 for RSA or 256 for ECDSA
   //
-  // Null when the controller does not return the encoded certificate or the
-  // provider cannot parse the key, so an audit does not read a missing value
-  // as a weak key.
+  // For RSA, the modulus size. For ECDSA, the size of the curve: 256, 384, or
+  // 521 for P-256, P-384, or P-521. For Ed25519 and ML-DSA, the size of the
+  // encoded public key: 256 for Ed25519, and 10496, 15616, or 20736 for
+  // ML-DSA-44, ML-DSA-65, or ML-DSA-87. These sizes are not comparable across
+  // algorithms, so a minimum key size check also needs keyAlgorithm. Null when
+  // the controller does not return the encoded certificate or the provider
+  // cannot parse the key, so an audit does not read a missing value as a weak
+  // key.
   keySizeBits int
-  // Public key algorithm, such as RSA, ECDSA, or Ed25519
+  // Public key algorithm, such as RSA, ECDSA, Ed25519, or ML-DSA
+  //
+  // The ML-DSA parameter set is told apart by keySizeBits. Empty when the
+  // controller does not return the encoded certificate or the key uses
+  // another algorithm, such as SLH-DSA or a composite ML-DSA key.
   keyAlgorithm string
   // Whether the issuer and the subject are the same entity
   //
@@ -524,6 +784,18 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // audit does not read missing identity data as a certificate signed by a
   // certificate authority.
   selfSigned bool
+  // Parsed certificate
+  //
+  // The first certificate of the encoded body the controller returns, with
+  // the key algorithm, curve, signature algorithm, extensions, and key usage
+  // decoded. Null when the controller does not return the encoded certificate.
+  certificate() network.certificate
+  // Parsed certificates of the encoded body
+  //
+  // In the order the controller returns them. Holds one certificate for a PEM certificate, and the leaf followed by the
+  // issuing certificates for a PEM chain or a PKCS #7 bundle. Empty when the
+  // controller does not return the encoded certificate.
+  certificateChain() []network.certificate
 }
 
 // Session service
@@ -565,6 +837,12 @@ redfish.session @defaults("userName clientOriginIPAddress") {
   expirationTime time
   // Redfish roles that carry the privileges of the session
   roles []string
+  // Service that authenticated the user of the session
+  //
+  // `/redfish/v1/AccountService` for a local account, or the address of the
+  // external account provider, such as an LDAP server, that authenticated the
+  // user. Null when the controller does not report it.
+  userAuthenticationSource string
 }
 
 // Firmware or software inventory item
@@ -587,6 +865,17 @@ redfish.softwareInventory @defaults("name version") {
   releaseDate string
   // Lowest version the component can be downgraded to
   lowestSupportedVersion string
+  // Activation state of the image
+  //
+  // One of Active, Staged, Armed, TargetSpecific, or OEM. Only an Active image
+  // is running. A Staged or Armed image is installed but not yet in effect, so
+  // an audit of firmware versions should read the Active entries. Null when
+  // the controller does not report the state.
+  imageState string
+  // Whether the image becomes active at the next reset or trigger
+  //
+  // Null when the controller does not report it.
+  armed bool
 }
 
 // HPE iLO extensions

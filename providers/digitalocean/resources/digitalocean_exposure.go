@@ -5,29 +5,58 @@ package resources
 
 import (
 	"fmt"
+	"net/netip"
+	"strconv"
 	"strings"
+
+	"github.com/digitalocean/godo"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
-// anyAddressCIDRs are the CIDR notations that mean "every address" — an
-// open-to-the-internet source for either IP stack.
-var anyAddressCIDRs = map[string]struct{}{
-	"0.0.0.0/0": {},
-	"::/0":      {},
+// doAddressOptions reads source addresses the way DigitalOcean writes them: the
+// bare unspecified addresses "0.0.0.0" and "::" are wildcards, as DigitalOcean
+// accepts them as "any source".
+var doAddressOptions = netx.ParseOptions{UnspecifiedIsAny: true}
+
+// parseSourceAddresses reads a list of source addresses. An entry that does
+// not parse makes the list admit every address, so a value this provider
+// cannot read never reads as restricted.
+func parseSourceAddresses(addresses []string) netx.AddressSet {
+	set, unparsed := netx.ParseAddressSet(addresses, doAddressOptions)
+	if len(unparsed) > 0 {
+		set, _ = netx.ParseAddressSet([]string{"0.0.0.0/0", "::/0"}, doAddressOptions)
+	}
+	return set
 }
 
-// isAnyAddress reports whether a CIDR/IP string admits every address. Bare
-// "0.0.0.0" / "::" (without a prefix) are also treated as any-address since
-// DigitalOcean accepts them as wildcard sources.
-func isAnyAddress(cidr string) bool {
-	c := strings.TrimSpace(cidr)
-	if _, ok := anyAddressCIDRs[c]; ok {
-		return true
+// addressesCoverInternet reports whether a list of source addresses, taken
+// together, admits a large part of the internet in either address family:
+// 0.0.0.0/0, ::/0, or ranges that add up to the same thing, such as 0.0.0.0/1
+// plus 128.0.0.0/1 (see netx.AdmitsInternet). Split ranges matter because
+// DigitalOcean rejects a /0 mask on some resources (database trusted sources)
+// but accepts the halves.
+//
+// Entries may carry the "cidr:" or "ip:" prefix that load balancer firewall
+// rules use. An entry that does not parse counts as open. An empty list admits
+// nothing; callers decide what an empty list means for their resource.
+func addressesCoverInternet(addresses []string) bool {
+	return parseSourceAddresses(addresses).AdmitsInternet()
+}
+
+// stringEntries returns the string elements of a list, skipping any other
+// type.
+func stringEntries(list []any) []string {
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
 	}
-	return c == "0.0.0.0" || c == "::"
+	return out
 }
 
 // databaseRuleOpensToInternet reports whether a single managed-database
@@ -38,18 +67,20 @@ func databaseRuleOpensToInternet(ruleType, value string) bool {
 	if ruleType != "ip_addr" {
 		return false
 	}
-	return isAnyAddress(value)
+	return addressesCoverInternet([]string{value})
 }
 
 // databaseTrustedSourcesAllowAny inspects a managed database's trusted-source
 // (firewall) rules and reports whether the public endpoint is open to any
 // address. When no rules are configured at all DigitalOcean leaves the public
 // connection endpoint reachable from every address, so an empty rule set also
-// counts as open.
+// counts as open. The ip_addr rules are evaluated together, since the API
+// rejects a /0 mask but accepts ranges that add up to the whole internet.
 func databaseTrustedSourcesAllowAny(rules []any) bool {
 	if len(rules) == 0 {
 		return true
 	}
+	var addresses []string
 	for _, r := range rules {
 		rule, ok := r.(map[string]any)
 		if !ok {
@@ -57,39 +88,187 @@ func databaseTrustedSourcesAllowAny(rules []any) bool {
 		}
 		ruleType, _ := rule["type"].(string)
 		value, _ := rule["value"].(string)
-		if databaseRuleOpensToInternet(ruleType, value) {
-			return true
+		if ruleType == "ip_addr" {
+			addresses = append(addresses, value)
 		}
 	}
-	return false
+	return len(addresses) > 0 && addressesCoverInternet(addresses)
 }
 
 // loadBalancerFirewallAllowsAny reports whether a load balancer's source
-// firewall admits traffic from any address. The load balancer firewall is an
-// allow/deny list of source CIDRs: when the allow list is empty every source
-// is permitted (subject to the deny list); when it is non-empty only those
-// sources are permitted, so it is open to the internet only if one of the
-// allow entries is itself an any-address CIDR.
-func loadBalancerFirewallAllowsAny(allow []any) bool {
-	if len(allow) == 0 {
-		return true
+// firewall admits traffic from the internet. The firewall is an allow list and
+// a deny list of sources written as "cidr:<range>" or "ip:<address>". An empty
+// allow list permits every source; a non-empty one permits only its entries.
+// A source on both lists is denied, so the deny list is subtracted from what
+// the allow list permits before asking whether the rest admits the internet
+// (see addressesCoverInternet).
+func loadBalancerFirewallAllowsAny(allow, deny []any) bool {
+	allowed := parseSourceAddresses([]string{"0.0.0.0/0", "::/0"})
+	if len(allow) > 0 {
+		allowed = parseSourceAddresses(stringEntries(allow))
 	}
-	for _, a := range allow {
-		cidr, ok := a.(string)
+	denied, _ := netx.ParseAddressSet(strictDenyEntries(deny), netx.ParseOptions{})
+	return allowed.Subtract(denied).AdmitsInternet()
+}
+
+// strictDenyEntries keeps the deny entries whose meaning is unambiguous: an
+// "ip:" single address, or a "cidr:" prefix with no host bits set. Anything
+// else is dropped, never read wider than written. Reading an allow entry wide
+// errs toward reporting the load balancer exposed, but reading a deny entry
+// wide errs toward reporting it closed: a bare "0.0.0.0" read as a wildcard,
+// "cidr:10.1.2.3/0" masked to a /0, or an IPv4-mapped prefix unmapped to IPv4
+// would each subtract more than DigitalOcean denies.
+func strictDenyEntries(deny []any) []string {
+	out := []string{}
+	for _, entry := range stringEntries(deny) {
+		label, value, ok := strings.Cut(strings.TrimSpace(entry), ":")
 		if !ok {
 			continue
 		}
-		if isAnyAddress(cidr) {
-			return true
+		var strict string
+		switch strings.ToLower(label) {
+		case "ip":
+			strict, ok = strictAddr(value)
+		case "cidr":
+			strict, ok = strictPrefix(value)
+		default:
+			ok = false
+		}
+		if ok {
+			out = append(out, strict)
 		}
 	}
-	return false
+	return out
+}
+
+// strictDenySources keeps the cloud-firewall deny sources whose meaning is
+// unambiguous, for the reasons strictDenyEntries gives: a single address, or a
+// prefix with no host bits set, never IPv4-mapped. A bare "0.0.0.0" stays the
+// one address it names.
+func strictDenySources(addresses []string) []string {
+	out := []string{}
+	for _, entry := range addresses {
+		var strict string
+		var ok bool
+		if strings.Contains(entry, "/") {
+			strict, ok = strictPrefix(entry)
+		} else {
+			strict, ok = strictAddr(entry)
+		}
+		if ok {
+			out = append(out, strict)
+		}
+	}
+	return out
+}
+
+// strictAddr reads a single address with no zone that is not IPv4-mapped.
+func strictAddr(value string) (string, bool) {
+	a, err := netip.ParseAddr(strings.TrimSpace(value))
+	if err != nil || a.Zone() != "" || a.Is4In6() {
+		return "", false
+	}
+	return a.String(), true
+}
+
+// strictPrefix reads a prefix with no host bits set that is not IPv4-mapped.
+func strictPrefix(value string) (string, bool) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(value))
+	if err != nil || p != p.Masked() || p.Addr().Is4In6() {
+		return "", false
+	}
+	return p.String(), true
+}
+
+// ingressRuleView is the part of a cloud-firewall ingress rule that decides
+// whether it admits the internet.
+type ingressRuleView struct {
+	protocol  string
+	ports     string
+	action    string
+	addresses []string
+}
+
+// ingressRulesOpenAfterDeny reports, for each ingress rule of the firewalls
+// attached to one droplet, whether it admits traffic from the internet once
+// deny rules are applied. DigitalOcean evaluates deny rules before allow rules,
+// across every firewall on the droplet, so a deny on one firewall overrides an
+// allow on another.
+//
+// A rule is open when it is an allow rule open to the internet
+// (openToInternet) and what is left of its sources, after subtracting the
+// sources of every deny rule that covers it, still admits the internet. A deny
+// rule covers an allow rule when the protocols match and the deny port range
+// contains the whole allow range. A deny over part of the range leaves the rest
+// of the ports open, so the allow rule stays open. Deny sources are read
+// strictly (strictDenySources): an entry this provider cannot read exactly is
+// not subtracted, which errs toward reporting the droplet exposed.
+func ingressRulesOpenAfterDeny(rules []ingressRuleView) []bool {
+	out := make([]bool, len(rules))
+	for i, rule := range rules {
+		if !openToInternet(godo.FirewallRuleAction(rule.action), rule.addresses) {
+			continue
+		}
+		allowed := parseSourceAddresses(rule.addresses)
+		for _, deny := range rules {
+			if !strings.EqualFold(deny.action, string(godo.FirewallRuleActionDeny)) || !denyCoversPorts(deny, rule) {
+				continue
+			}
+			denied, _ := netx.ParseAddressSet(strictDenySources(deny.addresses), netx.ParseOptions{})
+			allowed = allowed.Subtract(denied)
+		}
+		out[i] = allowed.AdmitsInternet()
+	}
+	return out
+}
+
+// denyCoversPorts reports whether a deny rule applies to every port of an
+// allow rule: the same protocol, and a port range that contains the allow
+// rule's range. A port value that does not parse covers nothing.
+func denyCoversPorts(deny, allow ingressRuleView) bool {
+	if !strings.EqualFold(strings.TrimSpace(deny.protocol), strings.TrimSpace(allow.protocol)) {
+		return false
+	}
+	denyLo, denyHi, ok := portSpan(deny.ports)
+	if !ok {
+		return false
+	}
+	allowLo, allowHi, ok := portSpan(allow.ports)
+	if !ok {
+		return false
+	}
+	return denyLo <= allowLo && allowHi <= denyHi
+}
+
+// portSpan reads a cloud-firewall port value: a single port ("22"), an
+// inclusive range ("8000-9000"), or every port, written "0", "all", or left
+// empty as icmp rules do.
+func portSpan(ports string) (lo, hi int, ok bool) {
+	s := strings.ToLower(strings.TrimSpace(ports))
+	switch s {
+	case "", "0", "all":
+		return 1, 65535, true
+	}
+	first, last, found := strings.Cut(s, "-")
+	if !found {
+		last = first
+	}
+	lo, err := strconv.Atoi(strings.TrimSpace(first))
+	if err != nil {
+		return 0, 0, false
+	}
+	hi, err = strconv.Atoi(strings.TrimSpace(last))
+	if err != nil || lo < 1 || hi > 65535 || hi < lo {
+		return 0, 0, false
+	}
+	return lo, hi, true
 }
 
 // exposure breaks down whether the droplet is reachable from the internet: a
-// public IP combined with firewall ingress that admits any address. A droplet
-// with no firewall attached is fully open, so missingFirewall counts as
-// admitting ingress.
+// public IP combined with firewall ingress that admits any address, after the
+// deny rules of every attached firewall are applied (ingressRulesOpenAfterDeny).
+// A droplet with no firewall attached is fully open, so missingFirewall counts
+// as admitting ingress.
 func (d *mqlDigitaloceanDroplet) exposure() (*mqlDigitaloceanNetworkExposure, error) {
 	id := d.GetId()
 	if id.Error != nil {
@@ -111,32 +290,39 @@ func (d *mqlDigitaloceanDroplet) exposure() (*mqlDigitaloceanNetworkExposure, er
 		return nil, missingFirewall.Error
 	}
 
-	openRules := []any{}
 	firewalls := d.GetFirewalls()
 	if firewalls.Error != nil {
 		return nil, firewalls.Error
 	}
+	var rules []*mqlDigitaloceanFirewallIngressRule
+	var views []ingressRuleView
 	for _, f := range firewalls.Data {
 		fw, ok := f.(*mqlDigitaloceanFirewall)
 		if !ok {
 			continue
 		}
-		rules := fw.GetIngressRules()
-		if rules.Error != nil {
-			return nil, rules.Error
+		ingress := fw.GetIngressRules()
+		if ingress.Error != nil {
+			return nil, ingress.Error
 		}
-		for _, r := range rules.Data {
+		for _, r := range ingress.Data {
 			rule, ok := r.(*mqlDigitaloceanFirewallIngressRule)
 			if !ok {
 				continue
 			}
-			open := rule.GetOpenToInternet()
-			if open.Error != nil {
-				return nil, open.Error
-			}
-			if open.Data {
-				openRules = append(openRules, rule)
-			}
+			rules = append(rules, rule)
+			views = append(views, ingressRuleView{
+				protocol:  rule.Protocol.Data,
+				ports:     rule.Ports.Data,
+				action:    rule.Action.Data,
+				addresses: stringEntries(rule.SourceAddresses.Data),
+			})
+		}
+	}
+	openRules := []any{}
+	for i, open := range ingressRulesOpenAfterDeny(views) {
+		if open {
+			openRules = append(openRules, rules[i])
 		}
 	}
 
@@ -213,7 +399,11 @@ func (l *mqlDigitaloceanLoadBalancer) exposure() (*mqlDigitaloceanNetworkExposur
 	if allow.Error != nil {
 		return nil, allow.Error
 	}
-	firewallAllowsIngress := loadBalancerFirewallAllowsAny(allow.Data)
+	deny := l.GetFirewallDeny()
+	if deny.Error != nil {
+		return nil, deny.Error
+	}
+	firewallAllowsIngress := loadBalancerFirewallAllowsAny(allow.Data, deny.Data)
 
 	internetReachable := hasPublicIp && firewallAllowsIngress
 
@@ -283,16 +473,7 @@ func (c *mqlDigitaloceanKubernetesCluster) exposure() (*mqlDigitaloceanNetworkEx
 
 // anyAddressInList reports whether a list of source CIDRs admits every address.
 func anyAddressInList(addresses []any) bool {
-	for _, a := range addresses {
-		cidr, ok := a.(string)
-		if !ok {
-			continue
-		}
-		if isAnyAddress(cidr) {
-			return true
-		}
-	}
-	return false
+	return addressesCoverInternet(stringEntries(addresses))
 }
 
 // spacesPolicyGrantsWildcard reports whether a parsed bucket policy has an Allow
@@ -484,6 +665,62 @@ func (a *mqlDigitaloceanApp) isPublic() (bool, error) {
 	}
 	for _, key := range publiclyRoutedComponents {
 		if len(asSlice(s[key])) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// openIngressRules lists this firewall's ingress rules that admit traffic from
+// any address once this firewall's own deny rules are applied
+// (ingressRulesOpenAfterDeny). Deny rules on other firewalls attached to the
+// same droplet are not considered; a droplet's exposure applies them.
+func (f *mqlDigitaloceanFirewall) openIngressRules() ([]any, error) {
+	ingress := f.GetIngressRules()
+	if ingress.Error != nil {
+		return nil, ingress.Error
+	}
+	var rules []*mqlDigitaloceanFirewallIngressRule
+	var views []ingressRuleView
+	for _, r := range ingress.Data {
+		rule, ok := r.(*mqlDigitaloceanFirewallIngressRule)
+		if !ok {
+			continue
+		}
+		rules = append(rules, rule)
+		views = append(views, ingressRuleView{
+			protocol:  rule.Protocol.Data,
+			ports:     rule.Ports.Data,
+			action:    rule.Action.Data,
+			addresses: stringEntries(rule.SourceAddresses.Data),
+		})
+	}
+	open := []any{}
+	for i, isOpen := range ingressRulesOpenAfterDeny(views) {
+		if isOpen {
+			open = append(open, rules[i])
+		}
+	}
+	return open, nil
+}
+
+// isPublic reports whether any function in the namespace can be invoked by
+// anyone on the internet (see the function's own isPublic).
+func (n *mqlDigitaloceanFunctionNamespace) isPublic() (bool, error) {
+	functions := n.GetFunctions()
+	if functions.Error != nil {
+		return false, functions.Error
+	}
+	for _, f := range functions.Data {
+		action, ok := f.(*mqlDigitaloceanFunctionAction)
+		if !ok {
+			continue
+		}
+		public := action.GetIsPublic()
+		if public.Error != nil {
+			return false, public.Error
+		}
+		if public.Data {
 			return true, nil
 		}
 	}

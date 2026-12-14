@@ -1,0 +1,7 @@
+---
+ansible-navigator:
+  execution-environment:
+    enabled: true
+    image: registry.example.com/webstack-ee:1.4.0
+    pull:
+      policy: missing

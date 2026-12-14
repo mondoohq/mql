@@ -105,6 +105,9 @@ func initStackitValkeyInstance(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 	id, ok := idArg(args, "id")
 	if !ok {
+		id, ok = conn(runtime).AssetObjectID("valkey")
+	}
+	if !ok {
 		return nil, nil, fmt.Errorf("stackit.valkey.instance requires an id")
 	}
 	c := conn(runtime)

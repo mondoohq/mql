@@ -31,15 +31,22 @@ const versionedNodeModulesPrefix = "node_modules_"
 //     /usr/lib/<multiarch triplet>/nodejs
 func isNodeModuleRootPath(p string) bool {
 	p = path.Clean(filepath.ToSlash(p))
-	base := path.Base(p)
-	if base == "node_modules" || strings.HasPrefix(base, versionedNodeModulesPrefix) {
+	if isNodeModulesDir(p) {
 		return true
 	}
-	if base != "nodejs" {
+	if path.Base(p) != "nodejs" {
 		return false
 	}
 	dir := path.Dir(p)
 	return dir == "/usr/share" || dir == "/usr/lib" || path.Dir(dir) == "/usr/lib"
+}
+
+// isNodeModulesDir reports whether a module root is a node_modules directory
+// that npm installs into, including Fedora's versioned node_modules_<major>,
+// rather than one of Debian's module directories.
+func isNodeModulesDir(p string) bool {
+	base := path.Base(path.Clean(filepath.ToSlash(p)))
+	return base == "node_modules" || strings.HasPrefix(base, versionedNodeModulesPrefix)
 }
 
 // nodeModuleRootPackage is the package.json of one package in a module root.
@@ -152,4 +159,78 @@ func aliasOfSibling(afs *afero.Afero, moduleRoot string, pkgPath string, manifes
 		return false
 	}
 	return bytes.Equal(manifest, other)
+}
+
+// maxNestedNodeModulesDepth bounds how many node_modules levels
+// nestedNodeModulePackages descends below a package. npm hoists dependencies,
+// so installed trees nest only a few levels (three in the npm 10.9.9 that nvm
+// installs with Node.js 22); the bound stops a tree that leads back into
+// itself.
+const maxNestedNodeModulesDepth = 32
+
+// maxNestedNodeModulePackages bounds the packages nestedNodeModulePackages
+// reads below one package.
+const maxNestedNodeModulePackages = 20000
+
+// nestedNodeModulePackages reads the package.json of every package installed
+// in a package's own node_modules directory, scoped packages included, and in
+// theirs in turn. A globally installed CLI has no lockfile: the dependencies
+// npm could not hoist to the global node_modules (semver 7.5.4's lru-cache
+// 6.0.0, npm's bundled modules) are on disk only there.
+//
+// Hidden entries (.bin, .package-lock.json) are not packages. A link, such as
+// one npm link or a workspace creates, is not followed: it is not a directory
+// entry, and following it could lead back into the tree.
+func nestedNodeModulePackages(fs afero.Fs, pkgDir string) []nodeModuleRootPackage {
+	afs := &afero.Afero{Fs: fs}
+	var res []nodeModuleRootPackage
+
+	var walk func(pkgDir string, depth int)
+	add := func(dir string, depth int) {
+		if len(res) >= maxNestedNodeModulePackages {
+			return
+		}
+		manifestPath := filepath.Join(dir, "package.json")
+		manifest, err := afs.ReadFile(manifestPath)
+		if err != nil || len(manifest) == 0 {
+			return
+		}
+		res = append(res, nodeModuleRootPackage{manifestPath: manifestPath, manifest: manifest})
+		walk(dir, depth+1)
+	}
+	walk = func(pkgDir string, depth int) {
+		if depth > maxNestedNodeModulesDepth {
+			log.Debug().Str("path", pkgDir).Msg("node_modules nested too deep, not searched further")
+			return
+		}
+		nodeModules := filepath.Join(pkgDir, "node_modules")
+		entries, err := afs.ReadDir(nodeModules)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") || !entry.IsDir() {
+				continue
+			}
+			if !strings.HasPrefix(name, "@") {
+				add(filepath.Join(nodeModules, name), depth)
+				continue
+			}
+			// npm scope, see https://docs.npmjs.com/about-scopes
+			scopePath := filepath.Join(nodeModules, name)
+			scoped, err := afs.ReadDir(scopePath)
+			if err != nil {
+				continue
+			}
+			for _, s := range scoped {
+				if strings.HasPrefix(s.Name(), ".") || !s.IsDir() {
+					continue
+				}
+				add(filepath.Join(scopePath, s.Name()), depth)
+			}
+		}
+	}
+	walk(pkgDir, 1)
+	return res
 }

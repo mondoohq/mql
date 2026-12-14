@@ -24,14 +24,23 @@ import (
 // TotalVisibleMemorySize is in KiB; the three perf counters are in bytes.
 // Raw counters, not the formatted class, so the values are the exact byte
 // counts Task Manager shows as Available and Committed.
+//
+// The perf class returns no instance, and no error, to an account that may
+// not read performance data: one that is neither an administrator (with an
+// elevated token) nor a member of Performance Monitor Users or Performance
+// Log Users. PerfReported and PerfAccess let the parser tell that refusal
+// apart from counters that are missing for another reason.
 const windowsMemoryScript = `$ErrorActionPreference = 'Stop'
 $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property TotalVisibleMemorySize
 $pm = Get-CimInstance -ClassName Win32_PerfRawData_PerfOS_Memory -Property AvailableBytes,CommittedBytes,CommitLimit
+$p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 [PSCustomObject]@{
   TotalVisibleMemorySize = $os.TotalVisibleMemorySize
   AvailableBytes = $pm.AvailableBytes
   CommittedBytes = $pm.CommittedBytes
   CommitLimit = $pm.CommitLimit
+  PerfReported = [bool]$pm
+  PerfAccess = [bool](@('S-1-5-32-544','S-1-5-32-558','S-1-5-32-559') | Where-Object { $p.IsInRole([Security.Principal.SecurityIdentifier]$_) })
 } | ConvertTo-Json -Compress`
 
 // memoryInfo holds one snapshot, in bytes. A nil pointer is a value the
@@ -41,6 +50,9 @@ type memoryInfo struct {
 	Available   *int64
 	Committed   *int64
 	CommitLimit *int64
+	// countersErr is why Available, Committed and CommitLimit could not be
+	// read when Total could (the Windows perf counters).
+	countersErr error
 }
 
 type mqlMemoryInternal struct {
@@ -495,6 +507,11 @@ type windowsMemoryRecord struct {
 	AvailableBytes         *int64 `json:"AvailableBytes"`
 	CommittedBytes         *int64 `json:"CommittedBytes"`
 	CommitLimit            *int64 `json:"CommitLimit"`
+	// PerfReported is false when the perf class returned no instance, and
+	// PerfAccess whether the account may read performance data. Both are
+	// absent from output of an older script.
+	PerfReported *bool `json:"PerfReported"`
+	PerfAccess   *bool `json:"PerfAccess"`
 }
 
 func parseWindowsMemory(data []byte) (*memoryInfo, error) {
@@ -516,7 +533,25 @@ func parseWindowsMemory(data []byte) (*memoryInfo, error) {
 		total := *rec.TotalVisibleMemorySize * 1024
 		info.Total = &total
 	}
+	if rec.PerfReported != nil && !*rec.PerfReported {
+		info.countersErr = windowsCountersError(rec.PerfAccess != nil && *rec.PerfAccess)
+	}
 	return info, nil
+}
+
+// windowsCountersError explains a perf class that returned no instance. Every
+// running Windows system has one, so without access to performance data it
+// is a refusal (ADR 046), returned only with structured errors on, since v13
+// reported the counters as null. With access it is an error either way: the
+// counters are missing or broken on the target.
+func windowsCountersError(hasAccess bool) error {
+	if hasAccess {
+		return errors.New("memory: Win32_PerfRawData_PerfOS_Memory returned no instance; the performance counters may be disabled or damaged on this system")
+	}
+	if !plugin.StructuredErrors() {
+		return nil
+	}
+	return llx.Forbidden(errors.New("memory: cannot read the memory performance counters, the account must be an administrator or a member of Performance Monitor Users"))
 }
 
 // memoryField resolves one value of the snapshot, marking the field null when
@@ -539,13 +574,26 @@ func (m *mqlMemory) total() (int64, error) {
 }
 
 func (m *mqlMemory) available() (int64, error) {
-	return m.memoryField(&m.Available, func(i *memoryInfo) *int64 { return i.Available })
+	return m.counterField(&m.Available, func(i *memoryInfo) *int64 { return i.Available })
 }
 
 func (m *mqlMemory) committed() (int64, error) {
-	return m.memoryField(&m.Committed, func(i *memoryInfo) *int64 { return i.Committed })
+	return m.counterField(&m.Committed, func(i *memoryInfo) *int64 { return i.Committed })
 }
 
 func (m *mqlMemory) commitLimit() (int64, error) {
-	return m.memoryField(&m.CommitLimit, func(i *memoryInfo) *int64 { return i.CommitLimit })
+	return m.counterField(&m.CommitLimit, func(i *memoryInfo) *int64 { return i.CommitLimit })
+}
+
+// counterField is memoryField for a value read from the counters, which can
+// fail on their own while the total is known.
+func (m *mqlMemory) counterField(field *plugin.TValue[int64], pick func(*memoryInfo) *int64) (int64, error) {
+	info, err := m.fetch()
+	if err != nil {
+		return 0, err
+	}
+	if info.countersErr != nil {
+		return 0, info.countersErr
+	}
+	return m.memoryField(field, pick)
 }

@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/container/auth"
 	"go.mondoo.com/mql/providers/os/connection/container/image"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/connection/tar"
 	"go.mondoo.com/mql/providers/os/id/containerid"
 	"go.mondoo.com/mql/providers/os/resources/discovery/container_registry"
@@ -127,7 +128,13 @@ func NewRegistryImage(id uint32, conf *inventory.Config, asset *inventory.Asset)
 		return nil, err
 	}
 	registryOpts = append(registryOpts, auth.AuthOption(ref.Name(), conf.Credentials))
-	img, err := image.LoadImageFromRegistry(ref, registryOpts...)
+	// "all" was already expanded into one asset per platform by discovery, so
+	// here it falls back to the default like an unset value.
+	platform, err := image.ParsePlatform(conf.Options[shared.ImagePlatformOption])
+	if err != nil {
+		return nil, err
+	}
+	img, err := image.LoadImageFromRegistryForPlatform(ref, platform, registryOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +208,10 @@ func NewRegistryImage(id uint32, conf *inventory.Config, asset *inventory.Asset)
 	manifest, err := img.Manifest()
 	if err == nil {
 		labels["mondoo.com/image-id"] = manifest.Config.Digest.String()
+	}
+	// Where the image comes from: its source repository and revision.
+	if imgConfig != nil {
+		containerid.CopyProvenanceLabels(labels, imgConfig.Config.Labels)
 	}
 
 	conn.Metadata.Labels = labels

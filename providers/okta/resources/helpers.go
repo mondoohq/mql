@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/okta/okta-sdk-golang/v6/okta"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/okta/resources/sdk"
+	"go.mondoo.com/mql/types"
 )
 
 // The Okta SDK is OpenAPI-generated and models most scalars as a pointer so it
@@ -62,15 +64,27 @@ func oktaStrFrom(v any) string {
 	return s
 }
 
-// oktaAnySliceFrom reads a list out of a value the SDK collected into
-// AdditionalProperties, in the shape llx.ArrayData expects. A missing key or a
-// non-list value yields an empty list.
-func oktaAnySliceFrom(v any) []any {
+// oktaStrPtrFrom reads a string out of a value the SDK collected into
+// AdditionalProperties, keeping an absent key (or a non-string value) as nil so
+// the field reports null. Use it where the API may omit the property entirely,
+// so a missing value is not reported as a confident empty string.
+func oktaStrPtrFrom(v any) *string {
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	return &s
+}
+
+// oktaStrListDataFrom reads a list of strings out of a value the SDK collected
+// into AdditionalProperties. An absent key or a non-list value reports null
+// rather than an empty list, which would read as "no entries".
+func oktaStrListDataFrom(v any) *llx.RawData {
 	items, ok := v.([]any)
 	if !ok {
-		return []any{}
+		return &llx.RawData{Type: types.Array(types.String)}
 	}
-	return items
+	return llx.ArrayData(items, types.String)
 }
 
 // oktaStringMapFrom reads a string-keyed map out of a value the SDK collected
@@ -328,4 +342,26 @@ func isOktaStatus(resp *okta.APIResponse, status int) bool {
 // isOktaNotFound reports whether a response says the object does not exist.
 func isOktaNotFound(resp *okta.APIResponse) bool {
 	return isOktaStatus(resp, http.StatusNotFound)
+}
+
+// oktaClassifiedError wraps an API error in the kind of refusal it stands for
+// (ADR 046), naming the OAuth scope the call needed, or returns it unchanged
+// when the response does not say. A 404 stays unclassified: on an endpoint
+// scoped to one object it can mean the object is gone as much as the feature.
+func oktaClassifiedError(resp *okta.APIResponse, err error, scope string) error {
+	if err == nil || resp == nil || resp.Response == nil {
+		return err
+	}
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return llx.Forbidden(err, llx.WithPermissions(scope))
+	case http.StatusGone:
+		return llx.Gone(err)
+	case http.StatusUnauthorized:
+		if oktaErrorCode(err) == oktaErrCodeFeatureNotEnabled {
+			return llx.NotApplicable(err)
+		}
+		return llx.Unauthenticated(err)
+	}
+	return err
 }

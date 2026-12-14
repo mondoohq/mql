@@ -1037,12 +1037,30 @@ func newMqlElbMutualAuthentication(runtime *plugin.Runtime, listenerArn string, 
 	if ma == nil {
 		return llx.NilData, nil
 	}
+	maId := listenerArn + "/mutualAuthentication"
+	// The filters are an ordered list with no key of their own, so the
+	// position within the listener keys each one.
+	filters := make([]any, 0, len(ma.ClientCertificateIdentityFilters))
+	for i, f := range ma.ClientCertificateIdentityFilters {
+		mqlFilter, err := CreateResource(runtime, "aws.elb.mutualAuthentication.identityFilter", map[string]*llx.RawData{
+			"__id":      llx.StringData(fmt.Sprintf("%s/identityFilter/%d", maId, i)),
+			"action":    llx.StringData(string(f.Action)),
+			"field":     llx.StringData(string(f.Field)),
+			"matchType": llx.StringData(string(f.MatchType)),
+			"value":     llx.StringData(convert.ToValue(f.Value)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, mqlFilter)
+	}
 	res, err := CreateResource(runtime, "aws.elb.mutualAuthentication", map[string]*llx.RawData{
-		"__id":                          llx.StringData(listenerArn + "/mutualAuthentication"),
-		"mode":                          llx.StringData(convert.ToValue(ma.Mode)),
-		"ignoreClientCertificateExpiry": llx.BoolData(convert.ToValue(ma.IgnoreClientCertificateExpiry)),
-		"advertiseTrustStoreCaNames":    llx.StringData(string(ma.AdvertiseTrustStoreCaNames)),
-		"trustStoreAssociationStatus":   llx.StringData(string(ma.TrustStoreAssociationStatus)),
+		"__id":                             llx.StringData(maId),
+		"mode":                             llx.StringData(convert.ToValue(ma.Mode)),
+		"ignoreClientCertificateExpiry":    llx.BoolData(convert.ToValue(ma.IgnoreClientCertificateExpiry)),
+		"advertiseTrustStoreCaNames":       llx.StringData(string(ma.AdvertiseTrustStoreCaNames)),
+		"trustStoreAssociationStatus":      llx.StringData(string(ma.TrustStoreAssociationStatus)),
+		"clientCertificateIdentityFilters": llx.ArrayData(filters, types.Resource("aws.elb.mutualAuthentication.identityFilter")),
 	})
 	if err != nil {
 		return nil, err
@@ -1355,6 +1373,9 @@ func (a *mqlAwsElbLoadbalancer) targetGroups() ([]any, error) {
 				"healthyThresholdCount":      llx.IntDataPtr(tg.HealthyThresholdCount),
 				"region":                     llx.StringData(regionVal),
 			}
+			status, reason := targetGroupQuicCidEncryption(tg.QuicCidEncryption)
+			args["quicCidEncryptionSecretStatus"] = status
+			args["quicCidEncryptionReason"] = reason
 
 			mqlLb, err := CreateResource(a.MqlRuntime, ResourceAwsElbTargetgroup, args)
 			if err != nil {
@@ -1372,6 +1393,47 @@ type mqlAwsElbTargetgroupInternal struct {
 	lazyTags
 	targetGroup elbtypes.TargetGroup
 	region      string
+}
+
+// targetGroupQuicCidEncryption returns the secret status and impairment
+// reason of a target group's QUIC connection ID encryption, each null when not
+// reported. Both are null when the encryption is not enabled.
+func targetGroupQuicCidEncryption(q *elbtypes.QuicCidEncryption) (status, reason *llx.RawData) {
+	if q == nil {
+		return llx.NilData, llx.NilData
+	}
+	status, reason = llx.NilData, llx.NilData
+	if q.SecretStatus != "" {
+		status = llx.StringData(string(q.SecretStatus))
+	}
+	if q.Reason != "" {
+		reason = llx.StringData(string(q.Reason))
+	}
+	return status, reason
+}
+
+// quicCidEncryptionSecretArn returns the ARN of the secret holding the QUIC
+// connection ID encryption keys, empty when the encryption is not enabled or
+// the secret was deleted, so there is nothing to resolve.
+func quicCidEncryptionSecretArn(q *elbtypes.QuicCidEncryption) string {
+	if q == nil || q.Reason == elbtypes.QuicCidEncryptionSecretReasonEnumSecretDeleted {
+		return ""
+	}
+	return convert.ToValue(q.SecretArn)
+}
+
+func (a *mqlAwsElbTargetgroup) quicCidEncryptionSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	secretArn := quicCidEncryptionSecretArn(a.targetGroup.QuicCidEncryption)
+	if secretArn == "" {
+		a.QuicCidEncryptionSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(secretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsElbTargetgroup) vpc() (*mqlAwsVpc, error) {
@@ -1727,4 +1789,152 @@ func (a *mqlAwsElbLoadbalancer) enforcesTls() (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// classicSslNegotiationPolicyType is the policy type of the policies that set
+// the TLS protocols and ciphers of a classic load balancer listener.
+const classicSslNegotiationPolicyType = "SSLNegotiationPolicyType"
+
+func (a *mqlAwsElbLoadbalancer) sslNegotiationPolicies() ([]any, error) {
+	arnVal := a.Arn.Data
+	if !isV1LoadBalancerArn(arnVal) {
+		return []any{}, nil
+	}
+	region, err := GetRegionFromArn(arnVal)
+	if err != nil {
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	name := a.Name.Data
+	resp, err := conn.Elb(region).DescribeLoadBalancerPolicies(context.Background(),
+		&elasticloadbalancing.DescribeLoadBalancerPoliciesInput{LoadBalancerName: &name})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("elasticloadbalancing:DescribeLoadBalancerPolicies"))
+		}
+		return nil, err
+	}
+
+	listeners := a.GetListenerDescriptions()
+	if listeners.Error != nil {
+		return nil, listeners.Error
+	}
+	portsByPolicy := classicListenerPortsByPolicy(listeners.Data)
+	res := []any{}
+	for _, p := range resp.PolicyDescriptions {
+		if convert.ToValue(p.PolicyTypeName) != classicSslNegotiationPolicyType {
+			continue
+		}
+		policyName := convert.ToValue(p.PolicyName)
+		fields := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		ports := portsByPolicy[policyName]
+		if ports == nil {
+			ports = []any{}
+		}
+		mqlPolicy, err := CreateResource(a.MqlRuntime, ResourceAwsElbLoadbalancerSslNegotiationPolicy, map[string]*llx.RawData{
+			"__id":                     llx.StringData(arnVal + "/sslNegotiationPolicy/" + policyName),
+			"name":                     llx.StringData(policyName),
+			"referenceSecurityPolicy":  llx.StringDataPtr(fields.referenceSecurityPolicy),
+			"sslProtocols":             llx.ArrayData(fields.sslProtocols, types.String),
+			"ciphers":                  llx.ArrayData(fields.ciphers, types.String),
+			"serverDefinedCipherOrder": llx.BoolData(fields.serverDefinedCipherOrder),
+			"listenerPorts":            llx.ArrayData(ports, types.Int),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlPolicy)
+	}
+	return res, nil
+}
+
+// classicSslNegotiationPolicy is what the attribute list of a classic load
+// balancer SSL negotiation policy says.
+type classicSslNegotiationPolicy struct {
+	referenceSecurityPolicy  *string
+	sslProtocols             []any
+	ciphers                  []any
+	serverDefinedCipherOrder bool
+}
+
+// parseClassicSslNegotiationPolicy sorts the attributes of an SSL negotiation
+// policy. The API returns one attribute per protocol (`Protocol-TLSv1.2`) and
+// per cipher (`ECDHE-RSA-AES128-GCM-SHA256`), each set to "true" or "false",
+// plus `Server-Defined-Cipher-Order` and, for a policy created from a
+// predefined one, `Reference-Security-Policy` naming it. Protocols and ciphers
+// keep the order the API returns them in.
+func parseClassicSslNegotiationPolicy(attrs []elbv1types.PolicyAttributeDescription) classicSslNegotiationPolicy {
+	res := classicSslNegotiationPolicy{
+		sslProtocols: []any{},
+		ciphers:      []any{},
+	}
+	for _, attr := range attrs {
+		name := convert.ToValue(attr.AttributeName)
+		value := convert.ToValue(attr.AttributeValue)
+		switch {
+		case name == "":
+			continue
+		case name == "Reference-Security-Policy":
+			if value != "" {
+				v := value
+				res.referenceSecurityPolicy = &v
+			}
+		case name == "Server-Defined-Cipher-Order":
+			res.serverDefinedCipherOrder = strings.EqualFold(value, "true")
+		case strings.HasPrefix(name, "Protocol-"):
+			if strings.EqualFold(value, "true") {
+				res.sslProtocols = append(res.sslProtocols, strings.TrimPrefix(name, "Protocol-"))
+			}
+		default:
+			if strings.EqualFold(value, "true") {
+				res.ciphers = append(res.ciphers, name)
+			}
+		}
+	}
+	return res
+}
+
+// classicListenerPortsByPolicy maps each policy name to the front-end ports of
+// the classic load balancer listeners that use it. It reads the
+// listenerDescriptions dicts, which carry the API's ListenerDescription shape:
+// `Listener.LoadBalancerPort` and `PolicyNames`.
+func classicListenerPortsByPolicy(listenerDescriptions []any) map[string][]any {
+	res := map[string][]any{}
+	for _, d := range listenerDescriptions {
+		desc, ok := d.(map[string]any)
+		if !ok {
+			continue
+		}
+		listener, ok := desc["Listener"].(map[string]any)
+		if !ok {
+			continue
+		}
+		port, ok := dictInt(listener["LoadBalancerPort"])
+		if !ok {
+			continue
+		}
+		names, _ := desc["PolicyNames"].([]any)
+		for _, n := range names {
+			if policyName, ok := n.(string); ok && policyName != "" {
+				res[policyName] = append(res[policyName], port)
+			}
+		}
+	}
+	return res
+}
+
+// dictInt reads a number out of a dict built from JSON, where it arrives as a
+// float64.
+func dictInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case int64:
+		return n, true
+	case int32:
+		return int64(n), true
+	case int:
+		return int64(n), true
+	}
+	return 0, false
 }

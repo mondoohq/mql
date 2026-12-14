@@ -65,7 +65,7 @@ func (k *mqlK8s) deviceClasses() ([]any, error) {
 			"resourceVersion":      llx.StringData(obj.GetResourceVersion()),
 			"name":                 llx.StringData(obj.GetName()),
 			"kind":                 llx.StringData(objT.GetKind()),
-			"created":              llx.TimeData(ts.Time),
+			"created":              creationTimestampData(ts),
 			"selectors":            llx.ArrayData(selectors, types.Dict),
 			"config":               llx.ArrayData(config, types.Dict),
 			"extendedResourceName": llx.StringData(class.Spec.ExtendedResourceName),
@@ -102,7 +102,7 @@ func (k *mqlK8s) resourceSlices() ([]any, error) {
 			"resourceVersion":        llx.StringData(obj.GetResourceVersion()),
 			"name":                   llx.StringData(obj.GetName()),
 			"kind":                   llx.StringData(objT.GetKind()),
-			"created":                llx.TimeData(ts.Time),
+			"created":                creationTimestampData(ts),
 			"driver":                 llx.StringData(slice.Spec.Driver),
 			"poolName":               llx.StringData(slice.Spec.Pool.Name),
 			"poolGeneration":         llx.IntData(slice.Spec.Pool.Generation),
@@ -162,7 +162,7 @@ func (k *mqlK8s) resourceClaims() ([]any, error) {
 		args["name"] = llx.StringData(obj.GetName())
 		args["namespace"] = llx.StringData(obj.GetNamespace())
 		args["kind"] = llx.StringData(objT.GetKind())
-		args["created"] = llx.TimeData(ts.Time)
+		args["created"] = creationTimestampData(ts)
 		args["allocated"] = llx.BoolData(claim.Status.Allocated())
 		args["allocatedDevices"] = llx.ArrayData(allocatedDevices, types.Dict)
 		args["allocationNodeSelector"] = llx.DictData(allocationNodeSelector)
@@ -200,7 +200,7 @@ func (k *mqlK8s) resourceClaimTemplates() ([]any, error) {
 		args["name"] = llx.StringData(obj.GetName())
 		args["namespace"] = llx.StringData(obj.GetNamespace())
 		args["kind"] = llx.StringData(objT.GetKind())
-		args["created"] = llx.TimeData(ts.Time)
+		args["created"] = creationTimestampData(ts)
 		args["usesAdminAccess"] = llx.BoolData(template.Spec.Spec.Devices.UsesAdminAccess())
 		args["templateLabels"] = llx.MapData(convert.MapToInterfaceMap(template.Spec.Metadata.Labels), types.String)
 		args["templateAnnotations"] = llx.MapData(convert.MapToInterfaceMap(template.Spec.Metadata.Annotations), types.String)

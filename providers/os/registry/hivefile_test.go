@@ -4,6 +4,7 @@
 package registry
 
 import (
+	"bytes"
 	"compress/gzip"
 	"fmt"
 	"io"
@@ -234,6 +235,23 @@ func TestOpenHiveFileInvalid(t *testing.T) {
 	notAHive := filepath.Join(dir, "junk")
 	require.NoError(t, os.WriteFile(notAHive, make([]byte, 8192), 0o600))
 	_, err = openHiveFile(notAHive)
+	assert.Error(t, err)
+}
+
+func TestOpenHiveReader(t *testing.T) {
+	data, err := os.ReadFile(fixtureHive(t, t.TempDir()))
+	require.NoError(t, err)
+	r, err := OpenHiveReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+
+	names, err := r.Children("")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"Values", "Nested", "MixedCase", "Mime", "Many", "Empty"}, names)
+	items, err := r.Items("Values")
+	require.NoError(t, err)
+	assert.NotEmpty(t, items)
+
+	_, err = OpenHiveReader(bytes.NewReader(make([]byte, 8192)), 8192)
 	assert.Error(t, err)
 }
 

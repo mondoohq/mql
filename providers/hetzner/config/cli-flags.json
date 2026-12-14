@@ -1,0 +1,21 @@
+{
+  "connectors": [
+    {
+      "name": "hetzner",
+      "flags": [
+        {
+          "long": "context",
+          "type": "String"
+        },
+        {
+          "long": "endpoint",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -11,6 +12,7 @@ import (
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 )
 
 // ------------------------- servers -------------------------
@@ -33,7 +35,7 @@ func (r *mqlStackit) servers() ([]any, error) {
 	items, _ := resp.GetItemsOk()
 	out := make([]any, 0, len(items))
 	for i := range items {
-		res, err := buildServer(r.MqlRuntime, &items[i])
+		res, err := buildServer(r.MqlRuntime, &items[i], c.Region())
 		if err != nil {
 			return nil, err
 		}
@@ -53,6 +55,15 @@ type mqlStackitServerInternal struct {
 	// cacheBootVolumeID is the volume the server boots from, resolved by
 	// bootVolume(). Empty when the server boots straight from an image.
 	cacheBootVolumeID string
+	// cacheAffinityGroupID is the affinity group the server is placed in,
+	// resolved by affinityGroup(). Empty when it is in none.
+	cacheAffinityGroupID string
+}
+
+// affinityGroup resolves the affinity group the server was placed in. Null
+// when the server is in none, or when the group no longer exists.
+func (r *mqlStackitServer) affinityGroup() (*mqlStackitAffinityGroup, error) {
+	return refByKey(r.MqlRuntime, "stackit.affinityGroup", "id", r.cacheAffinityGroupID, &r.AffinityGroup)
 }
 
 // bootVolume resolves the volume that holds the server's root disk, so a
@@ -89,6 +100,23 @@ func serverAgentProvisioned(s *iaas.Server) *bool {
 	return provisioned
 }
 
+// serverVmMonitoring reports whether VM monitoring through the server agent
+// is enabled, or nil when the API reports no setting for it.
+func serverVmMonitoring(s *iaas.Server) *bool {
+	if s == nil {
+		return nil
+	}
+	agent, ok := s.GetAgentOk()
+	if !ok || agent == nil {
+		return nil
+	}
+	monitoring, ok := agent.GetVmMonitoringOk()
+	if !ok {
+		return nil
+	}
+	return monitoring
+}
+
 // serverBootVolumeDeleteOnTermination reports whether the boot volume is
 // deleted along with the server, or nil when the server has no boot volume or
 // the API reports no setting for it.
@@ -112,7 +140,7 @@ func serverBootVolumeDeleteOnTermination(s *iaas.Server) *bool {
 	return deleteOnTermination
 }
 
-func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, error) {
+func buildServer(runtime *plugin.Runtime, s *iaas.Server, region string) (plugin.Resource, error) {
 	nics := []any{}
 	if v, ok := s.GetNicsOk(); ok {
 		for _, n := range v {
@@ -148,6 +176,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"powerStatus":      llx.StringData(s.GetPowerStatus()),
 		"machineType":      llx.StringData(s.GetMachineType()),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
+		"region":           llx.StringData(region),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"launchedAt":       llx.TimeDataPtr(timeOrNil(launchedAt, ok2)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok3)),
@@ -158,6 +187,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"volumeIds":        strSliceData(s.GetVolumes()),
 		"securityGroupIds": strSliceData(s.GetSecurityGroups()),
 		"agentProvisioned": llx.BoolDataPtr(serverAgentProvisioned(s)),
+		"vmMonitoring":     llx.BoolDataPtr(serverVmMonitoring(s)),
 		"bootVolumeDeleteOnTermination": llx.BoolDataPtr(
 			serverBootVolumeDeleteOnTermination(s)),
 		"userData": llx.StringData(string(s.GetUserData())),
@@ -174,6 +204,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 	}
 	mqlServer.cacheServiceAccountMails = s.GetServiceAccountMails()
 	mqlServer.cacheNics = nics
+	mqlServer.cacheAffinityGroupID = s.GetAffinityGroup()
 	return res, nil
 }
 
@@ -198,7 +229,7 @@ func initStackitServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := buildServer(runtime, s)
+	res, err := buildServer(runtime, s, c.Region())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -424,6 +455,9 @@ func buildVolume(runtime *plugin.Runtime, v *iaas.Volume) (plugin.Resource, erro
 		"labels":                 labelData(v.GetLabels()),
 		"encryptionKeyProjectId": llx.StringData(enc.projectID),
 	}
+	secureBoot, uefi := imageConfigBootFlags(v.GetImageConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	res, err := CreateResource(runtime, "stackit.volume", args)
 	if err != nil {
 		return nil, err
@@ -578,6 +612,7 @@ func buildSnapshot(runtime *plugin.Runtime, s *iaas.Snapshot) (plugin.Resource, 
 		"size":             llx.IntData(int64(s.GetSize())),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
 		"volumeId":         llx.StringData(s.GetVolumeId()),
+		"encrypted":        llx.BoolDataPtr(s.Encrypted),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":           labelData(s.GetLabels()),
@@ -686,7 +721,20 @@ func buildImage(runtime *plugin.Runtime, img *iaas.Image) (plugin.Resource, erro
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(img.GetLabels()),
 	}
+	secureBoot, uefi := imageConfigBootFlags(img.GetConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	return CreateResource(runtime, "stackit.image", args)
+}
+
+// imageConfigBootFlags reads the Secure Boot and UEFI flags of an image
+// configuration, nil for either one the configuration does not carry and for
+// both when there is no configuration.
+func imageConfigBootFlags(cfg *iaas.ImageConfig, ok bool) (secureBoot, uefi *bool) {
+	if !ok || cfg == nil {
+		return nil, nil
+	}
+	return optBool(cfg.GetSecureBootOk()), optBool(cfg.GetUefiOk())
 }
 
 func (r *mqlStackitImage) id() (string, error) {
@@ -1148,6 +1196,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 	}
 
 	createdAt, okCreated := rule.GetCreatedAtOk()
+	updatedAt, okUpdated := rule.GetUpdatedAtOk()
 
 	return map[string]*llx.RawData{
 		"id":                    llx.StringData(rule.GetId()),
@@ -1163,6 +1212,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 		"ipRange":               llx.StringData(rule.GetIpRange()),
 		"remoteSecurityGroupId": llx.StringData(rule.GetRemoteSecurityGroupId()),
 		"createdAt":             llx.TimeDataPtr(timeOrNil(createdAt, okCreated)),
+		"updatedAt":             llx.TimeDataPtr(timeOrNil(updatedAt, okUpdated)),
 	}
 }
 
@@ -1222,7 +1272,27 @@ func buildKeyPair(runtime *plugin.Runtime, kp *iaas.Keypair) (plugin.Resource, e
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(kp.GetLabels()),
 	}
+	maps.Copy(args, keyPairPublicKeyArgs(kp.GetPublicKey()))
 	return CreateResource(runtime, "stackit.keyPair", args)
+}
+
+// keyPairPublicKeyArgs returns the algorithm, bits and fingerprintSha256
+// fields parsed from a key pair's OpenSSH public key. All three are null when
+// the key cannot be parsed, and bits is null for a key type with no known size.
+func keyPairPublicKeyArgs(publicKey string) map[string]*llx.RawData {
+	var algorithm, fingerprint *string
+	var bits *int64
+	if key, ok := sshutil.ParsePublicKeyLine(publicKey); ok {
+		algorithm, fingerprint = &key.Algorithm, &key.Fingerprint
+		if key.Bits != 0 {
+			bits = &key.Bits
+		}
+	}
+	return map[string]*llx.RawData{
+		"algorithm":         llx.StringDataPtr(algorithm),
+		"bits":              llx.IntDataPtr(bits),
+		"fingerprintSha256": llx.StringDataPtr(fingerprint),
+	}
 }
 
 func (r *mqlStackitKeyPair) id() (string, error) {

@@ -4,8 +4,13 @@
 package resources
 
 import (
+	"context"
+
+	"github.com/weaviate/weaviate-go-client/v5/weaviate"
+	"github.com/weaviate/weaviate-go-client/v5/weaviate/misc"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -28,23 +33,19 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return nil, nil, err
 	}
 
-	// OIDC is configured when the well-known endpoint returns a document; a
-	// non-configured server answers 404, surfaced here as an error.
-	oidcEnabled := false
-	oidcIssuer := ""
-	oidcClientID := ""
-	if oidc, err := client.Misc().OpenIDConfigurationGetter().Do(ctx); err == nil && oidc != nil {
-		oidcEnabled = true
-		oidcIssuer = oidc.Href
-		oidcClientID = oidc.ClientID
+	oidc, err := openIDConfiguration(ctx, client)
+	if err != nil {
+		return nil, nil, err
+	}
+	var oidcIssuer, oidcClientID *string
+	if oidc != nil {
+		oidcIssuer = nonEmpty(oidc.Href)
+		oidcClientID = nonEmpty(oidc.ClientID)
 	}
 
-	// RBAC is enabled when the roles endpoint exists. A 401/403 means it exists
-	// but the credential cannot read it (still enabled); any other error (e.g.
-	// 404 when RBAC is off) means it is not enabled.
-	rbacEnabled := false
-	if _, err := conn.Roles(); err == nil || isForbidden(err) {
-		rbacEnabled = true
+	rbacEnabled, err := probeRBAC(ctx, conn)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	args["__id"] = llx.StringData(conn.ServerID())
@@ -56,11 +57,54 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return nil, nil, err
 	}
 	args["anonymousAccessEnabled"] = llx.BoolData(anonymous)
-	args["oidcEnabled"] = llx.BoolData(oidcEnabled)
-	args["oidcIssuer"] = llx.StringData(oidcIssuer)
-	args["oidcClientId"] = llx.StringData(oidcClientID)
+	args["oidcEnabled"] = llx.BoolData(oidc != nil)
+	args["oidcIssuer"] = llx.StringDataPtr(oidcIssuer)
+	args["oidcClientId"] = llx.StringDataPtr(oidcClientID)
 	args["rbacEnabled"] = llx.BoolData(rbacEnabled)
 	return args, nil, nil
+}
+
+// openIDConfiguration reads the server's OpenID Connect configuration. The
+// client answers a 404, the reply of a server without OIDC, with no
+// configuration and no error, so a nil configuration means OIDC is off. Any
+// other failure is returned: a server error or timeout says nothing about
+// whether OIDC is configured. Without structured errors a refusal reads as
+// OIDC being off, as it did in v13.
+func openIDConfiguration(ctx context.Context, client *weaviate.Client) (*misc.OpenIDConfiguration, error) {
+	oidc, err := client.Misc().OpenIDConfigurationGetter().Do(ctx)
+	if err != nil {
+		if !plugin.StructuredErrors() && isForbidden(err) {
+			return nil, nil
+		}
+		return nil, classifyError(err)
+	}
+	return oidc, nil
+}
+
+// rbacProbeRole is a role every server with role-based access control
+// defines; a server without it defines none.
+const rbacProbeRole = "viewer"
+
+// probeRBAC reports whether the server enforces role-based access control.
+// The role list cannot answer this alone: a server without RBAC answers it with
+// an empty list, and so does a server with RBAC to a caller who may read no
+// role. A non-empty list proves RBAC is on. Otherwise the predefined viewer role
+// decides: the server returns it when RBAC is on, answers 404 when it is off,
+// and refuses (401/403) a caller who may not read roles, which only a server
+// that checks permissions does. Any other failure is returned, since a server
+// error or timeout says nothing about whether RBAC is on.
+func probeRBAC(ctx context.Context, conn *connection.WeaviateConnection) (bool, error) {
+	if roles, err := conn.Roles(); err == nil && len(roles) > 0 {
+		return true, nil
+	}
+	_, err := conn.Role(ctx, rbacProbeRole)
+	switch {
+	case err == nil, isForbidden(err):
+		return true, nil
+	case isNotFound(err):
+		return false, nil
+	}
+	return false, err
 }
 
 func (r *mqlWeaviateInstance) collections() ([]any, error) {
@@ -71,44 +115,19 @@ func (r *mqlWeaviateInstance) collections() ([]any, error) {
 	}
 	schema, err := client.Schema().Getter().Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_collections")
 	}
 
 	serverID := r.__id
 	list := []any{}
 	for _, class := range schema.Classes {
-		multiEnabled := false
-		autoCreate := false
-		autoActivate := false
-		if mt := class.MultiTenancyConfig; mt != nil {
-			multiEnabled = mt.Enabled
-			autoCreate = mt.AutoTenantCreation
-			autoActivate = mt.AutoTenantActivation
+		if class == nil {
+			continue
 		}
-		replFactor := int64(0)
-		asyncRepl := false
-		if rc := class.ReplicationConfig; rc != nil {
-			replFactor = rc.Factor
-			// Async replication is signaled by a present async config block.
-			asyncRepl = rc.AsyncConfig != nil
-		}
-
-		res, err := CreateResource(r.MqlRuntime, "weaviate.collection", map[string]*llx.RawData{
-			"__id":                    llx.StringData(collectionResourceID(serverID, class.Class)),
-			"name":                    llx.StringData(class.Class),
-			"description":             llx.StringData(class.Description),
-			"vectorizer":              llx.StringData(class.Vectorizer),
-			"modules":                 llx.ArrayData(moduleNames(class.ModuleConfig), types.String),
-			"multiTenancyEnabled":     llx.BoolData(multiEnabled),
-			"autoTenantCreation":      llx.BoolData(autoCreate),
-			"autoTenantActivation":    llx.BoolData(autoActivate),
-			"replicationFactor":       llx.IntData(replFactor),
-			"asyncReplicationEnabled": llx.BoolData(asyncRepl),
-			"vectorIndexType":         llx.StringData(class.VectorIndexType),
-		})
+		res, err := CreateResource(r.MqlRuntime, "weaviate.collection", collectionArgs(serverID, class))
 		if err != nil {
 			return nil, err
 		}
@@ -125,10 +144,10 @@ func (r *mqlWeaviateInstance) nodes() ([]any, error) {
 	}
 	resp, err := client.Cluster().NodesStatusGetter().WithOutput("verbose").Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_nodes")
 	}
 
 	serverID := r.__id
@@ -155,6 +174,8 @@ func (r *mqlWeaviateInstance) nodes() ([]any, error) {
 			"gitHash":     llx.StringData(n.GitHash),
 			"shardCount":  llx.IntData(shardCount),
 			"objectCount": llx.IntData(objectCount),
+			// The server omits the mode when it reports none.
+			"operationalMode": llx.StringDataPtr(nonEmpty(n.OperationalMode)),
 		})
 		if err != nil {
 			return nil, err

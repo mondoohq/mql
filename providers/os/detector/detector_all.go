@@ -477,10 +477,14 @@ var ubuntu = &PlatformResolver{
 
 		afs := &afero.Afero{Fs: conn.FileSystem()}
 
-		// Prefer non-root detection via ESM apt source list files
+		// Prefer non-root detection via ESM apt source files. ubuntu-pro-client
+		// writes one-line .list files up to 22.04 and deb822 .sources files
+		// from 24.04 on.
 		esmFiles := []string{
 			"/etc/apt/sources.list.d/ubuntu-esm-infra.list",
 			"/etc/apt/sources.list.d/ubuntu-esm-apps.list",
+			"/etc/apt/sources.list.d/ubuntu-esm-infra.sources",
+			"/etc/apt/sources.list.d/ubuntu-esm-apps.sources",
 			"/etc/apt/sources.list.d/ubuntu-pro-client.list",
 		}
 		for _, p := range esmFiles {
@@ -645,6 +649,18 @@ var qubes = &PlatformResolver{
 	IsFamily: false,
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		if pf.Name == "qubes" {
+			return true, nil
+		}
+		return false, nil
+	},
+}
+
+var netscoutHardenedOS = &PlatformResolver{
+	Name:     "netscout-hardened-os",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		if pf.Name == "NetScout Hardened OS" {
+			pf.Name = "netscout-hardened-os"
 			return true, nil
 		}
 		return false, nil
@@ -1105,6 +1121,55 @@ func enrichFromBottlerocketRelease(pf *inventory.Platform, conn shared.Connectio
 	}
 }
 
+// BottlerocketHostContainerPlatform returns the distribution a Bottlerocket
+// host container is built from, or nil when conn is not such a container.
+//
+// Bottlerocket has no package manager on the host. Users reach it through host
+// containers (control, admin), whose image is an ordinary distribution such as
+// Amazon Linux 2023. Bottlerocket's host-ctr bind-mounts the host's os-release
+// at /etc/bottlerocket-release in every host container, so a scan from inside
+// one detects the platform as the host (bottlerocket), while the packages it
+// can read are the container's own. The caller uses the platform returned here
+// to name those packages.
+// https://github.com/bottlerocket-os/bottlerocket-core-kit/blob/develop/sources/host-ctr/cmd/host-ctr/main.go
+//
+// It returns nil on the host itself (its os-release says bottlerocket), when
+// /etc/bottlerocket-release is missing, and when the container's os-release ID
+// maps to no known platform; callers then keep the platform they have.
+func BottlerocketHostContainerPlatform(conn shared.Connection) *inventory.Platform {
+	f, err := conn.FileSystem().Open("/etc/bottlerocket-release")
+	if err != nil {
+		return nil
+	}
+	f.Close()
+
+	osr, err := NewOSReleaseDetector(conn).osrelease()
+	if err != nil || osr["ID"] == "" || osr["ID"] == "bottlerocket" {
+		return nil
+	}
+
+	// Resolve the container's os-release the way a real host of that
+	// distribution is resolved, minus the bottlerocket overlay.
+	children := make([]*PlatformResolver, 0, len(linuxFamily.Children))
+	for _, c := range linuxFamily.Children {
+		if c != bottlerocket {
+			children = append(children, c)
+		}
+	}
+	linux := &PlatformResolver{
+		Name:     linuxFamily.Name,
+		IsFamily: true,
+		Detect:   linuxFamily.Detect,
+		Children: children,
+	}
+	pf, leaf, resolved := linux.resolvePlatform(&inventory.Platform{}, conn)
+	// the generic fallback names no distribution we could attribute packages to
+	if !resolved || leaf == defaultLinux || pf.Name == "" || pf.Name == "bottlerocket" {
+		return nil
+	}
+	return pf
+}
+
 var windriver = &PlatformResolver{
 	Name:     "wrlinux",
 	IsFamily: false,
@@ -1149,8 +1214,11 @@ var sles = &PlatformResolver{
 }
 
 // suseMicroOs claims the transactional SUSE systems: SUSE Linux Enterprise
-// Micro 5 and SUSE Linux Micro 6, both reported as suse-microos, and openSUSE
-// MicroOS, which sets ID=opensuse-microos. They share a read-only root,
+// Micro 5 and SUSE Linux Micro 6, both reported as suse-microos, openSUSE
+// MicroOS, which sets ID=opensuse-microos, and openSUSE Leap Micro, the
+// community build of SUSE Linux Micro, which sets ID=opensuse-leap-micro. The
+// openSUSE variants are distributions of their own and keep their names, as
+// openSUSE Leap does beside SLES. They share a read-only root,
 // transactional-update and zypper, so every consumer in the provider treats
 // them alike, and the services manager dispatches on both names.
 //
@@ -1166,10 +1234,10 @@ var sles = &PlatformResolver{
 var suseMicroOs = &PlatformResolver{
 	Name:     "suse-microos",
 	IsFamily: false,
-	Emits:    []string{"suse-microos", "opensuse-microos"},
+	Emits:    []string{"suse-microos", "opensuse-microos", "opensuse-leap-micro"},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		switch pf.Name {
-		case "suse-microos", "opensuse-microos":
+		case "suse-microos", "opensuse-microos", "opensuse-leap-micro":
 		case "sl-micro":
 			pf.Name = "suse-microos"
 		case "sles":
@@ -1710,7 +1778,9 @@ var redhatFamily = &PlatformResolver{
 	// so it also has to be resolved before redhat.
 	// NOTE: cloudlinux, anolis and alinux run before centos, whose last resort is the
 	// mere existence of /etc/centos-release, which a rebuild may ship for compatibility
-	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, fedora, scientific, eurolinux, nobara, qubes},
+	// NOTE: netscoutHardenedOS runs before fedora, which claims any system that ships
+	// /etc/fedora-release, as this Fedora-based appliance OS does
+	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		f, err := conn.FileSystem().Open("/etc/redhat-release")
 		if err != nil {
@@ -1816,12 +1886,61 @@ var eulerFamily = &PlatformResolver{
 	},
 }
 
+// The Yocto release codename set (yoctoReleaseCodenames, used below) is
+// generated from endoflife.date, which tracks every Yocto cycle and its
+// codename, and is refreshed by the update-yocto-releases workflow so a new
+// Yocto release is recognized without a hand edit. It is not a go:generate
+// step: that would fetch from endoflife.date in every CI run and fail the
+// build whenever the site errors. Regenerate locally with:
+//
+//	cd providers/os/detector/gen && go run . -out ../yocto_releases.gen.go
+
+// yocto detects a Yocto Project / OpenEmbedded-built Linux image and normalizes
+// it to the platform name "yocto", the name the vulnerability backend keys the
+// Yocto:<codename> advisory set on. Either signal is sufficient:
+//   - os-release ID=poky (the Yocto Project reference distro), or
+//   - VERSION_CODENAME is a known Yocto release codename -- this catches a
+//     product's custom DISTRO, which keeps the inherited codename unless it
+//     deliberately overrides DISTRO_CODENAME.
+//
+// Placed late in linuxFamily.Children so a recognized distribution (debian,
+// alpine, ...) always matches first; only an otherwise-unclassified image is
+// tested here. The image's own os-release ID stays in pf.Labels[LabelDistroID]
+// (set by the parent) for provenance; pf.Name is normalized so matching works.
+// A custom DISTRO whose ID is unknown AND which overrode its codename cannot be
+// recognized from os-release alone -- the documented self-identification limit.
+var yocto = &PlatformResolver{
+	Name:     "yocto",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		osrd := NewOSReleaseDetector(conn)
+		osr, err := osrd.osrelease()
+		if err != nil {
+			return false, nil
+		}
+		codename := osr["VERSION_CODENAME"]
+		if osr["ID"] != "poky" && !yoctoReleaseCodenames[codename] {
+			return false, nil
+		}
+		pf.Name = "yocto"
+		if pf.Title == "" {
+			pf.Title = "Yocto Project Linux"
+		}
+		// The Yocto release codename (e.g. scarthgap) is the ecosystem suffix the
+		// backend matches on; carry it as the build when os-release provides it.
+		if codename != "" {
+			pf.Build = codename
+		}
+		return true, nil
+	},
+}
+
 var linuxFamily = &PlatformResolver{
 	Name:     inventory.FAMILY_LINUX,
 	IsFamily: true,
 	// NOTE: altlinux runs before the redhat family, whose members probe
 	// /etc/redhat-release and /etc/fedora-release, both of which ALT ships.
-	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, defaultLinux},
+	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, yocto, defaultLinux},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		detected := false
 		osrd := NewOSReleaseDetector(conn)

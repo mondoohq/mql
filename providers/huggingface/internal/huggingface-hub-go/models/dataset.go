@@ -16,6 +16,7 @@ import (
 // name fails the whole request with HTTP 400 rather than being ignored.
 var DatasetListExpand = []string{
 	"author",
+	"cardData",
 	"createdAt",
 	"description",
 	"disabled",
@@ -25,6 +26,7 @@ var DatasetListExpand = []string{
 	"lastModified",
 	"likes",
 	"private",
+	"resourceGroup",
 	"sha",
 	"tags",
 }
@@ -47,6 +49,9 @@ type Dataset struct {
 	CreatedAt    string     `json:"createdAt"`
 	LastModified string     `json:"lastModified"`
 	Sha          string     `json:"sha"`
+	// CardData is the parsed front matter of the dataset card.
+	CardData      map[string]any `json:"cardData"`
+	ResourceGroup *ResourceGroup `json:"resourceGroup"`
 }
 
 type DatasetListOptions struct {

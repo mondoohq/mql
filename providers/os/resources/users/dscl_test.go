@@ -54,7 +54,10 @@ func TestParseDsclListResult(t *testing.T) {
 	assert.Equal(t, "/var/root /private/var/root", m["root"], "detected root name")
 }
 
-func TestOSXUserManagerEnabledIsUnknown(t *testing.T) {
+// AuthenticationAuthority decides every macOS account: one listed without
+// ;DisabledUser; is enabled, and one missing from the list is disabled, which
+// is how macOS disables root. So user.enabled is never null on macOS.
+func TestOSXUserManagerEnabledIsKnown(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Family: []string{"os", "unix", "darwin"}},
 	}, mock.WithPath("./testdata/osx.toml"))
@@ -66,6 +69,6 @@ func TestOSXUserManagerEnabledIsUnknown(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, list)
 	for _, u := range list {
-		assert.True(t, u.EnabledUnknown, u.Name)
+		assert.False(t, u.EnabledUnknown, u.Name)
 	}
 }

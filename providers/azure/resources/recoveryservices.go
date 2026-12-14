@@ -101,10 +101,6 @@ func initAzureSubscriptionRecoveryServicesServiceVault(runtime *plugin.Runtime, 
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionRecoveryServicesServiceVault, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, errors.New("azure recovery services vault does not exist")
 }
 
@@ -149,7 +145,7 @@ func (a *mqlAzureSubscriptionRecoveryServicesService) vaults() ([]any, error) {
 			res = append(res, mqlVault)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 // deletedVaults lists soft-deleted Recovery Services vaults awaiting purge.
@@ -338,9 +334,9 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 		provisioningState = *props.ProvisioningState
 	}
 
-	var publicNetworkAccess string
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 
 	var backupStorageVersion string
@@ -390,7 +386,7 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 			"resourceIdentity":                    resourceIdentity,
 			"skuName":                             llx.StringData(skuName),
 			"provisioningState":                   llx.StringData(provisioningState),
-			"publicNetworkAccess":                 llx.StringData(publicNetworkAccess),
+			"publicNetworkAccess":                 llx.StringDataPtr(publicNetworkAccess),
 			"backupStorageVersion":                llx.StringData(backupStorageVersion),
 			"privateEndpointStateForBackup":       llx.StringData(privateEndpointStateForBackup),
 			"privateEndpointStateForSiteRecovery": llx.StringData(privateEndpointStateForSiteRecovery),
@@ -928,4 +924,9 @@ func (a *mqlAzureSubscriptionRecoveryServicesServiceVault) protectedItems() ([]a
 
 func (a *mqlAzureSubscriptionRecoveryServicesServiceVaultProtectedItem) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionRecoveryServicesServiceVault) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

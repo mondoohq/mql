@@ -62,6 +62,7 @@ func TestClientCertificates(t *testing.T) {
 	// two-field sub-resource.
 	assert.Equal(t, "gcp", cert.CertificateAuthorityId.Data)
 	assert.Equal(t, "Google", cert.CertificateAuthorityName.Data)
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----MIIDmDCC-----END CERTIFICATE-----", cert.cachePem)
 
 	// This endpoint reports issued_on/expires_on as JSON strings, so the values
 	// only reach the schema as real timestamps if they were parsed.
@@ -107,16 +108,17 @@ func TestClientCertificatesUnavailable(t *testing.T) {
 	assert.Empty(t, certs)
 }
 
-// The certificate PEM and signing request the endpoint returns must never reach
-// the schema. The decode target has no field for either, so they are dropped
-// before anything can map them; this pins that so adding a field later has to
-// be a deliberate act.
-func TestClientCertificateOmitsCertificateMaterial(t *testing.T) {
+// The signing request the endpoint returns must never reach the schema. The
+// decode target has no field for it, so it is dropped before anything can map
+// it; this pins that so adding a field later has to be a deliberate act. The
+// certificate PEM is public and is decoded so certificate() can parse it.
+func TestClientCertificateOmitsSigningRequest(t *testing.T) {
+	// Synthetic: the field names follow the API schema; no live zone was read.
 	const response = `{"success":true,"result":[{
 		"id":"abc",
 		"common_name":"Cloudflare",
 		"csr":"-----BEGIN CERTIFICATE REQUEST-----SENSITIVE-CSR-----END CERTIFICATE REQUEST-----",
-		"certificate":"-----BEGIN CERTIFICATE-----SENSITIVE-PEM-----END CERTIFICATE-----"
+		"certificate":"-----BEGIN CERTIFICATE-----PUBLIC-PEM-----END CERTIFICATE-----"
 	}],"result_info":{"page":1,"per_page":100,"total_pages":1}}`
 
 	var decoded struct {
@@ -125,11 +127,11 @@ func TestClientCertificateOmitsCertificateMaterial(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(response), &decoded))
 	require.Len(t, decoded.Result, 1)
 	assert.Equal(t, "Cloudflare", decoded.Result[0].CommonName, "the fixture decoded into the real shape")
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----PUBLIC-PEM-----END CERTIFICATE-----", decoded.Result[0].Certificate)
 
 	marshaled, err := json.Marshal(decoded.Result[0])
 	require.NoError(t, err)
 	assert.NotContains(t, string(marshaled), "SENSITIVE-CSR", "the signing request must not be carried into the resource")
-	assert.NotContains(t, string(marshaled), "SENSITIVE-PEM", "the certificate PEM must not be carried into the resource")
 }
 
 // Guard the parser against a layout regression on the one format the

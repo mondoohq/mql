@@ -1,0 +1,65 @@
+[
+  {
+    "name":"FEDORA-2025-a2b8a15a8b",
+    "type":"unspecified",
+    "severity":"None",
+    "nevra":"crypto-policies-20250707-1.git836bbee.fc41.noarch",
+    "buildtime":"2025-07-13 02:56:45"
+  },
+  {
+    "name":"FEDORA-2025-4daec13254",
+    "type":"security",
+    "severity":"Low",
+    "nevra":"curl-8.9.1-4.fc41.aarch64",
+    "buildtime":"2025-09-23 01:47:24"
+  },
+  {
+    "name":"FEDORA-2025-814d6183dd",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"gnutls-3.8.10-1.fc41.aarch64",
+    "buildtime":"2025-07-15 02:06:03"
+  },
+  {
+    "name":"FEDORA-2025-cc4e64ede9",
+    "type":"enhancement",
+    "severity":"Moderate",
+    "nevra":"gnutls-3.8.8-3.fc41.aarch64",
+    "buildtime":"2025-01-29 05:01:23"
+  },
+  {
+    "name":"FEDORA-2025-4daec13254",
+    "type":"security",
+    "severity":"Low",
+    "nevra":"libcurl-8.9.1-4.fc41.aarch64",
+    "buildtime":"2025-09-23 01:47:24"
+  },
+  {
+    "name":"FEDORA-2025-e6f76d56fc",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"openssl-libs-1:3.2.6-2.fc41.aarch64",
+    "buildtime":"2025-10-13 02:01:36"
+  },
+  {
+    "name":"FEDORA-2025-39461417a6",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"sqlite-libs-3.46.1-5.fc41.aarch64",
+    "buildtime":"2025-10-03 01:16:27"
+  },
+  {
+    "name":"FEDORA-2025-7cf4096b4a",
+    "type":"bugfix",
+    "severity":"None",
+    "nevra":"xz-1:5.8.1-4.fc41.aarch64",
+    "buildtime":"2025-12-09 01:38:29"
+  },
+  {
+    "name":"FEDORA-2025-7cf4096b4a",
+    "type":"bugfix",
+    "severity":"None",
+    "nevra":"xz-libs-1:5.8.1-4.fc41.aarch64",
+    "buildtime":"2025-12-09 01:38:29"
+  }
+]

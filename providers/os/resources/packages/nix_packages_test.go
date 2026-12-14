@@ -157,6 +157,31 @@ func TestSplitNixNameVersion(t *testing.T) {
 		{"lvm2-2.03.39-scripts", "lvm2", "2.03.39"},
 		{"cloud-utils-0.33-guest", "cloud-utils", "0.33"},
 
+		// Outputs that derivations on nix-darwin name for themselves: cctools
+		// ships libtool, xcbuild ships xcrun, ffmpeg ships its data files,
+		// nodejs-slim splits npm, corepack and libv8, kubectl ships convert,
+		// postgresql builds each procedural language and its JIT as an output,
+		// alacritty ships terminfo, perses ships cue and adv_cmds ships ps.
+		// Measured: store paths in the closure of an aarch64-darwin nix-darwin
+		// 26.11 system and of two devenv shells on it, 2026-12-11. Each output
+		// name is in the outputs `nix derivation show` lists for the path's
+		// deriver, or for kubectl, perses and adv_cmds, whose .drv was
+		// substituted away, in `nix eval nixpkgs#<attr>.outputs`.
+		{"cctools-1010.6-libtool", "cctools", "1010.6"},
+		{"xcbuild-0.1.1-unstable-2019-11-20-xcrun", "xcbuild", "0.1.1-unstable-2019-11-20"},
+		{"ffmpeg-headless-9.0.2-data", "ffmpeg-headless", "9.0.2"},
+		{"nodejs-slim-24.21.0-npm", "nodejs-slim", "24.21.0"},
+		{"nodejs-slim-24.21.0-corepack", "nodejs-slim", "24.21.0"},
+		{"nodejs-slim-24.19.0-libv8", "nodejs-slim", "24.19.0"},
+		{"kubectl-1.36.3-convert", "kubectl", "1.36.3"},
+		{"postgresql-18.6-jit", "postgresql", "18.6"},
+		{"postgresql-18.6-plperl", "postgresql", "18.6"},
+		{"postgresql-18.6-plpython3", "postgresql", "18.6"},
+		{"postgresql-18.6-pltcl", "postgresql", "18.6"},
+		{"alacritty-0.17.0-terminfo", "alacritty", "0.17.0"},
+		{"perses-0.53.1-cue", "perses", "0.53.1"},
+		{"adv_cmds-237-ps", "adv_cmds", "237"},
+
 		// A version can end in words of its own. Those are part of the version
 		// and must survive, which is why only a known output name is stripped.
 		{"editline-1.17.1-unstable-2025-05-24", "editline", "1.17.1-unstable-2025-05-24"},

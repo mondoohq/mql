@@ -18,3 +18,12 @@ func graphTimeData(t *time.Time) *llx.RawData {
 	}
 	return llx.TimeDataPtr(t)
 }
+
+// graphTimePtr drops the 0001-01-01T00:00:00Z placeholder Graph reports for
+// a timestamp that was never set, so it serializes as null in a dict.
+func graphTimePtr(t *time.Time) *time.Time {
+	if t == nil || t.Year() <= 1 {
+		return nil
+	}
+	return t
+}

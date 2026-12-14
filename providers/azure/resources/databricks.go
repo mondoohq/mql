@@ -74,7 +74,7 @@ func (a *mqlAzureSubscriptionDatabricksService) workspaces() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.Workspace) (*mqlAzureSubscriptionDatabricksServiceWorkspace, error) {
@@ -96,7 +96,8 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 		}
 	}
 
-	var publicNetworkAccess, requiredNsgRules, diskEncryptionSetId, managedResourceGroupId, provisioningState, workspaceId string
+	var publicNetworkAccess *string
+	var requiredNsgRules, diskEncryptionSetId, managedResourceGroupId, provisioningState, workspaceId string
 	var enableNoPublicIp, requireInfraEnc bool
 	var isUnityCatalogEnabled *bool
 	var computeMode, workspaceUrl, accessConnectorId *string
@@ -112,7 +113,7 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 	if props := workspace.Properties; props != nil {
 		creationTime = props.CreatedDateTime
 		if props.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*props.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 		}
 		if props.RequiredNsgRules != nil {
 			requiredNsgRules = string(*props.RequiredNsgRules)
@@ -242,7 +243,7 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 		"type":                            llx.StringDataPtr(workspace.Type),
 		"properties":                      propertiesData,
 		"sku":                             skuData,
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"enableNoPublicIp":                llx.BoolData(enableNoPublicIp),
 		"requireInfrastructureEncryption": llx.BoolData(requireInfraEnc),
 		"customVirtualNetworkId":          llx.StringData(customVnetId),
@@ -317,4 +318,27 @@ func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) privateEndpointConnecti
 
 func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) managedDiskKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime,
+		keyVaultKeyURI(a.ManagedDiskKeyVaultUri.Data, a.ManagedDiskKeyName.Data, a.ManagedDiskKeyVersion.Data), &a.ManagedDiskKey)
+}
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) managedServicesKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime,
+		keyVaultKeyURI(a.ManagedServicesKeyVaultUri.Data, a.ManagedServicesKeyName.Data, a.ManagedServicesKeyVersion.Data), &a.ManagedServicesKey)
+}
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) diskEncryptionSet() (*mqlAzureSubscriptionComputeServiceDiskEncryptionSet, error) {
+	if a.DiskEncryptionSetId.Data == "" {
+		a.DiskEncryptionSet.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionComputeServiceDiskEncryptionSet,
+		map[string]*llx.RawData{"id": llx.StringData(a.DiskEncryptionSetId.Data)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet), nil
 }

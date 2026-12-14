@@ -86,7 +86,7 @@ func (r *mqlClaudeDesktop) mcpServers() ([]any, error) {
 	for _, name := range names {
 		srv := servers[name]
 		fields := map[string]*llx.RawData{
-			"__id":    llx.StringData("claude.desktop.mcpServer/" + name),
+			"__id":    llx.StringData(aiChildID("claude.desktop.mcpServer", r.ConfigPath.Data, name)),
 			"name":    llx.StringData(name),
 			"type":    llx.StringData(deriveMcpTransport(srv.Type, srv.Command, srv.URL)),
 			"command": llx.StringData(srv.Command),
@@ -270,7 +270,7 @@ func (r *mqlClaudeDesktopExtension) mcpServer() (*mqlClaudeDesktopMcpServer, err
 		return nil, nil
 	}
 	fields := map[string]*llx.RawData{
-		"__id":    llx.StringData("claude.desktop.mcpServer/" + s.name),
+		"__id":    llx.StringData(aiChildID("claude.desktop.mcpServer", r.Path.Data, s.name)),
 		"name":    llx.StringData(s.name),
 		"type":    llx.StringData(s.transport),
 		"command": llx.StringData(s.command),
@@ -330,4 +330,31 @@ func (r *mqlClaudeDesktopMcpServer) running() (*llx.AssetValue, error) {
 // for, with the connection needed to reach it. See mcpServerAssetFor.
 func (r *mqlClaudeDesktopMcpServer) MqlAsset() (*inventory.Asset, error) {
 	return mcpServerAssetFor(r.MqlRuntime, r)
+}
+
+func (r *mqlClaudeDesktop) skills() ([]any, error) {
+	dirs := claudeDesktopSkillsDirs(connectionAfs(r.MqlRuntime), r.ConfigPath.Data)
+	return readSkillsFromDirs(r.MqlRuntime, dirs, "claude.code.skill")
+}
+
+// claudeDesktopSkillsDirs returns the skills directories the desktop app syncs
+// from the user's Claude account:
+// local-agent-mode-sessions/skills-plugin/<id>/<id>/skills.
+func claudeDesktopSkillsDirs(afs *afero.Afero, configPath string) []string {
+	root := filepath.Join(configPath, "local-agent-mode-sessions", "skills-plugin")
+	outer, err := listSubdirsAfero(afs, root)
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, o := range outer {
+		inner, err := listSubdirsAfero(afs, o.path)
+		if err != nil {
+			continue
+		}
+		for _, i := range inner {
+			dirs = append(dirs, filepath.Join(i.path, "skills"))
+		}
+	}
+	return dirs
 }

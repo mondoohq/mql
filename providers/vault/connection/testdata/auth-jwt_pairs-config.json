@@ -1,0 +1,35 @@
+{
+  "request_id": "e5b74e6a-2080-52df-1d36-a6f0590eaf9f",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "bound_issuer": "",
+    "default_role": "",
+    "jwks_ca_pem": "",
+    "jwks_pairs": [
+      {
+        "jwks_ca_pem": "-----BEGIN CERTIFICATE-----\nMIIBnzCCAUWgAwIBAgIUNJPWhn/Js63ofLMqfXhzBVs3eJ8wCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMB4XDTI2MTIwOTIzMDcxOFoX\nDTI3MTIwOTIzMDc0OFowHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnQi8cNbUZtqIqUaRTgZxpkaA/+u8a98k\nkEN1PILdNQKdqFpUBdUJU+D9GoSzELogPA2de4bUh+gfqilJ6XaVRqNjMGEwDgYD\nVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOjgp4Cp02yL\nikFbEXKECts9+64eMB8GA1UdIwQYMBaAFOjgp4Cp02yLikFbEXKECts9+64eMAoG\nCCqGSM49BAMCA0gAMEUCIQDT9HxIwDrwu7tizCBNh/cBbQ+ch+qZzHjAYi/3ENKp\n/gIgbVSuwGHOh52djkx9Ur7swNl2+7XBRRbrHvuXzMQN+3I=\n-----END CERTIFICATE-----",
+        "jwks_url": "http://127.0.0.1:8200/v1/identity/oidc/.well-known/keys"
+      },
+      {
+        "jwks_url": "http://localhost:8200/v1/identity/oidc/.well-known/keys"
+      }
+    ],
+    "jwks_url": "",
+    "jwt_supported_algs": [],
+    "jwt_validation_pubkeys": [],
+    "namespace_in_state": true,
+    "oidc_client_id": "",
+    "oidc_discovery_ca_pem": "",
+    "oidc_discovery_url": "",
+    "oidc_response_mode": "",
+    "oidc_response_types": [],
+    "provider_config": {},
+    "unsupported_critical_cert_extensions": []
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "jwt"
+}

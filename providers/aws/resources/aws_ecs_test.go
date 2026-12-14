@@ -4,11 +4,20 @@
 package resources
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	ecsservice "github.com/aws/aws-sdk-go-v2/service/ecs"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestValidateAndParseARN(t *testing.T) {
@@ -141,4 +150,149 @@ func TestEcsGpuDevices(t *testing.T) {
 
 	// Synthetic: an instance without GPU sharing support reports an empty list.
 	require.Equal(t, []any{}, ecsGpuDevices(nil))
+}
+
+func TestEcsTaskDefinitionIsolationMode(t *testing.T) {
+	// Synthetic: no live task definition with trusted execution was available.
+	td := &mqlAwsEcsTaskDefinition{}
+	td.fetched = true
+	td.cachedTD = &ecstypes.TaskDefinition{
+		TrustedExecutionConfiguration: &ecstypes.TrustedExecutionConfiguration{IsolationMode: ecstypes.IsolationModeConfidentialSandbox},
+	}
+	mode, err := td.isolationMode()
+	require.NoError(t, err)
+	require.Equal(t, "CONFIDENTIAL_SANDBOX", mode)
+
+	// Synthetic: a definition without the configuration reports null, not SHARED.
+	plain := &mqlAwsEcsTaskDefinition{}
+	plain.fetched = true
+	plain.cachedTD = &ecstypes.TaskDefinition{}
+	_, err = plain.isolationMode()
+	require.NoError(t, err)
+	require.True(t, plain.IsolationMode.IsNull())
+}
+
+func TestEcsContainerTaskArn(t *testing.T) {
+	got, err := ecsContainerTaskArn("arn:aws:ecs:us-east-1:123456789012:container/web/0123456789abcdef0123456789abcdef/1a2b3c4d-1111-2222-3333-444455556666")
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws:ecs:us-east-1:123456789012:task/web/0123456789abcdef0123456789abcdef", got)
+
+	got, err = ecsContainerTaskArn("arn:aws-us-gov:ecs:us-gov-west-1:123456789012:container/batch/abc/def")
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws-us-gov:ecs:us-gov-west-1:123456789012:task/batch/abc", got)
+
+	// The old format carries neither cluster nor task.
+	_, err = ecsContainerTaskArn("arn:aws:ecs:us-east-1:123456789012:container/1a2b3c4d-1111-2222-3333-444455556666")
+	assert.Error(t, err)
+	_, err = ecsContainerTaskArn("arn:aws:s3:::bucket")
+	assert.Error(t, err)
+}
+
+// Regression: aws.ecs.instance had no init, so `aws.ecs.instance.tags` on any
+// asset that is not an ECS container instance (an account, a bucket, an EC2
+// instance...) created an empty resource whose fields were never set, and the
+// runtime logged "provider returned no data and no error" for every asset.
+// Resolving it outside a container instance asset must fail with an error,
+// like every other ARN-keyed resource.
+func TestInitAwsEcsInstanceWithoutArn(t *testing.T) {
+	for _, platform := range []string{connection.PlatformEcsInstance, "aws-account", "aws-s3-bucket", ""} {
+		t.Run(platform, func(t *testing.T) {
+			// Synthetic: an asset with no ARN of its own, or one that is not
+			// an ECS container instance.
+			runtime := testAwsIdentifierRuntime(platform, "asset", []string{"//platformid.api.mondoo.app/runtime/aws/accounts/123456789012"})
+			runtime.Resources = &syncx.Map[plugin.Resource]{}
+			res, err := NewResource(runtime, ResourceAwsEcsInstance, map[string]*llx.RawData{})
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "arn required")
+			assert.Nil(t, res)
+		})
+	}
+}
+
+func TestEcsContainerInstanceCluster(t *testing.T) {
+	cases := map[string]string{
+		"arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9": "prod",
+		"arn:aws:ecs:us-west-2:123456789012:container-instance/0a1b2c3d-1111-2222-3333-444455556666":  "",
+		"arn:aws:ecs:us-west-2:123456789012:cluster/prod":                                             "",
+	}
+	for in, want := range cases {
+		parsed, err := arn.Parse(in)
+		require.NoError(t, err)
+		assert.Equal(t, want, ecsContainerInstanceCluster(parsed), in)
+	}
+}
+
+// Every non-computed field must be set, including for an instance without
+// tags or an EC2 id, so no field reports "no data and no error".
+func TestEcsContainerInstanceArgs(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	// Synthetic: an external (non-EC2) instance with no tags.
+	args, err := ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Ec2InstanceId:        aws.String("mi-0123456789abcdef0"),
+	}, "us-west-2", "123456789012")
+	require.NoError(t, err)
+
+	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices", "ec2Instance"} {
+		assert.Contains(t, args, field)
+	}
+	assert.Equal(t, map[string]any{}, args["tags"].Value)
+	assert.Nil(t, args["ec2Instance"].Value)
+	assert.Equal(t, "us-west-2", args["region"].Value)
+
+	args, err = ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Tags:                 []ecstypes.Tag{{Key: aws.String("Owner"), Value: aws.String("team-a")}},
+	}, "us-west-2", "123456789012")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"Owner": "team-a"}, args["tags"].Value)
+}
+
+// fakeEcsDescriber answers DescribeContainerInstances per cluster: an error,
+// the instance, or nothing.
+type fakeEcsDescriber struct {
+	errs  map[string]error
+	holds string
+	calls []string
+}
+
+func (f *fakeEcsDescriber) DescribeContainerInstances(_ context.Context, in *ecsservice.DescribeContainerInstancesInput, _ ...func(*ecsservice.Options)) (*ecsservice.DescribeContainerInstancesOutput, error) {
+	c := *in.Cluster
+	f.calls = append(f.calls, c)
+	if err := f.errs[c]; err != nil {
+		return nil, err
+	}
+	out := &ecsservice.DescribeContainerInstancesOutput{}
+	if c == f.holds {
+		out.ContainerInstances = []ecstypes.ContainerInstance{{ContainerInstanceArn: aws.String(in.ContainerInstances[0])}}
+	}
+	return out, nil
+}
+
+func TestFindEcsContainerInstanceSkipsFailingClusters(t *testing.T) {
+	ctx := context.Background()
+	const arn = "arn:aws:ecs:us-west-2:123456789012:container-instance/0123abcd"
+	throttled := errors.New("throttled")
+
+	t.Run("searching skips a failing cluster", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}, holds: "b"}
+		ci, err := findEcsContainerInstance(ctx, f, []string{"a", "b"}, arn, true)
+		require.NoError(t, err)
+		assert.Equal(t, arn, *ci.ContainerInstanceArn)
+		assert.Equal(t, []string{"a", "b"}, f.calls)
+	})
+	t.Run("searching reports the error when no cluster has it", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}}
+		_, err := findEcsContainerInstance(ctx, f, []string{"a", "b"}, arn, true)
+		require.ErrorIs(t, err, throttled)
+	})
+	t.Run("searching and absent everywhere is not found", func(t *testing.T) {
+		_, err := findEcsContainerInstance(ctx, &fakeEcsDescriber{}, []string{"a", "b"}, arn, true)
+		require.ErrorContains(t, err, "not found")
+	})
+	t.Run("a named cluster's error is returned", func(t *testing.T) {
+		f := &fakeEcsDescriber{errs: map[string]error{"a": throttled}}
+		_, err := findEcsContainerInstance(ctx, f, []string{"a"}, arn, false)
+		require.ErrorIs(t, err, throttled)
+	})
 }

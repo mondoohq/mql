@@ -19,7 +19,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	plist "howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 // MacosArchUniversal is the architecture reported for an application whose

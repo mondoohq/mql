@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -155,7 +155,7 @@ func TestAgentToolArgsWebSearch(t *testing.T) {
 	assert.Empty(t, credentialID)
 
 	assertNullFields(t, args, "serverLabel", "connectionOrigin", "allowedTools", "required",
-		"transportType", "transportServerUrl", "name", "parameters")
+		"transportType", "transportServerUrl", "name", "parameters", "async")
 }
 
 func TestAgentToolArgsWebSearchUnrestricted(t *testing.T) {
@@ -186,6 +186,7 @@ func TestAgentToolArgsFunction(t *testing.T) {
 	assert.Equal(t, "lookup_order", args["name"].Value)
 	assert.Equal(t, "Look up an order by number", args["description"].Value)
 	assert.Equal(t, true, args["deferLoading"].Value)
+	assert.Equal(t, false, args["async"].Value, "an absent async flag is the documented default, false")
 	params, ok := args["parameters"].Value.(map[string]any)
 	require.True(t, ok, "the parameter schema has to survive as a dict")
 	assert.Equal(t, "object", params["type"])
@@ -656,4 +657,122 @@ func TestStringArg(t *testing.T) {
 
 	_, ok = stringArg(map[string]*llx.RawData{"id": llx.IntData(7)}, "id")
 	assert.False(t, ok)
+}
+
+// Synthetic: a function tool the agent does not wait for.
+func TestAgentToolArgsAsyncFunction(t *testing.T) {
+	tool := decodeJSON[openai.PersistedAgentToolUnion](t, `{
+		"type": "function",
+		"name": "notify",
+		"description": "Send a notification",
+		"defer_loading": false,
+		"async": true,
+		"parameters": {"type": "object"}
+	}`)
+
+	args, _ := agentToolArgs("agent_0001", 0, tool)
+	assert.Equal(t, true, args["async"].Value)
+}
+
+// Synthetic: environment_variable credential limited to two hosts, shaped
+// after openai-go v3.109.0 (betaagentvaultcredential.go); no live vault was
+// read. The secret_value key stands in for the API sending a secret anyway.
+func TestMapCredentialEnvironmentVariableLimited(t *testing.T) {
+	c := decodeJSON[openai.Credential](t, `{
+		"id": "cred_0005",
+		"object": "vault.credential",
+		"vault_id": "vault_0001",
+		"name": "crm",
+		"metadata": {"team": "sales"},
+		"created_at": 1711471533,
+		"updated_at": 1711471533,
+		"auth": {
+			"type": "environment_variable",
+			"secret_name": "CRM_API_KEY",
+			"secret_value": "sentinel-env-value",
+			"networking": {"type": "limited", "allowed_hosts": ["api.crm.example.com", "10.0.0.5"]}
+		}
+	}`)
+
+	args := mapCredential(c, "vault_0001")
+	assert.Equal(t, "environment_variable", args["authType"].Value)
+	assert.Equal(t, "CRM_API_KEY", args["secretName"].Value)
+	assert.Equal(t, "limited", args["networkingType"].Value)
+	assert.Equal(t, []any{"api.crm.example.com", "10.0.0.5"}, args["networkingAllowedHosts"].Value)
+	assert.Equal(t, map[string]any{"team": "sales"}, args["metadata"].Value)
+	assertAbsent(t, args, "sentinel-env-value")
+	assertNullFields(t, args, "mcpServerUrl", "expiresAt", "refreshClientId")
+}
+
+// Synthetic: environment_variable credential with unrestricted networking.
+func TestMapCredentialEnvironmentVariableUnrestricted(t *testing.T) {
+	c := decodeJSON[openai.Credential](t, `{
+		"id": "cred_0006",
+		"vault_id": "vault_0001",
+		"name": "search",
+		"metadata": {},
+		"auth": {
+			"type": "environment_variable",
+			"secret_name": "SEARCH_TOKEN",
+			"networking": {"type": "unrestricted"}
+		}
+	}`)
+
+	args := mapCredential(c, "vault_0001")
+	assert.Equal(t, "unrestricted", args["networkingType"].Value)
+	// no allowlist applies, so the host list is null rather than an empty
+	// list that would read as "restricted to nothing"
+	assertNullFields(t, args, "networkingAllowedHosts")
+}
+
+// Synthetic: an mcp_oauth credential carries none of the environment_variable
+// fields.
+func TestMapCredentialMcpOAuthHasNoEnvironmentVariableFields(t *testing.T) {
+	c := decodeJSON[openai.Credential](t, `{
+		"id": "cred_0007",
+		"vault_id": "vault_0001",
+		"name": "calendar",
+		"auth": {"type": "mcp_oauth", "mcp_server_url": "https://mcp.example.com"}
+	}`)
+
+	args := mapCredential(c, "vault_0001")
+	assertNullFields(t, args, "secretName", "networkingType", "networkingAllowedHosts", "metadata")
+}
+
+func TestAgentToolMemoryAndHistory(t *testing.T) {
+	// Synthetic: memory and history tools in the shape of the SDK's
+	// PersistedAgentToolMemory and PersistedAgentToolHistory.
+	memory := decodeJSON[openai.PersistedAgentToolUnion](t, `{
+		"type": "memory",
+		"instructions": "Remember customer preferences.",
+		"store_id": "mem_0001",
+		"memory_store_id": "mem_legacy"
+	}`)
+	args, credentialID := agentToolArgs("agent_0001", 0, memory)
+	assert.Equal(t, "memory", args["type"].Value)
+	assert.Equal(t, "Remember customer preferences.", args["instructions"].Value)
+	assert.Empty(t, credentialID)
+	memID, histID := agentToolStoreIDs(memory)
+	assert.Equal(t, "mem_0001", memID, "store_id is read, not the deprecated alias")
+	assert.Empty(t, histID)
+
+	// a memory tool without a store creates one per session
+	perSession := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "memory", "instructions": ""}`)
+	memID, _ = agentToolStoreIDs(perSession)
+	assert.Empty(t, memID)
+
+	history := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "history", "store_id": "hist_0001"}`)
+	args, _ = agentToolArgs("agent_0001", 1, history)
+	assertNullFields(t, args, "instructions")
+	memID, histID = agentToolStoreIDs(history)
+	assert.Empty(t, memID)
+	assert.Equal(t, "hist_0001", histID)
+
+	// a store id on another variant is not a store reference
+	mcp := decodeJSON[openai.PersistedAgentToolUnion](t, `{"type": "mcp", "server_label": "x", "store_id": "mem_0001"}`)
+	memID, histID = agentToolStoreIDs(mcp)
+	assert.Empty(t, memID)
+	assert.Empty(t, histID)
+	args, _ = agentToolArgs("agent_0001", 2, mcp)
+	assertNullFields(t, args, "instructions")
 }

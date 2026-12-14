@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"go.mondoo.com/mql/utils/multierr"
 )
 
 // Rendering classified errors (ADR 046 §7).
@@ -21,6 +23,11 @@ import (
 
 // fieldError renders a failed value.
 func (print *Printer) fieldError(err error) string {
+	// Not a failure of the target: the client is not registered. Short and
+	// dimmed here; registrationHint says once below the result how to fix it.
+	if resources.IsMissingUpstreamError(err) {
+		return print.Disabled(MsgRequiresRegistration)
+	}
 	e := classified(err)
 	if e == nil {
 		return print.Error(strings.TrimSpace(err.Error()))
@@ -223,4 +230,63 @@ func appendLines(body string, lines []string) string {
 		res.WriteByte('\n')
 	}
 	return res.String()
+}
+
+// MsgRequiresRegistration is what a value that needs Mondoo Platform reads as
+// when the client is not registered.
+const MsgRequiresRegistration = "requires a registered client"
+
+// hasMissingUpstream reports whether data, or anything nested in it, failed
+// because the client is not registered with Mondoo Platform.
+func hasMissingUpstream(data *llx.RawData) bool {
+	if data == nil {
+		return false
+	}
+	if isMissingUpstream(data.Error) {
+		return true
+	}
+	return valueHasMissingUpstream(data.Value)
+}
+
+func isMissingUpstream(err error) bool {
+	if merr, ok := err.(*multierr.Errors); ok {
+		for _, e := range merr.Errors {
+			if resources.IsMissingUpstreamError(e) {
+				return true
+			}
+		}
+		return false
+	}
+	return resources.IsMissingUpstreamError(err)
+}
+
+func valueHasMissingUpstream(value any) bool {
+	switch v := value.(type) {
+	case *llx.RawData:
+		return hasMissingUpstream(v)
+	case map[string]any:
+		for _, cur := range v {
+			if valueHasMissingUpstream(cur) {
+				return true
+			}
+		}
+	case []any:
+		for _, cur := range v {
+			if valueHasMissingUpstream(cur) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// registrationHint is one line below the results when any value needs a
+// registered client, instead of the full message on every value that does.
+func (print *Printer) registrationHint(results map[string]*llx.RawResult) []string {
+	for _, r := range results {
+		if r != nil && hasMissingUpstream(r.Data) {
+			return []string{print.Secondary("Some values need a client registered with Mondoo Platform. To learn how to register, read: " + resources.RegistrationDocsURL)}
+		}
+	}
+	return nil
 }

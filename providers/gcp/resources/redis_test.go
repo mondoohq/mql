@@ -449,3 +449,24 @@ func TestClusterConvertConnectionDetails(t *testing.T) {
 		assert.Empty(t, result)
 	})
 }
+
+func TestMemorystoreCaSourceOf(t *testing.T) {
+	// Synthetic: both enum aliases the SDK can report for each mode.
+	assert.Equal(t, memorystoreCaSharedRegional, memorystoreCaSourceOf("GOOGLE_MANAGED_SHARED_CA"))
+	assert.Equal(t, memorystoreCaSharedRegional, memorystoreCaSourceOf("SERVER_CA_MODE_GOOGLE_MANAGED_SHARED_CA"))
+	assert.Equal(t, memorystoreCaCustomerPool, memorystoreCaSourceOf("CUSTOMER_MANAGED_CAS_CA"))
+	assert.Equal(t, memorystoreCaCustomerPool, memorystoreCaSourceOf("SERVER_CA_MODE_CUSTOMER_MANAGED_CAS_CA"))
+	assert.Equal(t, memorystoreCaPerInstance, memorystoreCaSourceOf("GOOGLE_MANAGED_PER_INSTANCE_CA"))
+	assert.Equal(t, memorystoreCaPerInstance, memorystoreCaSourceOf("SERVER_CA_MODE_UNSPECIFIED"))
+	assert.Equal(t, memorystoreCaPerInstance, memorystoreCaSourceOf(""))
+}
+
+func TestSharedRegionalCaName(t *testing.T) {
+	// Synthetic: resource names in the documented format.
+	assert.Equal(t, "projects/p/locations/us-east1/sharedRegionalCertificateAuthority",
+		sharedRegionalCaName("projects/p/locations/us-east1/clusters/c"))
+	assert.Equal(t, "projects/p/locations/europe-west4/sharedRegionalCertificateAuthority",
+		sharedRegionalCaName("projects/p/locations/europe-west4/instances/i"))
+	assert.Equal(t, "", sharedRegionalCaName("clusters/c"))
+	assert.Equal(t, "", sharedRegionalCaName("projects/p/locations/"))
+}

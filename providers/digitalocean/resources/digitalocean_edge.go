@@ -9,6 +9,7 @@ import (
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // listeners builds one resource per forwarding rule so the certificate a
@@ -191,4 +192,177 @@ func toAnySlice(in []string) []any {
 		out[i] = s
 	}
 	return out
+}
+
+// ----- Load balancer settings blocks -----
+
+// loadBalancerHealthProbeArgs maps a load balancer's health check. Zero
+// ports, intervals, and thresholds are not values the API reports, so they
+// read null, as does a path on a TCP probe.
+func loadBalancerHealthProbeArgs(lbID string, hc *godo.HealthCheck) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.loadBalancer.healthProbe", lbID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":                   llx.StringData(id),
+		"protocol":               stringOrNull(hc.Protocol),
+		"port":                   intOrNull(int64(hc.Port)),
+		"path":                   stringOrNull(hc.Path),
+		"checkIntervalSeconds":   intOrNull(int64(hc.CheckIntervalSeconds)),
+		"responseTimeoutSeconds": intOrNull(int64(hc.ResponseTimeoutSeconds)),
+		"healthyThreshold":       intOrNull(int64(hc.HealthyThreshold)),
+		"unhealthyThreshold":     intOrNull(int64(hc.UnhealthyThreshold)),
+		"proxyProtocol":          llx.BoolDataPtr(hc.ProxyProtocol),
+	}, nil
+}
+
+func (l *mqlDigitaloceanLoadBalancer) healthProbe() (*mqlDigitaloceanLoadBalancerHealthProbe, error) {
+	if l.cacheHealthCheck == nil {
+		l.HealthProbe.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := loadBalancerHealthProbeArgs(l.Id.Data, l.cacheHealthCheck)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(l.MqlRuntime, "digitalocean.loadBalancer.healthProbe", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanLoadBalancerHealthProbe), nil
+}
+
+// loadBalancerSessionAffinityArgs maps a load balancer's sticky sessions. The
+// cookie settings are only reported for cookie affinity.
+func loadBalancerSessionAffinityArgs(lbID string, ss *godo.StickySessions) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.loadBalancer.sessionAffinity", lbID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData(id),
+		"type":             stringOrNull(ss.Type),
+		"cookieName":       stringOrNull(ss.CookieName),
+		"cookieTtlSeconds": intOrNull(int64(ss.CookieTtlSeconds)),
+	}, nil
+}
+
+func (l *mqlDigitaloceanLoadBalancer) sessionAffinity() (*mqlDigitaloceanLoadBalancerSessionAffinity, error) {
+	if l.cacheStickySessions == nil {
+		l.SessionAffinity.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := loadBalancerSessionAffinityArgs(l.Id.Data, l.cacheStickySessions)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(l.MqlRuntime, "digitalocean.loadBalancer.sessionAffinity", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanLoadBalancerSessionAffinity), nil
+}
+
+// loadBalancerGlobalSettingsArgs maps a global load balancer's routing
+// settings. CDN state is null when the API sends no CDN block.
+func loadBalancerGlobalSettingsArgs(lbID string, g *godo.GLBSettings) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.loadBalancer.globalSettings", lbID)
+	if err != nil {
+		return nil, err
+	}
+	var cdn *bool
+	if g.CDN != nil {
+		v := g.CDN.IsEnabled
+		cdn = &v
+	}
+	priorities := make(map[string]any, len(g.RegionPriorities))
+	for region, prio := range g.RegionPriorities {
+		priorities[region] = int64(prio)
+	}
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData(id),
+		"targetProtocol":    stringOrNull(g.TargetProtocol),
+		"targetPort":        intOrNull(int64(g.TargetPort)),
+		"cdnEnabled":        llx.BoolDataPtr(cdn),
+		"regionPriorities":  llx.MapData(priorities, types.Int),
+		"failoverThreshold": intOrNull(int64(g.FailoverThreshold)),
+	}, nil
+}
+
+func (l *mqlDigitaloceanLoadBalancer) globalSettings() (*mqlDigitaloceanLoadBalancerGlobalSettings, error) {
+	if l.cacheGLBSettings == nil {
+		l.GlobalSettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := loadBalancerGlobalSettingsArgs(l.Id.Data, l.cacheGLBSettings)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(l.MqlRuntime, "digitalocean.loadBalancer.globalSettings", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanLoadBalancerGlobalSettings), nil
+}
+
+// loadBalancerDomainArgs maps one domain of a global load balancer. A domain
+// name is unique on a load balancer, so it keys the resource.
+func loadBalancerDomainArgs(lbID string, d *godo.LBDomain) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.loadBalancer.domain", lbID, d.Name)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":                      llx.StringData(id),
+		"name":                      llx.StringData(d.Name),
+		"isManaged":                 llx.BoolData(d.IsManaged),
+		"status":                    stringOrNull(d.Status),
+		"verificationErrorReasons":  llx.ArrayData(toStringSlice(d.VerificationErrorReasons), types.String),
+		"sslValidationErrorReasons": llx.ArrayData(toStringSlice(d.SSLValidationErrorReasons), types.String),
+	}, nil
+}
+
+type mqlDigitaloceanLoadBalancerDomainInternal struct {
+	cacheCertificateID string
+}
+
+func (l *mqlDigitaloceanLoadBalancer) globalDomains() ([]any, error) {
+	out := make([]any, 0, len(l.cacheDomains))
+	for _, d := range l.cacheDomains {
+		if d == nil {
+			continue
+		}
+		args, err := loadBalancerDomainArgs(l.Id.Data, d)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(l.MqlRuntime, "digitalocean.loadBalancer.domain", args)
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlDigitaloceanLoadBalancerDomain).cacheCertificateID = d.CertificateID
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (d *mqlDigitaloceanLoadBalancerDomain) certificate() (*mqlDigitaloceanCertificate, error) {
+	if d.cacheCertificateID == "" {
+		d.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(d.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := parent.certificateByID(d.cacheCertificateID)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		d.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

@@ -4,12 +4,16 @@
 package date
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // `w32tm /query /status` on a domain member synchronized to a domain controller.
@@ -103,21 +107,98 @@ func TestParseW32tm(t *testing.T) {
 		{"local CMOS clock", w32tmLocalCMOS, "Local CMOS Clock\n", new(false), nil},
 		{"free-running clock", w32tmFreeRunning, "Free-running System Clock\n", new(false), nil},
 		{"service not started", w32tmNotStarted, w32tmNotStarted, new(false), nil},
-		{"no output", "", "", nil, nil},
-		{"unrelated text", "Access is denied.", "Access is denied.", nil, nil},
-		{"status without reference ID", "Leap Indicator: 0(no warning)\nStratum: 3 (secondary reference - syncd by (S)NTP)\n", "", nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := parseW32tm(tt.status, tt.source)
+			got, err := parseW32tm(tt.status, tt.source)
+			require.NoError(t, err)
 			assert.Equal(t, tt.wantSynced, got.Synchronized)
 			assert.Equal(t, tt.wantSource, got.Source)
 		})
 	}
 }
 
+// w32tm as a standard user, in the system's language. The JSON is what the
+// Windows Time query of WindowsTimeSync returned through mql's powershell
+// resource; the accented and Japanese characters arrive as U+FFFD because
+// w32tm writes the legacy code page, which leaves the HRESULT as the only
+// readable part.
+//
+// Measured: Windows 11 and Windows 10 22H2 (19045), fr-CA, 2026-12-06.
+const w32tmDeniedFrench = "L'erreur suivante s'est produite\ufffd: Acc\ufffds refus\ufffd. (0x80070005)"
+
+// Measured: Windows Server 2016 (14393), ja-JP, 2026-12-06.
+const w32tmDeniedJapanese = "\ufffd\ufffd\ufffd\u0303G\ufffd\ufffd\ufffd[\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u0702\ufffd\ufffd\ufffd\ufffdB \ufffdA\ufffdN\ufffdZ\ufffdX\ufffd\ufffd\ufffd\ufffd\ufffd\u06c2\ufffd\ufffd\ufffd\u0702\ufffd\ufffd\ufffd\ufffdB (0x80070005)"
+
+// Measured: Windows Server 2025 (26100), en-US, 2026-12-06.
+const w32tmDeniedEnglish = "The following error occurred: Access is denied. (0x80070005)"
+
+func TestParseW32tmAccessDenied(t *testing.T) {
+	for name, out := range map[string]string{
+		"French":   w32tmDeniedFrench,
+		"Japanese": w32tmDeniedJapanese,
+		"English":  w32tmDeniedEnglish,
+	} {
+		t.Run(name, func(t *testing.T) {
+			withStructuredErrors(t, true)
+			got, err := parseW32tm(out, out)
+			require.Error(t, err)
+			assert.Nil(t, got)
+			assert.True(t, errors.Is(err, llx.ErrForbidden), "error kind: %v", llx.KindOf(err))
+			assert.Contains(t, err.Error(), "0x80070005")
+		})
+		t.Run(name+", structured errors off", func(t *testing.T) {
+			// v13 reported both fields as null.
+			withStructuredErrors(t, false)
+			got, err := parseW32tm(out, out)
+			require.NoError(t, err)
+			assert.Nil(t, got.Synchronized)
+			assert.Nil(t, got.Source)
+		})
+	}
+}
+
+func TestParseW32tmUnrecognized(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+	}{
+		// Synthetic: the RPC server is unavailable (0x800706BA); no target showed this.
+		{"other HRESULT", "The following error occurred: The RPC server is unavailable. (0x800706BA)"},
+		// Synthetic: w32tm missing from the PATH; no target showed this.
+		{"not a status", "w32tm : The term 'w32tm' is not recognized as the name of a cmdlet"},
+		// Synthetic: empty output; no target showed this.
+		{"no output", ""},
+		// Synthetic: status cut short before the reference ID; no target showed this.
+		{"status without reference ID", "Leap Indicator: 0(no warning)\nStratum: 3 (secondary reference - syncd by (S)NTP)\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Not a refusal, so an error with structured errors off as well.
+			withStructuredErrors(t, false)
+			got, err := parseW32tm(tt.status, tt.status)
+			require.Error(t, err)
+			assert.Nil(t, got)
+			assert.False(t, errors.Is(err, llx.ErrForbidden))
+		})
+	}
+}
+
+func withStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	// ReadFeatures ignores an empty list, so "off" is a list without the flag.
+	off := []byte(mql.Features{byte(mql.ResourceContext)})
+	t.Cleanup(func() { plugin.ReadFeatures(off) })
+	if on {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	} else {
+		plugin.ReadFeatures(off)
+	}
+}
+
 func TestParseW32tmCRLF(t *testing.T) {
-	got := parseW32tm(strings.ReplaceAll(w32tmWorkgroup, "\n", "\r\n"), "time.windows.com,0x9\r\n")
+	got, err := parseW32tm(strings.ReplaceAll(w32tmWorkgroup, "\n", "\r\n"), "time.windows.com,0x9\r\n")
+	require.NoError(t, err)
 	require.NotNil(t, got.Synchronized)
 	assert.True(t, *got.Synchronized)
 	assert.Equal(t, new("time.windows.com"), got.Source)

@@ -24,6 +24,7 @@ const (
 	ResourceVllmTokenizerInfo   string = "vllm.tokenizerInfo"
 	ResourceVllmEndpoint        string = "vllm.endpoint"
 	ResourceVllmMetrics         string = "vllm.metrics"
+	ResourceVllmMetricsModel    string = "vllm.metrics.model"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -61,6 +62,10 @@ func init() {
 		"vllm.metrics": {
 			// to override args, implement: initVllmMetrics(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVllmMetrics,
+		},
+		"vllm.metrics.model": {
+			// to override args, implement: initVllmMetricsModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVllmMetricsModel,
 		},
 	}
 }
@@ -175,6 +180,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vllm.model.permissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmModel).GetPermissions()).ToDataRes(types.Array(types.Resource("vllm.model.permission")))
 	},
+	"vllm.model.baseModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmModel).GetBaseModel()).ToDataRes(types.Resource("vllm.model"))
+	},
+	"vllm.model.adapters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmModel).GetAdapters()).ToDataRes(types.Array(types.Resource("vllm.model")))
+	},
 	"vllm.model.permission.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmModelPermission).GetId()).ToDataRes(types.String)
 	},
@@ -246,6 +257,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vllm.server.usesTls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmServer).GetUsesTls()).ToDataRes(types.Bool)
+	},
+	"vllm.server.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"vllm.server.tlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"vllm.server.tlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"vllm.server.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"vllm.server.certificateTrusted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetCertificateTrusted()).ToDataRes(types.Bool)
 	},
 	"vllm.server.anonymousInferenceAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmServer).GetAnonymousInferenceAllowed()).ToDataRes(types.Bool)
@@ -334,6 +360,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vllm.serverInfo.serverDevMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmServerInfo).GetServerDevMode()).ToDataRes(types.Bool)
 	},
+	"vllm.serverInfo.allowedLocalMediaPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetAllowedLocalMediaPath()).ToDataRes(types.String)
+	},
+	"vllm.serverInfo.allowedMediaDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetAllowedMediaDomains()).ToDataRes(types.Array(types.String))
+	},
+	"vllm.serverInfo.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetRevision()).ToDataRes(types.String)
+	},
+	"vllm.serverInfo.codeRevision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetCodeRevision()).ToDataRes(types.String)
+	},
+	"vllm.serverInfo.tokenizerRevision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetTokenizerRevision()).ToDataRes(types.String)
+	},
+	"vllm.serverInfo.loadFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetLoadFormat()).ToDataRes(types.String)
+	},
+	"vllm.serverInfo.downloadDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServerInfo).GetDownloadDir()).ToDataRes(types.String)
+	},
 	"vllm.tokenizerInfo.exposed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmTokenizerInfo).GetExposed()).ToDataRes(types.Bool)
 	},
@@ -421,6 +468,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vllm.metrics.exposedCacheConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmMetrics).GetExposedCacheConfig()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"vllm.metrics.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetrics).GetModels()).ToDataRes(types.Array(types.Resource("vllm.metrics.model")))
+	},
+	"vllm.metrics.model.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetName()).ToDataRes(types.String)
+	},
+	"vllm.metrics.model.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetModel()).ToDataRes(types.Resource("vllm.model"))
+	},
+	"vllm.metrics.model.promptTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetPromptTokens()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.generationTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetGenerationTokens()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.requestsRunning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsRunning()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.requestsWaiting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsWaiting()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.kvCacheUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetKvCacheUsage()).ToDataRes(types.Float)
+	},
+	"vllm.metrics.model.requestsFinished": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsFinished()).ToDataRes(types.Map(types.String, types.Int))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -495,6 +569,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.model.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmModel).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.model.baseModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmModel).BaseModel, ok = plugin.RawToTValue[*mqlVllmModel](v.Value, v.Error)
+		return
+	},
+	"vllm.model.adapters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmModel).Adapters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vllm.model.permission.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -599,6 +681,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.server.usesTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmServer).UsesTls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.server.certificateTrusted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).CertificateTrusted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vllm.server.anonymousInferenceAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -719,6 +821,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.serverInfo.serverDevMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmServerInfo).ServerDevMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.allowedLocalMediaPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).AllowedLocalMediaPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.allowedMediaDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).AllowedMediaDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).Revision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.codeRevision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).CodeRevision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.tokenizerRevision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).TokenizerRevision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.loadFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).LoadFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.serverInfo.downloadDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServerInfo).DownloadDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"vllm.tokenizerInfo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -847,6 +977,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.metrics.exposedCacheConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmMetrics).ExposedCacheConfig, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetrics).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).__id, ok = v.Value.(string)
+		return
+	},
+	"vllm.metrics.model.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).Model, ok = plugin.RawToTValue[*mqlVllmModel](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.promptTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).PromptTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.generationTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).GenerationTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsRunning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsRunning, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsWaiting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsWaiting, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.kvCacheUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).KvCacheUsage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsFinished": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsFinished, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -1038,6 +1208,8 @@ type mqlVllmModel struct {
 	Created     plugin.TValue[*time.Time]
 	OwnedBy     plugin.TValue[string]
 	Permissions plugin.TValue[[]any]
+	BaseModel   plugin.TValue[*mqlVllmModel]
+	Adapters    plugin.TValue[[]any]
 }
 
 // createVllmModel creates a new instance of this resource
@@ -1114,6 +1286,38 @@ func (c *mqlVllmModel) GetPermissions() *plugin.TValue[[]any] {
 		}
 
 		return c.permissions()
+	})
+}
+
+func (c *mqlVllmModel) GetBaseModel() *plugin.TValue[*mqlVllmModel] {
+	return plugin.GetOrCompute[*mqlVllmModel](&c.BaseModel, func() (*mqlVllmModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.model", c.__id, "baseModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVllmModel), nil
+			}
+		}
+
+		return c.baseModel()
+	})
+}
+
+func (c *mqlVllmModel) GetAdapters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Adapters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.model", c.__id, "adapters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.adapters()
 	})
 }
 
@@ -1229,6 +1433,11 @@ type mqlVllmServer struct {
 	CorsConfigured             plugin.TValue[bool]
 	CorsAllowsAnyOrigin        plugin.TValue[bool]
 	UsesTls                    plugin.TValue[bool]
+	TlsVersion                 plugin.TValue[string]
+	TlsCipherSuite             plugin.TValue[string]
+	TlsKeyExchangeGroup        plugin.TValue[string]
+	Certificates               plugin.TValue[[]any]
+	CertificateTrusted         plugin.TValue[bool]
 	AnonymousInferenceAllowed  plugin.TValue[bool]
 	ApiKeyRequired             plugin.TValue[bool]
 	RuntimeLoraUpdatingEnabled plugin.TValue[bool]
@@ -1351,6 +1560,46 @@ func (c *mqlVllmServer) GetUsesTls() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlVllmServer) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlVllmServer) GetTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsCipherSuite, func() (string, error) {
+		return c.tlsCipherSuite()
+	})
+}
+
+func (c *mqlVllmServer) GetTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsKeyExchangeGroup, func() (string, error) {
+		return c.tlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlVllmServer) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.server", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlVllmServer) GetCertificateTrusted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CertificateTrusted, func() (bool, error) {
+		return c.certificateTrusted()
+	})
+}
+
 func (c *mqlVllmServer) GetAnonymousInferenceAllowed() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AnonymousInferenceAllowed, func() (bool, error) {
 		return c.anonymousInferenceAllowed()
@@ -1410,6 +1659,13 @@ type mqlVllmServerInfo struct {
 	LoggingIterationDetailsEnabled plugin.TValue[bool]
 	AllowRuntimeLoraUpdating       plugin.TValue[bool]
 	ServerDevMode                  plugin.TValue[bool]
+	AllowedLocalMediaPath          plugin.TValue[string]
+	AllowedMediaDomains            plugin.TValue[[]any]
+	Revision                       plugin.TValue[string]
+	CodeRevision                   plugin.TValue[string]
+	TokenizerRevision              plugin.TValue[string]
+	LoadFormat                     plugin.TValue[string]
+	DownloadDir                    plugin.TValue[string]
 }
 
 // createVllmServerInfo creates a new instance of this resource
@@ -1590,6 +1846,48 @@ func (c *mqlVllmServerInfo) GetAllowRuntimeLoraUpdating() *plugin.TValue[bool] {
 func (c *mqlVllmServerInfo) GetServerDevMode() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ServerDevMode, func() (bool, error) {
 		return c.serverDevMode()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetAllowedLocalMediaPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AllowedLocalMediaPath, func() (string, error) {
+		return c.allowedLocalMediaPath()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetAllowedMediaDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedMediaDomains, func() ([]any, error) {
+		return c.allowedMediaDomains()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetRevision() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Revision, func() (string, error) {
+		return c.revision()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetCodeRevision() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CodeRevision, func() (string, error) {
+		return c.codeRevision()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetTokenizerRevision() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TokenizerRevision, func() (string, error) {
+		return c.tokenizerRevision()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetLoadFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LoadFormat, func() (string, error) {
+		return c.loadFormat()
+	})
+}
+
+func (c *mqlVllmServerInfo) GetDownloadDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DownloadDir, func() (string, error) {
+		return c.downloadDir()
 	})
 }
 
@@ -1843,6 +2141,7 @@ type mqlVllmMetrics struct {
 	ExposedLoraAdapters plugin.TValue[[]any]
 	CacheConfigExposed  plugin.TValue[bool]
 	ExposedCacheConfig  plugin.TValue[map[string]any]
+	Models              plugin.TValue[[]any]
 }
 
 // createVllmMetrics creates a new instance of this resource
@@ -1922,4 +2221,111 @@ func (c *mqlVllmMetrics) GetExposedCacheConfig() *plugin.TValue[map[string]any] 
 	return plugin.GetOrCompute[map[string]any](&c.ExposedCacheConfig, func() (map[string]any, error) {
 		return c.exposedCacheConfig()
 	})
+}
+
+func (c *mqlVllmMetrics) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.metrics", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+// mqlVllmMetricsModel for the vllm.metrics.model resource
+type mqlVllmMetricsModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVllmMetricsModelInternal it will be used here
+	Name             plugin.TValue[string]
+	Model            plugin.TValue[*mqlVllmModel]
+	PromptTokens     plugin.TValue[int64]
+	GenerationTokens plugin.TValue[int64]
+	RequestsRunning  plugin.TValue[int64]
+	RequestsWaiting  plugin.TValue[int64]
+	KvCacheUsage     plugin.TValue[float64]
+	RequestsFinished plugin.TValue[map[string]any]
+}
+
+// createVllmMetricsModel creates a new instance of this resource
+func createVllmMetricsModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVllmMetricsModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vllm.metrics.model", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVllmMetricsModel) MqlName() string {
+	return "vllm.metrics.model"
+}
+
+func (c *mqlVllmMetricsModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVllmMetricsModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVllmMetricsModel) GetModel() *plugin.TValue[*mqlVllmModel] {
+	return plugin.GetOrCompute[*mqlVllmModel](&c.Model, func() (*mqlVllmModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.metrics.model", c.__id, "model")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVllmModel), nil
+			}
+		}
+
+		return c.model()
+	})
+}
+
+func (c *mqlVllmMetricsModel) GetPromptTokens() *plugin.TValue[int64] {
+	return &c.PromptTokens
+}
+
+func (c *mqlVllmMetricsModel) GetGenerationTokens() *plugin.TValue[int64] {
+	return &c.GenerationTokens
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsRunning() *plugin.TValue[int64] {
+	return &c.RequestsRunning
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsWaiting() *plugin.TValue[int64] {
+	return &c.RequestsWaiting
+}
+
+func (c *mqlVllmMetricsModel) GetKvCacheUsage() *plugin.TValue[float64] {
+	return &c.KvCacheUsage
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsFinished() *plugin.TValue[map[string]any] {
+	return &c.RequestsFinished
 }

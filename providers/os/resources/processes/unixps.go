@@ -5,6 +5,7 @@ package processes
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"regexp"
@@ -70,7 +71,9 @@ func (p ProcessEntry) ToOSProcess() *OSProcess {
 	// Deliberately not path.Base: it maps "" to "." and "/usr/bin/" to "bin",
 	// where this reports "" for both.
 	executable := executablePath
-	if _, after, ok := strings.CutLast(executablePath, "/"); ok {
+	if name, ok := kernelThreadName(executablePath); ok {
+		executable = name
+	} else if _, after, ok := strings.CutLast(executablePath, "/"); ok {
 		executable = after
 	}
 
@@ -80,6 +83,17 @@ func (p ProcessEntry) ToOSProcess() *OSProcess {
 		Executable: executable,
 		State:      "",
 	}
+}
+
+// kernelThreadName returns the name inside the brackets ps prints for a
+// process with an empty command line: a kernel thread ("[kworker/0:0H]") or a
+// zombie ("[bash] <defunct>"). The bracketed text is the process name, which
+// may itself contain slashes, so it is not cut at the last one.
+func kernelThreadName(arg string) (string, bool) {
+	if len(arg) < 3 || arg[0] != '[' || arg[len(arg)-1] != ']' {
+		return "", false
+	}
+	return arg[1 : len(arg)-1], true
 }
 
 func ParseLinuxPsResult(input io.Reader) ([]*ProcessEntry, error) {
@@ -333,13 +347,11 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 		}
 	case upm.platform.IsFamily("linux"):
 		stdout, err := upm.runPs("ps axo pid,pcpu,pmem,vsz,rss,tty,stat,stime,time,uid,command")
-		if err != nil {
-			return nil, err
+		if err == nil {
+			entries, err = ParseLinuxPsResult(stdout)
 		}
-
-		entries, err = ParseLinuxPsResult(stdout)
 		if err != nil {
-			return nil, err
+			return upm.listFromProc(err)
 		}
 	case upm.platform.IsFamily("darwin"):
 		// NOTE: special case on darwin is that the ps axo only shows processes for users with terminals
@@ -383,9 +395,11 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 	isFreeBSD := upm.platform.Name == "freebsd"
 	isSolaris := upm.platform.Name == "solaris"
 	isAix := upm.platform.Name == "aix"
+	isLinux := !isSolaris && upm.platform.IsFamily("linux")
+	isDarwin := upm.platform.IsFamily("darwin")
 	var comms map[int64]string
-	if isFreeBSD {
-		comms = upm.freebsdComms()
+	if isFreeBSD || isLinux || isDarwin {
+		comms = upm.processComms()
 	}
 	var ps []*OSProcess
 	for i := range entries {
@@ -402,33 +416,62 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 				p.Executable = comm
 			}
 		}
+		if isDarwin {
+			p.State = darwinProcessState(entries[i].Stat)
+			if exe, ok := darwinExecutable(comms[p.Pid], p.Command); ok {
+				p.Executable = exe
+			}
+		}
+		if isLinux {
+			p.State = linuxProcessState(entries[i].Stat)
+			if comm, ok := comms[p.Pid]; ok {
+				// comm is the Name line of /proc/<pid>/status, so this matches
+				// what LinuxProcManager reports, including its recovery of a
+				// name the kernel cut to 15 characters
+				argv0, _, _ := strings.Cut(p.Command, " ")
+				p.Executable = fullExecutableName(comm, []byte(argv0))
+			}
+		}
 		ps = append(ps, p)
 	}
 	return ps, nil
 }
 
-// freebsdComms returns the name of the binary each process exec'd, keyed by
-// pid, from ps's comm column. FreeBSD daemons rewrite their process title with
-// setproctitle(3) ("nginx: master process ...", "sshd: /usr/sbin/sshd
-// [listener] ...", "(postgres)"), so the first word of the command column does
-// not name the binary. comm is the exec'd file name (up to MAXCOMLEN
-// characters), the counterpart of the Name line in Linux's /proc/<pid>/status.
-// It runs as a separate ps call because a comm can contain spaces (kernel
-// threads such as "sequencer 00"), which only parses as the last column. A
-// failure leaves the map empty, and every process keeps the executable taken
-// from its command.
-func (upm *UnixProcessManager) freebsdComms() map[int64]string {
+// listFromProc reads every process from /proc in one command, for a Linux
+// host whose ps cannot list them. BusyBox ps (Alpine without procps-ng)
+// ignores the BSD "axo" options and prints its own four columns, which do not
+// parse as ps output.
+func (upm *UnixProcessManager) listFromProc(psErr error) ([]*OSProcess, error) {
+	procs, err := (&LinuxProcManager{conn: upm.conn}).dumpProcesses()
+	if err != nil {
+		return nil, fmt.Errorf("%w; reading /proc instead failed: %v", psErr, err)
+	}
+	log.Debug().Err(psErr).Int("processes", len(procs)).Msg("processes> ps cannot list processes, read them from /proc")
+	return procs, nil
+}
+
+// processComms returns the name of the binary each process exec'd, keyed by
+// pid, from ps's comm column. Daemons rewrite their process title
+// (setproctitle(3) on FreeBSD, argv on Linux: "nginx: master process ...",
+// "sshd: /usr/sbin/sshd [listener] ...", "(postgres)"), so the first word of
+// the command column does not name the binary. comm is the exec'd file name,
+// the Name line in Linux's /proc/<pid>/status and up to MAXCOMLEN characters
+// on FreeBSD. It runs as a separate ps call because a comm can contain spaces
+// (kernel threads such as "sequencer 00"), which only parses as the last
+// column. A failure leaves the map empty, and every process keeps the
+// executable taken from its command.
+func (upm *UnixProcessManager) processComms() map[int64]string {
 	stdout, err := upm.runPs("ps ax -o pid= -o comm=")
 	if err != nil {
 		log.Debug().Err(err).Msg("processes> could not read process names, using the command")
 		return nil
 	}
-	return ParseFreeBSDComms(stdout)
+	return ParsePsComms(stdout)
 }
 
-// ParseFreeBSDComms parses the output of `ps ax -o pid= -o comm=`: a pid, then
+// ParsePsComms parses the output of `ps ax -o pid= -o comm=`: a pid, then
 // the rest of the line as the name.
-func ParseFreeBSDComms(input io.Reader) map[int64]string {
+func ParsePsComms(input io.Reader) map[int64]string {
 	res := map[int64]string{}
 	scanner := iox.NewLineScanner(input)
 	for scanner.Scan() {
@@ -451,6 +494,37 @@ func ParseFreeBSDComms(input io.Reader) map[int64]string {
 		log.Debug().Err(err).Msg("processes> could not read ps comm output")
 	}
 	return res
+}
+
+// linuxRunStates names the run state that leads a Linux ps STAT column, as
+// documented in procps ps(1), with the label the kernel writes on the State
+// line of /proc/<pid>/status (fs/proc/array.c), so a scan over ps reports the
+// same state as one that reads procfs.
+var linuxRunStates = map[byte]string{
+	'D': "disk sleep",   // uninterruptible sleep, usually IO
+	'I': "idle",         // idle kernel thread
+	'P': "parked",       // parked kernel thread
+	'R': "running",      // running or runnable
+	'S': "sleeping",     // interruptible sleep
+	'T': "stopped",      // stopped by a job control signal
+	't': "tracing stop", // stopped by a debugger
+	'X': "dead",         // dead, should never be seen
+	'Z': "zombie",       // dead, not yet reaped
+}
+
+// linuxProcessState turns a Linux ps STAT value such as "Ss" or "I<" into the
+// "<letter> (<name>)" form of /proc/<pid>/status, for example "S (sleeping)".
+// Only the first character is the run state; the rest are modifiers
+// (priority, session leader, threads) that the State line does not carry. An
+// undocumented letter is kept as is, and an empty value stays empty.
+func linuxProcessState(stat string) string {
+	if stat == "" {
+		return ""
+	}
+	if name, ok := linuxRunStates[stat[0]]; ok {
+		return stat[:1] + " (" + name + ")"
+	}
+	return stat[:1]
 }
 
 // freebsdRunStates names the run state that leads a FreeBSD ps STAT column,
@@ -477,6 +551,52 @@ func freebsdProcessState(stat string) string {
 		return ""
 	}
 	if name, ok := freebsdRunStates[stat[0]]; ok {
+		return stat[:1] + " (" + name + ")"
+	}
+	return stat[:1]
+}
+
+// darwinExecutable returns the executable named by a macOS ps comm value.
+// macOS ps prints the command line unquoted, so a binary under a path with
+// spaces ("/System/Library/CoreServices/Software Update.app/...") cannot be
+// split out of the command column. comm is argv[0] on its own. When it is an
+// absolute path that starts the command line, the executable is its last
+// segment. A process that rewrote its title ("nginx: master process ...") or a
+// zombie ("<defunct>") has no path in comm and keeps the executable taken from
+// the command.
+func darwinExecutable(comm string, command string) (string, bool) {
+	if !strings.HasPrefix(comm, "/") || !strings.HasPrefix(command, comm) {
+		return "", false
+	}
+	_, exe, _ := strings.CutLast(comm, "/")
+	if exe == "" {
+		return "", false
+	}
+	return exe, true
+}
+
+// darwinRunStates names the run state that leads a macOS ps STAT column, as
+// documented in ps(1). The labels follow the Linux /proc/<pid>/status wording
+// where the meaning is the same; U is macOS's uninterruptible wait, which
+// Linux calls D (disk sleep).
+var darwinRunStates = map[byte]string{
+	'I': "idle",       // sleeping for longer than about 20 seconds
+	'R': "running",    // runnable
+	'S': "sleeping",   // sleeping for less than about 20 seconds
+	'T': "stopped",    // stopped
+	'U': "disk sleep", // uninterruptible wait
+	'Z': "zombie",     // dead, not yet reaped
+}
+
+// darwinProcessState turns a macOS ps STAT value such as "Ss" or "R+" into
+// the "<letter> (<name>)" form Linux reports, for example "S (sleeping)".
+// Only the first character is the run state; the rest are modifiers. An
+// undocumented letter is kept as is, and an empty value stays empty.
+func darwinProcessState(stat string) string {
+	if stat == "" {
+		return ""
+	}
+	if name, ok := darwinRunStates[stat[0]]; ok {
 		return stat[:1] + " (" + name + ")"
 	}
 	return stat[:1]
@@ -537,17 +657,29 @@ func (upm *UnixProcessManager) ListSocketInodesByProcess() (map[int64]plugin.TVa
 	// Use -lname to filter for socket symlinks at the kernel level and -printf to
 	// avoid spawning a child process per FD. This is orders of magnitude faster
 	// than the previous `find -exec ls -n {} \;` on systems with many open FDs.
-	// Note: -lname and -printf are GNU find extensions. This is safe because
-	// UnixProcessManager only calls this on Linux targets (via SSH), which always
-	// have GNU find. On macOS/FreeBSD, /proc doesn't exist so the command is a no-op.
+	// Note: -lname and -printf are GNU find extensions. BusyBox find (Alpine
+	// without findutils) rejects them, see below. On macOS/FreeBSD, /proc
+	// doesn't exist so the command is a no-op.
 	// Output format: "<fd> socket:[<inode>] /proc/<pid>/fd"
 	c, err := upm.conn.RunCommand("find /proc/[0-9]*/fd -maxdepth 1 -lname 'socket:*' -printf '%f %l %h\\n' 2>/dev/null")
 	if err != nil {
 		return nil, fmt.Errorf("processes> could not run command: %v", err)
 	}
+	out, err := io.ReadAll(c.Stdout)
+	if err != nil {
+		return nil, fmt.Errorf("processes> could not read find output: %v", err)
+	}
+	// BusyBox find exits 1 with "unrecognized: -lname" and prints nothing.
+	// GNU find also exits 1 when it cannot read another user's fd directory,
+	// but then lists the sockets it could read; with none listed, the ls
+	// based dump gives the same answer.
+	if c.ExitStatus != 0 && len(bytes.TrimSpace(out)) == 0 && upm.platform.IsFamily("linux") {
+		log.Debug().Int("exit", c.ExitStatus).Msg("processes> find listed no sockets, reading fd links with ls")
+		return (&LinuxProcManager{conn: upm.conn}).dumpSocketInodes()
+	}
 
 	processesInodesByPid := map[int64]plugin.TValue[[]int64]{}
-	scanner := bufio.NewScanner(c.Stdout)
+	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
 		line := scanner.Text()
 		pid, inode, err := ParseFindSocketLine(line)

@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/connection/tar"
 	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
@@ -243,11 +244,15 @@ func TestFindServerLaunchesAix(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}}},
 		mock.WithData(&mock.TomlData{
 			Files: map[string]*mock.MockFileData{
-				"/proc/1/psinfo": {Path: "/proc/1/psinfo", Content: "x"},
+				"/proc/1/psinfo":           {Path: "/proc/1/psinfo", Content: "x"},
+				"/opt/freeware/sbin/httpd": {Path: "/opt/freeware/sbin/httpd", StatData: mock.FileInfo{Mode: 0o755}},
 			},
 			Commands: map[string]*mock.Command{
 				"pgrep -x 'httpd'":     {Stderr: "ksh: pgrep:  not found", ExitStatus: 127},
 				serverlaunch.PsCommand: {Stdout: aixPsWithHttpd},
+				// a root scan of the root-owned Toolbox httpd run by root
+				"id -u":                  {Stdout: "0\n"},
+				"ps -o uid= -p 23658780": {Stdout: "    0\n"},
 			},
 		}))
 	require.NoError(t, err)
@@ -258,4 +263,295 @@ func TestFindServerLaunchesAix(t *testing.T) {
 	assert.Equal(t, serverLaunchProcess, got[0].Source)
 	assert.Equal(t, 23658780, got[0].Pid)
 	assert.Equal(t, []string{"/opt/freeware/sbin/httpd", "-k", "start"}, got[0].Argv)
+}
+
+// Measured: `pgrep -lx 'nginx|httpd|apache2|haproxy'` on debian:13 with
+// haproxy 3.0.11 running, procps-ng 4.0.4, 2026-12-03. Synthetic: two names,
+// a blank line and a line without a pid.
+func TestParsePgrepNames(t *testing.T) {
+	assert.Equal(t, map[string]bool{"haproxy": true}, parsePgrepNames("19 haproxy\n"))
+	assert.Equal(t, map[string]bool{"nginx": true, "haproxy": true}, parsePgrepNames("7 nginx\n8 nginx\n\n19 haproxy\nnot a match\n"))
+	assert.Empty(t, parsePgrepNames(""))
+}
+
+// Synthetic: pgrep exits 1 when nothing runs, which is an answer: an empty
+// set, not nil. Asking about no name runs nothing.
+func TestPgrepNames(t *testing.T) {
+	runtime, _ := mockRuntime(t, debianPlatform, nil, map[string]string{"pgrep -lx 'haproxy'": "19 haproxy\n"})
+	assert.Equal(t, map[string]bool{"haproxy": true}, pgrepNames(runtime, runtime.Connection.(shared.Connection), []string{"haproxy"}))
+	assert.Equal(t, map[string]bool{}, pgrepNames(runtime, runtime.Connection.(shared.Connection), []string{"nginx"}))
+	assert.Nil(t, pgrepNames(runtime, runtime.Connection.(shared.Connection), nil))
+}
+
+// macosPs is `ps -A -o pid= -o ppid= -o args=` on a macOS 27.2 VM running
+// Homebrew's httpd 2.4.70, nginx 1.31.8 and postgresql@17 as `brew services`,
+// trimmed to those and two system daemons. The nginx master rewrote its
+// title, and the postgres backends theirs.
+// Measured: macOS 27.2 (tart VM, Apple Silicon), 2026-12-05.
+const macosPs = `    1     0 /sbin/launchd
+   90     1 /usr/libexec/logd
+ 3170     1 nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;  
+ 3207  3170 nginx: worker process  
+ 3247     1 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3313  3247 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3314  3247 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3329     1 /opt/homebrew/opt/postgresql@17/bin/postgres -D /opt/homebrew/var/postgresql@17
+ 3365  3329 postgres: checkpointer   
+ 3366  3329 postgres: background writer   
+`
+
+// macosOwners are the owners and modes on a macOS 27.2 VM where the admin
+// (uid 501) installed Homebrew, as `stat -L -f "%u %Lp"` printed them.
+// Measured: macOS 27.2 (tart VM, Apple Silicon), 2026-12-05.
+var macosOwners = map[string]mock.FileInfo{
+	"/opt/homebrew":                                {Uid: 501, Mode: os.ModeDir | 0o755, IsDir: true},
+	"/opt/homebrew/opt/httpd/bin/httpd":            {Uid: 501, Mode: 0o555},
+	"/opt/homebrew/opt/nginx/bin/nginx":            {Uid: 501, Mode: 0o555},
+	"/opt/homebrew/opt/postgresql@17/bin/postgres": {Uid: 501, Mode: 0o555},
+	"/usr/sbin/httpd":                              {Uid: 0, Mode: 0o755},
+}
+
+// macosRuntime is a macOS runtime over files and command outputs, scanning
+// as root (id -u answers 0) unless commands say otherwise. The servers in
+// macosPs run as the admin, uid 501. Files listed in macosOwners or owners
+// get that owner and mode; the rest belong to root.
+func macosRuntime(t *testing.T, files map[string]string, owners map[string]mock.FileInfo, commands map[string]string) (*plugin.Runtime, *commandCountingConn) {
+	t.Helper()
+	data := &mock.TomlData{Files: map[string]*mock.MockFileData{}, Commands: map[string]*mock.Command{}}
+	set := func(p string, fi mock.FileInfo, content string) {
+		data.Files[p] = &mock.MockFileData{Path: p, Content: content, StatData: fi}
+	}
+	for p, content := range files {
+		set(p, mock.FileInfo{Mode: 0o644, Size: int64(len(content))}, content)
+		for dir := path.Dir(p); dir != "/" && data.Files[dir] == nil; dir = path.Dir(dir) {
+			set(dir, mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}, "")
+		}
+	}
+	for _, m := range []map[string]mock.FileInfo{macosOwners, owners} {
+		for p, fi := range m {
+			content := ""
+			if f, ok := data.Files[p]; ok {
+				content = f.Content
+			}
+			set(p, fi, content)
+		}
+	}
+	all := map[string]string{
+		"id -u":              "0\n",
+		"ps -o uid= -p 3170": "  501\n",
+		"ps -o uid= -p 3247": "  501\n",
+		"ps -o uid= -p 3329": "  501\n",
+	}
+	maps0.Copy(all, commands)
+	for cmd, stdout := range all {
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stdout: stdout}
+	}
+	m, err := mock.New(0, &inventory.Asset{Platform: macosPlatform}, mock.WithData(data))
+	require.NoError(t, err)
+	conn := &commandCountingConn{Connection: m}
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}, conn
+}
+
+// macOS has no /proc. pgrep answers there, but reading /proc for the pids it
+// lists found nothing, so no server was ever found running; ps lists them.
+// Fails if nothing replaces the /proc reads when /proc has no command lines.
+func TestFindServerLaunchesMacos(t *testing.T) {
+	rt, conn := macosRuntime(t, nil, nil, map[string]string{
+		// Measured: pgrep -x on the same VM.
+		"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n3313\n3314\n",
+		"pgrep -x 'postgres'":  "3329\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+
+	got := findServerLaunches(rt, apacheLaunchSpec)
+	require.Len(t, got, 1)
+	assert.Equal(t, serverLaunchProcess, got[0].Source)
+	assert.Equal(t, 3247, got[0].Pid)
+	assert.Equal(t, []string{"/opt/homebrew/opt/httpd/bin/httpd", "-D", "FOREGROUND"}, got[0].Argv)
+
+	// The environment cannot be read this way, which is said, not left empty.
+	withEnv := findServerLaunches(rt, serverLaunchSpec{Names: []string{"postgres"}, Env: true})
+	require.Len(t, withEnv, 1)
+	assert.Equal(t, 3329, withEnv[0].Pid)
+	assert.Nil(t, withEnv[0].Env)
+	assert.ErrorIs(t, withEnv[0].EnvErr, errNoProcfs)
+
+	// pgrep finding nothing is still an answer: ps is not run for it.
+	conn.commands = nil
+	assert.Empty(t, findServerLaunches(rt, serverLaunchSpec{Names: []string{"squid"}}))
+	assert.Equal(t, []string{"pgrep -x 'squid'"}, conn.commands)
+}
+
+// Synthetic: decoys another local user (uid 502) could start. Fails if a ps
+// row stands in for a pid pgrep did not report, or if a process found through
+// ps is acted on without being trusted.
+func TestFindServerLaunchesMacosDecoys(t *testing.T) {
+	const decoyPs = macosPs + " 4000     1 /tmp/x/httpd -f /tmp/x/httpd.conf\n 4001     1 /usr/sbin/httpd -f /Users/eve/httpd.conf\n 4002     1 /opt/homebrew/opt/httpd/bin/httpd -f /Users/eve/httpd.conf\n"
+	decoyUIDs := map[string]string{
+		"ps -o uid= -p 4000": "  502\n",
+		"ps -o uid= -p 4001": "  502\n",
+		"ps -o uid= -p 4002": "  502\n",
+	}
+	owners := map[string]mock.FileInfo{"/tmp/x/httpd": {Uid: 502, Mode: 0o755}}
+
+	t.Run("a pid pgrep did not report is not a candidate", func(t *testing.T) {
+		cmds := map[string]string{"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n", serverlaunch.PsCommand: " 4000     1 /tmp/x/httpd -f /tmp/x/httpd.conf\n 3247     1 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND\n"}
+		maps0.Copy(cmds, decoyUIDs)
+		rt, _ := macosRuntime(t, nil, owners, cmds)
+		got := findServerLaunches(rt, apacheLaunchSpec)
+		require.Len(t, got, 1)
+		assert.Equal(t, 3247, got[0].Pid)
+	})
+
+	for _, decoy := range []string{"4000", "4001", "4002"} {
+		t.Run("untrusted decoy "+decoy, func(t *testing.T) {
+			cmds := map[string]string{"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": decoy + "\n", serverlaunch.PsCommand: decoyPs}
+			maps0.Copy(cmds, decoyUIDs)
+			rt, _ := macosRuntime(t, nil, owners, cmds)
+			assert.Empty(t, findServerLaunches(rt, apacheLaunchSpec))
+		})
+	}
+}
+
+func TestTrustedServerProcess(t *testing.T) {
+	owners := map[string]mock.FileInfo{
+		"/tmp/x/nginx":            {Uid: 502, Mode: 0o755},
+		"/usr/sbin/writable":      {Uid: 0, Mode: 0o775},
+		"/usr/local/bin/nginx":    {Uid: 501, Mode: 0o755},
+		"/opt/homebrew/bin/other": {Uid: 502, Mode: 0o755},
+	}
+	trusted := func(scan string, procUID int64, bin string) bool {
+		rt, conn := macosRuntime(t, nil, owners, map[string]string{"id -u": scan})
+		return trustedServerProcess(rt, conn, procUID, bin)
+	}
+	// Measured owners (macosOwners), root scan.
+	assert.True(t, trusted("0\n", 501, "/opt/homebrew/opt/nginx/bin/nginx"), "Homebrew service run by the prefix owner")
+	assert.True(t, trusted("0\n", 0, "/usr/sbin/httpd"))
+	// Synthetic decoys and edge cases.
+	assert.False(t, trusted("0\n", 502, "/opt/homebrew/opt/nginx/bin/nginx"), "another user running the Homebrew binary")
+	assert.False(t, trusted("0\n", 502, "/usr/sbin/httpd"), "another user running a root binary with its own options")
+	assert.False(t, trusted("0\n", 502, "/tmp/x/nginx"), "a user's binary outside a package prefix")
+	assert.False(t, trusted("0\n", 502, "/opt/homebrew/bin/other"), "a binary in a prefix its runner does not own")
+	assert.False(t, trusted("0\n", 501, "/usr/local/bin/nginx"), "/usr/local is root's here")
+	assert.False(t, trusted("0\n", 0, "/usr/sbin/writable"), "group-writable binary")
+	assert.False(t, trusted("0\n", 0, "/usr/sbin/missing"))
+	assert.False(t, trusted("0\n", 0, "/opt/homebrew/../../tmp/x/nginx"), "unclean path")
+	assert.True(t, trusted("0\n", 0, "nginx"), "relative argv[0]: root process")
+	assert.False(t, trusted("0\n", 502, "nginx"), "relative argv[0]: another user's process")
+	assert.True(t, trusted("502\n", 502, "/tmp/x/nginx"), "a non-root scan trusts its own user")
+	assert.False(t, trusted("", 0, "/usr/sbin/httpd"), "unknown scan user")
+}
+
+func TestRunnableServerBinary(t *testing.T) {
+	owners := map[string]mock.FileInfo{
+		"/tmp/x/nginx":       {Uid: 502, Mode: 0o755},
+		"/usr/sbin/writable": {Uid: 0, Mode: 0o757},
+	}
+	runnable := func(scan, bin string) bool {
+		rt, conn := macosRuntime(t, nil, owners, map[string]string{"id -u": scan})
+		return runnableServerBinary(rt, conn, bin)
+	}
+	// Measured owners (macosOwners).
+	assert.True(t, runnable("0\n", "/usr/sbin/httpd"))
+	assert.False(t, runnable("0\n", "/opt/homebrew/opt/nginx/bin/nginx"), "root does not run what the admin can replace")
+	assert.True(t, runnable("501\n", "/opt/homebrew/opt/nginx/bin/nginx"), "the admin's own scan may")
+	// Synthetic.
+	assert.False(t, runnable("0\n", "/tmp/x/nginx"))
+	assert.False(t, runnable("0\n", "/usr/sbin/writable"))
+	assert.False(t, runnable("0\n", "nginx"))
+	assert.False(t, runnable("", "/usr/sbin/httpd"))
+}
+
+// aixPsWithDatabases is `ps -A -o pid= -o ppid= -o args=` on AIX 7.3 TL4 SP2
+// with the AIX Toolbox's MariaDB 10.4.26 (startsrc -s mariadb), PostgreSQL
+// 11.21 (pg_ctl start) and nginx 1.29.7 running, cut to init, srcmstr and
+// those servers. AIX's ps shows the titles the postgres backends set without
+// their colon.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+const aixPsWithDatabases = `       1        0 /etc/init
+ 4653540        1 /usr/sbin/srcmstr
+ 5243164 18940192 postgres background writer   
+11600324 18940192 postgres stats collector   
+12452150 18940192 postgres logical replication launcher   
+15139312 18940192 postgres walwriter   
+15335784        1 /opt/freeware/sbin/nginx
+18743664  4653540 /opt/freeware/libexec/mysqld
+18940192        1 /opt/freeware/bin/postgres -D /opt/freeware/var/lib/pgsql/data
+19988842 18940192 postgres autovacuum launcher   
+20644126 15335784 /opt/freeware/sbin/nginx
+21365200 18940192 postgres checkpointer   
+`
+
+// aixDatabaseOwners are the server binaries on that host, with the owner
+// and mode stat printed. mysqld runs as mysql (27), postgres as postgres
+// (64200).
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixDatabaseOwners = map[string]mock.FileInfo{
+	"/opt/freeware/bin/postgres":   {Uid: 0, Mode: 0o755, Size: 9293542},
+	"/opt/freeware/libexec/mysqld": {Uid: 0, Mode: 0o755, Size: 41343316},
+	"/opt/freeware/sbin/nginx":     {Uid: 0, Mode: 0o755, Size: 1567005},
+}
+
+// aixRuntime is an AIX runtime over files and command outputs, as a root
+// scan (id -u answers 0) unless commands say otherwise. AIX has no pgrep, and
+// its /proc has no command lines. The servers in aixPsWithDatabases run as
+// ps -o uid= reported. Files listed in aixDatabaseOwners or owners get that
+// owner and mode; the rest belong to root.
+func aixRuntime(t *testing.T, files map[string]string, owners map[string]mock.FileInfo, commands map[string]string) *plugin.Runtime {
+	t.Helper()
+	data := &mock.TomlData{Files: map[string]*mock.MockFileData{}, Commands: map[string]*mock.Command{}}
+	set := func(p string, fi mock.FileInfo, content string) {
+		data.Files[p] = &mock.MockFileData{Path: p, Content: content, StatData: fi}
+	}
+	for p, content := range files {
+		set(p, mock.FileInfo{Mode: 0o644, Size: int64(len(content))}, content)
+		for dir := path.Dir(p); dir != "/" && data.Files[dir] == nil; dir = path.Dir(dir) {
+			set(dir, mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}, "")
+		}
+	}
+	for _, m := range []map[string]mock.FileInfo{aixDatabaseOwners, owners} {
+		for p, fi := range m {
+			content := ""
+			if f, ok := data.Files[p]; ok {
+				content = f.Content
+			}
+			set(p, fi, content)
+		}
+	}
+	all := map[string]string{
+		"id -u":                  "0\n",
+		"ps -o uid= -p 15335784": "    0\n",
+		"ps -o uid= -p 18743664": "   27\n",
+		"ps -o uid= -p 18940192": "64200\n",
+		serverlaunch.PsCommand:   aixPsWithDatabases,
+	}
+	maps0.Copy(all, commands)
+	for cmd, stdout := range all {
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stdout: stdout}
+	}
+	for _, names := range []string{"mysqld|mariadbd", "mongod", "postgres|postmaster"} {
+		cmd := "pgrep -x '" + names + "'"
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stderr: "ksh: pgrep:  not found", ExitStatus: 127}
+	}
+	m, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}}}, mock.WithData(data))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: m, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// AIX runs its database servers as their own accounts from root's binaries.
+// Nothing in ps tells such a process from another user's running the same
+// binary with options of its own, so a root scan trusts neither: the
+// configuration is then found where the package puts it.
+func TestTrustedServerProcessAix(t *testing.T) {
+	trusted := func(scan string, procUID int64, bin string) bool {
+		rt := aixRuntime(t, nil, nil, map[string]string{"id -u": scan})
+		return trustedServerProcess(rt, rt.Connection.(shared.Connection), procUID, bin)
+	}
+	// Measured: the servers of aixPsWithDatabases.
+	assert.True(t, trusted("0\n", 0, "/opt/freeware/sbin/nginx"), "root's nginx run by root")
+	assert.False(t, trusted("0\n", 64200, "/opt/freeware/bin/postgres"), "root's postgres run by postgres")
+	assert.False(t, trusted("0\n", 27, "/opt/freeware/libexec/mysqld"), "root's mysqld run by mysql")
+	assert.True(t, trusted("64200\n", 64200, "/opt/freeware/bin/postgres"), "a scan as postgres trusts its own server")
+	// Synthetic: another user (mqlscan, 206) runs root's postgres.
+	assert.False(t, trusted("0\n", 206, "/opt/freeware/bin/postgres"), "another user running root's postgres with its own -D")
 }

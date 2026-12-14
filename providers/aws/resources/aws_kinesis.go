@@ -190,6 +190,8 @@ type mqlAwsKinesisStreamInternal struct {
 	// cachedRecordDist is nil when the stream reports no record distribution
 	// strategy, which is the case for provisioned streams.
 	cachedRecordDist *string
+	// cachedQueueCount is nil when the stream reports no queue count.
+	cachedQueueCount *int64
 	lock             sync.Mutex
 }
 
@@ -235,6 +237,10 @@ func (a *mqlAwsKinesisStream) fetchStreamDetails() error {
 			a.cachedConsumers = int64(*desc.ConsumerCount)
 		}
 		a.cachedRecordDist = nonEmptyEnum(desc.RecordDistributionStrategy)
+		if desc.QueueCount != nil {
+			n := int64(*desc.QueueCount)
+			a.cachedQueueCount = &n
+		}
 		var err2 error
 		a.cachedEnhMonitor, err2 = convert.JsonToDictSlice(desc.EnhancedMonitoring)
 		if err2 != nil {
@@ -328,6 +334,17 @@ func (a *mqlAwsKinesisStream) recordDistributionStrategy() (string, error) {
 		return "", nil
 	}
 	return *a.cachedRecordDist, nil
+}
+
+func (a *mqlAwsKinesisStream) queueCount() (int64, error) {
+	if err := a.fetchStreamDetails(); err != nil {
+		return 0, err
+	}
+	if a.cachedQueueCount == nil {
+		a.QueueCount.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *a.cachedQueueCount, nil
 }
 
 func (a *mqlAwsKinesisStream) consumers() ([]any, error) {
@@ -1460,4 +1477,38 @@ func (a *mqlAwsKinesisStreamConsumer) tags() (map[string]any, error) {
 		}
 		return tagsToMap(resp.Tags, func(t kinesis_types.Tag) *string { return t.Key }, func(t kinesis_types.Tag) *string { return t.Value }), nil
 	})
+}
+
+// initAwsKinesisVideoStream resolves a video stream by ARN, for typed
+// references such as aws.rekognition.streamProcessor.inputVideoStream.
+func initAwsKinesisVideoStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if cached := cachedArgByArn(runtime, ResourceAwsKinesisVideoStream, args); cached != nil {
+		return args, cached, nil
+	}
+	streamArn := rawStringArg(args["arn"])
+	if streamArn == "" {
+		return nil, nil, errors.New("arn required to fetch aws.kinesis.videoStream")
+	}
+	parsed, err := arn.Parse(streamArn)
+	if err != nil {
+		return nil, nil, err
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	out, err := conn.Kinesisvideo(parsed.Region).DescribeStream(context.Background(), &kinesisvideo.DescribeStreamInput{
+		StreamARN: &streamArn,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if out.StreamInfo == nil {
+		return nil, nil, fmt.Errorf("aws.kinesis.videoStream with arn %q not found", streamArn)
+	}
+	res, err := newMqlAwsKinesisVideoStream(runtime, parsed.Region, out.StreamInfo)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, res, nil
 }

@@ -1,0 +1,10 @@
+python3-chardet: /usr/lib/python3/dist-packages/chardet-5.1.0.dist-info/METADATA
+python3-charset-normalizer: /usr/lib/python3/dist-packages/charset_normalizer-3.0.1.dist-info/METADATA
+python3-idna: /usr/lib/python3/dist-packages/idna-3.3.egg-info/PKG-INFO
+python3-six: /usr/lib/python3/dist-packages/six-1.16.0.egg-info/PKG-INFO
+python3-urllib3: /usr/lib/python3/dist-packages/urllib3-1.26.12.egg-info/PKG-INFO
+python3-certifi: /usr/lib/python3/dist-packages/certifi-2022.9.24.egg-info/PKG-INFO
+python3-six: /usr/lib/python3/dist-packages/six-1.16.0.egg-info
+python3-idna: /usr/lib/python3/dist-packages/idna-3.3.egg-info
+python3-urllib3: /usr/lib/python3/dist-packages/urllib3-1.26.12.egg-info
+python3-certifi: /usr/lib/python3/dist-packages/certifi-2022.9.24.egg-info

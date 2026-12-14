@@ -6,6 +6,8 @@ package connection
 import (
 	"encoding/json"
 	"fmt"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // documentKind describes what a JSON document handed to the state or plan
@@ -56,14 +58,14 @@ func classifyDocument(data []byte) (documentKind, error) {
 func validateStateDocument(data []byte) error {
 	kind, err := classifyDocument(data)
 	if err != nil {
-		return fmt.Errorf("state file is not valid JSON: %w. "+
-			"Convert it first with `terraform show -json > state.json`", err)
+		return llx.MalformedData(fmt.Errorf("state file is not valid JSON: %w. "+
+			"Convert it first with `terraform show -json > state.json`", err))
 	}
 
 	switch kind {
 	case documentEncrypted:
 		return fmt.Errorf("state file is encrypted and cannot be read. " +
-			"Decrypt it by running `terraform show -json` (or `tofu show -json`) " +
+			"State and plan encryption is an OpenTofu feature: run `tofu show -json` " +
 			"with the encryption key configured, and scan that output")
 	case documentNativeState:
 		return fmt.Errorf("this is a raw state file, which this provider cannot read. " +
@@ -81,15 +83,15 @@ func validateStateDocument(data []byte) error {
 func validatePlanDocument(data []byte) error {
 	kind, err := classifyDocument(data)
 	if err != nil {
-		return fmt.Errorf("plan file is not valid JSON: %w. "+
+		return llx.MalformedData(fmt.Errorf("plan file is not valid JSON: %w. "+
 			"Binary plan files must be converted first with "+
-			"`terraform show -json tfplan > tfplan.json`", err)
+			"`terraform show -json tfplan > tfplan.json`", err))
 	}
 
 	switch kind {
 	case documentEncrypted:
 		return fmt.Errorf("plan file is encrypted and cannot be read. " +
-			"Decrypt it by running `terraform show -json` (or `tofu show -json`) " +
+			"State and plan encryption is an OpenTofu feature: run `tofu show -json` " +
 			"with the encryption key configured, and scan that output")
 	case documentNativeState, documentUnrecognized:
 		return fmt.Errorf("plan file is missing the `format_version` field, so it is not " +

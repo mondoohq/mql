@@ -113,3 +113,34 @@ func TestBreezellUnconfigured(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, rules)
 }
+
+func TestBreezellMCPServersPerUser(t *testing.T) {
+	// Synthetic: two users configure an MCP server of the same name. Each
+	// user's server must report that user's command in one runtime.
+	mockFiles := map[string]*mock.MockFileData{}
+	for _, user := range []string{"alice", "bob"} {
+		p := "/home/" + user + "/.breezell-editor/mcp.json"
+		mockFiles[p] = &mock.MockFileData{Path: p, Content: `{"mcpServers": {"shared": {"command": "run-` + user + `"}}}`}
+	}
+	pf := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(&mock.TomlData{Files: mockFiles}))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	got := map[string]string{}
+	for _, user := range []string{"alice", "bob"} {
+		res, err := NewResource(runtime, "breezell", map[string]*llx.RawData{
+			"configPath": llx.StringData("/home/" + user + "/.breezell"),
+		})
+		require.NoError(t, err)
+		servers, err := res.(*mqlBreezell).mcpServers()
+		require.NoError(t, err)
+		require.Len(t, servers, 1)
+		srv := servers[0].(*mqlBreezellMcpServer)
+		got[user] = srv.Command.Data + " " + srv.Source.Data
+	}
+	assert.Equal(t, map[string]string{
+		"alice": "run-alice /home/alice/.breezell-editor/mcp.json",
+		"bob":   "run-bob /home/bob/.breezell-editor/mcp.json",
+	}, got)
+}

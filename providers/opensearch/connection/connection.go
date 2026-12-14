@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,10 @@ type OpensearchConnection struct {
 	clientOnce sync.Once
 	client     *opensearch.Client
 	clientErr  error
+
+	tlsMu       sync.Mutex
+	tlsObserved bool
+	tlsState    *tls.ConnectionState
 }
 
 func NewOpensearchConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*OpensearchConnection, error) {
@@ -167,6 +172,7 @@ func (c *OpensearchConnection) Get(path string, out any) error {
 		return err
 	}
 	defer res.Body.Close()
+	c.recordTLS(res.TLS)
 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))

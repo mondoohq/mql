@@ -1,0 +1,41 @@
+# Synthetic: two ClusterTrustBundles, one tied to a signer and one not. The
+# certificate is a throwaway self-signed P-256 CA generated for this fixture.
+# The unsigned bundle also carries a block that does not parse, which the API
+# server would reject but a manifest can hold.
+apiVersion: certificates.k8s.io/v1
+kind: ClusterTrustBundle
+metadata:
+  name: example.com:mqlv:roots
+spec:
+  signerName: example.com/mqlv
+  trustBundle: |
+      -----BEGIN CERTIFICATE-----
+      MIIBZzCCAQ6gAwIBAgIUCrgKgszssjisu9Mcv9SIL+GPdkYwCgYIKoZIzj0EAwIw
+      GTEXMBUGA1UEAwwObXFsdi10ZXN0LXJvb3QwIBcNMjYxMjAzMTc0MjAzWhgPMjEy
+      NjExMDkxNzQyMDNaMBkxFzAVBgNVBAMMDm1xbHYtdGVzdC1yb290MFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE54zJ+DgXMAlePCTRW9771tfnFlstMMY7WZq01hPI
+      S6O4SADPL6l5X8h2KnXxg9ljwmQqhqLQaqXB3s1VUmgapaMyMDAwHQYDVR0OBBYE
+      FM4nzA755F1ynMFaFvuYdsH7jPL3MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0E
+      AwIDRwAwRAIgcGj7ZAI7r+anKYkPIEvGMOrEiT80MMv//eEy2f83Rq0CIDUgOAm2
+      7ZJWrzq2/Fdm13bho25b1qSEfQD8MtEsgzwb
+      -----END CERTIFICATE-----
+---
+apiVersion: certificates.k8s.io/v1
+kind: ClusterTrustBundle
+metadata:
+  name: plain-roots
+spec:
+  trustBundle: |
+      -----BEGIN CERTIFICATE-----
+      bm90IGEgY2VydGlmaWNhdGU=
+      -----END CERTIFICATE-----
+      -----BEGIN CERTIFICATE-----
+      MIIBZzCCAQ6gAwIBAgIUCrgKgszssjisu9Mcv9SIL+GPdkYwCgYIKoZIzj0EAwIw
+      GTEXMBUGA1UEAwwObXFsdi10ZXN0LXJvb3QwIBcNMjYxMjAzMTc0MjAzWhgPMjEy
+      NjExMDkxNzQyMDNaMBkxFzAVBgNVBAMMDm1xbHYtdGVzdC1yb290MFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE54zJ+DgXMAlePCTRW9771tfnFlstMMY7WZq01hPI
+      S6O4SADPL6l5X8h2KnXxg9ljwmQqhqLQaqXB3s1VUmgapaMyMDAwHQYDVR0OBBYE
+      FM4nzA755F1ynMFaFvuYdsH7jPL3MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0E
+      AwIDRwAwRAIgcGj7ZAI7r+anKYkPIEvGMOrEiT80MMv//eEy2f83Rq0CIDUgOAm2
+      7ZJWrzq2/Fdm13bho25b1qSEfQD8MtEsgzwb
+      -----END CERTIFICATE-----

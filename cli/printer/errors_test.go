@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/multierr"
 )
 
 // markedPrinter tags dimmed and error text, so a test can tell them apart.
@@ -132,5 +134,57 @@ func TestResults_ClassifiedErrors(t *testing.T) {
 		}}}
 		assert.Equal(t, "mondoo.version: \"v14\"\nD(coverage gap: access denied in eu-west-1)",
 			p.Results(bundle, results))
+	})
+}
+
+// A provider's MissingUpstreamError reaches the printer as its message only.
+var errNotRegistered = errors.New(resources.MissingUpstreamError{}.Error())
+
+func TestMissingUpstream(t *testing.T) {
+	p := markedPrinter
+	field := func(err error) *llx.RawData { return &llx.RawData{Type: types.String, Error: err} }
+
+	t.Run("a field reads short and dimmed", func(t *testing.T) {
+		assert.Equal(t, "D("+MsgRequiresRegistration+")", p.fieldError(errNotRegistered))
+		assert.Equal(t, "D("+MsgRequiresRegistration+")", p.fieldError(resources.MissingUpstreamError{}))
+	})
+
+	t.Run("a block header keeps only the other errors", func(t *testing.T) {
+		var only multierr.Errors
+		only.Add(errNotRegistered)
+		assert.Nil(t, filterErrors(&only))
+
+		var mixed multierr.Errors
+		mixed.Add(errNotRegistered, errors.New("boom"))
+		filtered, ok := filterErrors(&mixed).(*multierr.Errors)
+		require.True(t, ok)
+		require.Len(t, filtered.Errors, 1)
+		assert.Equal(t, "boom", filtered.Errors[0].Error())
+	})
+
+	t.Run("one hint for any number of fields, wherever they sit", func(t *testing.T) {
+		block := &llx.RawData{Type: types.Block, Value: map[string]any{
+			"cves":       field(errNotRegistered),
+			"advisories": field(errNotRegistered),
+			"name":       &llx.RawData{Type: types.String, Value: "debian"},
+		}}
+		hint := p.registrationHint(map[string]*llx.RawResult{"a": {Data: block}, "b": {Data: field(errNotRegistered)}})
+		require.Len(t, hint, 1)
+		assert.Contains(t, hint[0], resources.RegistrationDocsURL)
+	})
+
+	t.Run("no hint without the error", func(t *testing.T) {
+		assert.Empty(t, p.registrationHint(map[string]*llx.RawResult{"a": {Data: field(errors.New("boom"))}}))
+	})
+
+	t.Run("a single value says it once, then the hint", func(t *testing.T) {
+		bundle, err := x.Compile("mondoo.version")
+		require.NoError(t, err)
+		checksum := bundle.CodeV2.Checksums[bundle.CodeV2.Entrypoints()[0]]
+		results := map[string]*llx.RawResult{checksum: {CodeID: checksum, Data: field(errNotRegistered)}}
+		out := p.Results(bundle, results)
+		assert.Equal(t, "mondoo.version: D("+MsgRequiresRegistration+")\n"+
+			"Some values need a client registered with Mondoo Platform. To learn how to register, read: "+resources.RegistrationDocsURL, out)
+		assert.NotContains(t, out, "you must authenticate")
 	})
 }

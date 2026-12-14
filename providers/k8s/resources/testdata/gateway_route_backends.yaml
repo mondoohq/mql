@@ -1,0 +1,265 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+#
+# Fixture for networkExposure.pods on Gateway API route exposures. Each route
+# kind sends traffic to its own Service, and each Service selects one pod
+# named after it. tcp-route has two rules with one backend each.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gw
+  namespace: prod
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+    - name: tls
+      protocol: TLS
+      port: 443
+      tls:
+        mode: Passthrough
+    - name: tcp
+      protocol: TCP
+      port: 5432
+    - name: udp
+      protocol: UDP
+      port: 53
+status:
+  addresses:
+    - type: IPAddress
+      value: 8.8.4.4
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-route
+  namespace: prod
+spec:
+  parentRefs:
+    - name: gw
+  rules:
+    - backendRefs:
+        - name: http-svc
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: grpc-route
+  namespace: prod
+spec:
+  parentRefs:
+    - name: gw
+  rules:
+    - backendRefs:
+        - name: grpc-svc
+          port: 9000
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls-route
+  namespace: prod
+  annotations:
+    external-dns.kubernetes.io/hostname: tls.example.com
+spec:
+  parentRefs:
+    - name: gw
+      sectionName: tls
+  hostnames: ["db.example.com"]
+  rules:
+    - backendRefs:
+        - name: tls-svc
+          port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: tcp-route
+  namespace: prod
+spec:
+  parentRefs:
+    - name: gw
+      sectionName: tcp
+  rules:
+    - backendRefs:
+        - name: tcp-svc
+          port: 5432
+          weight: 90
+    - backendRefs:
+        - name: tcp-standby
+          port: 5432
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata:
+  name: udp-route
+  namespace: prod
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: dns.example.com, ns.example.com
+spec:
+  parentRefs:
+    - name: gw
+      sectionName: udp
+  rules:
+    - backendRefs:
+        - name: udp-svc
+          port: 53
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: http-svc
+  namespace: prod
+spec:
+  selector:
+    app: http-svc
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: http-svc-1
+  namespace: prod
+  labels:
+    app: http-svc
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grpc-svc
+  namespace: prod
+spec:
+  selector:
+    app: grpc-svc
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: grpc-svc-1
+  namespace: prod
+  labels:
+    app: grpc-svc
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tls-svc
+  namespace: prod
+spec:
+  selector:
+    app: tls-svc
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tls-svc-1
+  namespace: prod
+  labels:
+    app: tls-svc
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tcp-svc
+  namespace: prod
+spec:
+  selector:
+    app: tcp-svc
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tcp-svc-1
+  namespace: prod
+  labels:
+    app: tcp-svc
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: udp-svc
+  namespace: prod
+spec:
+  selector:
+    app: udp-svc
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: udp-svc-1
+  namespace: prod
+  labels:
+    app: udp-svc
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tcp-standby
+  namespace: prod
+spec:
+  selector:
+    app: tcp-standby
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tcp-standby-1
+  namespace: prod
+  labels:
+    app: tcp-standby
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+status:
+  phase: Running

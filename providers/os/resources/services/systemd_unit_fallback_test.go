@@ -78,7 +78,7 @@ ProtectSystem=full
 // having been read.
 func TestSystemdUnitManager_FallsBackToUnitFilesWhenShowCannotRun(t *testing.T) {
 	conn := unitFallbackConn(t, map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {
 			Stdout: unitFileListing,
 		},
 		buildSystemdUnitShowCommand([]string{"sshd.service", "chronyd.service"}): {
@@ -109,7 +109,7 @@ func TestSystemdUnitManager_FallsBackToUnitFilesWhenShowCannotRun(t *testing.T) 
 // The same for a host where systemctl cannot even list the unit files.
 func TestSystemdUnitManager_FallsBackWhenListCannotRun(t *testing.T) {
 	conn := unitFallbackConn(t, map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {
 			Stderr:     bootedElsewhere,
 			ExitStatus: 1,
 		},
@@ -140,7 +140,7 @@ func TestSystemdUnitManager_GetFallsBackWhenShowCannotRun(t *testing.T) {
 // drop-ins have been merged, which the unit file on its own does not show.
 func TestSystemdUnitManager_PrefersSystemctlWhenItAnswers(t *testing.T) {
 	conn := unitFallbackConn(t, map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {
 			Stdout: unitFileListing,
 		},
 		buildSystemdUnitShowCommand([]string{"sshd.service", "chronyd.service"}): {
@@ -175,7 +175,7 @@ func TestSystemdUnitManager_NoUnitsAtAll(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "almalinux", Version: "9.8", Family: []string{"redhat", "linux", "unix", "os"}},
 	}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {Stdout: ""},
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {Stdout: ""},
 	}}))
 	require.NoError(t, err)
 

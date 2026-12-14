@@ -137,6 +137,48 @@ func (a *mqlAzureSubscriptionStorageServiceAccountContainer) systemMetadata() (*
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
 
+// storageAccountIDOfContainer returns the ARM ID of the storage account a blob
+// container ID sits under: everything before its blobServices segment. Empty
+// when the ID names no blob service.
+func storageAccountIDOfContainer(containerID string) string {
+	i := strings.Index(strings.ToLower(containerID), "/blobservices/")
+	if i <= 0 {
+		return ""
+	}
+	return containerID[:i]
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) storageAccount() (*mqlAzureSubscriptionStorageServiceAccount, error) {
+	accountID := storageAccountIDOfContainer(a.Id.Data)
+	if accountID == "" {
+		a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	svc, err := NewResource(a.MqlRuntime, "azure.subscription.storageService", map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(conn.SubId()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	accounts := svc.(*mqlAzureSubscriptionStorageService).GetAccounts()
+	if accounts.Error != nil {
+		return nil, accounts.Error
+	}
+	// ARM IDs are case-insensitive, and a container ID may spell the account
+	// path differently from the account's own record.
+	for _, entry := range accounts.Data {
+		if acc, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount); ok && strings.EqualFold(acc.Id.Data, accountID) {
+			return acc, nil
+		}
+	}
+	a.StorageAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccountDataProtection) id() (string, error) {
 	return a.StorageAccountId.Data + "/dataProtection", nil
 }
@@ -193,7 +235,7 @@ func (a *mqlAzureSubscriptionStorageService) accounts() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) containers() ([]any, error) {
@@ -1241,15 +1283,21 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) encryptionKey() (*mqlAzureSu
 }
 
 func getStorageAccount(id string, runtime *plugin.Runtime, azureConnection *connection.AzureConnection) (*mqlAzureSubscriptionStorageServiceAccount, error) {
-	client, err := storage.NewAccountsClient(azureConnection.SubId(), azureConnection.Token(), &arm.ClientOptions{
-		ClientOptions: azureConnection.ClientOptions(),
-	})
+	resourceID, err := ParseResourceID(id)
 	if err != nil {
 		return nil, err
 	}
 
-	// parse the id
-	resourceID, err := ParseResourceID(id)
+	// The account can live in another subscription: diagnostic settings
+	// commonly archive to a central logging subscription. Query the
+	// subscription the ID names rather than the one being scanned.
+	subscriptionID := resourceID.SubscriptionID
+	if subscriptionID == "" {
+		subscriptionID = azureConnection.SubId()
+	}
+	client, err := storage.NewAccountsClient(subscriptionID, azureConnection.Token(), &arm.ClientOptions{
+		ClientOptions: azureConnection.ClientOptions(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1266,6 +1314,42 @@ func getStorageAccount(id string, runtime *plugin.Runtime, azureConnection *conn
 	}
 
 	return storageAccountToMql(runtime, &account.Account)
+}
+
+// storageAccountByName finds a storage account in the connection's
+// subscription by name, walking the already fetched account list so callers
+// across the subscription share one list call. Storage account names are
+// globally unique and case-insensitive. Returns nil, nil when no account in
+// this subscription has that name.
+func storageAccountByName(runtime *plugin.Runtime, name string) (*mqlAzureSubscriptionStorageServiceAccount, error) {
+	conn, ok := runtime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+
+	res, err := NewResource(runtime, ResourceAzureSubscriptionStorageService, map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(conn.SubId()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	storage, ok := res.(*mqlAzureSubscriptionStorageService)
+	if !ok {
+		return nil, errors.New("could not resolve the azure storage service")
+	}
+
+	accounts := storage.GetAccounts()
+	if accounts.Error != nil {
+		return nil, accounts.Error
+	}
+
+	for _, entry := range accounts.Data {
+		account, ok := entry.(*mqlAzureSubscriptionStorageServiceAccount)
+		if ok && strings.EqualFold(account.Name.Data, name) {
+			return account, nil
+		}
+	}
+	return nil, nil
 }
 
 func initAzureSubscriptionStorageServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1307,10 +1391,6 @@ func initAzureSubscriptionStorageServiceAccount(runtime *plugin.Runtime, args ma
 		if storageAcc.Id.Data == id {
 			return args, storageAcc, nil
 		}
-	}
-
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionStorageServiceAccount, id); filtered != nil {
-		return args, filtered, nil
 	}
 
 	return nil, nil, errors.New("azure storage account does not exist")
@@ -1365,22 +1445,6 @@ func initAzureSubscriptionStorageServiceAccountContainer(runtime *plugin.Runtime
 	}
 	for _, entry := range accs.Data {
 		container, err := findIn(entry.(*mqlAzureSubscriptionStorageServiceAccount))
-		if err != nil {
-			return nil, nil, err
-		}
-		if container != nil {
-			return args, container, nil
-		}
-	}
-
-	// A tag filter may have left the container's account out of the list. Only
-	// the account the container id names is worth listing containers for.
-	for _, r := range tagFilteredOutOfType(runtime, ResourceAzureSubscriptionStorageServiceAccount) {
-		storageAcc := r.(*mqlAzureSubscriptionStorageServiceAccount)
-		if !strings.HasPrefix(strings.ToLower(id), strings.ToLower(storageAcc.Id.Data)+"/") {
-			continue
-		}
-		container, err := findIn(storageAcc)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1797,4 +1861,8 @@ func sasPolicyUserBoundDelegation(sas *storage.SasPolicy) (*bool, *string) {
 		return nil, nil
 	}
 	return sas.RequireUserBoundUserDelegationSas, (*string)(sas.RequireUserBoundUserDelegationSasAction)
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.KeyVaultKeyUri.Data, &a.Key)
 }

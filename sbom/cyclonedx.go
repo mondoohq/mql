@@ -54,9 +54,9 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			// Deterministic (was a per-render UUID) so the document's root
 			// component id is stable across renders.
 			BOMRef: "root:" + subject,
-			// TODO: understand the device type
-			// Type: cyclonedx.ComponentTypeContainer,
-			Type: cyclonedx.ComponentTypeDevice,
+			// What the BOM describes. Never `device`,
+			// which CycloneDX defines as a piece of hardware.
+			Type: subjectOf(bom).cycloneDXType(),
 			Name: subject,
 		},
 	}
@@ -184,12 +184,13 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			componentType = cyclonedx.ComponentTypeApplication
 		}
 
+		purl := emittablePurl(pkg)
 		bomPkg := cyclonedx.Component{
 			BOMRef:      ref,
 			Type:        componentType,
 			Name:        pkg.Name,
 			Version:     pkg.Version,
-			PackageURL:  pkg.Purl,
+			PackageURL:  purl,
 			CPE:         cpe,
 			Evidence:    evidence,
 			Description: pkg.Description,
@@ -203,6 +204,14 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			bomPkg.Scope = cyclonedx.ScopeExcluded
 		}
 		bomPkg.Properties = packageProperties(pkg)
+		if ccx.opts.IncludeEvidence {
+			if network := networkEvidenceProperties(pkg); len(network) > 0 {
+				if bomPkg.Properties == nil {
+					bomPkg.Properties = &[]cyclonedx.Property{}
+				}
+				*bomPkg.Properties = append(*bomPkg.Properties, network...)
+			}
+		}
 		if len(pkg.Hashes) > 0 {
 			hashes := make([]cyclonedx.Hash, 0, len(pkg.Hashes))
 			for _, h := range pkg.Hashes {
@@ -387,14 +396,18 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			}
 		}
 
+		if ccx.opts.IncludeEvidence && component.Type != cyclonedx.ComponentTypeOS {
+			pkg.EvidenceList = append(pkg.EvidenceList, networkEvidenceFromProperties(component.Properties)...)
+		}
+
 		switch component.Type {
 		case cyclonedx.ComponentTypeOS:
 			sbom.Asset.Platform.Name = component.Name
 			sbom.Asset.Platform.Version = component.Version
 			sbom.Asset.Platform.Title = component.Description
-			// familyMap is the fallback for documents from other tools; one we
-			// wrote carries the real values in properties.
-			sbom.Asset.Platform.Family = familyMap[strings.ToLower(component.Name)]
+			// platformFamily is the fallback for documents from other tools; one
+			// we wrote carries the real values in properties.
+			sbom.Asset.Platform.Family = platformFamily(component.Name)
 			if len(component.CPE) > 0 {
 				sbom.Asset.Platform.Cpes = []string{component.CPE}
 			}
@@ -462,22 +475,6 @@ func cycloneDXDependencies(bom *cyclonedx.BOM) []*Dependency {
 		return nil
 	}
 	return out
-}
-
-var familyMap = map[string][]string{
-	"windows": {"windows", "os"},
-	"macos":   {"darwin", "bsd", "unix", "os"},
-	"debian":  {"linux", "unix", "os"},
-	"ubuntu":  {"linux", "unix", "os"},
-	"centos":  {"linux", "unix", "os"},
-	// CentOS Stream is a platform of its own, and a foreign document naming it
-	// spells it out rather than calling it centos. Without an entry the lookup
-	// misses and the asset arrives with no family at all, which reads as "not a
-	// linux system" to everything downstream of ingest.
-	"centos-stream": {"linux", "unix", "os"},
-	"alpine":        {"linux", "unix", "os"},
-	"fedora":        {"linux", "unix", "os"},
-	"rhel":          {"linux", "unix", "os"},
 }
 
 // cycloneDXTools renders the tool that produced the document, or nothing when
@@ -571,10 +568,14 @@ func cycloneDXLicenseList(licenses []*License) *cyclonedx.Licenses {
 		var choice cyclonedx.LicenseChoice
 		switch {
 		case strings.TrimSpace(l.GetExpression()) != "":
-			choice = cyclonedx.LicenseChoice{Expression: strings.TrimSpace(l.GetExpression())}
+			expression := cycloneDXExpression(l.GetExpression())
+			if expression == "" {
+				continue
+			}
+			choice = cyclonedx.LicenseChoice{Expression: expression}
 		case strings.TrimSpace(l.GetSpdxId()) != "":
 			choice = cyclonedx.LicenseChoice{
-				License: &cyclonedx.License{ID: strings.TrimSpace(l.GetSpdxId())},
+				License: cycloneDXLicenseByID(strings.TrimSpace(l.GetSpdxId())),
 			}
 		case strings.TrimSpace(l.GetName()) != "":
 			choice = cyclonedx.LicenseChoice{
@@ -666,25 +667,48 @@ func cycloneDXLicenseProperties(l *License) *[]cyclonedx.Property {
 // wrong one fails schema validation:
 //
 //   - expression, for a full SPDX expression such as "MIT OR Apache-2.0";
-//   - license.id, for a bare SPDX identifier;
+//   - license.id, for an identifier on the SPDX license list;
 //   - license.name, for anything that is neither.
 //
 // Package license strings in the wild are all three, so the shape is decided
 // per value rather than assumed. A string containing an SPDX operator is an
-// expression; one that looks like a bare identifier is an id; everything else —
-// "BSD-like", "see LICENSE" — is a name, which is honest rather than lossy.
+// expression; one that is on the SPDX license list is an id; everything else —
+// "BSD-like", "see LICENSE", "UNLICENSED" — is a name, which is honest rather
+// than lossy.
 func cycloneDXLicenses(license string) *cyclonedx.Licenses {
 	license = strings.TrimSpace(license)
 	if license == "" {
 		return nil
 	}
 	if isSPDXExpression(license) {
+		if license = cycloneDXExpression(license); license == "" {
+			return nil
+		}
 		return &cyclonedx.Licenses{{Expression: license}}
 	}
-	if isSPDXIdentifierShaped(license) {
-		return &cyclonedx.Licenses{{License: &cyclonedx.License{ID: license}}}
+	return &cyclonedx.Licenses{{License: cycloneDXLicenseByID(license)}}
+}
+
+// cycloneDXExpression renders a license expression. The schema accepts any
+// string there, but the specification requires a valid SPDX expression, so the
+// operands follow the same rules as in the SPDX renderer: an operand that is
+// not on the SPDX license list becomes a LicenseRef-*. The result is "" when
+// the expression cannot be made valid.
+func cycloneDXExpression(expression string) string {
+	return spdxListedExpression(strings.TrimSpace(expression), extractedLicenseSet{})
+}
+
+// cycloneDXLicenseByID renders a license that is not an expression.
+//
+// The schema restricts license.id to the SPDX license list. An identifier that
+// is not on the list ("UNLICENSED", "UNKNOWN", a LicenseRef) makes the document
+// fail validation there, so it goes in license.name. The value is kept as
+// written in both cases.
+func cycloneDXLicenseByID(id string) *cyclonedx.License {
+	if isCycloneDXLicenseID(id) {
+		return &cyclonedx.License{ID: id}
 	}
-	return &cyclonedx.Licenses{{License: &cyclonedx.License{Name: license}}}
+	return &cyclonedx.License{Name: id}
 }
 
 // isSPDXExpression reports whether a license string joins operands with SPDX
@@ -718,7 +742,8 @@ func isSPDXExpression(s string) bool {
 // renders whatever the extractors found and must not silently drop a license it
 // does not recognize; an unlisted identifier still belongs in the document, and
 // a consumer validating against the SPDX list will say so more usefully than a
-// renderer that omitted it.
+// renderer that omitted it. The CycloneDX renderer does check the list where it
+// writes license.id (cycloneDXLicenseByID), because the schema requires it.
 func isSPDXIdentifierShaped(s string) bool {
 	if s == "" || strings.ContainsAny(s, " \t") {
 		return false
@@ -737,23 +762,41 @@ func isSPDXIdentifierShaped(s string) bool {
 // cycloneDXIdentityEvidence renders how a package's identity was concluded as
 // CycloneDX evidence.identity entries, one per concluded field, or nil when
 // there is none.
+//
+// A confidence of 0 means no score was attached, and is left out: CycloneDX
+// reads a written 0 as "not confident at all", which no producer said. A
+// negative one is outside the (0,1] the model allows, and is left out the
+// same way rather than written as a score.
+//
+// The model keeps one confidence per entry, so the identity and its method
+// are written with the same value. Where a document scored only the method,
+// the identity's confidence here is that score, not one the document stated.
 func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceIdentity {
 	var identities []cyclonedx.EvidenceIdentity
 	for _, e := range list {
-		if e.GetField() == "" || e.GetTechnique() == "" {
+		if e.GetField() == "" {
 			continue
 		}
-		confidence := float32(e.GetConfidence())
-		identities = append(identities, cyclonedx.EvidenceIdentity{
+		var confidence *float32
+		if c := e.GetConfidence(); c > 0 {
+			f := float32(c)
+			confidence = &f
+		}
+		id := cyclonedx.EvidenceIdentity{
 			Field:          cyclonedx.EvidenceIdentityFieldType(e.GetField()),
-			Confidence:     &confidence,
+			Confidence:     confidence,
 			ConcludedValue: e.GetConcludedValue(),
-			Methods: &[]cyclonedx.EvidenceIdentityMethod{{
+		}
+		// A method needs its technique. An identity read from a document
+		// that named none is written without one, as it was read.
+		if e.GetTechnique() != "" {
+			id.Methods = &[]cyclonedx.EvidenceIdentityMethod{{
 				Technique:  cyclonedx.EvidenceIdentityTechnique(e.GetTechnique()),
-				Confidence: &confidence,
+				Confidence: confidence,
 				Value:      e.GetValue(),
-			}},
-		})
+			}}
+		}
+		identities = append(identities, id)
 	}
 	if len(identities) == 0 {
 		return nil
@@ -763,6 +806,11 @@ func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceId
 
 // identityEvidenceFromCycloneDX reads evidence.identity back, one entry per
 // method, in either the array form or the single object of CycloneDX 1.5.
+//
+// methods is optional. An identity without one still states its field, its
+// concluded value and its confidence, and is kept as one entry with no
+// technique. A method without a confidence of its own takes the identity's.
+// A confidence that is absent stays 0, which means no score was attached.
 func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*IdentityEvidence {
 	if choice == nil {
 		return nil
@@ -776,7 +824,19 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 	}
 	var res []*IdentityEvidence
 	for _, id := range identities {
-		if id.Methods == nil {
+		if id.Field == "" {
+			continue
+		}
+		var idConfidence float64
+		if id.Confidence != nil {
+			idConfidence = float64(*id.Confidence)
+		}
+		if id.Methods == nil || len(*id.Methods) == 0 {
+			res = append(res, &IdentityEvidence{
+				Field:          string(id.Field),
+				ConcludedValue: id.ConcludedValue,
+				Confidence:     idConfidence,
+			})
 			continue
 		}
 		for _, m := range *id.Methods {
@@ -785,6 +845,7 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 				ConcludedValue: id.ConcludedValue,
 				Technique:      string(m.Technique),
 				Value:          m.Value,
+				Confidence:     idConfidence,
 			}
 			if m.Confidence != nil {
 				e.Confidence = float64(*m.Confidence)

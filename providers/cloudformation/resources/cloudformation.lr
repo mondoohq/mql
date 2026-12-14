@@ -20,6 +20,10 @@ cloudformation.template @defaults("description") @root {
   // Template format version
   version string
   // Template macros
+  //
+  // Names of the macros the `Transform` section applies, for example
+  // `AWS::Serverless-2016-10-31` or `AWS::Include`. A macro declared with
+  // `Name` and `Parameters` is listed by its name.
   transform []string
   // Template description
   description string
@@ -86,7 +90,8 @@ cloudformation.template @defaults("description") @root {
 // field is the logical ID as written in the template, for example
 // `cloudformation.resources.where(type == "AWS::S3::Bucket")`. The
 // `type` field carries the AWS resource type and `properties` holds the
-// declared configuration body.
+// declared configuration body. A resource declared inside an `Fn::ForEach`
+// loop is listed once, by its logical ID as written (`Bucket${Name}`).
 cloudformation.resource @defaults("name") @context("cloudformation.context") {
   // Resource name
   name string
@@ -116,14 +121,17 @@ cloudformation.resource @defaults("name") @context("cloudformation.context") {
   //
   // One of `Delete`, `Retain`, `RetainExceptOnCreate`, or `Snapshot`. Empty
   // when the attribute is not declared (CloudFormation then applies the
-  // `Delete` default). Stateful resources such as `AWS::RDS::DBInstance`
-  // or `AWS::S3::Bucket` typically require `Retain` to avoid accidental
-  // data loss on stack deletion.
+  // `Delete` default). A policy chosen by an intrinsic function is never
+  // empty: a `Ref` gives `${ParameterName}` and any other function its
+  // compact JSON form, for example `{"Fn::If":["IsProd","Retain","Delete"]}`.
+  // Stateful resources such as `AWS::RDS::DBInstance` or `AWS::S3::Bucket`
+  // typically require `Retain` to avoid accidental data loss on stack deletion.
   deletionPolicy string
   // `UpdateReplacePolicy` attribute
   //
   // One of `Delete`, `Retain`, `RetainExceptOnCreate`, or `Snapshot`. Empty
-  // when not declared. Controls what happens to the existing physical
+  // when not declared. A policy chosen by an intrinsic function is returned
+  // the same way as `deletionPolicy`. Controls what happens to the existing physical
   // resource when an update forces replacement.
   updateReplacePolicy string
   // `CreationPolicy` attribute
@@ -151,7 +159,8 @@ cloudformation.resource @defaults("name") @context("cloudformation.context") {
 // name and its properties body (Value, Description, Export, Condition).
 // Useful for spotting outputs that leak resource ARNs, secrets, or
 // sensitive state across stacks, since exported outputs can be imported
-// by unrelated stacks.
+// by unrelated stacks. An output declared inside an `Fn::ForEach` loop is
+// listed once, by its logical ID as written.
 cloudformation.output @defaults("name") @context("cloudformation.context") {
   // Output name
   name string
@@ -174,7 +183,12 @@ cloudformation.output @defaults("name") @context("cloudformation.context") {
   description string
   // `Export.Name` value
   //
-  // Empty when the output is not exported across stacks. Audits commonly
+  // Empty when the output is not exported across stacks. A literal name is
+  // returned as written. A name built with an intrinsic function is returned
+  // as substitution text: `Fn::Sub` gives its template string (for example
+  // `${AWS::StackName}-VpcId`), `Ref` and `Fn::GetAtt` give `${Name}` and
+  // `${Resource.Attribute}`, `Fn::Join` joins its parts with the delimiter,
+  // and any other function gives its compact JSON form. Audits commonly
   // forbid exporting sensitive resource ARNs (databases, KMS keys) so they
   // can't be picked up by unrelated stacks.
   exportName string

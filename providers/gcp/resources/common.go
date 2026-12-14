@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -18,9 +24,29 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
+var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+
+// gcpLocationPattern is the shape of a GCP location ID: a region
+// (us-central1), a multi-region (us, eu, asia) or a dual-region (asia1).
+var gcpLocationPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]*$`)
+
+// checkEndpointLocation returns an error when location is not a location ID.
+// Call it before placing a location in an endpoint host: locations often come
+// from resource names or other API data, and the host is where the scanner's
+// credentials are sent, so anything that could change it ("evil.com/x",
+// "us.attacker", "us:8443") is refused.
+func checkEndpointLocation(service, location string) error {
+	if !gcpLocationPattern.MatchString(location) {
+		return fmt.Errorf("invalid %s location %q", service, location)
+	}
+	return nil
+}
 
 // certExpired reports whether an expiry timestamp is in the past. A nil
 // timestamp (for example a not-yet-provisioned managed certificate) reports
@@ -213,7 +239,7 @@ func protoToDict(msg proto.Message) (map[string]any, error) {
 	if v := reflect.ValueOf(msg); v.Kind() == reflect.Pointer && v.IsNil() {
 		return nil, nil
 	}
-	data, err := protojson.Marshal(msg)
+	data, err := protojson.Marshal(redactSecretFields(msg))
 	if err != nil {
 		return nil, err
 	}
@@ -349,6 +375,20 @@ func parseLocationFromPath(fullPath string) string {
 	return "global"
 }
 
+// locationFromResourceName returns the segment after "locations" in a resource
+// name of the form projects/{project}/locations/{location}/.... Unlike
+// parseLocationFromPath it returns "" when the name has no location segment,
+// so a malformed name reads as an empty location instead of "global".
+func locationFromResourceName(name string) string {
+	parts := strings.Split(name, "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "locations" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
 type assetIdentifier struct {
 	name    string
 	region  string
@@ -383,6 +423,28 @@ func getAssetIdentifier(runtime *plugin.Runtime) *assetIdentifier {
 	}
 
 	return nil
+}
+
+// resourceNameForInit returns the full resource name an init fetches:
+// the "name" argument, or, for a discovered asset queried without arguments,
+// the name rebuilt from the asset's platform id as
+// projects/{project}/locations/{region}/{collection}/{id}.
+func resourceNameForInit(runtime *plugin.Runtime, args map[string]*llx.RawData, resource, collection string) (string, error) {
+	if raw := args["name"]; raw != nil {
+		name, ok := raw.Value.(string)
+		if !ok || name == "" {
+			return "", fmt.Errorf(`%s requires a non-empty "name" argument`, resource)
+		}
+		return name, nil
+	}
+	if len(args) > 0 {
+		return "", fmt.Errorf(`%s requires a "name" argument`, resource)
+	}
+	ids := getAssetIdentifier(runtime)
+	if ids == nil {
+		return "", errors.New("no asset identifier found")
+	}
+	return fmt.Sprintf("projects/%s/locations/%s/%s/%s", ids.project, ids.region, collection, ids.name), nil
 }
 
 type resourceId struct {
@@ -684,4 +746,412 @@ func cachedResource(runtime *plugin.Runtime, resourceName, id string) plugin.Res
 		return res
 	}
 	return nil
+}
+
+// secretProtoFields names, per protobuf message type, the fields that hold
+// secret material and never reach a dict: environment variable values (the
+// names stay), inline source archives, and container build argument values
+// (the keys stay).
+var secretProtoFields = map[protoreflect.FullName][]protoreflect.Name{
+	"google.cloud.aiplatform.v1.EnvVar":                                          {"value"},
+	"google.cloud.aiplatform.v1.ReasoningEngineSpec.SourceCodeSpec.InlineSource": {"source_archive"},
+	"google.cloud.aiplatform.v1.ReasoningEngineSpec.SourceCodeSpec.ImageSpec":    {"build_args"},
+}
+
+// redactSecretFields returns msg with the fields in secretProtoFields
+// cleared, anywhere in the message tree. msg itself is never modified: when
+// something has to go, a clone is redacted and returned.
+func redactSecretFields(msg proto.Message) proto.Message {
+	if !walkSecretFields(msg.ProtoReflect(), false) {
+		return msg
+	}
+	c := proto.Clone(msg)
+	walkSecretFields(c.ProtoReflect(), true)
+	return c
+}
+
+// walkSecretFields reports whether m holds any populated secret field. With
+// redact set, it also clears them: a string map keeps its keys with empty
+// values, every other field is cleared.
+func walkSecretFields(m protoreflect.Message, redact bool) bool {
+	found := false
+	if names, ok := secretProtoFields[m.Descriptor().FullName()]; ok {
+		fields := m.Descriptor().Fields()
+		for _, name := range names {
+			fd := fields.ByName(name)
+			if fd == nil || !m.Has(fd) {
+				continue
+			}
+			found = true
+			if !redact {
+				return true
+			}
+			if fd.IsMap() && fd.MapValue().Kind() == protoreflect.StringKind {
+				mp := m.Mutable(fd).Map()
+				var keys []protoreflect.MapKey
+				mp.Range(func(k protoreflect.MapKey, _ protoreflect.Value) bool {
+					keys = append(keys, k)
+					return true
+				})
+				for _, k := range keys {
+					mp.Set(k, protoreflect.ValueOfString(""))
+				}
+				continue
+			}
+			m.Clear(fd)
+		}
+	}
+
+	var children []protoreflect.Message
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsList() && fd.Message() != nil:
+			l := v.List()
+			for i := 0; i < l.Len(); i++ {
+				children = append(children, l.Get(i).Message())
+			}
+		case fd.IsMap() && fd.MapValue().Message() != nil:
+			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+				children = append(children, mv.Message())
+				return true
+			})
+		case !fd.IsList() && !fd.IsMap() && fd.Message() != nil:
+			children = append(children, v.Message())
+		}
+		return true
+	})
+	for _, c := range children {
+		if walkSecretFields(c, redact) {
+			found = true
+			if !redact {
+				return true
+			}
+		}
+	}
+	return found
+}
+
+// projectNumberOf returns a function that reads the number of the project
+// with the given ID, at most once and only when called. It yields "" when the
+// number cannot be read, which leaves every name carrying a number
+// unresolvable rather than guessed.
+func projectNumberOf(runtime *plugin.Runtime, projectId string) func() string {
+	var once sync.Once
+	var number string
+	return func() string {
+		once.Do(func() {
+			if projectId == "" {
+				return
+			}
+			res, err := NewResource(runtime, "gcp.project", map[string]*llx.RawData{
+				"id": llx.StringData(projectId),
+			})
+			if err != nil {
+				log.Debug().Err(err).Str("project", projectId).Msg("could not read project number")
+				return
+			}
+			if n := res.(*mqlGcpProject).GetNumber(); n.Error == nil {
+				number = n.Data
+			}
+		})
+		return number
+	}
+}
+
+// canonicalLocationScopedName checks that name has the shape
+// projects/{project}/locations/{location}/{kind}/{name} and rewrites its
+// project segment from projectNumber to projectId, since APIs report the same
+// resource under whichever form it was configured with. A number belonging to
+// any other project is kept as it is. projectNumber is called only when the
+// name carries a number. ok is false for any other shape.
+func canonicalLocationScopedName(name, projectId string, projectNumber func() string) (string, bool) {
+	parts := strings.Split(name, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "locations" {
+		return "", false
+	}
+	for _, i := range []int{1, 3, 4, 5} {
+		if parts[i] == "" {
+			return "", false
+		}
+	}
+	if isProjectNumber(parts[1]) && projectId != "" && projectNumber != nil {
+		if n := projectNumber(); n != "" && n == parts[1] {
+			parts[1] = projectId
+		}
+	}
+	return strings.Join(parts, "/"), true
+}
+
+// projectOfResourceName returns the project ID to list when resolving a
+// location-scoped resource name of the shape
+// projects/{project}/locations/{location}/{kind}/{name}. The collections are
+// listed and cached by project ID, so the number of defaultProject is replaced
+// by its ID. Returns "" when the name has a different shape or names another
+// project by number, which cannot be listed without its ID.
+func projectOfResourceName(name, kind, defaultProject string, defaultProjectNumber func() string) string {
+	canonical, ok := canonicalLocationScopedName(name, defaultProject, defaultProjectNumber)
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(canonical, "/")
+	if parts[4] != kind || isProjectNumber(parts[1]) {
+		return ""
+	}
+	return parts[1]
+}
+
+// sameLocationScopedName compares two names of the shape
+// projects/{project}/locations/{location}/{kind}/{name}. A project number
+// counts as the same project only when it is the number of defaultProject;
+// any other number differs from every project ID.
+func sameLocationScopedName(a, b, defaultProject string, defaultProjectNumber func() string) bool {
+	ca, ok := canonicalLocationScopedName(a, defaultProject, defaultProjectNumber)
+	if !ok {
+		return false
+	}
+	cb, ok := canonicalLocationScopedName(b, defaultProject, defaultProjectNumber)
+	return ok && ca == cb
+}
+
+func isProjectNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// joinPem joins PEM blocks into one bundle, leaving out empty ones. It
+// returns "" when no block holds anything.
+func joinPem(pems ...string) string {
+	parts := make([]string, 0, len(pems))
+	for _, p := range pems {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "\n") + "\n"
+}
+
+// certificatesFromPem parses PEM-encoded certificates into the certificate
+// resources of the network provider, in the order they appear.
+func certificatesFromPem(runtime *plugin.Runtime, pems ...string) ([]any, error) {
+	bundle := joinPem(pems...)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return []any{}, nil
+	}
+	return items, nil
+}
+
+// certificateFromPem parses a single PEM-encoded certificate into a
+// certificate resource of the network provider. An empty value sets field to
+// null. A value that holds no parseable certificate is malformed data; what
+// names the value in that error. When pemData holds several certificates, the
+// first is returned.
+func certificateFromPem(runtime *plugin.Runtime, field *plugin.TValue[plugin.Resource], what, pemData string) (plugin.Resource, error) {
+	if strings.TrimSpace(pemData) == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := certificatesFromPem(runtime, pemData)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate", what))
+	}
+	res, ok := certs[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
+
+// pemFromDer wraps a DER-encoded certificate in a PEM CERTIFICATE block.
+// Returns "" for empty input.
+func pemFromDer(der []byte) string {
+	if len(der) == 0 {
+		return ""
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// pemFromBase64Der wraps a base64-encoded DER certificate, as XML signature
+// KeyInfo carries it, in a PEM CERTIFICATE block. Whitespace inside the value
+// is ignored. Returns "" for an empty value.
+func pemFromBase64Der(value string) (string, error) {
+	value = strings.Join(strings.Fields(value), "")
+	if value == "" {
+		return "", nil
+	}
+	der, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	return pemFromDer(der), nil
+}
+
+// samlSigningCertificatePems returns the certificates an identity provider
+// signs with, read from its SAML 2.0 metadata: the X509Certificate values of
+// every KeyDescriptor in an IDPSSODescriptor whose use is "signing" or unset
+// (an unset use means the key serves both signing and encryption). Each is
+// returned as PEM, in document order and without duplicates. A value that is
+// not valid base64 is skipped and counted in skipped. Malformed XML is an
+// error. Element names are matched without their namespace prefix.
+func samlSigningCertificatePems(metadata string) (pems []string, skipped int, err error) {
+	pems = []string{}
+	if strings.TrimSpace(metadata) == "" {
+		return pems, 0, nil
+	}
+	dec := xml.NewDecoder(strings.NewReader(metadata))
+	seen := map[string]struct{}{}
+	idpDepth, keyDepth := 0, 0
+	inCert := false
+	var text strings.Builder
+	for {
+		tok, terr := dec.Token()
+		if terr == io.EOF {
+			break
+		}
+		if terr != nil {
+			return nil, 0, terr
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				idpDepth++
+			case "KeyDescriptor":
+				if idpDepth > 0 && keyDepth == 0 {
+					use := ""
+					for _, a := range t.Attr {
+						if a.Name.Local == "use" {
+							use = strings.TrimSpace(a.Value)
+						}
+					}
+					if use == "" || use == "signing" {
+						keyDepth = 1
+					}
+				} else if keyDepth > 0 {
+					keyDepth++
+				}
+			case "X509Certificate":
+				if keyDepth > 0 {
+					inCert = true
+					text.Reset()
+				}
+			}
+		case xml.CharData:
+			if inCert {
+				text.Write(t)
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				if idpDepth > 0 {
+					idpDepth--
+				}
+			case "KeyDescriptor":
+				if keyDepth > 0 {
+					keyDepth--
+				}
+			case "X509Certificate":
+				if !inCert {
+					continue
+				}
+				inCert = false
+				p, perr := pemFromBase64Der(text.String())
+				if perr != nil {
+					skipped++
+					continue
+				}
+				if p == "" {
+					continue
+				}
+				if _, ok := seen[p]; ok {
+					continue
+				}
+				seen[p] = struct{}{}
+				pems = append(pems, p)
+			}
+		}
+	}
+	return pems, skipped, nil
+}
+
+// samlSigningCertificates parses the signing certificates of SAML 2.0 IdP
+// metadata into certificate resources of the network provider. what names
+// the metadata's owner in the error returned for malformed XML.
+func samlSigningCertificates(runtime *plugin.Runtime, what, metadata string) ([]any, error) {
+	pems, skipped, err := samlSigningCertificatePems(metadata)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("SAML metadata of %s does not parse: %w", what, err))
+	}
+	if skipped > 0 {
+		log.Warn().Str("provider", what).Int("skipped", skipped).
+			Msg("skipped SAML signing certificates that are not valid base64")
+	}
+	return certificatesFromPem(runtime, pems...)
+}
+
+// locationScopedRefName trims a reference to a location-scoped resource down
+// to its resource name, projects/{project}/locations/{location}/{kind}/{name}.
+// Compute reports these references as URLs with a service prefix, such as
+// //certificatemanager.googleapis.com/projects/... or
+// https://networksecurity.googleapis.com/v1/projects/... . Returns "" when the
+// reference names no project.
+func locationScopedRefName(ref string) string {
+	if strings.HasPrefix(ref, "projects/") {
+		return ref
+	}
+	i := strings.Index(ref, "/projects/")
+	if i < 0 {
+		return ""
+	}
+	return ref[i+1:]
+}
+
+// resolveLocationScopedRef finds the resource a location-scoped reference
+// names among the collection that list returns for the reference's project.
+// nameOf reads an item's full resource name, and defaultProjectNumber the
+// number of defaultProject. Returns nil when the reference is empty,
+// malformed, names another project by number, or names a resource the
+// collection does not hold.
+func resolveLocationScopedRef(ref, kind, defaultProject string, defaultProjectNumber func() string, list func(projectId string) ([]any, error), nameOf func(any) string) (any, error) {
+	name := locationScopedRefName(ref)
+	projectId := projectOfResourceName(name, kind, defaultProject, defaultProjectNumber)
+	if projectId == "" {
+		return nil, nil
+	}
+	items, err := list(projectId)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if sameLocationScopedName(nameOf(item), name, defaultProject, defaultProjectNumber) {
+			return item, nil
+		}
+	}
+	return nil, nil
 }

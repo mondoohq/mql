@@ -63,6 +63,34 @@ func serviceNotFound(name string) error {
 	return fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 }
 
+// ServiceFinder returns the service that name refers to in services, which a
+// manager's List returned, or an error wrapping ErrServiceNotFound.
+type ServiceFinder func(services []*Service, name string) (*Service, error)
+
+// ListFinder returns how to find one service in osm's List when osm's Get
+// lists every service to answer, so that a caller looking up several services
+// lists them once rather than once per name. It returns nil for a manager that
+// looks a single service up on its own: systemd when it is the running init,
+// and Windows, whose callers search the list themselves.
+func ListFinder(osm OSServiceManager) ServiceFinder {
+	switch m := osm.(type) {
+	case *SystemDServiceManager:
+		// When systemd does not answer show (installed but not the running
+		// init, as in a container), Get lists the unit files instead.
+		if m.systemdAnswering() {
+			return nil
+		}
+		return FindService
+	case *SolarisSmfServiceManager:
+		return FindSmfService
+	case *SystemdFSServiceManager, *SysVServiceManager, *UpstartServiceManager,
+		*LaunchDServiceManager, *BsdInitServiceManager, *OpenBsdRcctlServiceManager,
+		*NetBsdServiceManager, *AixServiceManager, *OpenrcServiceManager:
+		return FindService
+	}
+	return nil
+}
+
 func getServiceFromList(name string, load serviceListLoader) (*Service, error) {
 	services, err := load()
 	if err != nil {
@@ -216,7 +244,7 @@ func ResolveManager(conn shared.Connection) (OSServiceManager, error) {
 		} else {
 			osm = ResolveSystemdServiceManager(conn)
 		}
-	case asset.Platform.Name == "suse-microos" || asset.Platform.Name == "opensuse-microos": // suse family but uses a different version scheme
+	case asset.Platform.Name == "suse-microos" || asset.Platform.Name == "opensuse-microos" || asset.Platform.Name == "opensuse-leap-micro": // suse family but uses a different version scheme
 		osm = ResolveSystemdServiceManager(conn)
 	case asset.Platform.IsFamily("suse"):
 		rv := detector.ParseOsVersion(asset.Platform.Version)
@@ -275,5 +303,22 @@ func FindService(services []*Service, name string) (*Service, error) {
 		}
 	}
 
+	return nil, serviceNotFound(name)
+}
+
+// FindWindowsService is FindService for Windows, where the service control
+// manager treats service names case-insensitively: `winrm` is the WinRM
+// service. An exact match wins; otherwise the first case-insensitive match is
+// returned, under its canonical name.
+func FindWindowsService(services []*Service, name string) (*Service, error) {
+	if svc, err := FindService(services, name); err == nil {
+		return svc, nil
+	}
+	lookupName := NormalizeServiceLookupName(name)
+	for i := range services {
+		if strings.EqualFold(services[i].Name, lookupName) {
+			return services[i], nil
+		}
+	}
 	return nil, serviceNotFound(name)
 }

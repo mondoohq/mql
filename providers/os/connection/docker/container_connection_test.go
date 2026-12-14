@@ -10,6 +10,7 @@ import (
 	"os"
 	"testing"
 
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/uuid"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -20,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/tar"
+	dockerDiscovery "go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 )
 
 // The two TestAssetNameForRemoteImages* tests below use a tag reference
@@ -205,4 +207,23 @@ func TestShellMissing(t *testing.T) {
 	assert.False(t, shellMissing(127, "/bin/sh: 1: nonexistent: not found\n"))
 	assert.False(t, shellMissing(0, ""))
 	assert.False(t, shellMissing(1, "exec failed"))
+}
+
+// Synthetic: platform fields as the engine's image inspect reports them.
+func TestLocalImagePlatformMatches(t *testing.T) {
+	ii := dockerDiscovery.ImageInfo{OS: "linux", Architecture: "arm64", Variant: "v8"}
+	assert.True(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64"}))
+	assert.True(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64", Variant: "v8"}))
+	assert.False(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "amd64"}))
+	assert.False(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64", Variant: "v7"}))
+}
+
+// Synthetic: image IDs as docker prints them (full, short, prefixed).
+func TestIsLocalImageID(t *testing.T) {
+	id := "sha256:9a02d613f3a6f1a3fa9d23b0e3c2e3c3a2f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8"
+	assert.True(t, isLocalImageID(id, id))
+	assert.True(t, isLocalImageID("9a02d613f3a6", id))
+	assert.True(t, isLocalImageID("sha256:9a02d613f3a6", id))
+	assert.False(t, isLocalImageID("alpine:3", id))
+	assert.False(t, isLocalImageID("", id))
 }

@@ -165,8 +165,21 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 	// can be translated out of protobom's node space into the same reference
 	// space Sbom.Dependencies uses everywhere else (BomRefFor).
 	refByNode := map[string]string{}
+	roots := map[string]bool{}
+	for _, id := range doc.GetNodeList().GetRootElements() {
+		roots[id] = true
+	}
 
 	for _, node := range doc.GetNodeList().GetNodes() {
+		// The element a document describes, when nothing identifies it, is
+		// the scanned subject (a directory, an image, this package's own SPDX
+		// root), not something installed in it. Importing it adds a package
+		// that is not there and that nothing can match. Skipped before the
+		// purpose check: a subject named after a host is not the platform's
+		// name.
+		if roots[node.GetId()] && len(node.GetIdentifiers()) == 0 {
+			continue
+		}
 		pkg := &Package{
 			Name:    node.Name,
 			Version: node.Version,
@@ -201,8 +214,8 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 		// it -- mql's own SPDX renderer among them. Keying the import on it
 		// dropped EVERY package whose purpose was unstated, so an SPDX document
 		// round-tripped through this package arrived empty: `Render` then `Parse`
-		// of a three-package SBOM returned zero. `xgrep scan --sbom <spdx>` read
-		// that as a project with no dependencies rather than as a document it
+		// of a three-package SBOM returned zero. A scan of that SBOM read
+		// it as a project with no dependencies rather than as a document it
 		// could not interpret, which is the silent-empty failure the format's
 		// optional fields are most likely to produce.
 		//
@@ -217,7 +230,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 				Version: pkg.Version,
 				Title:   pkg.Description,
 			}
-			bom.Asset.Platform.Family = familyMap[pkg.Name]
+			bom.Asset.Platform.Family = platformFamily(pkg.Name)
 			bom.Asset.Platform.Cpes = pkg.Cpes
 		}
 		bom.Packages = append(bom.Packages, pkg)

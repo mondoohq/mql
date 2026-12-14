@@ -29,7 +29,7 @@ func (k *mqlK8sService) getService() (*corev1.Service, error) {
 }
 
 func (k *mqlK8s) services() ([]any, error) {
-	return k8sResourceToMql(k.MqlRuntime, gvkString(corev1.SchemeGroupVersion.WithKind("services")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k.resourcesToMql(gvkString(corev1.SchemeGroupVersion.WithKind("services")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.service", map[string]*llx.RawData{
@@ -39,7 +39,7 @@ func (k *mqlK8s) services() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -340,4 +340,48 @@ func (k *mqlK8sService) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sService) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// servicesByExternalAddress returns the scanned Services, in any namespace,
+// that are reached at one of addrs: a status.loadBalancer.ingress ip or
+// hostname, spec.loadBalancerIP, or one of spec.externalIPs. Each
+// Service is listed once, in the order of addrs. Services are indexed by
+// address once per scan.
+func servicesByExternalAddress(runtime *plugin.Runtime, addrs []string) ([]any, error) {
+	if len(addrs) == 0 {
+		return []any{}, nil
+	}
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "services by external address", func() (map[string][]any, error) {
+		services := root.GetServices()
+		if services.Error != nil {
+			return nil, services.Error
+		}
+		return groupBy(services.Data, func(s *mqlK8sService) []string {
+			svc, err := s.getService()
+			if err != nil {
+				return nil
+			}
+			return serviceExposureAddresses(svc)
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	seen := map[*mqlK8sService]bool{}
+	for _, addr := range addrs {
+		for _, item := range idx[addr] {
+			s := item.(*mqlK8sService)
+			if seen[s] {
+				continue
+			}
+			seen[s] = true
+			out = append(out, item)
+		}
+	}
+	return out, nil
 }

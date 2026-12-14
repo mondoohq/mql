@@ -6,6 +6,8 @@
 package windows
 
 import (
+	"encoding/binary"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // The Win32 structs are declared by hand; pin their layout to the headers.
@@ -72,10 +75,11 @@ func TestGrantsAnonymousLookupNames(t *testing.T) {
 //
 // Settings that are off on most machines would go untested, so it then turns
 // "Network access: Allow anonymous SID/Name translation" to the other state
-// with secedit, compares again, and restores it.
+// with secedit, compares again, and restores it. It does the same with a
+// multi-line logon notice.
 func TestNativeSecpolMatchesSecedit(t *testing.T) {
 	if os.Getenv("MONDOO_SECPOL_EQUIVALENCE") == "" {
-		t.Skip("set MONDOO_SECPOL_EQUIVALENCE=1 to compare with secedit (needs an elevated shell; toggles and restores LSAAnonymousNameLookup)")
+		t.Skip("set MONDOO_SECPOL_EQUIVALENCE=1 to compare with secedit (needs an elevated shell; changes and restores LSAAnonymousNameLookup and LegalNoticeText)")
 	}
 	want := seceditExport(t)
 	assertNativeMatchesSecedit(t, want)
@@ -93,6 +97,77 @@ func TestNativeSecpolMatchesSecedit(t *testing.T) {
 	t.Run("LSAAnonymousNameLookup="+toggled, func(t *testing.T) {
 		assertNativeMatchesSecedit(t, want)
 	})
+
+	// The logon notice is stored as one REG_SZ and exported as one entry per
+	// line, with rules of its own for commas and blank lines.
+	t.Run("LegalNoticeText", func(t *testing.T) {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, registry.QUERY_VALUE|registry.SET_VALUE)
+		require.NoError(t, err)
+		t.Cleanup(func() { k.Close() })
+		t.Cleanup(restoreRegistryValue(t, k, "LegalNoticeText"))
+		require.NoError(t, k.SetStringValue("LegalNoticeText", "Authorized use only\r\nContact: helpdesk, or the owner\r\n\r\nDisconnect now\r\n"))
+
+		want := seceditExport(t)
+		require.Contains(t, want, `LegalNoticeText=7,Authorized use only,Contact: helpdesk"," or the owner,,Disconnect now,`, "secedit did not export the notice as expected")
+		assertNativeMatchesSecedit(t, want)
+	})
+}
+
+// The logon notice as the registry holds it, measured on Windows Server 2022
+// Datacenter 10.0.20348.5870 on 2026-11-30 with RegQueryValueEx. Decoded as
+// the REG_MULTI_SZ secedit declares, the whole notice is the first string,
+// which is the one RenderRegistryValue splits into lines.
+func TestDecodeRegistryValueLegalNotice(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stored string
+		want   []string
+	}{
+		// Measured: REG_SZ, as Windows stores the notice.
+		{"REG_SZ with CRLF", "Authorized use only\r\nContact: helpdesk\x00", []string{"Authorized use only\r\nContact: helpdesk"}},
+		// Measured: REG_SZ after `secedit /configure`, which leaves two NULs.
+		{"REG_SZ with two trailing NULs", "Hello, world\r\nSecond line\x00\x00", []string{"Hello, world\r\nSecond line"}},
+		// Measured: an unset notice on a fresh install.
+		{"unset", "\x00\x00", nil},
+		// Measured: stored as a real REG_MULTI_SZ.
+		{"REG_MULTI_SZ", "one\x00two\x00\x00", []string{"one", "two"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := utf16.Encode([]rune(tc.stored))
+			data := make([]byte, 2*len(u))
+			for i, c := range u {
+				binary.LittleEndian.PutUint16(data[2*i:], c)
+			}
+			assert.Equal(t, tc.want, decodeRegistryValue(registry.MULTI_SZ, data).Strings)
+		})
+	}
+}
+
+// restoreRegistryValue returns a function that puts a string or multi-string
+// value back as it is now, or deletes it if it does not exist now. It fails
+// the test for any other type, before the test changes the value.
+func restoreRegistryValue(t *testing.T, k registry.Key, name string) func() {
+	t.Helper()
+	_, typ, err := k.GetValue(name, nil)
+	if errors.Is(err, registry.ErrNotExist) {
+		return func() { assert.NoError(t, k.DeleteValue(name)) }
+	}
+	require.NoError(t, err)
+	switch typ {
+	case registry.SZ, registry.EXPAND_SZ:
+		before, _, err := k.GetStringValue(name)
+		require.NoError(t, err)
+		if typ == registry.EXPAND_SZ {
+			return func() { assert.NoError(t, k.SetExpandStringValue(name, before)) }
+		}
+		return func() { assert.NoError(t, k.SetStringValue(name, before)) }
+	case registry.MULTI_SZ:
+		before, _, err := k.GetStringsValue(name)
+		require.NoError(t, err)
+		return func() { assert.NoError(t, k.SetStringsValue(name, before)) }
+	}
+	require.Failf(t, "cannot restore the registry value", "%s has type %d", name, typ)
+	return nil
 }
 
 // seceditExport returns `secedit /export` of this machine's policy.

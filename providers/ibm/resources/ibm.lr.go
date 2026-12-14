@@ -16,52 +16,74 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceIbm                      string = "ibm"
-	ResourceIbmIamAccountSettings    string = "ibm.iam.accountSettings"
-	ResourceIbmResourceGroup         string = "ibm.resourceGroup"
-	ResourceIbmResourceInstance      string = "ibm.resourceInstance"
-	ResourceIbmIamAccessGroup        string = "ibm.iam.accessGroup"
-	ResourceIbmIamAccessGroupMember  string = "ibm.iam.accessGroup.member"
-	ResourceIbmIamPolicy             string = "ibm.iam.policy"
-	ResourceIbmIamServiceId          string = "ibm.iam.serviceId"
-	ResourceIbmIamApiKey             string = "ibm.iam.apiKey"
-	ResourceIbmIamUser               string = "ibm.iam.user"
-	ResourceIbmIamTrustedProfile     string = "ibm.iam.trustedProfile"
-	ResourceIbmRegion                string = "ibm.region"
-	ResourceIbmVpc                   string = "ibm.vpc"
-	ResourceIbmVpcSubnet             string = "ibm.vpc.subnet"
-	ResourceIbmVpcInstance           string = "ibm.vpc.instance"
-	ResourceIbmNetworkExposure       string = "ibm.network.exposure"
-	ResourceIbmVpcSecurityGroup      string = "ibm.vpc.securityGroup"
-	ResourceIbmVpcSecurityGroupRule  string = "ibm.vpc.securityGroup.rule"
-	ResourceIbmVpcNetworkAcl         string = "ibm.vpc.networkAcl"
-	ResourceIbmVpcNetworkAclRule     string = "ibm.vpc.networkAcl.rule"
-	ResourceIbmVpcFloatingIp         string = "ibm.vpc.floatingIp"
-	ResourceIbmVpcPublicGateway      string = "ibm.vpc.publicGateway"
-	ResourceIbmVpcLoadBalancer       string = "ibm.vpc.loadBalancer"
-	ResourceIbmVpcVolume             string = "ibm.vpc.volume"
-	ResourceIbmVpcSshKey             string = "ibm.vpc.sshKey"
-	ResourceIbmVpcFlowLogCollector   string = "ibm.vpc.flowLogCollector"
-	ResourceIbmPowerWorkspace        string = "ibm.power.workspace"
-	ResourceIbmPowerInstance         string = "ibm.power.instance"
-	ResourceIbmPowerNetwork          string = "ibm.power.network"
-	ResourceIbmPowerVolume           string = "ibm.power.volume"
-	ResourceIbmPowerImage            string = "ibm.power.image"
-	ResourceIbmCosBucket             string = "ibm.cos.bucket"
-	ResourceIbmKmsInstance           string = "ibm.kms.instance"
-	ResourceIbmKmsKey                string = "ibm.kms.key"
-	ResourceIbmKmsKeyRegistration    string = "ibm.kms.key.registration"
-	ResourceIbmAtrackerTarget        string = "ibm.atracker.target"
-	ResourceIbmAtrackerRoute         string = "ibm.atracker.route"
-	ResourceIbmAtrackerRouteRule     string = "ibm.atracker.route.rule"
-	ResourceIbmAtrackerSettings      string = "ibm.atracker.settings"
-	ResourceIbmDatabase              string = "ibm.database"
-	ResourceIbmKubernetesCluster     string = "ibm.kubernetes.cluster"
-	ResourceIbmCisInstance           string = "ibm.cis.instance"
-	ResourceIbmKubernetesWorker      string = "ibm.kubernetes.worker"
-	ResourceIbmCisZone               string = "ibm.cis.zone"
-	ResourceIbmCisDnsRecord          string = "ibm.cis.dnsRecord"
-	ResourceIbmCisGlobalLoadBalancer string = "ibm.cis.globalLoadBalancer"
+	ResourceIbm                                string = "ibm"
+	ResourceIbmIamAccountSettings              string = "ibm.iam.accountSettings"
+	ResourceIbmIamExternalIdentityInteraction  string = "ibm.iam.externalIdentityInteraction"
+	ResourceIbmResourceGroup                   string = "ibm.resourceGroup"
+	ResourceIbmResourceInstance                string = "ibm.resourceInstance"
+	ResourceIbmIamAccessGroup                  string = "ibm.iam.accessGroup"
+	ResourceIbmIamAccessGroupMember            string = "ibm.iam.accessGroup.member"
+	ResourceIbmIamPolicy                       string = "ibm.iam.policy"
+	ResourceIbmIamServiceId                    string = "ibm.iam.serviceId"
+	ResourceIbmIamApiKey                       string = "ibm.iam.apiKey"
+	ResourceIbmIamUser                         string = "ibm.iam.user"
+	ResourceIbmIamTrustedProfile               string = "ibm.iam.trustedProfile"
+	ResourceIbmRegion                          string = "ibm.region"
+	ResourceIbmVpc                             string = "ibm.vpc"
+	ResourceIbmVpcSubnet                       string = "ibm.vpc.subnet"
+	ResourceIbmVpcInstance                     string = "ibm.vpc.instance"
+	ResourceIbmNetworkExposure                 string = "ibm.network.exposure"
+	ResourceIbmVpcSecurityGroup                string = "ibm.vpc.securityGroup"
+	ResourceIbmVpcSecurityGroupRule            string = "ibm.vpc.securityGroup.rule"
+	ResourceIbmVpcNetworkAcl                   string = "ibm.vpc.networkAcl"
+	ResourceIbmVpcNetworkAclRule               string = "ibm.vpc.networkAcl.rule"
+	ResourceIbmVpcFloatingIp                   string = "ibm.vpc.floatingIp"
+	ResourceIbmVpcPublicGateway                string = "ibm.vpc.publicGateway"
+	ResourceIbmVpcLoadBalancer                 string = "ibm.vpc.loadBalancer"
+	ResourceIbmVpcLoadBalancerListener         string = "ibm.vpc.loadBalancer.listener"
+	ResourceIbmVpcVpnGateway                   string = "ibm.vpc.vpnGateway"
+	ResourceIbmVpcVpnGatewayConnection         string = "ibm.vpc.vpnGateway.connection"
+	ResourceIbmVpcIkePolicy                    string = "ibm.vpc.ikePolicy"
+	ResourceIbmVpcIpsecPolicy                  string = "ibm.vpc.ipsecPolicy"
+	ResourceIbmVpcVolume                       string = "ibm.vpc.volume"
+	ResourceIbmVpcShare                        string = "ibm.vpc.share"
+	ResourceIbmVpcShareMountTarget             string = "ibm.vpc.share.mountTarget"
+	ResourceIbmVpcSshKey                       string = "ibm.vpc.sshKey"
+	ResourceIbmVpcFlowLogCollector             string = "ibm.vpc.flowLogCollector"
+	ResourceIbmPowerWorkspace                  string = "ibm.power.workspace"
+	ResourceIbmPowerInstance                   string = "ibm.power.instance"
+	ResourceIbmPowerNetwork                    string = "ibm.power.network"
+	ResourceIbmPowerVolume                     string = "ibm.power.volume"
+	ResourceIbmPowerNetworkSecurityGroup       string = "ibm.power.networkSecurityGroup"
+	ResourceIbmPowerNetworkSecurityGroupRule   string = "ibm.power.networkSecurityGroup.rule"
+	ResourceIbmPowerNetworkSecurityGroupMember string = "ibm.power.networkSecurityGroup.member"
+	ResourceIbmPowerNetworkAddressGroup        string = "ibm.power.networkAddressGroup"
+	ResourceIbmPowerImage                      string = "ibm.power.image"
+	ResourceIbmCosBucket                       string = "ibm.cos.bucket"
+	ResourceIbmKmsInstance                     string = "ibm.kms.instance"
+	ResourceIbmKmsKey                          string = "ibm.kms.key"
+	ResourceIbmKmsKmipAdapter                  string = "ibm.kms.kmipAdapter"
+	ResourceIbmKmsKmipClientCertificate        string = "ibm.kms.kmipClientCertificate"
+	ResourceIbmKmsKeyRegistration              string = "ibm.kms.key.registration"
+	ResourceIbmAtrackerTarget                  string = "ibm.atracker.target"
+	ResourceIbmAtrackerRoute                   string = "ibm.atracker.route"
+	ResourceIbmAtrackerRouteRule               string = "ibm.atracker.route.rule"
+	ResourceIbmAtrackerSettings                string = "ibm.atracker.settings"
+	ResourceIbmDatabase                        string = "ibm.database"
+	ResourceIbmKubernetesCluster               string = "ibm.kubernetes.cluster"
+	ResourceIbmCisInstance                     string = "ibm.cis.instance"
+	ResourceIbmKubernetesWorker                string = "ibm.kubernetes.worker"
+	ResourceIbmCisZone                         string = "ibm.cis.zone"
+	ResourceIbmCisCertificate                  string = "ibm.cis.certificate"
+	ResourceIbmCisDnsRecord                    string = "ibm.cis.dnsRecord"
+	ResourceIbmCisGlobalLoadBalancer           string = "ibm.cis.globalLoadBalancer"
+	ResourceIbmSecretsManagerInstance          string = "ibm.secretsManager.instance"
+	ResourceIbmSecretsManagerSecret            string = "ibm.secretsManager.secret"
+	ResourceIbmCbrRule                         string = "ibm.cbr.rule"
+	ResourceIbmCbrRuleResource                 string = "ibm.cbr.rule.resource"
+	ResourceIbmCbrRuleContext                  string = "ibm.cbr.rule.context"
+	ResourceIbmCbrZone                         string = "ibm.cbr.zone"
+	ResourceIbmCbrZoneAddress                  string = "ibm.cbr.zone.address"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -75,6 +97,10 @@ func init() {
 		"ibm.iam.accountSettings": {
 			// to override args, implement: initIbmIamAccountSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmIamAccountSettings,
+		},
+		"ibm.iam.externalIdentityInteraction": {
+			// to override args, implement: initIbmIamExternalIdentityInteraction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmIamExternalIdentityInteraction,
 		},
 		"ibm.resourceGroup": {
 			// to override args, implement: initIbmResourceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -160,9 +186,37 @@ func init() {
 			// to override args, implement: initIbmVpcLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmVpcLoadBalancer,
 		},
+		"ibm.vpc.loadBalancer.listener": {
+			// to override args, implement: initIbmVpcLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcLoadBalancerListener,
+		},
+		"ibm.vpc.vpnGateway": {
+			// to override args, implement: initIbmVpcVpnGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcVpnGateway,
+		},
+		"ibm.vpc.vpnGateway.connection": {
+			// to override args, implement: initIbmVpcVpnGatewayConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcVpnGatewayConnection,
+		},
+		"ibm.vpc.ikePolicy": {
+			// to override args, implement: initIbmVpcIkePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcIkePolicy,
+		},
+		"ibm.vpc.ipsecPolicy": {
+			// to override args, implement: initIbmVpcIpsecPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcIpsecPolicy,
+		},
 		"ibm.vpc.volume": {
 			// to override args, implement: initIbmVpcVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmVpcVolume,
+		},
+		"ibm.vpc.share": {
+			// to override args, implement: initIbmVpcShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcShare,
+		},
+		"ibm.vpc.share.mountTarget": {
+			// to override args, implement: initIbmVpcShareMountTarget(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmVpcShareMountTarget,
 		},
 		"ibm.vpc.sshKey": {
 			// to override args, implement: initIbmVpcSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -188,6 +242,22 @@ func init() {
 			// to override args, implement: initIbmPowerVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmPowerVolume,
 		},
+		"ibm.power.networkSecurityGroup": {
+			// to override args, implement: initIbmPowerNetworkSecurityGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmPowerNetworkSecurityGroup,
+		},
+		"ibm.power.networkSecurityGroup.rule": {
+			// to override args, implement: initIbmPowerNetworkSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmPowerNetworkSecurityGroupRule,
+		},
+		"ibm.power.networkSecurityGroup.member": {
+			// to override args, implement: initIbmPowerNetworkSecurityGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmPowerNetworkSecurityGroupMember,
+		},
+		"ibm.power.networkAddressGroup": {
+			// to override args, implement: initIbmPowerNetworkAddressGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmPowerNetworkAddressGroup,
+		},
 		"ibm.power.image": {
 			// to override args, implement: initIbmPowerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmPowerImage,
@@ -203,6 +273,14 @@ func init() {
 		"ibm.kms.key": {
 			// to override args, implement: initIbmKmsKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmKmsKey,
+		},
+		"ibm.kms.kmipAdapter": {
+			// to override args, implement: initIbmKmsKmipAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmKmsKmipAdapter,
+		},
+		"ibm.kms.kmipClientCertificate": {
+			// to override args, implement: initIbmKmsKmipClientCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmKmsKmipClientCertificate,
 		},
 		"ibm.kms.key.registration": {
 			// to override args, implement: initIbmKmsKeyRegistration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -244,6 +322,10 @@ func init() {
 			// to override args, implement: initIbmCisZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmCisZone,
 		},
+		"ibm.cis.certificate": {
+			// to override args, implement: initIbmCisCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCisCertificate,
+		},
 		"ibm.cis.dnsRecord": {
 			// to override args, implement: initIbmCisDnsRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmCisDnsRecord,
@@ -251,6 +333,34 @@ func init() {
 		"ibm.cis.globalLoadBalancer": {
 			// to override args, implement: initIbmCisGlobalLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmCisGlobalLoadBalancer,
+		},
+		"ibm.secretsManager.instance": {
+			// to override args, implement: initIbmSecretsManagerInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmSecretsManagerInstance,
+		},
+		"ibm.secretsManager.secret": {
+			// to override args, implement: initIbmSecretsManagerSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmSecretsManagerSecret,
+		},
+		"ibm.cbr.rule": {
+			// to override args, implement: initIbmCbrRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCbrRule,
+		},
+		"ibm.cbr.rule.resource": {
+			// to override args, implement: initIbmCbrRuleResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCbrRuleResource,
+		},
+		"ibm.cbr.rule.context": {
+			// to override args, implement: initIbmCbrRuleContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCbrRuleContext,
+		},
+		"ibm.cbr.zone": {
+			// to override args, implement: initIbmCbrZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCbrZone,
+		},
+		"ibm.cbr.zone.address": {
+			// to override args, implement: initIbmCbrZoneAddress(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmCbrZoneAddress,
 		},
 	}
 }
@@ -326,6 +436,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.accountId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetAccountId()).ToDataRes(types.String)
 	},
+	"ibm.accountName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountName()).ToDataRes(types.String)
+	},
+	"ibm.accountType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountType()).ToDataRes(types.String)
+	},
+	"ibm.accountStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountStatus()).ToDataRes(types.String)
+	},
+	"ibm.accountOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetAccountOwner()).ToDataRes(types.Resource("ibm.iam.user"))
+	},
 	"ibm.iamAccountSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetIamAccountSettings()).ToDataRes(types.Resource("ibm.iam.accountSettings"))
 	},
@@ -389,6 +511,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.vpcFlowLogCollectors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetVpcFlowLogCollectors()).ToDataRes(types.Array(types.Resource("ibm.vpc.flowLogCollector")))
 	},
+	"ibm.vpcShares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetVpcShares()).ToDataRes(types.Array(types.Resource("ibm.vpc.share")))
+	},
+	"ibm.vpcVpnGateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetVpcVpnGateways()).ToDataRes(types.Array(types.Resource("ibm.vpc.vpnGateway")))
+	},
+	"ibm.vpcIkePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetVpcIkePolicies()).ToDataRes(types.Array(types.Resource("ibm.vpc.ikePolicy")))
+	},
+	"ibm.vpcIpsecPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetVpcIpsecPolicies()).ToDataRes(types.Array(types.Resource("ibm.vpc.ipsecPolicy")))
+	},
 	"ibm.powerWorkspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetPowerWorkspaces()).ToDataRes(types.Array(types.Resource("ibm.power.workspace")))
 	},
@@ -418,6 +552,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.cisInstances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbm).GetCisInstances()).ToDataRes(types.Array(types.Resource("ibm.cis.instance")))
+	},
+	"ibm.secretsManagerInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetSecretsManagerInstances()).ToDataRes(types.Array(types.Resource("ibm.secretsManager.instance")))
+	},
+	"ibm.cbrRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetCbrRules()).ToDataRes(types.Array(types.Resource("ibm.cbr.rule")))
+	},
+	"ibm.cbrZones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbm).GetCbrZones()).ToDataRes(types.Array(types.Resource("ibm.cbr.zone")))
 	},
 	"ibm.iam.accountSettings.mfa": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmIamAccountSettings).GetMfa()).ToDataRes(types.String)
@@ -454,6 +597,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.iam.accountSettings.publicAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmIamAccountSettings).GetPublicAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"ibm.iam.accountSettings.externalIdentityInteraction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamAccountSettings).GetExternalIdentityInteraction()).ToDataRes(types.Resource("ibm.iam.externalIdentityInteraction"))
+	},
+	"ibm.iam.externalIdentityInteraction.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetUser()).ToDataRes(types.String)
+	},
+	"ibm.iam.externalIdentityInteraction.serviceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetServiceId()).ToDataRes(types.String)
+	},
+	"ibm.iam.externalIdentityInteraction.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetService()).ToDataRes(types.String)
+	},
+	"ibm.iam.externalIdentityInteraction.userAllowedAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetUserAllowedAccounts()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.iam.externalIdentityInteraction.serviceIdAllowedAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetServiceIdAllowedAccounts()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.iam.externalIdentityInteraction.serviceAllowedAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmIamExternalIdentityInteraction).GetServiceAllowedAccounts()).ToDataRes(types.Array(types.String))
 	},
 	"ibm.resourceGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmResourceGroup).GetId()).ToDataRes(types.String)
@@ -523,6 +687,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.resourceInstance.createdBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmResourceInstance).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.resourceInstance.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmResourceInstance).GetUpdatedBy()).ToDataRes(types.String)
 	},
 	"ibm.resourceInstance.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmResourceInstance).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
@@ -887,11 +1054,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.vpc.instance.metadataServiceResponseHopLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetMetadataServiceResponseHopLimit()).ToDataRes(types.Int)
 	},
+	"ibm.vpc.instance.healthState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetHealthState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.instance.privateIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetPrivateIpAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"ibm.vpc.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"ibm.vpc.instance.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetVpc()).ToDataRes(types.Resource("ibm.vpc"))
+	},
+	"ibm.vpc.instance.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetSubnets()).ToDataRes(types.Array(types.Resource("ibm.vpc.subnet")))
+	},
+	"ibm.vpc.instance.bootVolume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcInstance).GetBootVolume()).ToDataRes(types.Resource("ibm.vpc.volume"))
 	},
 	"ibm.vpc.instance.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcInstance).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
@@ -952,6 +1131,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.vpc.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("ibm.vpc.securityGroup.rule")))
+	},
+	"ibm.vpc.securityGroup.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetInstances()).ToDataRes(types.Array(types.Resource("ibm.vpc.instance")))
+	},
+	"ibm.vpc.securityGroup.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("ibm.vpc.loadBalancer")))
+	},
+	"ibm.vpc.securityGroup.allowsInternetIngress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetAllowsInternetIngress()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.securityGroup.openIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcSecurityGroup).GetOpenIngressRules()).ToDataRes(types.Array(types.Resource("ibm.vpc.securityGroup.rule")))
 	},
 	"ibm.vpc.securityGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcSecurityGroup).GetTags()).ToDataRes(types.Array(types.String))
@@ -1160,6 +1351,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.vpc.loadBalancer.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcLoadBalancer).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"ibm.vpc.loadBalancer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancer).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
 	"ibm.vpc.loadBalancer.isPrivatePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcLoadBalancer).GetIsPrivatePath()).ToDataRes(types.Bool)
 	},
@@ -1195,6 +1389,210 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.vpc.loadBalancer.accessTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcLoadBalancer).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("ibm.vpc.loadBalancer.listener")))
+	},
+	"ibm.vpc.loadBalancer.listener.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.loadBalancer.listener.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetProtocol()).ToDataRes(types.String)
+	},
+	"ibm.vpc.loadBalancer.listener.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetPort()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.loadBalancer.listener.portMin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetPortMin()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.loadBalancer.listener.portMax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetPortMax()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.loadBalancer.listener.acceptProxyProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetAcceptProxyProtocol()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.loadBalancer.listener.httpsRedirect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetHttpsRedirect()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.loadBalancer.listener.httpsRedirectStatusCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetHttpsRedirectStatusCode()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.loadBalancer.listener.clientAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetClientAuthentication()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.loadBalancer.listener.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ibm.vpc.loadBalancer.listener.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.loadBalancer.listener.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetCertificate()).ToDataRes(types.Resource("ibm.secretsManager.secret"))
+	},
+	"ibm.vpc.loadBalancer.listener.clientCertificateAuthority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetClientCertificateAuthority()).ToDataRes(types.Resource("ibm.secretsManager.secret"))
+	},
+	"ibm.vpc.loadBalancer.listener.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancerListener).GetLoadBalancer()).ToDataRes(types.Resource("ibm.vpc.loadBalancer"))
+	},
+	"ibm.vpc.vpnGateway.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.healthState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetHealthState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.publicIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetPublicIps()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.vpnGateway.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.vpnGateway.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetVpc()).ToDataRes(types.Resource("ibm.vpc"))
+	},
+	"ibm.vpc.vpnGateway.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetSubnet()).ToDataRes(types.Resource("ibm.vpc.subnet"))
+	},
+	"ibm.vpc.vpnGateway.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.vpc.vpnGateway.connections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetConnections()).ToDataRes(types.Array(types.Resource("ibm.vpc.vpnGateway.connection")))
+	},
+	"ibm.vpc.vpnGateway.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.vpnGateway.accessTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGateway).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.vpnGateway.connection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetStatus()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.adminStateUp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetAdminStateUp()).ToDataRes(types.Bool)
+	},
+	"ibm.vpc.vpnGateway.connection.authenticationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetAuthenticationMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.establishMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetEstablishMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.peerAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetPeerAddress()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.peerFqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetPeerFqdn()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.deadPeerDetectionAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetDeadPeerDetectionAction()).ToDataRes(types.String)
+	},
+	"ibm.vpc.vpnGateway.connection.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.vpnGateway.connection.ikePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetIkePolicy()).ToDataRes(types.Resource("ibm.vpc.ikePolicy"))
+	},
+	"ibm.vpc.vpnGateway.connection.ipsecPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetIpsecPolicy()).ToDataRes(types.Resource("ibm.vpc.ipsecPolicy"))
+	},
+	"ibm.vpc.vpnGateway.connection.vpnGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcVpnGatewayConnection).GetVpnGateway()).ToDataRes(types.Resource("ibm.vpc.vpnGateway"))
+	},
+	"ibm.vpc.ikePolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ikePolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ikePolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ikePolicy.authenticationAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetAuthenticationAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.ikePolicy.encryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetEncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.ikePolicy.dhGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetDhGroups()).ToDataRes(types.Array(types.Int))
+	},
+	"ibm.vpc.ikePolicy.ikeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetIkeVersion()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.ikePolicy.keyLifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetKeyLifetime()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.ikePolicy.negotiationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetNegotiationMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ikePolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.ikePolicy.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.vpc.ikePolicy.connections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIkePolicy).GetConnections()).ToDataRes(types.Array(types.Resource("ibm.vpc.vpnGateway.connection")))
+	},
+	"ibm.vpc.ipsecPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ipsecPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ipsecPolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ipsecPolicy.authenticationAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetAuthenticationAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.ipsecPolicy.encryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetEncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.ipsecPolicy.pfsGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetPfsGroups()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.ipsecPolicy.keyLifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetKeyLifetime()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.ipsecPolicy.encapsulationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetEncapsulationMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ipsecPolicy.transformProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetTransformProtocol()).ToDataRes(types.String)
+	},
+	"ibm.vpc.ipsecPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.ipsecPolicy.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.vpc.ipsecPolicy.connections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcIpsecPolicy).GetConnections()).ToDataRes(types.Array(types.Resource("ibm.vpc.vpnGateway.connection")))
 	},
 	"ibm.vpc.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcVolume).GetId()).ToDataRes(types.String)
@@ -1249,6 +1647,93 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.vpc.volume.accessTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcVolume).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.share.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetZone()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetProfile()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetSize()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.share.iops": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetIops()).ToDataRes(types.Int)
+	},
+	"ibm.vpc.share.encryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetEncryption()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.encryptionKeyService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetEncryptionKeyService()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetEncryptionKey()).ToDataRes(types.Resource("ibm.kms.key"))
+	},
+	"ibm.vpc.share.accessControlMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetAccessControlMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.allowedTransitEncryptionModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetAllowedTransitEncryptionModes()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.share.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.replicationRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetReplicationRole()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.share.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.vpc.share.mountTargets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetMountTargets()).ToDataRes(types.Array(types.Resource("ibm.vpc.share.mountTarget")))
+	},
+	"ibm.vpc.share.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.share.accessTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShare).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.vpc.share.mountTarget.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetId()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetName()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.accessControlMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetAccessControlMode()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.accessProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetAccessProtocol()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.transitEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetTransitEncryption()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.mountPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetMountPath()).ToDataRes(types.String)
+	},
+	"ibm.vpc.share.mountTarget.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.vpc.share.mountTarget.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcShareMountTarget).GetVpc()).ToDataRes(types.Resource("ibm.vpc"))
 	},
 	"ibm.vpc.sshKey.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcSshKey).GetId()).ToDataRes(types.String)
@@ -1346,6 +1831,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.workspace.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ibm.power.workspace.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.power.workspace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.workspace.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetUpdatedBy()).ToDataRes(types.String)
+	},
 	"ibm.power.workspace.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
 	},
@@ -1355,11 +1849,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.workspace.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
 	},
+	"ibm.power.workspace.publicNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetPublicNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
 	"ibm.power.workspace.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetVolumes()).ToDataRes(types.Array(types.Resource("ibm.power.volume")))
 	},
 	"ibm.power.workspace.images": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetImages()).ToDataRes(types.Array(types.Resource("ibm.power.image")))
+	},
+	"ibm.power.workspace.networkSecurityGroupsState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetNetworkSecurityGroupsState()).ToDataRes(types.String)
+	},
+	"ibm.power.workspace.networkSecurityGroupsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetNetworkSecurityGroupsEnabled()).ToDataRes(types.Bool)
+	},
+	"ibm.power.workspace.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup")))
+	},
+	"ibm.power.workspace.defaultNetworkSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetDefaultNetworkSecurityGroup()).ToDataRes(types.Resource("ibm.power.networkSecurityGroup"))
+	},
+	"ibm.power.workspace.networkAddressGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetNetworkAddressGroups()).ToDataRes(types.Array(types.Resource("ibm.power.networkAddressGroup")))
 	},
 	"ibm.power.workspace.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetTags()).ToDataRes(types.Array(types.String))
@@ -1409,11 +1921,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ibm.power.instance.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"ibm.power.instance.image": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetImage()).ToDataRes(types.Resource("ibm.power.image"))
 	},
 	"ibm.power.instance.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
+	"ibm.power.instance.publicNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetPublicNetworks()).ToDataRes(types.Array(types.Resource("ibm.power.network")))
+	},
+	"ibm.power.instance.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup")))
 	},
 	"ibm.power.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetVolumes()).ToDataRes(types.Array(types.Resource("ibm.power.volume")))
@@ -1489,6 +2010,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.power.volume.accessTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerVolume).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.networkSecurityGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetName()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetDefault()).ToDataRes(types.Bool)
+	},
+	"ibm.power.networkSecurityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup.rule")))
+	},
+	"ibm.power.networkSecurityGroup.openIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetOpenIngressRules()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup.rule")))
+	},
+	"ibm.power.networkSecurityGroup.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetMembers()).ToDataRes(types.Array(types.Resource("ibm.power.networkSecurityGroup.member")))
+	},
+	"ibm.power.networkSecurityGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroup).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.networkSecurityGroup.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetAction()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.icmpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetIcmpType()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.tcpFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetTcpFlags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.networkSecurityGroup.rule.destinationPortMin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetDestinationPortMin()).ToDataRes(types.Int)
+	},
+	"ibm.power.networkSecurityGroup.rule.destinationPortMax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetDestinationPortMax()).ToDataRes(types.Int)
+	},
+	"ibm.power.networkSecurityGroup.rule.sourcePortMin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetSourcePortMin()).ToDataRes(types.Int)
+	},
+	"ibm.power.networkSecurityGroup.rule.sourcePortMax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetSourcePortMax()).ToDataRes(types.Int)
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetRemoteType()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetRemoteId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetRemoteCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteNetworkSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetRemoteNetworkSecurityGroup()).ToDataRes(types.Resource("ibm.power.networkSecurityGroup"))
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteNetworkAddressGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupRule).GetRemoteNetworkAddressGroup()).ToDataRes(types.Resource("ibm.power.networkAddressGroup"))
+	},
+	"ibm.power.networkSecurityGroup.member.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupMember).GetId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.member.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupMember).GetType()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.member.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupMember).GetTarget()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.member.macAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupMember).GetMacAddress()).ToDataRes(types.String)
+	},
+	"ibm.power.networkSecurityGroup.member.networkId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkSecurityGroupMember).GetNetworkId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkAddressGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkAddressGroup).GetId()).ToDataRes(types.String)
+	},
+	"ibm.power.networkAddressGroup.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkAddressGroup).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.power.networkAddressGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkAddressGroup).GetName()).ToDataRes(types.String)
+	},
+	"ibm.power.networkAddressGroup.cidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkAddressGroup).GetCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.networkAddressGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerNetworkAddressGroup).GetTags()).ToDataRes(types.Array(types.String))
 	},
 	"ibm.power.image.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerImage).GetId()).ToDataRes(types.String)
@@ -1673,6 +2290,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.kms.instance.keys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsInstance).GetKeys()).ToDataRes(types.Array(types.Resource("ibm.kms.key")))
 	},
+	"ibm.kms.instance.kmipAdapters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsInstance).GetKmipAdapters()).ToDataRes(types.Array(types.Resource("ibm.kms.kmipAdapter")))
+	},
 	"ibm.kms.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsInstance).GetTags()).ToDataRes(types.Array(types.String))
 	},
@@ -1738,6 +2358,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.kms.key.registrations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsKey).GetRegistrations()).ToDataRes(types.Array(types.Resource("ibm.kms.key.registration")))
+	},
+	"ibm.kms.kmipAdapter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetId()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetName()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetProfile()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipAdapter.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipAdapter.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.rootKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetRootKey()).ToDataRes(types.Resource("ibm.kms.key"))
+	},
+	"ibm.kms.kmipAdapter.clientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetClientCertificates()).ToDataRes(types.Array(types.Resource("ibm.kms.kmipClientCertificate")))
+	},
+	"ibm.kms.kmipClientCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetId()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetName()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipClientCertificate.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"ibm.kms.key.registration.resourceCrn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsKeyRegistration).GetResourceCrn()).ToDataRes(types.String)
@@ -1886,8 +2551,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.database.backupEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmDatabase).GetBackupEncryptionKey()).ToDataRes(types.Resource("ibm.kms.key"))
 	},
+	"ibm.database.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmDatabase).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"ibm.database.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmDatabase).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.database.cbrRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmDatabase).GetCbrRules()).ToDataRes(types.Array(types.Resource("ibm.cbr.rule")))
 	},
 	"ibm.database.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmDatabase).GetTags()).ToDataRes(types.Array(types.String))
@@ -2075,6 +2746,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.cis.zone.globalLoadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisZone).GetGlobalLoadBalancers()).ToDataRes(types.Array(types.Resource("ibm.cis.globalLoadBalancer")))
 	},
+	"ibm.cis.zone.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.cis.zone.hstsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetHstsEnabled()).ToDataRes(types.Bool)
+	},
+	"ibm.cis.zone.hstsMaxAge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetHstsMaxAge()).ToDataRes(types.Int)
+	},
+	"ibm.cis.zone.hstsIncludeSubdomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetHstsIncludeSubdomains()).ToDataRes(types.Bool)
+	},
+	"ibm.cis.zone.hstsPreload": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetHstsPreload()).ToDataRes(types.Bool)
+	},
+	"ibm.cis.zone.hstsNosniff": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetHstsNosniff()).ToDataRes(types.Bool)
+	},
+	"ibm.cis.zone.opportunisticEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetOpportunisticEncryption()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.automaticHttpsRewrites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetAutomaticHttpsRewrites()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.authenticatedOriginPulls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetAuthenticatedOriginPulls()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecStatus()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecKeyType()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecDigestType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDigestType()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecDigestAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDigestAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecFlags()).ToDataRes(types.Int)
+	},
+	"ibm.cis.zone.dnssecKeyTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecKeyTag()).ToDataRes(types.Int)
+	},
+	"ibm.cis.zone.dnssecDs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDs()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecPublicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecPublicKey()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetCertificates()).ToDataRes(types.Array(types.Resource("ibm.cis.certificate")))
+	},
+	"ibm.cis.zone.originPullCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetOriginPullCertificates()).ToDataRes(types.Array(types.Resource("ibm.cis.certificate")))
+	},
+	"ibm.cis.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetId()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetKind()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetType()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.packId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetPackId()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.hosts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetHosts()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.cis.certificate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetStatus()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetIssuer()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.signature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetSignature()).ToDataRes(types.String)
+	},
+	"ibm.cis.certificate.expiresOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetExpiresOn()).ToDataRes(types.Time)
+	},
+	"ibm.cis.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"ibm.cis.dnsRecord.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisDnsRecord).GetId()).ToDataRes(types.String)
 	},
@@ -2138,6 +2899,231 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.cis.globalLoadBalancer.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisGlobalLoadBalancer).GetModifiedAt()).ToDataRes(types.Time)
 	},
+	"ibm.secretsManager.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetId()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.guid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetGuid()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetName()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetState()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.eventNotificationsInstanceCrn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetEventNotificationsInstanceCrn()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.instance.notificationsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetNotificationsEnabled()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.instance.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetSecrets()).ToDataRes(types.Array(types.Resource("ibm.secretsManager.secret")))
+	},
+	"ibm.secretsManager.instance.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
+	},
+	"ibm.secretsManager.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.secretsManager.instance.accessTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerInstance).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.secretsManager.secret.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetId()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetName()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetType()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.secretGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetSecretGroupId()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetState()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.autoRotate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetAutoRotate()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.rotationInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetRotationInterval()).ToDataRes(types.Int)
+	},
+	"ibm.secretsManager.secret.rotationUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetRotationUnit()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.rotateKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetRotateKeys()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.nextRotationDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetNextRotationDate()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.lastRotationFailed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetLastRotationFailed()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.expirationDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetExpirationDate()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.issuerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetIssuerType()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetIssuer()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.commonName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetCommonName()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.altNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetAltNames()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.secretsManager.secret.validFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetValidFrom()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.intermediateIncluded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetIntermediateIncluded()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.privateKeyIncluded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetPrivateKeyIncluded()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.versionsTotal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetVersionsTotal()).ToDataRes(types.Int)
+	},
+	"ibm.secretsManager.secret.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetInstance()).ToDataRes(types.Resource("ibm.secretsManager.instance"))
+	},
+	"ibm.cbr.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetId()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.enforcementMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetEnforcementMode()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.apiTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetApiTypes()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.cbr.rule.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetResources()).ToDataRes(types.Array(types.Resource("ibm.cbr.rule.resource")))
+	},
+	"ibm.cbr.rule.contexts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetContexts()).ToDataRes(types.Array(types.Resource("ibm.cbr.rule.context")))
+	},
+	"ibm.cbr.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.cbr.rule.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRule).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"ibm.cbr.rule.resource.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetServiceName()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.resource.serviceInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetServiceInstance()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.resource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetRegion()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.resource.resourceGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetResourceGroupId()).ToDataRes(types.String)
+	},
+	"ibm.cbr.rule.resource.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ibm.cbr.rule.resource.operators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetOperators()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ibm.cbr.rule.resource.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleResource).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ibm.cbr.rule.context.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleContext).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ibm.cbr.rule.context.endpointTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleContext).GetEndpointTypes()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.cbr.rule.context.networkZoneIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleContext).GetNetworkZoneIds()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.cbr.rule.context.zones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrRuleContext).GetZones()).ToDataRes(types.Array(types.Resource("ibm.cbr.zone")))
+	},
+	"ibm.cbr.zone.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetId()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetName()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.addressCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetAddressCount()).ToDataRes(types.Int)
+	},
+	"ibm.cbr.zone.excludedCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetExcludedCount()).ToDataRes(types.Int)
+	},
+	"ibm.cbr.zone.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.cbr.zone.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"ibm.cbr.zone.addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetAddresses()).ToDataRes(types.Array(types.Resource("ibm.cbr.zone.address")))
+	},
+	"ibm.cbr.zone.excluded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZone).GetExcluded()).ToDataRes(types.Array(types.Resource("ibm.cbr.zone.address")))
+	},
+	"ibm.cbr.zone.address.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetType()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.address.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetValue()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.address.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetServiceName()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.address.serviceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetServiceType()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.address.serviceInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetServiceInstance()).ToDataRes(types.String)
+	},
+	"ibm.cbr.zone.address.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCbrZoneAddress).GetLocation()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -2156,6 +3142,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.accountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbm).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.accountOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).AccountOwner, ok = plugin.RawToTValue[*mqlIbmIamUser](v.Value, v.Error)
 		return
 	},
 	"ibm.iamAccountSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2242,6 +3244,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbm).VpcFlowLogCollectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.vpcShares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).VpcShares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpcVpnGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).VpcVpnGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpcIkePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).VpcIkePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpcIpsecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).VpcIpsecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.powerWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbm).PowerWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2280,6 +3298,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.cisInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbm).CisInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManagerInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).SecretsManagerInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbrRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).CbrRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbrZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbm).CbrZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.iam.accountSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2332,6 +3362,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.iam.accountSettings.publicAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmIamAccountSettings).PublicAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.accountSettings.externalIdentityInteraction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamAccountSettings).ExternalIdentityInteraction, ok = plugin.RawToTValue[*mqlIbmIamExternalIdentityInteraction](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.serviceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).ServiceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).Service, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.userAllowedAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).UserAllowedAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.serviceIdAllowedAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).ServiceIdAllowedAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.iam.externalIdentityInteraction.serviceAllowedAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmIamExternalIdentityInteraction).ServiceAllowedAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.resourceGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2432,6 +3494,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.resourceInstance.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmResourceInstance).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.resourceInstance.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmResourceInstance).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ibm.resourceInstance.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2962,12 +4028,28 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmVpcInstance).MetadataServiceResponseHopLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"ibm.vpc.instance.healthState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).HealthState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.privateIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).PrivateIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.vpc.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.instance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcInstance).Vpc, ok = plugin.RawToTValue[*mqlIbmVpc](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.instance.bootVolume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcInstance).BootVolume, ok = plugin.RawToTValue[*mqlIbmVpcVolume](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.instance.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3056,6 +4138,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.vpc.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.allowsInternetIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).AllowsInternetIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.securityGroup.openIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcSecurityGroup).OpenIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.securityGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3358,6 +4456,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmVpcLoadBalancer).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"ibm.vpc.loadBalancer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancer).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ibm.vpc.loadBalancer.isPrivatePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcLoadBalancer).IsPrivatePath, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -3404,6 +4506,298 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.vpc.loadBalancer.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcLoadBalancer).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.portMin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).PortMin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.portMax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).PortMax, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.acceptProxyProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).AcceptProxyProtocol, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.httpsRedirect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).HttpsRedirect, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.httpsRedirectStatusCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).HttpsRedirectStatusCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.clientAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).ClientAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).Certificate, ok = plugin.RawToTValue[*mqlIbmSecretsManagerSecret](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.clientCertificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).ClientCertificateAuthority, ok = plugin.RawToTValue[*mqlIbmSecretsManagerSecret](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.listener.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancerListener).LoadBalancer, ok = plugin.RawToTValue[*mqlIbmVpcLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.vpnGateway.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.healthState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).HealthState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.publicIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).PublicIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Vpc, ok = plugin.RawToTValue[*mqlIbmVpc](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Subnet, ok = plugin.RawToTValue[*mqlIbmVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGateway).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.adminStateUp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).AdminStateUp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.authenticationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).AuthenticationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.establishMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).EstablishMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.peerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).PeerAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.peerFqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).PeerFqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.deadPeerDetectionAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).DeadPeerDetectionAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.ikePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).IkePolicy, ok = plugin.RawToTValue[*mqlIbmVpcIkePolicy](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.ipsecPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).IpsecPolicy, ok = plugin.RawToTValue[*mqlIbmVpcIpsecPolicy](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.vpnGateway.connection.vpnGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcVpnGatewayConnection).VpnGateway, ok = plugin.RawToTValue[*mqlIbmVpcVpnGateway](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.ikePolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.authenticationAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).AuthenticationAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.encryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).EncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.dhGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).DhGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.ikeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).IkeVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.keyLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).KeyLifetime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.negotiationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).NegotiationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ikePolicy.connections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIkePolicy).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.authenticationAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).AuthenticationAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.encryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).EncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.pfsGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).PfsGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.keyLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).KeyLifetime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.encapsulationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).EncapsulationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.transformProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).TransformProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.ipsecPolicy.connections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcIpsecPolicy).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3480,6 +4874,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.vpc.volume.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcVolume).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.share.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.iops": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Iops, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.encryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Encryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.encryptionKeyService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).EncryptionKeyService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).EncryptionKey, ok = plugin.RawToTValue[*mqlIbmKmsKey](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.accessControlMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).AccessControlMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.allowedTransitEncryptionModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).AllowedTransitEncryptionModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.replicationRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).ReplicationRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTargets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).MountTargets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShare).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.vpc.share.mountTarget.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.accessControlMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).AccessControlMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.accessProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).AccessProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.transitEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).TransitEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.mountPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).MountPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.share.mountTarget.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcShareMountTarget).Vpc, ok = plugin.RawToTValue[*mqlIbmVpc](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.sshKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3622,6 +5140,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerWorkspace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ibm.power.workspace.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ibm.power.workspace.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
 		return
@@ -3634,12 +5164,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerWorkspace).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.power.workspace.publicNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).PublicNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.power.workspace.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.workspace.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.networkSecurityGroupsState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).NetworkSecurityGroupsState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.networkSecurityGroupsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).NetworkSecurityGroupsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.defaultNetworkSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).DefaultNetworkSecurityGroup, ok = plugin.RawToTValue[*mqlIbmPowerNetworkSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.networkAddressGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).NetworkAddressGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.workspace.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3710,12 +5264,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ibm.power.instance.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"ibm.power.instance.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).Image, ok = plugin.RawToTValue[*mqlIbmPowerImage](v.Value, v.Error)
 		return
 	},
 	"ibm.power.instance.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.publicNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).PublicNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.instance.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3824,6 +5390,150 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.power.volume.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerVolume).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.power.networkSecurityGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Default, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.openIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).OpenIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroup).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.icmpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).IcmpType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.tcpFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).TcpFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.destinationPortMin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).DestinationPortMin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.destinationPortMax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).DestinationPortMax, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.sourcePortMin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).SourcePortMin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.sourcePortMax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).SourcePortMax, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).RemoteType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).RemoteId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).RemoteCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteNetworkSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).RemoteNetworkSecurityGroup, ok = plugin.RawToTValue[*mqlIbmPowerNetworkSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.rule.remoteNetworkAddressGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupRule).RemoteNetworkAddressGroup, ok = plugin.RawToTValue[*mqlIbmPowerNetworkAddressGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.macAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).MacAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkSecurityGroup.member.networkId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkSecurityGroupMember).NetworkId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkAddressGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.power.networkAddressGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkAddressGroup.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkAddressGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkAddressGroup.cidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).Cidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.networkAddressGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerNetworkAddressGroup).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4082,6 +5792,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmKmsInstance).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.kms.instance.kmipAdapters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsInstance).KmipAdapters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.kms.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmKmsInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4172,6 +5886,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.kms.key.registrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmKmsKey).Registrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.kms.kmipAdapter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.rootKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).RootKey, ok = plugin.RawToTValue[*mqlIbmKmsKey](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.clientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).ClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"ibm.kms.key.registration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4394,8 +6176,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmDatabase).BackupEncryptionKey, ok = plugin.RawToTValue[*mqlIbmKmsKey](v.Value, v.Error)
 		return
 	},
+	"ibm.database.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmDatabase).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"ibm.database.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmDatabase).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.database.cbrRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmDatabase).CbrRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.database.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4662,6 +6452,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmCisZone).GlobalLoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.cis.zone.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.hstsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).HstsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.hstsMaxAge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).HstsMaxAge, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.hstsIncludeSubdomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).HstsIncludeSubdomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.hstsPreload": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).HstsPreload, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.hstsNosniff": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).HstsNosniff, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.opportunisticEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).OpportunisticEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.automaticHttpsRewrites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).AutomaticHttpsRewrites, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.authenticatedOriginPulls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).AuthenticatedOriginPulls, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDigestType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDigestType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDigestAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDigestAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecFlags, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecKeyTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecKeyTag, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.originPullCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).OriginPullCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cis.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.packId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).PackId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.signature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Signature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.expiresOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).ExpiresOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"ibm.cis.dnsRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmCisDnsRecord).__id, ok = v.Value.(string)
 		return
@@ -4754,6 +6668,334 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmCisGlobalLoadBalancer).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ibm.secretsManager.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.secretsManager.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.guid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Guid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.eventNotificationsInstanceCrn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).EventNotificationsInstanceCrn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.notificationsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).NotificationsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).ResourceGroup, ok = plugin.RawToTValue[*mqlIbmResourceGroup](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.instance.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerInstance).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.secretsManager.secret.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.secretGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).SecretGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.autoRotate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).AutoRotate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.rotationInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).RotationInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.rotationUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).RotationUnit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.rotateKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).RotateKeys, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.nextRotationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).NextRotationDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.lastRotationFailed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).LastRotationFailed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.expirationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).ExpirationDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.issuerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).IssuerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.commonName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).CommonName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.altNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).AltNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.validFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).ValidFrom, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.intermediateIncluded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).IntermediateIncluded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.privateKeyIncluded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).PrivateKeyIncluded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.versionsTotal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).VersionsTotal, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).Instance, ok = plugin.RawToTValue[*mqlIbmSecretsManagerInstance](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cbr.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.enforcementMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).EnforcementMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.apiTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).ApiTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.contexts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).Contexts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRule).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cbr.rule.resource.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.serviceInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).ServiceInstance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.resourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).ResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.operators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).Operators, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.resource.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleResource).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleContext).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cbr.rule.context.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleContext).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.context.endpointTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleContext).EndpointTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.context.networkZoneIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleContext).NetworkZoneIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.rule.context.zones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrRuleContext).Zones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cbr.zone.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.addressCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).AddressCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.excludedCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).ExcludedCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.excluded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZone).Excluded, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.cbr.zone.address.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.serviceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).ServiceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.serviceInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).ServiceInstance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cbr.zone.address.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCbrZoneAddress).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -4783,38 +7025,49 @@ type mqlIbm struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlIbmInternal it will be used here
-	AccountId            plugin.TValue[string]
-	IamAccountSettings   plugin.TValue[*mqlIbmIamAccountSettings]
-	ResourceGroups       plugin.TValue[[]any]
-	ResourceInstances    plugin.TValue[[]any]
-	IamAccessGroups      plugin.TValue[[]any]
-	IamPolicies          plugin.TValue[[]any]
-	IamServiceIds        plugin.TValue[[]any]
-	IamApiKeys           plugin.TValue[[]any]
-	IamTrustedProfiles   plugin.TValue[[]any]
-	IamUsers             plugin.TValue[[]any]
-	VpcRegions           plugin.TValue[[]any]
-	Vpcs                 plugin.TValue[[]any]
-	VpcSubnets           plugin.TValue[[]any]
-	VpcInstances         plugin.TValue[[]any]
-	VpcSecurityGroups    plugin.TValue[[]any]
-	VpcNetworkAcls       plugin.TValue[[]any]
-	VpcFloatingIps       plugin.TValue[[]any]
-	VpcPublicGateways    plugin.TValue[[]any]
-	VpcLoadBalancers     plugin.TValue[[]any]
-	VpcVolumes           plugin.TValue[[]any]
-	VpcSshKeys           plugin.TValue[[]any]
-	VpcFlowLogCollectors plugin.TValue[[]any]
-	PowerWorkspaces      plugin.TValue[[]any]
-	CosBuckets           plugin.TValue[[]any]
-	KmsInstances         plugin.TValue[[]any]
-	KmsKeys              plugin.TValue[[]any]
-	AtrackerTargets      plugin.TValue[[]any]
-	AtrackerRoutes       plugin.TValue[[]any]
-	AtrackerSettings     plugin.TValue[*mqlIbmAtrackerSettings]
-	Databases            plugin.TValue[[]any]
-	KubernetesClusters   plugin.TValue[[]any]
-	CisInstances         plugin.TValue[[]any]
+	AccountId               plugin.TValue[string]
+	AccountName             plugin.TValue[string]
+	AccountType             plugin.TValue[string]
+	AccountStatus           plugin.TValue[string]
+	AccountOwner            plugin.TValue[*mqlIbmIamUser]
+	IamAccountSettings      plugin.TValue[*mqlIbmIamAccountSettings]
+	ResourceGroups          plugin.TValue[[]any]
+	ResourceInstances       plugin.TValue[[]any]
+	IamAccessGroups         plugin.TValue[[]any]
+	IamPolicies             plugin.TValue[[]any]
+	IamServiceIds           plugin.TValue[[]any]
+	IamApiKeys              plugin.TValue[[]any]
+	IamTrustedProfiles      plugin.TValue[[]any]
+	IamUsers                plugin.TValue[[]any]
+	VpcRegions              plugin.TValue[[]any]
+	Vpcs                    plugin.TValue[[]any]
+	VpcSubnets              plugin.TValue[[]any]
+	VpcInstances            plugin.TValue[[]any]
+	VpcSecurityGroups       plugin.TValue[[]any]
+	VpcNetworkAcls          plugin.TValue[[]any]
+	VpcFloatingIps          plugin.TValue[[]any]
+	VpcPublicGateways       plugin.TValue[[]any]
+	VpcLoadBalancers        plugin.TValue[[]any]
+	VpcVolumes              plugin.TValue[[]any]
+	VpcSshKeys              plugin.TValue[[]any]
+	VpcFlowLogCollectors    plugin.TValue[[]any]
+	VpcShares               plugin.TValue[[]any]
+	VpcVpnGateways          plugin.TValue[[]any]
+	VpcIkePolicies          plugin.TValue[[]any]
+	VpcIpsecPolicies        plugin.TValue[[]any]
+	PowerWorkspaces         plugin.TValue[[]any]
+	CosBuckets              plugin.TValue[[]any]
+	KmsInstances            plugin.TValue[[]any]
+	KmsKeys                 plugin.TValue[[]any]
+	AtrackerTargets         plugin.TValue[[]any]
+	AtrackerRoutes          plugin.TValue[[]any]
+	AtrackerSettings        plugin.TValue[*mqlIbmAtrackerSettings]
+	Databases               plugin.TValue[[]any]
+	KubernetesClusters      plugin.TValue[[]any]
+	CisInstances            plugin.TValue[[]any]
+	SecretsManagerInstances plugin.TValue[[]any]
+	CbrRules                plugin.TValue[[]any]
+	CbrZones                plugin.TValue[[]any]
 }
 
 // createIbm creates a new instance of this resource
@@ -4856,6 +7109,40 @@ func (c *mqlIbm) MqlID() string {
 
 func (c *mqlIbm) GetAccountId() *plugin.TValue[string] {
 	return &c.AccountId
+}
+
+func (c *mqlIbm) GetAccountName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountName, func() (string, error) {
+		return c.accountName()
+	})
+}
+
+func (c *mqlIbm) GetAccountType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountType, func() (string, error) {
+		return c.accountType()
+	})
+}
+
+func (c *mqlIbm) GetAccountStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountStatus, func() (string, error) {
+		return c.accountStatus()
+	})
+}
+
+func (c *mqlIbm) GetAccountOwner() *plugin.TValue[*mqlIbmIamUser] {
+	return plugin.GetOrCompute[*mqlIbmIamUser](&c.AccountOwner, func() (*mqlIbmIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "accountOwner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmIamUser), nil
+			}
+		}
+
+		return c.accountOwner()
+	})
 }
 
 func (c *mqlIbm) GetIamAccountSettings() *plugin.TValue[*mqlIbmIamAccountSettings] {
@@ -5194,6 +7481,70 @@ func (c *mqlIbm) GetVpcFlowLogCollectors() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbm) GetVpcShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcShares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "vpcShares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcShares()
+	})
+}
+
+func (c *mqlIbm) GetVpcVpnGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcVpnGateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "vpcVpnGateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcVpnGateways()
+	})
+}
+
+func (c *mqlIbm) GetVpcIkePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcIkePolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "vpcIkePolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcIkePolicies()
+	})
+}
+
+func (c *mqlIbm) GetVpcIpsecPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcIpsecPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "vpcIpsecPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcIpsecPolicies()
+	})
+}
+
 func (c *mqlIbm) GetPowerWorkspaces() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.PowerWorkspaces, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5354,6 +7705,54 @@ func (c *mqlIbm) GetCisInstances() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbm) GetSecretsManagerInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretsManagerInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "secretsManagerInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secretsManagerInstances()
+	})
+}
+
+func (c *mqlIbm) GetCbrRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CbrRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "cbrRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cbrRules()
+	})
+}
+
+func (c *mqlIbm) GetCbrZones() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CbrZones, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm", c.__id, "cbrZones")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cbrZones()
+	})
+}
+
 // mqlIbmIamAccountSettings for the ibm.iam.accountSettings resource
 type mqlIbmIamAccountSettings struct {
 	MqlRuntime *plugin.Runtime
@@ -5371,6 +7770,7 @@ type mqlIbmIamAccountSettings struct {
 	SystemRefreshTokenExpirationInSeconds plugin.TValue[int64]
 	UserMfa                               plugin.TValue[map[string]any]
 	PublicAccessEnabled                   plugin.TValue[bool]
+	ExternalIdentityInteraction           plugin.TValue[*mqlIbmIamExternalIdentityInteraction]
 }
 
 // createIbmIamAccountSettings creates a new instance of this resource
@@ -5453,6 +7853,91 @@ func (c *mqlIbmIamAccountSettings) GetPublicAccessEnabled() *plugin.TValue[bool]
 	return plugin.GetOrCompute[bool](&c.PublicAccessEnabled, func() (bool, error) {
 		return c.publicAccessEnabled()
 	})
+}
+
+func (c *mqlIbmIamAccountSettings) GetExternalIdentityInteraction() *plugin.TValue[*mqlIbmIamExternalIdentityInteraction] {
+	return plugin.GetOrCompute[*mqlIbmIamExternalIdentityInteraction](&c.ExternalIdentityInteraction, func() (*mqlIbmIamExternalIdentityInteraction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.iam.accountSettings", c.__id, "externalIdentityInteraction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmIamExternalIdentityInteraction), nil
+			}
+		}
+
+		return c.externalIdentityInteraction()
+	})
+}
+
+// mqlIbmIamExternalIdentityInteraction for the ibm.iam.externalIdentityInteraction resource
+type mqlIbmIamExternalIdentityInteraction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmIamExternalIdentityInteractionInternal it will be used here
+	User                     plugin.TValue[string]
+	ServiceId                plugin.TValue[string]
+	Service                  plugin.TValue[string]
+	UserAllowedAccounts      plugin.TValue[[]any]
+	ServiceIdAllowedAccounts plugin.TValue[[]any]
+	ServiceAllowedAccounts   plugin.TValue[[]any]
+}
+
+// createIbmIamExternalIdentityInteraction creates a new instance of this resource
+func createIbmIamExternalIdentityInteraction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmIamExternalIdentityInteraction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.iam.externalIdentityInteraction", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) MqlName() string {
+	return "ibm.iam.externalIdentityInteraction"
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetServiceId() *plugin.TValue[string] {
+	return &c.ServiceId
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetService() *plugin.TValue[string] {
+	return &c.Service
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetUserAllowedAccounts() *plugin.TValue[[]any] {
+	return &c.UserAllowedAccounts
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetServiceIdAllowedAccounts() *plugin.TValue[[]any] {
+	return &c.ServiceIdAllowedAccounts
+}
+
+func (c *mqlIbmIamExternalIdentityInteraction) GetServiceAllowedAccounts() *plugin.TValue[[]any] {
+	return &c.ServiceAllowedAccounts
 }
 
 // mqlIbmResourceGroup for the ibm.resourceGroup resource
@@ -5562,6 +8047,7 @@ type mqlIbmResourceInstance struct {
 	CreatedAt      plugin.TValue[*time.Time]
 	UpdatedAt      plugin.TValue[*time.Time]
 	CreatedBy      plugin.TValue[string]
+	UpdatedBy      plugin.TValue[string]
 	ResourceGroup  plugin.TValue[*mqlIbmResourceGroup]
 	Tags           plugin.TValue[[]any]
 	AccessTags     plugin.TValue[[]any]
@@ -5653,6 +8139,10 @@ func (c *mqlIbmResourceInstance) GetUpdatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlIbmResourceInstance) GetCreatedBy() *plugin.TValue[string] {
 	return &c.CreatedBy
+}
+
+func (c *mqlIbmResourceInstance) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
 }
 
 func (c *mqlIbmResourceInstance) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
@@ -6820,8 +9310,12 @@ type mqlIbmVpcInstance struct {
 	MetadataServiceEnabled          plugin.TValue[bool]
 	MetadataServiceProtocol         plugin.TValue[string]
 	MetadataServiceResponseHopLimit plugin.TValue[int64]
+	HealthState                     plugin.TValue[string]
+	PrivateIpAddresses              plugin.TValue[[]any]
 	CreatedAt                       plugin.TValue[*time.Time]
 	Vpc                             plugin.TValue[*mqlIbmVpc]
+	Subnets                         plugin.TValue[[]any]
+	BootVolume                      plugin.TValue[*mqlIbmVpcVolume]
 	ResourceGroup                   plugin.TValue[*mqlIbmResourceGroup]
 	Volumes                         plugin.TValue[[]any]
 	SecurityGroups                  plugin.TValue[[]any]
@@ -6932,6 +9426,14 @@ func (c *mqlIbmVpcInstance) GetMetadataServiceResponseHopLimit() *plugin.TValue[
 	return &c.MetadataServiceResponseHopLimit
 }
 
+func (c *mqlIbmVpcInstance) GetHealthState() *plugin.TValue[string] {
+	return &c.HealthState
+}
+
+func (c *mqlIbmVpcInstance) GetPrivateIpAddresses() *plugin.TValue[[]any] {
+	return &c.PrivateIpAddresses
+}
+
 func (c *mqlIbmVpcInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -6949,6 +9451,38 @@ func (c *mqlIbmVpcInstance) GetVpc() *plugin.TValue[*mqlIbmVpc] {
 		}
 
 		return c.vpc()
+	})
+}
+
+func (c *mqlIbmVpcInstance) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.instance", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlIbmVpcInstance) GetBootVolume() *plugin.TValue[*mqlIbmVpcVolume] {
+	return plugin.GetOrCompute[*mqlIbmVpcVolume](&c.BootVolume, func() (*mqlIbmVpcVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.instance", c.__id, "bootVolume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcVolume), nil
+			}
+		}
+
+		return c.bootVolume()
 	})
 }
 
@@ -7108,17 +9642,21 @@ type mqlIbmVpcSecurityGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmVpcSecurityGroupInternal
-	Id            plugin.TValue[string]
-	Crn           plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Region        plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	TargetCount   plugin.TValue[int64]
-	Vpc           plugin.TValue[*mqlIbmVpc]
-	ResourceGroup plugin.TValue[*mqlIbmResourceGroup]
-	Rules         plugin.TValue[[]any]
-	Tags          plugin.TValue[[]any]
-	AccessTags    plugin.TValue[[]any]
+	Id                    plugin.TValue[string]
+	Crn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Region                plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	TargetCount           plugin.TValue[int64]
+	Vpc                   plugin.TValue[*mqlIbmVpc]
+	ResourceGroup         plugin.TValue[*mqlIbmResourceGroup]
+	Rules                 plugin.TValue[[]any]
+	Instances             plugin.TValue[[]any]
+	LoadBalancers         plugin.TValue[[]any]
+	AllowsInternetIngress plugin.TValue[bool]
+	OpenIngressRules      plugin.TValue[[]any]
+	Tags                  plugin.TValue[[]any]
+	AccessTags            plugin.TValue[[]any]
 }
 
 // createIbmVpcSecurityGroup creates a new instance of this resource
@@ -7227,6 +9765,60 @@ func (c *mqlIbmVpcSecurityGroup) GetRules() *plugin.TValue[[]any] {
 		}
 
 		return c.rules()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetAllowsInternetIngress() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsInternetIngress, func() (bool, error) {
+		return c.allowsInternetIngress()
+	})
+}
+
+func (c *mqlIbmVpcSecurityGroup) GetOpenIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OpenIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.securityGroup", c.__id, "openIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.openIngressRules()
 	})
 }
 
@@ -7861,6 +10453,7 @@ type mqlIbmVpcLoadBalancer struct {
 	Region                plugin.TValue[string]
 	Hostname              plugin.TValue[string]
 	IsPublic              plugin.TValue[bool]
+	PublicNetworkAccess   plugin.TValue[bool]
 	IsPrivatePath         plugin.TValue[bool]
 	Profile               plugin.TValue[string]
 	OperatingStatus       plugin.TValue[string]
@@ -7873,6 +10466,7 @@ type mqlIbmVpcLoadBalancer struct {
 	ResourceGroup         plugin.TValue[*mqlIbmResourceGroup]
 	Tags                  plugin.TValue[[]any]
 	AccessTags            plugin.TValue[[]any]
+	Listeners             plugin.TValue[[]any]
 }
 
 // createIbmVpcLoadBalancer creates a new instance of this resource
@@ -7929,6 +10523,10 @@ func (c *mqlIbmVpcLoadBalancer) GetHostname() *plugin.TValue[string] {
 
 func (c *mqlIbmVpcLoadBalancer) GetIsPublic() *plugin.TValue[bool] {
 	return &c.IsPublic
+}
+
+func (c *mqlIbmVpcLoadBalancer) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.PublicNetworkAccess
 }
 
 func (c *mqlIbmVpcLoadBalancer) GetIsPrivatePath() *plugin.TValue[bool] {
@@ -8016,6 +10614,724 @@ func (c *mqlIbmVpcLoadBalancer) GetTags() *plugin.TValue[[]any] {
 func (c *mqlIbmVpcLoadBalancer) GetAccessTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
 		return c.accessTags()
+	})
+}
+
+func (c *mqlIbmVpcLoadBalancer) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.loadBalancer", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
+	})
+}
+
+// mqlIbmVpcLoadBalancerListener for the ibm.vpc.loadBalancer.listener resource
+type mqlIbmVpcLoadBalancerListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcLoadBalancerListenerInternal
+	Id                         plugin.TValue[string]
+	Protocol                   plugin.TValue[string]
+	Port                       plugin.TValue[int64]
+	PortMin                    plugin.TValue[int64]
+	PortMax                    plugin.TValue[int64]
+	AcceptProxyProtocol        plugin.TValue[bool]
+	HttpsRedirect              plugin.TValue[bool]
+	HttpsRedirectStatusCode    plugin.TValue[int64]
+	ClientAuthentication       plugin.TValue[bool]
+	ProvisioningStatus         plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	Certificate                plugin.TValue[*mqlIbmSecretsManagerSecret]
+	ClientCertificateAuthority plugin.TValue[*mqlIbmSecretsManagerSecret]
+	LoadBalancer               plugin.TValue[*mqlIbmVpcLoadBalancer]
+}
+
+// createIbmVpcLoadBalancerListener creates a new instance of this resource
+func createIbmVpcLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcLoadBalancerListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.loadBalancer.listener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) MqlName() string {
+	return "ibm.vpc.loadBalancer.listener"
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetPortMin() *plugin.TValue[int64] {
+	return &c.PortMin
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetPortMax() *plugin.TValue[int64] {
+	return &c.PortMax
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetAcceptProxyProtocol() *plugin.TValue[bool] {
+	return &c.AcceptProxyProtocol
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetHttpsRedirect() *plugin.TValue[bool] {
+	return &c.HttpsRedirect
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetHttpsRedirectStatusCode() *plugin.TValue[int64] {
+	return &c.HttpsRedirectStatusCode
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetClientAuthentication() *plugin.TValue[bool] {
+	return &c.ClientAuthentication
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetCertificate() *plugin.TValue[*mqlIbmSecretsManagerSecret] {
+	return plugin.GetOrCompute[*mqlIbmSecretsManagerSecret](&c.Certificate, func() (*mqlIbmSecretsManagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.loadBalancer.listener", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmSecretsManagerSecret), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetClientCertificateAuthority() *plugin.TValue[*mqlIbmSecretsManagerSecret] {
+	return plugin.GetOrCompute[*mqlIbmSecretsManagerSecret](&c.ClientCertificateAuthority, func() (*mqlIbmSecretsManagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.loadBalancer.listener", c.__id, "clientCertificateAuthority")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmSecretsManagerSecret), nil
+			}
+		}
+
+		return c.clientCertificateAuthority()
+	})
+}
+
+func (c *mqlIbmVpcLoadBalancerListener) GetLoadBalancer() *plugin.TValue[*mqlIbmVpcLoadBalancer] {
+	return plugin.GetOrCompute[*mqlIbmVpcLoadBalancer](&c.LoadBalancer, func() (*mqlIbmVpcLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.loadBalancer.listener", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
+	})
+}
+
+// mqlIbmVpcVpnGateway for the ibm.vpc.vpnGateway resource
+type mqlIbmVpcVpnGateway struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcVpnGatewayInternal
+	Id             plugin.TValue[string]
+	Crn            plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Region         plugin.TValue[string]
+	Mode           plugin.TValue[string]
+	HealthState    plugin.TValue[string]
+	LifecycleState plugin.TValue[string]
+	PublicIps      plugin.TValue[[]any]
+	CreatedAt      plugin.TValue[*time.Time]
+	Vpc            plugin.TValue[*mqlIbmVpc]
+	Subnet         plugin.TValue[*mqlIbmVpcSubnet]
+	ResourceGroup  plugin.TValue[*mqlIbmResourceGroup]
+	Connections    plugin.TValue[[]any]
+	Tags           plugin.TValue[[]any]
+	AccessTags     plugin.TValue[[]any]
+}
+
+// createIbmVpcVpnGateway creates a new instance of this resource
+func createIbmVpcVpnGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcVpnGateway{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.vpnGateway", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcVpnGateway) MqlName() string {
+	return "ibm.vpc.vpnGateway"
+}
+
+func (c *mqlIbmVpcVpnGateway) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcVpnGateway) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcVpnGateway) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmVpcVpnGateway) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcVpnGateway) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmVpcVpnGateway) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlIbmVpcVpnGateway) GetHealthState() *plugin.TValue[string] {
+	return &c.HealthState
+}
+
+func (c *mqlIbmVpcVpnGateway) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlIbmVpcVpnGateway) GetPublicIps() *plugin.TValue[[]any] {
+	return &c.PublicIps
+}
+
+func (c *mqlIbmVpcVpnGateway) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcVpnGateway) GetVpc() *plugin.TValue[*mqlIbmVpc] {
+	return plugin.GetOrCompute[*mqlIbmVpc](&c.Vpc, func() (*mqlIbmVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlIbmVpcVpnGateway) GetSubnet() *plugin.TValue[*mqlIbmVpcSubnet] {
+	return plugin.GetOrCompute[*mqlIbmVpcSubnet](&c.Subnet, func() (*mqlIbmVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlIbmVpcVpnGateway) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
+	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmVpcVpnGateway) GetConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway", c.__id, "connections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connections()
+	})
+}
+
+func (c *mqlIbmVpcVpnGateway) GetTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlIbmVpcVpnGateway) GetAccessTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
+		return c.accessTags()
+	})
+}
+
+// mqlIbmVpcVpnGatewayConnection for the ibm.vpc.vpnGateway.connection resource
+type mqlIbmVpcVpnGatewayConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcVpnGatewayConnectionInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Mode                    plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	AdminStateUp            plugin.TValue[bool]
+	AuthenticationMode      plugin.TValue[string]
+	EstablishMode           plugin.TValue[string]
+	PeerAddress             plugin.TValue[string]
+	PeerFqdn                plugin.TValue[string]
+	DeadPeerDetectionAction plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	IkePolicy               plugin.TValue[*mqlIbmVpcIkePolicy]
+	IpsecPolicy             plugin.TValue[*mqlIbmVpcIpsecPolicy]
+	VpnGateway              plugin.TValue[*mqlIbmVpcVpnGateway]
+}
+
+// createIbmVpcVpnGatewayConnection creates a new instance of this resource
+func createIbmVpcVpnGatewayConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcVpnGatewayConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.vpnGateway.connection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) MqlName() string {
+	return "ibm.vpc.vpnGateway.connection"
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetAdminStateUp() *plugin.TValue[bool] {
+	return &c.AdminStateUp
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetAuthenticationMode() *plugin.TValue[string] {
+	return &c.AuthenticationMode
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetEstablishMode() *plugin.TValue[string] {
+	return &c.EstablishMode
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetPeerAddress() *plugin.TValue[string] {
+	return &c.PeerAddress
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetPeerFqdn() *plugin.TValue[string] {
+	return &c.PeerFqdn
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetDeadPeerDetectionAction() *plugin.TValue[string] {
+	return &c.DeadPeerDetectionAction
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetIkePolicy() *plugin.TValue[*mqlIbmVpcIkePolicy] {
+	return plugin.GetOrCompute[*mqlIbmVpcIkePolicy](&c.IkePolicy, func() (*mqlIbmVpcIkePolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway.connection", c.__id, "ikePolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcIkePolicy), nil
+			}
+		}
+
+		return c.ikePolicy()
+	})
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetIpsecPolicy() *plugin.TValue[*mqlIbmVpcIpsecPolicy] {
+	return plugin.GetOrCompute[*mqlIbmVpcIpsecPolicy](&c.IpsecPolicy, func() (*mqlIbmVpcIpsecPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway.connection", c.__id, "ipsecPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcIpsecPolicy), nil
+			}
+		}
+
+		return c.ipsecPolicy()
+	})
+}
+
+func (c *mqlIbmVpcVpnGatewayConnection) GetVpnGateway() *plugin.TValue[*mqlIbmVpcVpnGateway] {
+	return plugin.GetOrCompute[*mqlIbmVpcVpnGateway](&c.VpnGateway, func() (*mqlIbmVpcVpnGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.vpnGateway.connection", c.__id, "vpnGateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpcVpnGateway), nil
+			}
+		}
+
+		return c.vpnGateway()
+	})
+}
+
+// mqlIbmVpcIkePolicy for the ibm.vpc.ikePolicy resource
+type mqlIbmVpcIkePolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcIkePolicyInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	AuthenticationAlgorithms plugin.TValue[[]any]
+	EncryptionAlgorithms     plugin.TValue[[]any]
+	DhGroups                 plugin.TValue[[]any]
+	IkeVersion               plugin.TValue[int64]
+	KeyLifetime              plugin.TValue[int64]
+	NegotiationMode          plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	ResourceGroup            plugin.TValue[*mqlIbmResourceGroup]
+	Connections              plugin.TValue[[]any]
+}
+
+// createIbmVpcIkePolicy creates a new instance of this resource
+func createIbmVpcIkePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcIkePolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.ikePolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcIkePolicy) MqlName() string {
+	return "ibm.vpc.ikePolicy"
+}
+
+func (c *mqlIbmVpcIkePolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcIkePolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcIkePolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcIkePolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmVpcIkePolicy) GetAuthenticationAlgorithms() *plugin.TValue[[]any] {
+	return &c.AuthenticationAlgorithms
+}
+
+func (c *mqlIbmVpcIkePolicy) GetEncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.EncryptionAlgorithms
+}
+
+func (c *mqlIbmVpcIkePolicy) GetDhGroups() *plugin.TValue[[]any] {
+	return &c.DhGroups
+}
+
+func (c *mqlIbmVpcIkePolicy) GetIkeVersion() *plugin.TValue[int64] {
+	return &c.IkeVersion
+}
+
+func (c *mqlIbmVpcIkePolicy) GetKeyLifetime() *plugin.TValue[int64] {
+	return &c.KeyLifetime
+}
+
+func (c *mqlIbmVpcIkePolicy) GetNegotiationMode() *plugin.TValue[string] {
+	return &c.NegotiationMode
+}
+
+func (c *mqlIbmVpcIkePolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcIkePolicy) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
+	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.ikePolicy", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmVpcIkePolicy) GetConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.ikePolicy", c.__id, "connections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connections()
+	})
+}
+
+// mqlIbmVpcIpsecPolicy for the ibm.vpc.ipsecPolicy resource
+type mqlIbmVpcIpsecPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcIpsecPolicyInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	AuthenticationAlgorithms plugin.TValue[[]any]
+	EncryptionAlgorithms     plugin.TValue[[]any]
+	PfsGroups                plugin.TValue[[]any]
+	KeyLifetime              plugin.TValue[int64]
+	EncapsulationMode        plugin.TValue[string]
+	TransformProtocol        plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	ResourceGroup            plugin.TValue[*mqlIbmResourceGroup]
+	Connections              plugin.TValue[[]any]
+}
+
+// createIbmVpcIpsecPolicy creates a new instance of this resource
+func createIbmVpcIpsecPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcIpsecPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.ipsecPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcIpsecPolicy) MqlName() string {
+	return "ibm.vpc.ipsecPolicy"
+}
+
+func (c *mqlIbmVpcIpsecPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetAuthenticationAlgorithms() *plugin.TValue[[]any] {
+	return &c.AuthenticationAlgorithms
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetEncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.EncryptionAlgorithms
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetPfsGroups() *plugin.TValue[[]any] {
+	return &c.PfsGroups
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetKeyLifetime() *plugin.TValue[int64] {
+	return &c.KeyLifetime
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetEncapsulationMode() *plugin.TValue[string] {
+	return &c.EncapsulationMode
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetTransformProtocol() *plugin.TValue[string] {
+	return &c.TransformProtocol
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
+	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.ipsecPolicy", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmVpcIpsecPolicy) GetConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.ipsecPolicy", c.__id, "connections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connections()
 	})
 }
 
@@ -8185,6 +11501,281 @@ func (c *mqlIbmVpcVolume) GetTags() *plugin.TValue[[]any] {
 func (c *mqlIbmVpcVolume) GetAccessTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
 		return c.accessTags()
+	})
+}
+
+// mqlIbmVpcShare for the ibm.vpc.share resource
+type mqlIbmVpcShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcShareInternal
+	Id                            plugin.TValue[string]
+	Crn                           plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	Zone                          plugin.TValue[string]
+	Profile                       plugin.TValue[string]
+	Size                          plugin.TValue[int64]
+	Iops                          plugin.TValue[int64]
+	Encryption                    plugin.TValue[string]
+	EncryptionKeyService          plugin.TValue[string]
+	EncryptionKey                 plugin.TValue[*mqlIbmKmsKey]
+	AccessControlMode             plugin.TValue[string]
+	AllowedTransitEncryptionModes plugin.TValue[[]any]
+	LifecycleState                plugin.TValue[string]
+	ReplicationRole               plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	ResourceGroup                 plugin.TValue[*mqlIbmResourceGroup]
+	MountTargets                  plugin.TValue[[]any]
+	Tags                          plugin.TValue[[]any]
+	AccessTags                    plugin.TValue[[]any]
+}
+
+// createIbmVpcShare creates a new instance of this resource
+func createIbmVpcShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.share", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcShare) MqlName() string {
+	return "ibm.vpc.share"
+}
+
+func (c *mqlIbmVpcShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcShare) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcShare) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmVpcShare) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcShare) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmVpcShare) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlIbmVpcShare) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlIbmVpcShare) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlIbmVpcShare) GetIops() *plugin.TValue[int64] {
+	return &c.Iops
+}
+
+func (c *mqlIbmVpcShare) GetEncryption() *plugin.TValue[string] {
+	return &c.Encryption
+}
+
+func (c *mqlIbmVpcShare) GetEncryptionKeyService() *plugin.TValue[string] {
+	return &c.EncryptionKeyService
+}
+
+func (c *mqlIbmVpcShare) GetEncryptionKey() *plugin.TValue[*mqlIbmKmsKey] {
+	return plugin.GetOrCompute[*mqlIbmKmsKey](&c.EncryptionKey, func() (*mqlIbmKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.share", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmKmsKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlIbmVpcShare) GetAccessControlMode() *plugin.TValue[string] {
+	return &c.AccessControlMode
+}
+
+func (c *mqlIbmVpcShare) GetAllowedTransitEncryptionModes() *plugin.TValue[[]any] {
+	return &c.AllowedTransitEncryptionModes
+}
+
+func (c *mqlIbmVpcShare) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlIbmVpcShare) GetReplicationRole() *plugin.TValue[string] {
+	return &c.ReplicationRole
+}
+
+func (c *mqlIbmVpcShare) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcShare) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
+	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.share", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmVpcShare) GetMountTargets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MountTargets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.share", c.__id, "mountTargets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mountTargets()
+	})
+}
+
+func (c *mqlIbmVpcShare) GetTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlIbmVpcShare) GetAccessTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
+		return c.accessTags()
+	})
+}
+
+// mqlIbmVpcShareMountTarget for the ibm.vpc.share.mountTarget resource
+type mqlIbmVpcShareMountTarget struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmVpcShareMountTargetInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	AccessControlMode plugin.TValue[string]
+	AccessProtocol    plugin.TValue[string]
+	TransitEncryption plugin.TValue[string]
+	LifecycleState    plugin.TValue[string]
+	MountPath         plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	Vpc               plugin.TValue[*mqlIbmVpc]
+}
+
+// createIbmVpcShareMountTarget creates a new instance of this resource
+func createIbmVpcShareMountTarget(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmVpcShareMountTarget{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.vpc.share.mountTarget", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmVpcShareMountTarget) MqlName() string {
+	return "ibm.vpc.share.mountTarget"
+}
+
+func (c *mqlIbmVpcShareMountTarget) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetAccessControlMode() *plugin.TValue[string] {
+	return &c.AccessControlMode
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetAccessProtocol() *plugin.TValue[string] {
+	return &c.AccessProtocol
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetTransitEncryption() *plugin.TValue[string] {
+	return &c.TransitEncryption
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetMountPath() *plugin.TValue[string] {
+	return &c.MountPath
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmVpcShareMountTarget) GetVpc() *plugin.TValue[*mqlIbmVpc] {
+	return plugin.GetOrCompute[*mqlIbmVpc](&c.Vpc, func() (*mqlIbmVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.vpc.share.mountTarget", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmVpc), nil
+			}
+		}
+
+		return c.vpc()
 	})
 }
 
@@ -8445,19 +12036,28 @@ type mqlIbmPowerWorkspace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmPowerWorkspaceInternal
-	Id            plugin.TValue[string]
-	Crn           plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Zone          plugin.TValue[string]
-	State         plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	ResourceGroup plugin.TValue[*mqlIbmResourceGroup]
-	Instances     plugin.TValue[[]any]
-	Networks      plugin.TValue[[]any]
-	Volumes       plugin.TValue[[]any]
-	Images        plugin.TValue[[]any]
-	Tags          plugin.TValue[[]any]
-	AccessTags    plugin.TValue[[]any]
+	Id                           plugin.TValue[string]
+	Crn                          plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	Zone                         plugin.TValue[string]
+	State                        plugin.TValue[string]
+	CreatedAt                    plugin.TValue[*time.Time]
+	CreatedBy                    plugin.TValue[string]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	UpdatedBy                    plugin.TValue[string]
+	ResourceGroup                plugin.TValue[*mqlIbmResourceGroup]
+	Instances                    plugin.TValue[[]any]
+	Networks                     plugin.TValue[[]any]
+	PublicNetworks               plugin.TValue[[]any]
+	Volumes                      plugin.TValue[[]any]
+	Images                       plugin.TValue[[]any]
+	NetworkSecurityGroupsState   plugin.TValue[string]
+	NetworkSecurityGroupsEnabled plugin.TValue[bool]
+	NetworkSecurityGroups        plugin.TValue[[]any]
+	DefaultNetworkSecurityGroup  plugin.TValue[*mqlIbmPowerNetworkSecurityGroup]
+	NetworkAddressGroups         plugin.TValue[[]any]
+	Tags                         plugin.TValue[[]any]
+	AccessTags                   plugin.TValue[[]any]
 }
 
 // createIbmPowerWorkspace creates a new instance of this resource
@@ -8521,6 +12121,18 @@ func (c *mqlIbmPowerWorkspace) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
+func (c *mqlIbmPowerWorkspace) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmPowerWorkspace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmPowerWorkspace) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
 func (c *mqlIbmPowerWorkspace) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
 	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
 		if c.MqlRuntime.HasRecording {
@@ -8569,6 +12181,22 @@ func (c *mqlIbmPowerWorkspace) GetNetworks() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbmPowerWorkspace) GetPublicNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "publicNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publicNetworks()
+	})
+}
+
 func (c *mqlIbmPowerWorkspace) GetVolumes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -8601,6 +12229,66 @@ func (c *mqlIbmPowerWorkspace) GetImages() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbmPowerWorkspace) GetNetworkSecurityGroupsState() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetworkSecurityGroupsState, func() (string, error) {
+		return c.networkSecurityGroupsState()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetNetworkSecurityGroupsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.NetworkSecurityGroupsEnabled, func() (bool, error) {
+		return c.networkSecurityGroupsEnabled()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetDefaultNetworkSecurityGroup() *plugin.TValue[*mqlIbmPowerNetworkSecurityGroup] {
+	return plugin.GetOrCompute[*mqlIbmPowerNetworkSecurityGroup](&c.DefaultNetworkSecurityGroup, func() (*mqlIbmPowerNetworkSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "defaultNetworkSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmPowerNetworkSecurityGroup), nil
+			}
+		}
+
+		return c.defaultNetworkSecurityGroup()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetNetworkAddressGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkAddressGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "networkAddressGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkAddressGroups()
+	})
+}
+
 func (c *mqlIbmPowerWorkspace) GetTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
 		return c.tags()
@@ -8618,25 +12306,28 @@ type mqlIbmPowerInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmPowerInstanceInternal
-	Id              plugin.TValue[string]
-	Crn             plugin.TValue[string]
-	Name            plugin.TValue[string]
-	Status          plugin.TValue[string]
-	OsType          plugin.TValue[string]
-	OperatingSystem plugin.TValue[string]
-	Processors      plugin.TValue[float64]
-	ProcessorType   plugin.TValue[string]
-	Memory          plugin.TValue[float64]
-	SystemType      plugin.TValue[string]
-	StorageType     plugin.TValue[string]
-	IpAddresses     plugin.TValue[[]any]
-	ExternalIps     plugin.TValue[[]any]
-	CreatedAt       plugin.TValue[*time.Time]
-	Image           plugin.TValue[*mqlIbmPowerImage]
-	Networks        plugin.TValue[[]any]
-	Volumes         plugin.TValue[[]any]
-	Tags            plugin.TValue[[]any]
-	AccessTags      plugin.TValue[[]any]
+	Id                    plugin.TValue[string]
+	Crn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	OsType                plugin.TValue[string]
+	OperatingSystem       plugin.TValue[string]
+	Processors            plugin.TValue[float64]
+	ProcessorType         plugin.TValue[string]
+	Memory                plugin.TValue[float64]
+	SystemType            plugin.TValue[string]
+	StorageType           plugin.TValue[string]
+	IpAddresses           plugin.TValue[[]any]
+	ExternalIps           plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	Image                 plugin.TValue[*mqlIbmPowerImage]
+	Networks              plugin.TValue[[]any]
+	PublicNetworks        plugin.TValue[[]any]
+	NetworkSecurityGroups plugin.TValue[[]any]
+	Volumes               plugin.TValue[[]any]
+	Tags                  plugin.TValue[[]any]
+	AccessTags            plugin.TValue[[]any]
 }
 
 // createIbmPowerInstance creates a new instance of this resource
@@ -8727,6 +12418,10 @@ func (c *mqlIbmPowerInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
+func (c *mqlIbmPowerInstance) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 func (c *mqlIbmPowerInstance) GetImage() *plugin.TValue[*mqlIbmPowerImage] {
 	return plugin.GetOrCompute[*mqlIbmPowerImage](&c.Image, func() (*mqlIbmPowerImage, error) {
 		if c.MqlRuntime.HasRecording {
@@ -8756,6 +12451,38 @@ func (c *mqlIbmPowerInstance) GetNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.networks()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetPublicNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.instance", c.__id, "publicNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publicNetworks()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.instance", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
 	})
 }
 
@@ -8993,6 +12720,384 @@ func (c *mqlIbmPowerVolume) GetAccessTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
 		return c.accessTags()
 	})
+}
+
+// mqlIbmPowerNetworkSecurityGroup for the ibm.power.networkSecurityGroup resource
+type mqlIbmPowerNetworkSecurityGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmPowerNetworkSecurityGroupInternal
+	Id               plugin.TValue[string]
+	Crn              plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Default          plugin.TValue[bool]
+	Rules            plugin.TValue[[]any]
+	OpenIngressRules plugin.TValue[[]any]
+	Members          plugin.TValue[[]any]
+	Tags             plugin.TValue[[]any]
+}
+
+// createIbmPowerNetworkSecurityGroup creates a new instance of this resource
+func createIbmPowerNetworkSecurityGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmPowerNetworkSecurityGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.power.networkSecurityGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) MqlName() string {
+	return "ibm.power.networkSecurityGroup"
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetDefault() *plugin.TValue[bool] {
+	return &c.Default
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.networkSecurityGroup", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetOpenIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OpenIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.networkSecurityGroup", c.__id, "openIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.openIngressRules()
+	})
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.networkSecurityGroup", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroup) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+// mqlIbmPowerNetworkSecurityGroupRule for the ibm.power.networkSecurityGroup.rule resource
+type mqlIbmPowerNetworkSecurityGroupRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmPowerNetworkSecurityGroupRuleInternal
+	Id                         plugin.TValue[string]
+	Action                     plugin.TValue[string]
+	Protocol                   plugin.TValue[string]
+	IcmpType                   plugin.TValue[string]
+	TcpFlags                   plugin.TValue[[]any]
+	DestinationPortMin         plugin.TValue[int64]
+	DestinationPortMax         plugin.TValue[int64]
+	SourcePortMin              plugin.TValue[int64]
+	SourcePortMax              plugin.TValue[int64]
+	RemoteType                 plugin.TValue[string]
+	RemoteId                   plugin.TValue[string]
+	RemoteCidrs                plugin.TValue[[]any]
+	RemoteNetworkSecurityGroup plugin.TValue[*mqlIbmPowerNetworkSecurityGroup]
+	RemoteNetworkAddressGroup  plugin.TValue[*mqlIbmPowerNetworkAddressGroup]
+}
+
+// createIbmPowerNetworkSecurityGroupRule creates a new instance of this resource
+func createIbmPowerNetworkSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmPowerNetworkSecurityGroupRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.power.networkSecurityGroup.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) MqlName() string {
+	return "ibm.power.networkSecurityGroup.rule"
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetIcmpType() *plugin.TValue[string] {
+	return &c.IcmpType
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetTcpFlags() *plugin.TValue[[]any] {
+	return &c.TcpFlags
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetDestinationPortMin() *plugin.TValue[int64] {
+	return &c.DestinationPortMin
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetDestinationPortMax() *plugin.TValue[int64] {
+	return &c.DestinationPortMax
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetSourcePortMin() *plugin.TValue[int64] {
+	return &c.SourcePortMin
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetSourcePortMax() *plugin.TValue[int64] {
+	return &c.SourcePortMax
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetRemoteType() *plugin.TValue[string] {
+	return &c.RemoteType
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetRemoteId() *plugin.TValue[string] {
+	return &c.RemoteId
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetRemoteCidrs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RemoteCidrs, func() ([]any, error) {
+		return c.remoteCidrs()
+	})
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetRemoteNetworkSecurityGroup() *plugin.TValue[*mqlIbmPowerNetworkSecurityGroup] {
+	return plugin.GetOrCompute[*mqlIbmPowerNetworkSecurityGroup](&c.RemoteNetworkSecurityGroup, func() (*mqlIbmPowerNetworkSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.networkSecurityGroup.rule", c.__id, "remoteNetworkSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmPowerNetworkSecurityGroup), nil
+			}
+		}
+
+		return c.remoteNetworkSecurityGroup()
+	})
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupRule) GetRemoteNetworkAddressGroup() *plugin.TValue[*mqlIbmPowerNetworkAddressGroup] {
+	return plugin.GetOrCompute[*mqlIbmPowerNetworkAddressGroup](&c.RemoteNetworkAddressGroup, func() (*mqlIbmPowerNetworkAddressGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.networkSecurityGroup.rule", c.__id, "remoteNetworkAddressGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmPowerNetworkAddressGroup), nil
+			}
+		}
+
+		return c.remoteNetworkAddressGroup()
+	})
+}
+
+// mqlIbmPowerNetworkSecurityGroupMember for the ibm.power.networkSecurityGroup.member resource
+type mqlIbmPowerNetworkSecurityGroupMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmPowerNetworkSecurityGroupMemberInternal it will be used here
+	Id         plugin.TValue[string]
+	Type       plugin.TValue[string]
+	Target     plugin.TValue[string]
+	MacAddress plugin.TValue[string]
+	NetworkId  plugin.TValue[string]
+}
+
+// createIbmPowerNetworkSecurityGroupMember creates a new instance of this resource
+func createIbmPowerNetworkSecurityGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmPowerNetworkSecurityGroupMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.power.networkSecurityGroup.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) MqlName() string {
+	return "ibm.power.networkSecurityGroup.member"
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) GetMacAddress() *plugin.TValue[string] {
+	return &c.MacAddress
+}
+
+func (c *mqlIbmPowerNetworkSecurityGroupMember) GetNetworkId() *plugin.TValue[string] {
+	return &c.NetworkId
+}
+
+// mqlIbmPowerNetworkAddressGroup for the ibm.power.networkAddressGroup resource
+type mqlIbmPowerNetworkAddressGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmPowerNetworkAddressGroupInternal it will be used here
+	Id    plugin.TValue[string]
+	Crn   plugin.TValue[string]
+	Name  plugin.TValue[string]
+	Cidrs plugin.TValue[[]any]
+	Tags  plugin.TValue[[]any]
+}
+
+// createIbmPowerNetworkAddressGroup creates a new instance of this resource
+func createIbmPowerNetworkAddressGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmPowerNetworkAddressGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.power.networkAddressGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) MqlName() string {
+	return "ibm.power.networkAddressGroup"
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) GetCidrs() *plugin.TValue[[]any] {
+	return &c.Cidrs
+}
+
+func (c *mqlIbmPowerNetworkAddressGroup) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
 }
 
 // mqlIbmPowerImage for the ibm.power.image resource
@@ -9381,6 +13486,7 @@ type mqlIbmKmsInstance struct {
 	EnforceToken                 plugin.TValue[bool]
 	ResourceGroup                plugin.TValue[*mqlIbmResourceGroup]
 	Keys                         plugin.TValue[[]any]
+	KmipAdapters                 plugin.TValue[[]any]
 	Tags                         plugin.TValue[[]any]
 	AccessTags                   plugin.TValue[[]any]
 }
@@ -9544,6 +13650,22 @@ func (c *mqlIbmKmsInstance) GetKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.keys()
+	})
+}
+
+func (c *mqlIbmKmsInstance) GetKmipAdapters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmipAdapters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.instance", c.__id, "kmipAdapters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmipAdapters()
 	})
 }
 
@@ -9723,6 +13845,195 @@ func (c *mqlIbmKmsKey) GetRegistrations() *plugin.TValue[[]any] {
 		}
 
 		return c.registrations()
+	})
+}
+
+// mqlIbmKmsKmipAdapter for the ibm.kms.kmipAdapter resource
+type mqlIbmKmsKmipAdapter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmKmsKmipAdapterInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Profile            plugin.TValue[string]
+	Description        plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	CreatedBy          plugin.TValue[string]
+	UpdatedAt          plugin.TValue[*time.Time]
+	UpdatedBy          plugin.TValue[string]
+	RootKey            plugin.TValue[*mqlIbmKmsKey]
+	ClientCertificates plugin.TValue[[]any]
+}
+
+// createIbmKmsKmipAdapter creates a new instance of this resource
+func createIbmKmsKmipAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmKmsKmipAdapter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.kms.kmipAdapter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmKmsKmipAdapter) MqlName() string {
+	return "ibm.kms.kmipAdapter"
+}
+
+func (c *mqlIbmKmsKmipAdapter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetRootKey() *plugin.TValue[*mqlIbmKmsKey] {
+	return plugin.GetOrCompute[*mqlIbmKmsKey](&c.RootKey, func() (*mqlIbmKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipAdapter", c.__id, "rootKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmKmsKey), nil
+			}
+		}
+
+		return c.rootKey()
+	})
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipAdapter", c.__id, "clientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientCertificates()
+	})
+}
+
+// mqlIbmKmsKmipClientCertificate for the ibm.kms.kmipClientCertificate resource
+type mqlIbmKmsKmipClientCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmKmsKmipClientCertificateInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	CreatedBy   plugin.TValue[string]
+	Certificate plugin.TValue[plugin.Resource]
+}
+
+// createIbmKmsKmipClientCertificate creates a new instance of this resource
+func createIbmKmsKmipClientCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmKmsKmipClientCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.kms.kmipClientCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) MqlName() string {
+	return "ibm.kms.kmipClientCertificate"
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipClientCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -10171,7 +14482,9 @@ type mqlIbmDatabase struct {
 	CreatedAt              plugin.TValue[*time.Time]
 	DiskEncryptionKey      plugin.TValue[*mqlIbmKmsKey]
 	BackupEncryptionKey    plugin.TValue[*mqlIbmKmsKey]
+	CaCertificate          plugin.TValue[plugin.Resource]
 	ResourceGroup          plugin.TValue[*mqlIbmResourceGroup]
+	CbrRules               plugin.TValue[[]any]
 	Tags                   plugin.TValue[[]any]
 	AccessTags             plugin.TValue[[]any]
 }
@@ -10304,6 +14617,22 @@ func (c *mqlIbmDatabase) GetBackupEncryptionKey() *plugin.TValue[*mqlIbmKmsKey] 
 	})
 }
 
+func (c *mqlIbmDatabase) GetCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.CaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.database", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.caCertificate()
+	})
+}
+
 func (c *mqlIbmDatabase) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
 	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10317,6 +14646,22 @@ func (c *mqlIbmDatabase) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup]
 		}
 
 		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmDatabase) GetCbrRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CbrRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.database", c.__id, "cbrRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cbrRules()
 	})
 }
 
@@ -10794,20 +15139,40 @@ type mqlIbmCisZone struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmCisZoneInternal
-	Id                  plugin.TValue[string]
-	Name                plugin.TValue[string]
-	Status              plugin.TValue[string]
-	Paused              plugin.TValue[bool]
-	NameServers         plugin.TValue[[]any]
-	CreatedAt           plugin.TValue[*time.Time]
-	ModifiedAt          plugin.TValue[*time.Time]
-	MinTlsVersion       plugin.TValue[string]
-	Tls13               plugin.TValue[string]
-	Ssl                 plugin.TValue[string]
-	AlwaysUseHttps      plugin.TValue[string]
-	WafEnabled          plugin.TValue[bool]
-	DnsRecords          plugin.TValue[[]any]
-	GlobalLoadBalancers plugin.TValue[[]any]
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Paused                   plugin.TValue[bool]
+	NameServers              plugin.TValue[[]any]
+	CreatedAt                plugin.TValue[*time.Time]
+	ModifiedAt               plugin.TValue[*time.Time]
+	MinTlsVersion            plugin.TValue[string]
+	Tls13                    plugin.TValue[string]
+	Ssl                      plugin.TValue[string]
+	AlwaysUseHttps           plugin.TValue[string]
+	WafEnabled               plugin.TValue[bool]
+	DnsRecords               plugin.TValue[[]any]
+	GlobalLoadBalancers      plugin.TValue[[]any]
+	Ciphers                  plugin.TValue[[]any]
+	HstsEnabled              plugin.TValue[bool]
+	HstsMaxAge               plugin.TValue[int64]
+	HstsIncludeSubdomains    plugin.TValue[bool]
+	HstsPreload              plugin.TValue[bool]
+	HstsNosniff              plugin.TValue[bool]
+	OpportunisticEncryption  plugin.TValue[string]
+	AutomaticHttpsRewrites   plugin.TValue[string]
+	AuthenticatedOriginPulls plugin.TValue[string]
+	DnssecStatus             plugin.TValue[string]
+	DnssecAlgorithm          plugin.TValue[string]
+	DnssecKeyType            plugin.TValue[string]
+	DnssecDigestType         plugin.TValue[string]
+	DnssecDigestAlgorithm    plugin.TValue[string]
+	DnssecFlags              plugin.TValue[int64]
+	DnssecKeyTag             plugin.TValue[int64]
+	DnssecDs                 plugin.TValue[string]
+	DnssecPublicKey          plugin.TValue[string]
+	Certificates             plugin.TValue[[]any]
+	OriginPullCertificates   plugin.TValue[[]any]
 }
 
 // createIbmCisZone creates a new instance of this resource
@@ -10929,6 +15294,247 @@ func (c *mqlIbmCisZone) GetGlobalLoadBalancers() *plugin.TValue[[]any] {
 		}
 
 		return c.globalLoadBalancers()
+	})
+}
+
+func (c *mqlIbmCisZone) GetCiphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		return c.ciphers()
+	})
+}
+
+func (c *mqlIbmCisZone) GetHstsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HstsEnabled, func() (bool, error) {
+		return c.hstsEnabled()
+	})
+}
+
+func (c *mqlIbmCisZone) GetHstsMaxAge() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.HstsMaxAge, func() (int64, error) {
+		return c.hstsMaxAge()
+	})
+}
+
+func (c *mqlIbmCisZone) GetHstsIncludeSubdomains() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HstsIncludeSubdomains, func() (bool, error) {
+		return c.hstsIncludeSubdomains()
+	})
+}
+
+func (c *mqlIbmCisZone) GetHstsPreload() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HstsPreload, func() (bool, error) {
+		return c.hstsPreload()
+	})
+}
+
+func (c *mqlIbmCisZone) GetHstsNosniff() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HstsNosniff, func() (bool, error) {
+		return c.hstsNosniff()
+	})
+}
+
+func (c *mqlIbmCisZone) GetOpportunisticEncryption() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OpportunisticEncryption, func() (string, error) {
+		return c.opportunisticEncryption()
+	})
+}
+
+func (c *mqlIbmCisZone) GetAutomaticHttpsRewrites() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AutomaticHttpsRewrites, func() (string, error) {
+		return c.automaticHttpsRewrites()
+	})
+}
+
+func (c *mqlIbmCisZone) GetAuthenticatedOriginPulls() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AuthenticatedOriginPulls, func() (string, error) {
+		return c.authenticatedOriginPulls()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecStatus, func() (string, error) {
+		return c.dnssecStatus()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecAlgorithm, func() (string, error) {
+		return c.dnssecAlgorithm()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecKeyType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecKeyType, func() (string, error) {
+		return c.dnssecKeyType()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDigestType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDigestType, func() (string, error) {
+		return c.dnssecDigestType()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDigestAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDigestAlgorithm, func() (string, error) {
+		return c.dnssecDigestAlgorithm()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecFlags() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecFlags, func() (int64, error) {
+		return c.dnssecFlags()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecKeyTag() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecKeyTag, func() (int64, error) {
+		return c.dnssecKeyTag()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDs() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDs, func() (string, error) {
+		return c.dnssecDs()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecPublicKey, func() (string, error) {
+		return c.dnssecPublicKey()
+	})
+}
+
+func (c *mqlIbmCisZone) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cis.zone", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlIbmCisZone) GetOriginPullCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OriginPullCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cis.zone", c.__id, "originPullCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.originPullCertificates()
+	})
+}
+
+// mqlIbmCisCertificate for the ibm.cis.certificate resource
+type mqlIbmCisCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmCisCertificateInternal
+	Id          plugin.TValue[string]
+	Kind        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	PackId      plugin.TValue[string]
+	Hosts       plugin.TValue[[]any]
+	Status      plugin.TValue[string]
+	Issuer      plugin.TValue[string]
+	Signature   plugin.TValue[string]
+	ExpiresOn   plugin.TValue[*time.Time]
+	Certificate plugin.TValue[plugin.Resource]
+}
+
+// createIbmCisCertificate creates a new instance of this resource
+func createIbmCisCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCisCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cis.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCisCertificate) MqlName() string {
+	return "ibm.cis.certificate"
+}
+
+func (c *mqlIbmCisCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCisCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmCisCertificate) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlIbmCisCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlIbmCisCertificate) GetPackId() *plugin.TValue[string] {
+	return &c.PackId
+}
+
+func (c *mqlIbmCisCertificate) GetHosts() *plugin.TValue[[]any] {
+	return &c.Hosts
+}
+
+func (c *mqlIbmCisCertificate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlIbmCisCertificate) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlIbmCisCertificate) GetSignature() *plugin.TValue[string] {
+	return &c.Signature
+}
+
+func (c *mqlIbmCisCertificate) GetExpiresOn() *plugin.TValue[*time.Time] {
+	return &c.ExpiresOn
+}
+
+func (c *mqlIbmCisCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cis.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -11113,4 +15719,732 @@ func (c *mqlIbmCisGlobalLoadBalancer) GetCreatedAt() *plugin.TValue[*time.Time] 
 
 func (c *mqlIbmCisGlobalLoadBalancer) GetModifiedAt() *plugin.TValue[*time.Time] {
 	return &c.ModifiedAt
+}
+
+// mqlIbmSecretsManagerInstance for the ibm.secretsManager.instance resource
+type mqlIbmSecretsManagerInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmSecretsManagerInstanceInternal
+	Id                            plugin.TValue[string]
+	Guid                          plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	State                         plugin.TValue[string]
+	EventNotificationsInstanceCrn plugin.TValue[string]
+	NotificationsEnabled          plugin.TValue[bool]
+	Secrets                       plugin.TValue[[]any]
+	ResourceGroup                 plugin.TValue[*mqlIbmResourceGroup]
+	Tags                          plugin.TValue[[]any]
+	AccessTags                    plugin.TValue[[]any]
+}
+
+// createIbmSecretsManagerInstance creates a new instance of this resource
+func createIbmSecretsManagerInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmSecretsManagerInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.secretsManager.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmSecretsManagerInstance) MqlName() string {
+	return "ibm.secretsManager.instance"
+}
+
+func (c *mqlIbmSecretsManagerInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetGuid() *plugin.TValue[string] {
+	return &c.Guid
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetEventNotificationsInstanceCrn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EventNotificationsInstanceCrn, func() (string, error) {
+		return c.eventNotificationsInstanceCrn()
+	})
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetNotificationsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.NotificationsEnabled, func() (bool, error) {
+		return c.notificationsEnabled()
+	})
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.secretsManager.instance", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetResourceGroup() *plugin.TValue[*mqlIbmResourceGroup] {
+	return plugin.GetOrCompute[*mqlIbmResourceGroup](&c.ResourceGroup, func() (*mqlIbmResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.secretsManager.instance", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlIbmSecretsManagerInstance) GetAccessTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
+		return c.accessTags()
+	})
+}
+
+// mqlIbmSecretsManagerSecret for the ibm.secretsManager.secret resource
+type mqlIbmSecretsManagerSecret struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmSecretsManagerSecretInternal
+	Id                   plugin.TValue[string]
+	Crn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	SecretGroupId        plugin.TValue[string]
+	State                plugin.TValue[string]
+	AutoRotate           plugin.TValue[bool]
+	RotationInterval     plugin.TValue[int64]
+	RotationUnit         plugin.TValue[string]
+	RotateKeys           plugin.TValue[bool]
+	NextRotationDate     plugin.TValue[*time.Time]
+	LastRotationFailed   plugin.TValue[bool]
+	ExpirationDate       plugin.TValue[*time.Time]
+	IssuerType           plugin.TValue[string]
+	Issuer               plugin.TValue[string]
+	CommonName           plugin.TValue[string]
+	KeyAlgorithm         plugin.TValue[string]
+	SigningAlgorithm     plugin.TValue[string]
+	SerialNumber         plugin.TValue[string]
+	AltNames             plugin.TValue[[]any]
+	ValidFrom            plugin.TValue[*time.Time]
+	IntermediateIncluded plugin.TValue[bool]
+	PrivateKeyIncluded   plugin.TValue[bool]
+	VersionsTotal        plugin.TValue[int64]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Instance             plugin.TValue[*mqlIbmSecretsManagerInstance]
+}
+
+// createIbmSecretsManagerSecret creates a new instance of this resource
+func createIbmSecretsManagerSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmSecretsManagerSecret{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.secretsManager.secret", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmSecretsManagerSecret) MqlName() string {
+	return "ibm.secretsManager.secret"
+}
+
+func (c *mqlIbmSecretsManagerSecret) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetSecretGroupId() *plugin.TValue[string] {
+	return &c.SecretGroupId
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetAutoRotate() *plugin.TValue[bool] {
+	return &c.AutoRotate
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetRotationInterval() *plugin.TValue[int64] {
+	return &c.RotationInterval
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetRotationUnit() *plugin.TValue[string] {
+	return &c.RotationUnit
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetRotateKeys() *plugin.TValue[bool] {
+	return &c.RotateKeys
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetNextRotationDate() *plugin.TValue[*time.Time] {
+	return &c.NextRotationDate
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetLastRotationFailed() *plugin.TValue[bool] {
+	return &c.LastRotationFailed
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetExpirationDate() *plugin.TValue[*time.Time] {
+	return &c.ExpirationDate
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetIssuerType() *plugin.TValue[string] {
+	return &c.IssuerType
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetCommonName() *plugin.TValue[string] {
+	return &c.CommonName
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetSigningAlgorithm() *plugin.TValue[string] {
+	return &c.SigningAlgorithm
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetAltNames() *plugin.TValue[[]any] {
+	return &c.AltNames
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetValidFrom() *plugin.TValue[*time.Time] {
+	return &c.ValidFrom
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetIntermediateIncluded() *plugin.TValue[bool] {
+	return &c.IntermediateIncluded
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetPrivateKeyIncluded() *plugin.TValue[bool] {
+	return &c.PrivateKeyIncluded
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetVersionsTotal() *plugin.TValue[int64] {
+	return &c.VersionsTotal
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetInstance() *plugin.TValue[*mqlIbmSecretsManagerInstance] {
+	return plugin.GetOrCompute[*mqlIbmSecretsManagerInstance](&c.Instance, func() (*mqlIbmSecretsManagerInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.secretsManager.secret", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmSecretsManagerInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+// mqlIbmCbrRule for the ibm.cbr.rule resource
+type mqlIbmCbrRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmCbrRuleInternal it will be used here
+	Id              plugin.TValue[string]
+	Crn             plugin.TValue[string]
+	Description     plugin.TValue[string]
+	EnforcementMode plugin.TValue[string]
+	ApiTypes        plugin.TValue[[]any]
+	Resources       plugin.TValue[[]any]
+	Contexts        plugin.TValue[[]any]
+	CreatedAt       plugin.TValue[*time.Time]
+	LastModifiedAt  plugin.TValue[*time.Time]
+}
+
+// createIbmCbrRule creates a new instance of this resource
+func createIbmCbrRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCbrRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cbr.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCbrRule) MqlName() string {
+	return "ibm.cbr.rule"
+}
+
+func (c *mqlIbmCbrRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCbrRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmCbrRule) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmCbrRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmCbrRule) GetEnforcementMode() *plugin.TValue[string] {
+	return &c.EnforcementMode
+}
+
+func (c *mqlIbmCbrRule) GetApiTypes() *plugin.TValue[[]any] {
+	return &c.ApiTypes
+}
+
+func (c *mqlIbmCbrRule) GetResources() *plugin.TValue[[]any] {
+	return &c.Resources
+}
+
+func (c *mqlIbmCbrRule) GetContexts() *plugin.TValue[[]any] {
+	return &c.Contexts
+}
+
+func (c *mqlIbmCbrRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmCbrRule) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+// mqlIbmCbrRuleResource for the ibm.cbr.rule.resource resource
+type mqlIbmCbrRuleResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmCbrRuleResourceInternal it will be used here
+	ServiceName     plugin.TValue[string]
+	ServiceInstance plugin.TValue[string]
+	Region          plugin.TValue[string]
+	ResourceGroupId plugin.TValue[string]
+	Attributes      plugin.TValue[map[string]any]
+	Operators       plugin.TValue[map[string]any]
+	Tags            plugin.TValue[map[string]any]
+}
+
+// createIbmCbrRuleResource creates a new instance of this resource
+func createIbmCbrRuleResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCbrRuleResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cbr.rule.resource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCbrRuleResource) MqlName() string {
+	return "ibm.cbr.rule.resource"
+}
+
+func (c *mqlIbmCbrRuleResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCbrRuleResource) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlIbmCbrRuleResource) GetServiceInstance() *plugin.TValue[string] {
+	return &c.ServiceInstance
+}
+
+func (c *mqlIbmCbrRuleResource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlIbmCbrRuleResource) GetResourceGroupId() *plugin.TValue[string] {
+	return &c.ResourceGroupId
+}
+
+func (c *mqlIbmCbrRuleResource) GetAttributes() *plugin.TValue[map[string]any] {
+	return &c.Attributes
+}
+
+func (c *mqlIbmCbrRuleResource) GetOperators() *plugin.TValue[map[string]any] {
+	return &c.Operators
+}
+
+func (c *mqlIbmCbrRuleResource) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+// mqlIbmCbrRuleContext for the ibm.cbr.rule.context resource
+type mqlIbmCbrRuleContext struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmCbrRuleContextInternal it will be used here
+	Attributes     plugin.TValue[map[string]any]
+	EndpointTypes  plugin.TValue[[]any]
+	NetworkZoneIds plugin.TValue[[]any]
+	Zones          plugin.TValue[[]any]
+}
+
+// createIbmCbrRuleContext creates a new instance of this resource
+func createIbmCbrRuleContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCbrRuleContext{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cbr.rule.context", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCbrRuleContext) MqlName() string {
+	return "ibm.cbr.rule.context"
+}
+
+func (c *mqlIbmCbrRuleContext) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCbrRuleContext) GetAttributes() *plugin.TValue[map[string]any] {
+	return &c.Attributes
+}
+
+func (c *mqlIbmCbrRuleContext) GetEndpointTypes() *plugin.TValue[[]any] {
+	return &c.EndpointTypes
+}
+
+func (c *mqlIbmCbrRuleContext) GetNetworkZoneIds() *plugin.TValue[[]any] {
+	return &c.NetworkZoneIds
+}
+
+func (c *mqlIbmCbrRuleContext) GetZones() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Zones, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cbr.rule.context", c.__id, "zones")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.zones()
+	})
+}
+
+// mqlIbmCbrZone for the ibm.cbr.zone resource
+type mqlIbmCbrZone struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmCbrZoneInternal it will be used here
+	Id             plugin.TValue[string]
+	Crn            plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Description    plugin.TValue[string]
+	AddressCount   plugin.TValue[int64]
+	ExcludedCount  plugin.TValue[int64]
+	CreatedAt      plugin.TValue[*time.Time]
+	LastModifiedAt plugin.TValue[*time.Time]
+	Addresses      plugin.TValue[[]any]
+	Excluded       plugin.TValue[[]any]
+}
+
+// createIbmCbrZone creates a new instance of this resource
+func createIbmCbrZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCbrZone{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cbr.zone", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCbrZone) MqlName() string {
+	return "ibm.cbr.zone"
+}
+
+func (c *mqlIbmCbrZone) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCbrZone) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmCbrZone) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmCbrZone) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmCbrZone) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmCbrZone) GetAddressCount() *plugin.TValue[int64] {
+	return &c.AddressCount
+}
+
+func (c *mqlIbmCbrZone) GetExcludedCount() *plugin.TValue[int64] {
+	return &c.ExcludedCount
+}
+
+func (c *mqlIbmCbrZone) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmCbrZone) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlIbmCbrZone) GetAddresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Addresses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cbr.zone", c.__id, "addresses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.addresses()
+	})
+}
+
+func (c *mqlIbmCbrZone) GetExcluded() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Excluded, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cbr.zone", c.__id, "excluded")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.excluded()
+	})
+}
+
+// mqlIbmCbrZoneAddress for the ibm.cbr.zone.address resource
+type mqlIbmCbrZoneAddress struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIbmCbrZoneAddressInternal it will be used here
+	Type            plugin.TValue[string]
+	Value           plugin.TValue[string]
+	ServiceName     plugin.TValue[string]
+	ServiceType     plugin.TValue[string]
+	ServiceInstance plugin.TValue[string]
+	Location        plugin.TValue[string]
+}
+
+// createIbmCbrZoneAddress creates a new instance of this resource
+func createIbmCbrZoneAddress(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmCbrZoneAddress{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.cbr.zone.address", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmCbrZoneAddress) MqlName() string {
+	return "ibm.cbr.zone.address"
+}
+
+func (c *mqlIbmCbrZoneAddress) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmCbrZoneAddress) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlIbmCbrZoneAddress) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlIbmCbrZoneAddress) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlIbmCbrZoneAddress) GetServiceType() *plugin.TValue[string] {
+	return &c.ServiceType
+}
+
+func (c *mqlIbmCbrZoneAddress) GetServiceInstance() *plugin.TValue[string] {
+	return &c.ServiceInstance
+}
+
+func (c *mqlIbmCbrZoneAddress) GetLocation() *plugin.TValue[string] {
+	return &c.Location
 }

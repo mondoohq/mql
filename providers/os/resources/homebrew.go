@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"path"
+
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/packages"
@@ -69,4 +72,35 @@ func brewOutdated(pkg packages.HomebrewPackage) *llx.RawData {
 		return llx.NilData
 	}
 	return llx.BoolData(pkg.Outdated)
+}
+
+// homebrewPrefixes are Homebrew's install prefixes on macOS: Apple Silicon
+// first, then Intel. A formula's configuration lives in <prefix>/etc.
+var homebrewPrefixes = []string{"/opt/homebrew", "/usr/local"}
+
+// homebrewEtcPaths returns <prefix>/etc/<rel> for every Homebrew prefix.
+func homebrewEtcPaths(rel string) []string {
+	out := make([]string, 0, len(homebrewPrefixes))
+	for _, prefix := range homebrewPrefixes {
+		out = append(out, path.Join(prefix, "etc", rel))
+	}
+	return out
+}
+
+// homebrewConf returns the first <prefix>/etc/<rel> that exists on a Mac,
+// where Homebrew is how servers such as nginx, squid and HAProxy are
+// installed. It reports false on other platforms and when none exists, and
+// the caller then keeps its platform default.
+func homebrewConf(conn shared.Connection, rel string) (string, bool) {
+	asset := conn.Asset()
+	if asset == nil || asset.Platform == nil || !asset.Platform.IsFamily("darwin") {
+		return "", false
+	}
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+	for _, p := range homebrewEtcPaths(rel) {
+		if ok, _ := afs.Exists(p); ok {
+			return p, true
+		}
+	}
+	return "", false
 }

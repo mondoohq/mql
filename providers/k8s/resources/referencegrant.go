@@ -28,7 +28,7 @@ func (k *mqlK8s) referenceGrants() ([]any, error) {
 	// Gateway API ships as CRDs, so a cluster that never installed them has no
 	// such kind. That is a cluster with no Gateways, not a failed scan, so the
 	// list degrades to empty rather than erroring.
-	return k8sOptionalResourceToMql(k.MqlRuntime, "referencegrants", func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k.optionalResourcesToMql("referencegrants", func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		var rg *gatewayv1.ReferenceGrant
@@ -59,7 +59,7 @@ func (k *mqlK8s) referenceGrants() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"from":            llx.ArrayData(from, types.Dict),
 			"to":              llx.ArrayData(to, types.Dict),
 		})

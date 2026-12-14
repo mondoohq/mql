@@ -509,6 +509,7 @@ func (a *mqlAwsEfsFilesystem) mountTargets() ([]any, error) {
 				"availabilityZone": llx.StringDataPtr(mt.AvailabilityZoneName),
 				"ipAddress":        llx.StringDataPtr(mt.IpAddress),
 				"lifecycleState":   llx.StringData(string(mt.LifeCycleState)),
+				"statusMessage":    llx.StringDataPtr(mt.StatusMessage),
 				"region":           llx.StringData(region),
 			}
 

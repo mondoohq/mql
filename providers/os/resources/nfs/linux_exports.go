@@ -20,7 +20,9 @@ import (
 // parenthesized comma-separated option list. A token right after the
 // path that starts with `-` holds default options for every client on
 // the line; each client's own options follow them. A bare client
-// without parentheses gets only the defaults.
+// without parentheses gets only the defaults. A line that names no client
+// is exported to the world (`*`) with the default options, as nfs-utils
+// reads it.
 //
 // Options are applied in order, so of two conflicting options the last
 // one wins (`no_root_squash,root_squash` squashes root). A share is
@@ -40,6 +42,9 @@ func parseLinuxExports(r io.Reader) ([]ExportEntry, error) {
 			defaults = splitOptionList(opts[1:])
 		}
 		clients := tokenizeLinuxClients(rest)
+		if len(clients) == 0 {
+			clients = []linuxClient{{host: "*"}}
+		}
 		for _, c := range clients {
 			var options []string
 			if len(defaults) > 0 || len(c.options) > 0 {

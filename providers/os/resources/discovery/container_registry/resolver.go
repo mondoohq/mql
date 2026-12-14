@@ -6,12 +6,14 @@ package container_registry
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/container/auth"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 type Resolver struct {
@@ -30,6 +32,7 @@ func (r *Resolver) Resolve(ctx context.Context, root *inventory.Asset, conf *inv
 	}
 
 	imageFetcher := NewImageLister(opts...)
+	imageFetcher.Platform = conf.Options[shared.ImagePlatformOption]
 
 	// check if the reference is an image
 	// NOTE: we use strict validation here otherwise urls like cr://index.docker.io/mondoo/client are converted
@@ -44,24 +47,29 @@ func (r *Resolver) Resolve(ctx context.Context, root *inventory.Asset, conf *inv
 		log.Debug().Str("image", conf.Host).Msg("detected container image in container registry")
 
 		opts = append(opts, auth.AuthOption(ref.Name(), conf.Credentials))
-		a, err := imageFetcher.GetImage(ref, conf.Credentials, opts...)
+		assets, err := imageFetcher.GetImage(ref, conf.Credentials, opts...)
 		if err != nil {
 			return nil, err
 		}
-		// keep already set options, i.e. image paths
-		if conf.Options != nil && a.Connections[0].Options == nil {
-			a.Connections[0].Options = conf.Options
-		}
+		for _, a := range assets {
+			// keep already set options, i.e. image paths
+			if conf.Options != nil {
+				_, perPlatform := a.Labels[IndexDigestLabel]
+				opts := imageConnectionOptions(conf.Options, perPlatform)
+				maps.Copy(opts, a.Connections[0].Options)
+				a.Connections[0].Options = opts
+			}
 
-		if conf.Insecure {
-			for i := range a.Connections {
-				c := a.Connections[i]
-				c.Insecure = conf.Insecure
-				c.Credentials = conf.Credentials
+			if conf.Insecure {
+				for i := range a.Connections {
+					c := a.Connections[i]
+					c.Insecure = conf.Insecure
+					c.Credentials = conf.Credentials
+				}
 			}
 		}
 
-		return []*inventory.Asset{a}, nil
+		return assets, nil
 	}
 
 	// okay, no image, lets check the repository
@@ -92,4 +100,17 @@ func (r *Resolver) Resolve(ctx context.Context, root *inventory.Asset, conf *inv
 	}
 
 	return resolved, nil
+}
+
+// imageConnectionOptions copies the options of the connection that asked for
+// an image onto the image's own connection. An image picked out of an index
+// by --platform all is already one platform, so the platform options are not
+// carried over to it.
+func imageConnectionOptions(opts map[string]string, perPlatform bool) map[string]string {
+	res := maps.Clone(opts)
+	delete(res, shared.ImageTargetOption)
+	if perPlatform {
+		delete(res, shared.ImagePlatformOption)
+	}
+	return res
 }

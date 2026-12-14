@@ -6,9 +6,10 @@ package resources
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v4"
+	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v5"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -79,10 +80,6 @@ func initAzureSubscriptionBatchServiceAccount(runtime *plugin.Runtime, args map[
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionBatchServiceAccount, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, errors.New("azure batch account does not exist")
 }
 
@@ -107,7 +104,7 @@ func (a *mqlAzureSubscriptionBatchService) accounts() ([]any, error) {
 		if err != nil {
 			if isAzureNotConfigured(err) {
 				log.Warn().Err(err).Msg("could not list azure accounts, returning partial results")
-				return keepTagMatches(a.MqlRuntime, res), nil
+				return res, nil
 			}
 			return nil, err
 		}
@@ -125,7 +122,7 @@ func (a *mqlAzureSubscriptionBatchService) accounts() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func createBatchAccountRawData(account *armbatch.Account) (map[string]*llx.RawData, error) {
@@ -242,6 +239,12 @@ func createBatchAccountRawData(account *armbatch.Account) (map[string]*llx.RawDa
 		}
 	}
 
+	var sdkNetworkProfile *armbatch.NetworkProfile
+	if account.Properties != nil {
+		sdkNetworkProfile = account.Properties.NetworkProfile
+	}
+	access := batchNetworkAccessFields(sdkNetworkProfile)
+
 	return map[string]*llx.RawData{
 		"id":                                    llx.StringDataPtr(account.ID),
 		"name":                                  llx.StringDataPtr(account.Name),
@@ -264,7 +267,61 @@ func createBatchAccountRawData(account *armbatch.Account) (map[string]*llx.RawDa
 		"allowedAuthenticationModes":            allowedAuthenticationModes,
 		"networkProfile":                        networkProfile,
 		"privateEndpointConnections":            privateEndpointConnections,
+		"identityType":                          llx.StringDataPtr(batchIdentityType(account.Identity)),
+		"accountAccessDefaultAction":            llx.StringDataPtr(access.accountDefaultAction),
+		"accountAccessIpRules":                  llx.ArrayData(access.accountIPRules, types.String),
+		"nodeManagementAccessDefaultAction":     llx.StringDataPtr(access.nodeManagementDefaultAction),
+		"nodeManagementAccessIpRules":           llx.ArrayData(access.nodeManagementIPRules, types.String),
 	}, nil
+}
+
+// batchIdentityType returns the account's managed identity type, or nil when
+// the account has no identity block.
+func batchIdentityType(id *armbatch.AccountIdentity) *string {
+	if id == nil {
+		return nil
+	}
+	return stringEnumPtr(id.Type)
+}
+
+// batchNetworkAccess holds the default action and allowed source ranges of the
+// account's two network endpoints.
+type batchNetworkAccess struct {
+	accountDefaultAction        *string
+	accountIPRules              []any
+	nodeManagementDefaultAction *string
+	nodeManagementIPRules       []any
+}
+
+// batchNetworkAccessFields flattens the account's network profile. A nil
+// default action means the account sets no profile for that endpoint, in which
+// case publicNetworkAccess alone governs it.
+func batchNetworkAccessFields(np *armbatch.NetworkProfile) batchNetworkAccess {
+	res := batchNetworkAccess{accountIPRules: []any{}, nodeManagementIPRules: []any{}}
+	if np == nil {
+		return res
+	}
+	if p := np.AccountAccess; p != nil {
+		res.accountDefaultAction = stringEnumPtr(p.DefaultAction)
+		res.accountIPRules = batchIPRuleValues(p.IPRules)
+	}
+	if p := np.NodeManagementAccess; p != nil {
+		res.nodeManagementDefaultAction = stringEnumPtr(p.DefaultAction)
+		res.nodeManagementIPRules = batchIPRuleValues(p.IPRules)
+	}
+	return res
+}
+
+// batchIPRuleValues returns the address ranges of the IP rules. Every rule's
+// action is Allow, so only the range carries information.
+func batchIPRuleValues(rules []*armbatch.IPRule) []any {
+	res := []any{}
+	for _, r := range rules {
+		if r != nil && r.Value != nil && *r.Value != "" {
+			res = append(res, *r.Value)
+		}
+	}
+	return res
 }
 
 func batchAccountToMql(runtime *plugin.Runtime, account *armbatch.Account) (*mqlAzureSubscriptionBatchServiceAccount, error) {
@@ -287,9 +344,11 @@ func batchAccountToMql(runtime *plugin.Runtime, account *armbatch.Account) (*mql
 
 	if account.Identity != nil {
 		mqlAccount.cacheUserAssignedIdentityIds = sortedUserAssignedIdentityIDs(account.Identity.UserAssignedIdentities)
+		mqlAccount.cacheIdentityTenantId = convert.ToValue(account.Identity.TenantID)
 	}
 	if account.Properties != nil {
 		props := account.Properties
+		mqlAccount.cachePrivateEndpointConnections = props.PrivateEndpointConnections
 		if props.KeyVaultReference != nil && props.KeyVaultReference.ID != nil {
 			mqlAccount.cacheKeyVaultId = *props.KeyVaultReference.ID
 		}
@@ -310,6 +369,17 @@ type mqlAzureSubscriptionBatchServiceAccountInternal struct {
 	cacheEncryptionKeyId         string
 	cacheAutoStorageAccountId    string
 	cacheUserAssignedIdentityIds []string
+
+	cacheIdentityTenantId           string
+	cachePrivateEndpointConnections []*armbatch.PrivateEndpointConnection
+}
+
+func (a *mqlAzureSubscriptionBatchServiceAccount) systemAssignedIdentity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return newSystemAssignedManagedIdentity(a.MqlRuntime, a.Id.Data, a.PrincipalId.Data, a.cacheIdentityTenantId, &a.SystemAssignedIdentity)
+}
+
+func (a *mqlAzureSubscriptionBatchServiceAccount) privateLinkConnections() ([]any, error) {
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
 }
 
 func (a *mqlAzureSubscriptionBatchServiceAccount) userAssignedIdentities() ([]any, error) {
@@ -551,6 +621,15 @@ func createBatchPoolRawData(runtime *plugin.Runtime, pool *armbatch.Pool) (map[s
 		"securityType":                  securityType,
 		"creationTime":                  creationTimeData,
 	}
+	scale := extractBatchPoolScaleProfile(pool.Properties)
+	args["zoneMaxCount"] = llx.IntDataPtr(scale.zoneMaxCount)
+	args["zoneMaxInstancePercentEnabled"] = llx.BoolDataPtr(scale.zoneMaxInstancePercentEnabled)
+	args["zoneMaxInstancePercent"] = llx.IntDataPtr(scale.zoneMaxInstancePercent)
+	args["zonePlacementPolicy"] = llx.StringDataPtr(scale.zonePlacementPolicy)
+	args["vCPUsPerCore"] = llx.IntDataPtr(scale.vCPUsPerCore)
+	args["vCPUsAvailable"] = llx.IntDataPtr(scale.vCPUsAvailable)
+	args["vmSkuAllocationStrategy"] = llx.StringDataPtr(scale.vmSkuAllocationStrategy)
+	args["vmSkus"] = llx.ArrayData(scale.vmSkus, types.String)
 	// armbatch.PoolIdentity carries only Type and UserAssignedIdentities; a
 	// pool has no system-assigned principal or tenant to report, so those
 	// members of the shared identity resource stay null rather than reading as
@@ -590,4 +669,71 @@ type mqlAzureSubscriptionBatchServiceAccountPoolInternal struct {
 
 func (a *mqlAzureSubscriptionBatchServiceAccountPool) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+// batchPoolScaleProfile holds the zone resiliency, placement, hardware and VM
+// SKU settings of a pool. Every pointer stays nil when the pool does not set
+// the value.
+type batchPoolScaleProfile struct {
+	zoneMaxCount                  *int32
+	zoneMaxInstancePercentEnabled *bool
+	zoneMaxInstancePercent        *int32
+	zonePlacementPolicy           *string
+	vCPUsPerCore                  *int32
+	vCPUsAvailable                *int32
+	vmSkuAllocationStrategy       *string
+	vmSkus                        []any
+}
+
+// extractBatchPoolScaleProfile reads the scale profile from the pool
+// properties. Any level of the nested configuration may be absent.
+func extractBatchPoolScaleProfile(props *armbatch.PoolProperties) batchPoolScaleProfile {
+	res := batchPoolScaleProfile{vmSkus: []any{}}
+	if props == nil {
+		return res
+	}
+
+	if dc := props.DeploymentConfiguration; dc != nil && dc.VirtualMachineConfiguration != nil {
+		vmConfig := dc.VirtualMachineConfiguration
+		if rp := vmConfig.ResiliencyPolicy; rp != nil && rp.ZoneAllocationPolicy != nil {
+			zap := rp.ZoneAllocationPolicy
+			res.zoneMaxCount = zap.MaxZoneCount
+			if mip := zap.MaxInstancePercentPerZonePolicy; mip != nil {
+				res.zoneMaxInstancePercentEnabled = mip.Enabled
+				res.zoneMaxInstancePercent = mip.Value
+			}
+		}
+		if p := vmConfig.Placement; p != nil && p.ZonePlacementPolicy != nil {
+			res.zonePlacementPolicy = new(string(*p.ZonePlacementPolicy))
+		}
+		if hp := vmConfig.HardwareProfile; hp != nil && hp.VMSizeProperties != nil {
+			res.vCPUsPerCore = hp.VMSizeProperties.VCPUsPerCore
+			res.vCPUsAvailable = hp.VMSizeProperties.VCPUsAvailable
+		}
+	}
+
+	if sku := props.VMSKUProfile; sku != nil {
+		if sku.AllocationStrategy != nil {
+			res.vmSkuAllocationStrategy = new(string(*sku.AllocationStrategy))
+		}
+		sizes := make([]*armbatch.VirtualMachineSKUProfileVMSize, 0, len(sku.VMSizes))
+		for _, s := range sku.VMSizes {
+			if s != nil && s.Name != nil {
+				sizes = append(sizes, s)
+			}
+		}
+		// Lower rank means higher priority. Sizes without a rank keep their
+		// API order, after any ranked ones.
+		sort.SliceStable(sizes, func(i, j int) bool {
+			ri, rj := sizes[i].Rank, sizes[j].Rank
+			if ri == nil || rj == nil {
+				return ri != nil && rj == nil
+			}
+			return *ri < *rj
+		})
+		for _, s := range sizes {
+			res.vmSkus = append(res.vmSkus, *s.Name)
+		}
+	}
+	return res
 }

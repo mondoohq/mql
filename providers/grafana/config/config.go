@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "grafana",
 	ID:      "go.mondoo.com/mql/providers/grafana",
-	Version: "14.0.9",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -36,6 +36,9 @@ Examples:
 Notes:
   If you set the GRAFANA_TOKEN environment variable, you can omit the token flag.
   If you set the GRAFANA_URL environment variable, you can omit the url flag.
+  To sign in as a user instead of with a token, pass --user and --password
+  (or set GRAFANA_USER and GRAFANA_PASSWORD). Reading the server and database
+  settings needs a Grafana server admin.
 `,
 			MinArgs:   0,
 			MaxArgs:   0,
@@ -52,6 +55,22 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Grafana instance URL (e.g., https://myorg.grafana.net)",
+				},
+				{
+					Long:    "user",
+					Short:   "u",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Grafana user for basic authentication, used instead of a token (server settings need a server admin)",
+				},
+				{
+					Long:        "password",
+					Short:       "p",
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "Password of the Grafana user",
+					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
 				},
 			},
 		},

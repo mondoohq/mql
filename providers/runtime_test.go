@@ -1735,6 +1735,32 @@ func TestRuntime_WatchAndUpdate_CachesFieldAnswers(t *testing.T) {
 		}
 	})
 
+	// A filter result (where/whereNot) is stored with CloneResource; storing a
+	// resource again under an id replaces the provider's copy, so the fields
+	// cached for the old one must not answer for the new one.
+	t.Run("a resource stored again under its id is read again", func(t *testing.T) {
+		r, mockPlugin := newRuntime(t)
+		stored := ""
+		mockPlugin.EXPECT().StoreData(gomock.Any()).Times(2).DoAndReturn(func(req *plugin.StoreReq) (*plugin.StoreRes, error) {
+			stored = req.Resources[0].Fields[fieldName].Data.RawData().Value.(string)
+			return &plugin.StoreRes{}, nil
+		})
+		mockPlugin.EXPECT().GetData(gomock.Any()).Times(2).DoAndReturn(func(req *plugin.DataReq) (*plugin.DataRes, error) {
+			return &plugin.DataRes{Data: llx.StringPrimitive(stored)}, nil
+		})
+
+		src := &llx.MockResource{Name: resName, ID: "src"}
+		for _, want := range []string{"first", "second"} {
+			clone, err := r.CloneResource(src, "filtered", nil, map[string]*llx.Primitive{fieldName: llx.StringPrimitive(want)})
+			require.NoError(t, err)
+			for range 2 {
+				raw, err := r.watchAndUpdate(resName, clone.MqlID(), fieldName, "")
+				require.NoError(t, err)
+				assert.Equal(t, want, raw.Value)
+			}
+		}
+	})
+
 	t.Run("a failed call is asked again", func(t *testing.T) {
 		r, mockPlugin := newRuntime(t)
 		gomock.InOrder(
@@ -1751,4 +1777,172 @@ func TestRuntime_WatchAndUpdate_CachesFieldAnswers(t *testing.T) {
 		assert.NoError(t, second.Error)
 		assert.Equal(t, "recovered", second.Value)
 	})
+}
+
+// A provider the runtime starts as a peer (to answer a resource or a field
+// another provider owns) must be connected with a callback into this runtime.
+// The peer reaches GetSharedData and CreateSharedResource through it; a nil
+// callback leaves the plugin's callback server without an implementation, so
+// the peer's first such call dereferences nil in the host process.
+//
+// Synthetic: both peer-start paths of the runtime with mocked plugins; no live
+// target was recorded for this.
+func TestRuntime_PeerProvidersAreConnectedWithCallbacks(t *testing.T) {
+	const (
+		connectorID = "connector"
+		peerID      = "peer"
+		resName     = "peerResource"
+		fieldName   = "peerField"
+	)
+
+	newRuntime := func(t *testing.T) (*Runtime, *MockProvidersCoordinator, *MockProviderPlugin) {
+		ctrl := gomock.NewController(t)
+		mockC := NewMockProvidersCoordinator(ctrl)
+		mockSchema := NewMockResourcesSchema(ctrl)
+		peerPlugin := NewMockProviderPlugin(ctrl)
+
+		connector := &ConnectedProvider{
+			Instance: &RunningProvider{
+				ID:       connectorID,
+				Name:     connectorID,
+				Requires: []plugin.ProviderDep{{ID: peerID}},
+			},
+			Connection: &plugin.ConnectRes{
+				Id:    1,
+				Asset: &inventory.Asset{Connections: []*inventory.Config{{Id: 1}}},
+			},
+		}
+
+		mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+		mockSchema.EXPECT().Lookup(resName).AnyTimes().Return(&resources.ResourceInfo{
+			Name:     resName,
+			Provider: peerID,
+			Fields: map[string]*resources.Field{
+				fieldName: {Name: fieldName, Provider: peerID},
+			},
+		})
+		mockC.EXPECT().GetRunningProvider(peerID, gomock.Any()).Times(1).
+			Return(&RunningProvider{ID: peerID, Name: peerID, Plugin: peerPlugin}, nil)
+
+		r := &Runtime{
+			coordinator: mockC,
+			recording:   recording.Null{},
+			providers:   map[string]*ConnectedProvider{connectorID: connector},
+			Provider:    connector,
+		}
+		return r, mockC, peerPlugin
+	}
+
+	lookups := map[string]func(r *Runtime) error{
+		"a peer started for a resource": func(r *Runtime) error {
+			_, _, err := r.lookupResourceProvider(resName)
+			return err
+		},
+		"a peer started for a field": func(r *Runtime) error {
+			_, _, _, err := r.lookupFieldProvider(resName, fieldName)
+			return err
+		},
+	}
+
+	for name, lookup := range lookups {
+		t.Run(name, func(t *testing.T) {
+			r, _, peerPlugin := newRuntime(t)
+
+			var callback plugin.ProviderCallback
+			peerPlugin.EXPECT().Connect(gomock.Any(), gomock.Any()).Times(1).
+				DoAndReturn(func(req *plugin.ConnectReq, cb plugin.ProviderCallback) (*plugin.ConnectRes, error) {
+					callback = cb
+					return &plugin.ConnectRes{Id: 2}, nil
+				})
+
+			require.NoError(t, lookup(r))
+
+			// The peer's calls back arrive through this server, which is what
+			// the plugin's gRPC broker serves the callback with.
+			server := &plugin.GRPCProviderCallbackServer{Impl: callback}
+			assert.NotPanics(t, func() {
+				_, _ = server.GetRecording(t.Context(), &plugin.DataReq{Connection: 2, Resource: resName, ResourceId: "id-1"})
+			}, "a call back from the peer must not crash the host")
+
+			got, err := runtimeFromCallback(callback)
+			require.NoError(t, err, "the peer's callback must belong to a runtime")
+			assert.Same(t, r, got, "the peer's calls back must resolve in the runtime that started it")
+		})
+	}
+}
+
+// A field defined by a provider that extends a resource another provider owns
+// is answered by the extending provider, which has not seen the instance
+// before. The runtime stores the instance with that provider first, and must
+// hand it the instance's __id: the generated create function sets __id from
+// the stored fields, so without it every instance has the empty __id and the
+// second one resolves to the first in the extending provider's cache.
+//
+// Synthetic: an owner and an extending provider with mocked plugins, two
+// instances of the extended resource; no live target was recorded for this.
+func TestRuntime_WatchAndUpdate_ExtendingProviderReceivesResourceID(t *testing.T) {
+	const (
+		ownerID    = "owner"
+		extenderID = "extender"
+		resName    = "owner.resource"
+		fieldName  = "extendedField"
+	)
+
+	ctrl := gomock.NewController(t)
+	mockC := NewMockProvidersCoordinator(ctrl)
+	mockSchema := NewMockResourcesSchema(ctrl)
+	extenderPlugin := NewMockProviderPlugin(ctrl)
+
+	owner := &ConnectedProvider{
+		Instance:   &RunningProvider{ID: ownerID, Name: ownerID},
+		Connection: &plugin.ConnectRes{Id: 1},
+	}
+	extender := &ConnectedProvider{
+		Instance:   &RunningProvider{ID: extenderID, Name: extenderID, Plugin: extenderPlugin},
+		Connection: &plugin.ConnectRes{Id: 2},
+	}
+
+	mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+	mockSchema.EXPECT().Lookup(resName).AnyTimes().Return(&resources.ResourceInfo{
+		Name:     resName,
+		Provider: ownerID,
+		Fields: map[string]*resources.Field{
+			fieldName: {Name: fieldName, Provider: extenderID},
+		},
+	})
+
+	var storedIDs []string
+	extenderPlugin.EXPECT().StoreData(gomock.Any()).Times(2).
+		DoAndReturn(func(req *plugin.StoreReq) (*plugin.StoreRes, error) {
+			require.Len(t, req.Resources, 1)
+			stored := req.Resources[0]
+			assert.Equal(t, uint32(2), req.Connection, "stored on the extending provider's connection")
+			idField := stored.Fields["__id"]
+			require.NotNil(t, idField, "the extended resource must be stored with its __id")
+			storedIDs = append(storedIDs, idField.Data.RawData().Value.(string))
+			return &plugin.StoreRes{}, nil
+		})
+	extenderPlugin.EXPECT().GetData(gomock.Any()).Times(2).
+		DoAndReturn(func(req *plugin.DataReq) (*plugin.DataRes, error) {
+			return &plugin.DataRes{Data: llx.StringPrimitive("value of " + req.ResourceId)}, nil
+		})
+
+	r := &Runtime{
+		coordinator: mockC,
+		recording:   recording.Null{},
+		fields:      newFieldCache(),
+		providers: map[string]*ConnectedProvider{
+			ownerID:    owner,
+			extenderID: extender,
+		},
+		Provider: owner,
+	}
+
+	for _, id := range []string{"role-a", "role-b"} {
+		raw, err := r.watchAndUpdate(resName, id, fieldName, "")
+		require.NoError(t, err)
+		assert.Equal(t, "value of "+id, raw.Value)
+	}
+	assert.Equal(t, []string{"role-a", "role-b"}, storedIDs,
+		"each instance reaches the extending provider with its own __id")
 }

@@ -105,6 +105,15 @@ func newMqlKustomization(runtime *plugin.Runtime, entry *connection.Kustomizatio
 		commonAnnotations[key] = val
 	}
 
+	replicas := make(map[string]any, len(k.Replicas))
+	for _, r := range k.Replicas {
+		replicas[r.Name] = r.Count
+	}
+	generatorOptions := k.GeneratorOptions
+	if generatorOptions == nil {
+		generatorOptions = &kustomizeTypes.GeneratorOptions{}
+	}
+
 	resourceRefs := convert.SliceAnyToInterface(k.Resources)
 	componentRefs := convert.SliceAnyToInterface(k.Components)
 
@@ -120,6 +129,17 @@ func newMqlKustomization(runtime *plugin.Runtime, entry *connection.Kustomizatio
 		"commonAnnotations": llx.MapData(commonAnnotations, types.String),
 		"resourceRefs":      llx.ArrayData(resourceRefs, types.String),
 		"componentRefs":     llx.ArrayData(componentRefs, types.String),
+		"helmChartHome":     llx.StringData(helmChartHome(k)),
+		"replicas":          llx.MapData(replicas, types.Int),
+		"generators":        llx.ArrayData(convert.SliceAnyToInterface(k.Generators), types.String),
+		"transformers":      llx.ArrayData(convert.SliceAnyToInterface(k.Transformers), types.String),
+		"validators":        llx.ArrayData(convert.SliceAnyToInterface(k.Validators), types.String),
+		"crds":              llx.ArrayData(convert.SliceAnyToInterface(k.Crds), types.String),
+
+		"disableNameSuffixHash": llx.BoolData(generatorOptions.DisableNameSuffixHash),
+		"generatorImmutable":    llx.BoolData(generatorOptions.Immutable),
+		"generatorLabels":       llx.MapData(convert.MapToInterfaceMap(generatorOptions.Labels), types.String),
+		"generatorAnnotations":  llx.MapData(convert.MapToInterfaceMap(generatorOptions.Annotations), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -131,7 +151,7 @@ func newMqlKustomization(runtime *plugin.Runtime, entry *connection.Kustomizatio
 	// happens-before any subsequent reader on the returned pointer.
 	mqlK.stampOnce.Do(func() {
 		mqlK.kustomization = k
-		mqlK.kustPath = entry.Path
+		mqlK.kustPath = entry.Dir
 	})
 	return mqlK, nil
 }
@@ -199,7 +219,7 @@ func (k *mqlKustomizeKustomization) resolveEntry() (*kustomizeTypes.Kustomizatio
 		if entry.Path == path {
 			k.stampOnce.Do(func() {
 				k.kustomization = entry.Kustomization
-				k.kustPath = entry.Path
+				k.kustPath = entry.Dir
 			})
 			return k.kustomization, k.kustPath, nil
 		}

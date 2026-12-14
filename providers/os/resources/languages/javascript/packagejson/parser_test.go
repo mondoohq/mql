@@ -6,6 +6,7 @@ package packagejson
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -290,4 +291,54 @@ func TestPackageJson(t *testing.T) {
 			assert.Equal(t, tests[i].Expected, pkg)
 		})
 	}
+}
+
+// Synthetic: some manifests state the version as a JSON number.
+func TestPackageJsonVersionField(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"string", `{"name": "left-pad", "version": "1.3.0"}`, "1.3.0"},
+		{"integer", `{"name": "legacy", "version": 1}`, "1"},
+		{"float with trailing zero", `{"name": "legacy", "version": 2.10}`, "2.10"},
+		{"object", `{"name": "weird", "version": {"major": 1}}`, ""},
+		{"array", `{"name": "weird", "version": [1, 0]}`, ""},
+		{"bool", `{"name": "weird", "version": true}`, ""},
+		{"null", `{"name": "weird", "version": null}`, ""},
+		{"missing", `{"name": "weird"}`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var pkg packageJson
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &pkg))
+			assert.Equal(t, tc.want, string(pkg.Version))
+		})
+	}
+}
+
+func TestExtractorNumericVersion(t *testing.T) {
+	bom, err := (&Extractor{}).Parse(strings.NewReader(`{"name": "legacy", "version": 2.10}`), "package.json")
+	require.NoError(t, err)
+	assert.Equal(t, "2.10", bom.Root().Version)
+}
+
+// Synthetic: "private": null is valid JSON and means the field is unset.
+func TestPackageJsonPrivateField(t *testing.T) {
+	cases := map[string]bool{
+		`{"private": null}`:    false,
+		`{"private": true}`:    true,
+		`{"private": "TRUE"}`:  true,
+		`{"private": "false"}`: false,
+		`{}`:                   false,
+	}
+	for raw, want := range cases {
+		var pkg packageJson
+		require.NoError(t, json.Unmarshal([]byte(raw), &pkg), raw)
+		assert.Equal(t, want, bool(pkg.Private), raw)
+	}
+
+	var pkg packageJson
+	assert.Error(t, json.Unmarshal([]byte(`{"private": 1}`), &pkg))
 }

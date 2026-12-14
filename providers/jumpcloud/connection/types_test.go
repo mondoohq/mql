@@ -83,18 +83,30 @@ func TestEffectiveID(t *testing.T) {
 		assert.Equal(t, "id-1", (&Command{ID: "id-1", XID: "x-1"}).EffectiveID())
 		assert.Equal(t, "x-1", (&Command{XID: "x-1"}).EffectiveID())
 	})
+	t.Run("application prefers id over _id", func(t *testing.T) {
+		assert.Equal(t, "id-1", (&Application{ID: "id-1", XID: "x-1"}).EffectiveID())
+		assert.Equal(t, "x-1", (&Application{XID: "x-1"}).EffectiveID())
+	})
+	t.Run("radius server prefers id over _id", func(t *testing.T) {
+		assert.Equal(t, "id-1", (&RadiusServer{ID: "id-1", XID: "x-1"}).EffectiveID())
+		assert.Equal(t, "x-1", (&RadiusServer{XID: "x-1"}).EffectiveID())
+	})
 }
 
 func TestSystemPredicates(t *testing.T) {
 	t.Run("fde active", func(t *testing.T) {
-		assert.True(t, (&System{FDE: &systemFDE{Active: true}}).FdeActive())
-		assert.False(t, (&System{FDE: &systemFDE{Active: false}}).FdeActive())
-		assert.False(t, (&System{}).FdeActive()) // nil fde
+		// Synthetic: fde object present with each value, and absent.
+		assert.Equal(t, new(true), (&System{FDE: &systemFDE{Active: true}}).FdeActive())
+		assert.Equal(t, new(false), (&System{FDE: &systemFDE{Active: false}}).FdeActive())
+		assert.Nil(t, (&System{}).FdeActive(), "no fde object means no reported state, not unencrypted")
+		assert.Nil(t, (*System)(nil).FdeActive())
 	})
 	t.Run("system insights enabled", func(t *testing.T) {
-		assert.True(t, (&System{SystemInsights: &systemState{State: "enabled"}}).InsightsEnabled())
-		assert.False(t, (&System{SystemInsights: &systemState{State: "disabled"}}).InsightsEnabled())
-		assert.False(t, (&System{}).InsightsEnabled()) // nil insights
+		// Synthetic: systemInsights state present with each value, and absent.
+		assert.Equal(t, new(true), (&System{SystemInsights: &systemState{State: "enabled"}}).InsightsEnabled())
+		assert.Equal(t, new(false), (&System{SystemInsights: &systemState{State: "disabled"}}).InsightsEnabled())
+		assert.Nil(t, (&System{SystemInsights: &systemState{}}).InsightsEnabled(), "an empty state is no reported state")
+		assert.Nil(t, (&System{}).InsightsEnabled(), "no systemInsights object means no reported state")
 	})
 }
 
@@ -209,8 +221,8 @@ func TestSystemDecodePinsSecurityTags(t *testing.T) {
 	assert.Equal(t, "203.0.113.10", s.RemoteIP)
 	require.NotNil(t, s.FDE)
 	assert.True(t, s.FDE.Active)
-	assert.True(t, s.FdeActive())
-	assert.True(t, s.InsightsEnabled())
+	assert.Equal(t, new(true), s.FdeActive())
+	assert.Equal(t, new(true), s.InsightsEnabled())
 }
 
 func TestSystemDecodeAbsentFields(t *testing.T) {
@@ -220,16 +232,17 @@ func TestSystemDecodeAbsentFields(t *testing.T) {
 	assert.False(t, s.AllowSshRootLogin)
 	assert.False(t, s.AllowSshPasswordAuthentication)
 	assert.Nil(t, s.FDE)
-	assert.False(t, s.FdeActive(), "a host with no fde object is not encrypted")
-	assert.False(t, s.InsightsEnabled())
+	assert.Nil(t, s.FdeActive(), "a host that reported no fde object has an unknown encryption state")
+	assert.Nil(t, s.InsightsEnabled())
 }
 
 // ssoUrl is a top-level string on the application document (the `sso` object
 // that sits beside it carries the connector's type and flags, not the URL), so
 // the tag is pinned here against that shape.
 func TestApplicationDecodePinsSsoURL(t *testing.T) {
+	// Synthetic: shaped after the v1 application schema, which keys on _id.
 	raw := `{
-		"id": "a1",
+		"_id": "a1",
 		"name": "app-1",
 		"displayName": "App One",
 		"ssoUrl": "https://sso.jumpcloud.com/saml2/app-1",
@@ -240,7 +253,7 @@ func TestApplicationDecodePinsSsoURL(t *testing.T) {
 	var a Application
 	require.NoError(t, json.Unmarshal([]byte(raw), &a))
 
-	assert.Equal(t, "a1", a.ID)
+	assert.Equal(t, "a1", a.EffectiveID())
 	assert.Equal(t, "app-1", a.Name)
 	assert.Equal(t, "App One", a.DisplayName)
 	assert.Equal(t, "https://sso.jumpcloud.com/saml2/app-1", a.SsoURL)

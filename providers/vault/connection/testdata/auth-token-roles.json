@@ -1,0 +1,17 @@
+{
+  "request_id": "24303f32-3298-c301-d218-c9db8befdf87",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "ci",
+      "deploy",
+      "ops"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "token"
+}

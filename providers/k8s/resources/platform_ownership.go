@@ -10,6 +10,8 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 type KubernetesObjectInfo struct {
@@ -62,6 +64,9 @@ func (od *PlatformIdOwnershipIndex) Add(basePlatformId string, obj runtime.Objec
 
 	od.metadataMap[objPlatformId] = objMeta
 	for _, ownerRef := range k8sMeta.GetOwnerReferences() {
+		if !ownerKindIsModeled(ownerRef.APIVersion, ownerRef.Kind) {
+			continue
+		}
 		ownerPlatformId := shared.NewWorkloadPlatformId(basePlatformId, od.clusterIdentifier, strings.ToLower(ownerRef.Kind), k8sMeta.GetNamespace(), ownerRef.Name, "")
 		ownerMeta := NewKubernetesObjectInfo(od.clusterIdentifier, ownerRef.Kind, k8sMeta.GetNamespace(), ownerRef.Name)
 		od.metadataMap[ownerPlatformId] = ownerMeta
@@ -71,6 +76,22 @@ func (od *PlatformIdOwnershipIndex) Add(basePlatformId string, obj runtime.Objec
 		}
 		od.ownedBy[objPlatformId] = append(od.ownedBy[objPlatformId], ownerPlatformId)
 	}
+}
+
+// ownerKindIsModeled reports whether an owner reference names the kind this
+// provider models under that kind name. The platform id of an owner carries only
+// its kind, so an owner of another API group whose kind shares a name with a
+// modeled one (Istio's networking.istio.io Gateway beside the Gateway API
+// Gateway) would be related as an asset of the modeled kind.
+func ownerKindIsModeled(apiVersion, kind string) bool {
+	if kind != "Gateway" {
+		return true
+	}
+	gv, err := schema.ParseGroupVersion(apiVersion)
+	if err != nil {
+		return false
+	}
+	return gv.Group == gatewayv1.GroupName
 }
 
 // OwnedBy returns platform identifiers that own the specified platform id

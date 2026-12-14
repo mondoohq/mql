@@ -358,6 +358,9 @@ func (c *mqlVercelTeam) members() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Members.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -415,6 +418,9 @@ func (c *mqlVercelTeam) pendingInvites() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.PendingInvites.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -532,6 +538,9 @@ func (c *mqlVercelTeam) sharedEnvironmentVariables() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.SharedEnvironmentVariables.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -635,6 +644,9 @@ func (c *mqlVercelTeam) domains() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Domains.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -676,6 +688,9 @@ func (c *mqlVercelTeam) edgeConfigs() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.EdgeConfigs.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -758,6 +773,9 @@ func (c *mqlVercelEdgeConfig) tokens() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Tokens.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -810,6 +828,9 @@ func (c *mqlVercelTeam) logDrains() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.LogDrains.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -867,6 +888,9 @@ func (c *mqlVercelTeam) webhooks() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Webhooks.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -939,6 +963,9 @@ func (c *mqlVercelTeam) integrationConfigurations() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.IntegrationConfigurations.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -1011,6 +1038,9 @@ func (c *mqlVercelTeam) accessGroups() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.AccessGroups.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}

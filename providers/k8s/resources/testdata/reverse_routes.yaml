@@ -1,0 +1,337 @@
+# Synthetic: routes, Ingresses and classes that point at Services and
+# Gateways, for the reverse edges on k8s.service, k8s.gateway,
+# k8s.gatewayclass and k8s.ingressclass.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: public
+spec:
+  controllerName: example.com/gateway-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: internal
+spec:
+  controllerName: example.com/gateway-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: infra
+spec:
+  gatewayClassName: public
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: tls
+      protocol: TLS
+      port: 443
+      hostname: "*.example.com"
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: dns
+      protocol: UDP
+      port: 53
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: private
+  namespace: infra
+spec:
+  gatewayClassName: internal
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: team-b
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: team-c
+spec:
+  ports:
+    - port: 5432
+---
+# Lets HTTPRoutes (not GRPCRoutes) from team-a refer to team-b/api.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-team-a
+  namespace: team-b
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: team-a
+  to:
+    - group: ""
+      kind: Service
+      name: api
+---
+# Attached to infra/edge (From: All); infra/private admits only its own
+# namespace. team-c/db has no ReferenceGrant for team-a.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+    - name: private
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+        - name: api
+          namespace: team-b
+          port: 80
+        - name: db
+          namespace: team-c
+          port: 5432
+---
+# The controller rejected this route.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rejected
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+status:
+  parents:
+    - parentRef:
+        name: edge
+        namespace: infra
+      controllerName: example.com/gateway-controller
+      conditions:
+        - type: Accepted
+          status: "False"
+          reason: NotAllowedByListeners
+---
+# The ReferenceGrant in team-b covers HTTPRoutes only.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: grpc
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: api
+          namespace: team-b
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls
+  namespace: team-c
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  hostnames:
+    - db.example.com
+  rules:
+    - backendRefs:
+        - name: db
+          port: 5432
+---
+# The listener hostname does not match.
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls-other-host
+  namespace: team-c
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  hostnames:
+    - db.example.org
+  rules:
+    - backendRefs:
+        - name: db
+          port: 5432
+---
+# The controller rejected this route.
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls-rejected
+  namespace: team-c
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  hostnames:
+    - db.example.com
+  rules:
+    - backendRefs:
+        - name: db
+          port: 5432
+status:
+  parents:
+    - parentRef:
+        name: edge
+        namespace: infra
+      controllerName: example.com/gateway-controller
+      conditions:
+        - type: Accepted
+          status: "False"
+          reason: NotAllowedByListeners
+---
+# The http listener does not admit TCPRoutes.
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: tcp
+  namespace: team-c
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+      sectionName: http
+  rules:
+    - backendRefs:
+        - name: db
+          port: 5432
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata:
+  name: udp
+  namespace: team-c
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+      port: 53
+  rules:
+    - backendRefs:
+        - name: db
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: nginx
+spec:
+  controller: k8s.io/ingress-nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: traefik
+spec:
+  controller: traefik.io/ingress-controller
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: unused
+spec:
+  controller: example.com/ingress-controller
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: default-backend
+  namespace: team-a
+spec:
+  ingressClassName: nginx
+  defaultBackend:
+    service:
+      name: web
+      port:
+        number: 80
+---
+# "api" resolves in team-a, where no such Service exists.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rules
+  namespace: team-a
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: web.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: annotated
+  namespace: team-a
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

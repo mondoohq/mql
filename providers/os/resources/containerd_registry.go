@@ -282,6 +282,14 @@ func containerdDefaultHost(ns string) string {
 }
 
 func (c *mqlContainerd) registryHosts() ([]any, error) {
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	if !cfg.settledSetting(c.major, containerdRegistry) {
+		c.RegistryHosts.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	paths, ok, err := c.registryConfigPathList()
 	if err != nil {
 		return nil, err

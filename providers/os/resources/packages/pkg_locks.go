@@ -9,7 +9,11 @@ import (
 	"io"
 	iofs "io/fs"
 	"path"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 	"github.com/rs/zerolog/log"
@@ -41,12 +45,21 @@ const dnf5VersionlockPath = "/etc/dnf/versionlock.toml" // dnf5: Fedora 41+
 var versionlockPlugins = []struct {
 	conf, list, main string
 	pluginsByDefault bool
+	parse            func(string) versionlockStore
 }{
-	{"/etc/dnf/plugins/versionlock.conf", "/etc/dnf/plugins/versionlock.list", "/etc/dnf/dnf.conf", true},
-	{"/etc/yum/pluginconf.d/versionlock.conf", "/etc/yum/pluginconf.d/versionlock.list", "/etc/yum.conf", false},
+	{"/etc/dnf/plugins/versionlock.conf", "/etc/dnf/plugins/versionlock.list", "/etc/dnf/dnf.conf", true, parseDnfVersionlockList},
+	{"/etc/yum/pluginconf.d/versionlock.conf", "/etc/yum/pluginconf.d/versionlock.list", "/etc/yum.conf", false, parseYumVersionlockList},
 }
 
-// lockedNames is the set of package names a lock store holds. A nil or empty
+// versionlockStore is a parsed lock store. Whether a dnf4 entry holds a
+// package depends on which other packages are installed (see
+// dnfVersionlock), so a store is bound to the installed packages before it is
+// asked about one of them.
+type versionlockStore interface {
+	bind(installed []Package) lockSet
+}
+
+// lockedNames is the set of package names a dnf5 store holds. A nil or empty
 // set means nothing is locked, which is the normal state of most hosts.
 type lockedNames map[string]struct{}
 
@@ -55,8 +68,11 @@ type lockSet interface {
 	holds(pkg Package) bool
 }
 
-// holds matches a versionlock store on the name alone, see
-// parseVersionlockTOML.
+func (l lockedNames) bind([]Package) lockSet {
+	return l
+}
+
+// holds matches a dnf5 store on the name alone, see parseVersionlockTOML.
 func (l lockedNames) holds(pkg Package) bool {
 	return l.has(pkg.Name)
 }
@@ -80,12 +96,12 @@ func (l lockedNames) has(name string) bool {
 	return false
 }
 
-// readVersionlock returns the package names locked on an RPM-family host. A
+// readVersionlock returns the versionlock store of an RPM-family host. A
 // missing store is the common case and is not an error: it means the
 // versionlock plugin is not installed, so nothing is locked. A store that
 // exists but cannot be read (a 0600 file and a non-root scan) is an error:
 // nothing is known about the locks it holds.
-func readVersionlock(fs afero.Fs) (lockedNames, error) {
+func readVersionlock(fs afero.Fs) (versionlockStore, error) {
 	raw, err := readLockStore(fs, dnf5VersionlockPath)
 	if err != nil {
 		return nil, err
@@ -125,7 +141,7 @@ func readVersionlock(fs afero.Fs) (lockedNames, error) {
 			return nil, err
 		}
 		if raw != nil {
-			return parseVersionlockList(string(raw)), nil
+			return p.parse(string(raw)), nil
 		}
 		if conf != nil {
 			// the plugin is installed and enabled and has no store yet: it
@@ -233,89 +249,238 @@ func parsePluginsEnabled(content string, def bool) bool {
 	return enabled
 }
 
-// parseVersionlockList reads the flat store dnf4 and yum write, one entry per
-// line with `#` comments:
+// The dnf4 and yum plugins read the same one-entry-per-line store, but they
+// do not read an entry the same way, and neither reduces it to a name. Both
+// were read from the plugins as RHEL ships them (dnf-plugins-core 4.3.0
+// `versionlock.py` on RHEL 9.8, yum-plugin-versionlock 1.1.31 on RHEL 7.9),
+// and every case in the tests was checked with `check-update` on those hosts.
 //
-//	# Added lock on Sun Aug 23 10:39:39 2026
-//	vim-minimal-2:8.2.2637-26.el9_8.4.*
-//
-// The two write the epoch in different places. dnf4 puts it after the name, as
-// above; yum puts it in front of the whole entry:
-//
-//	2:vim-minimal-9.0.2153-1.amzn2.0.9.*
-//
-// Both are handled, because both were read off a real host: the first from
-// AlmaLinux 9, the second from Amazon Linux 2.
-func parseVersionlockList(content string) lockedNames {
-	out := lockedNames{}
+// Each skips a line that starts with `#` or is blank, and only those: a `#`
+// later in the line is part of the entry. An entry that starts with `!` is an
+// exclude: it keeps the versions it names out and holds nothing.
+
+// parseDnfVersionlockList reads the store as the dnf4 plugin does.
+func parseDnfVersionlockList(content string) versionlockStore {
+	var out dnfVersionlock
 	for line := range strings.SplitSeq(content, "\n") {
-		entry := strings.TrimSpace(line)
-		if idx := strings.IndexByte(entry, '#'); idx >= 0 {
-			entry = strings.TrimSpace(entry[:idx])
+		if strings.HasPrefix(line, "#") {
+			continue
 		}
-		// `!name-version` is an exclude: it keeps that version out and
-		// holds nothing
+		entry := strings.TrimSpace(line)
 		if entry == "" || entry[0] == '!' {
 			continue
 		}
-		if name := versionlockEntryName(entry); name != "" {
-			out[name] = struct{}{}
+		// The plugin skips an entry no form parses, with an error.
+		if forms := nevraPossibilities(entry); len(forms) > 0 {
+			out = append(out, forms)
 		}
 	}
 	return out
 }
 
-// versionlockEntryName recovers the package name from a versionlock entry.
+// dnfVersionlock is a dnf4 store: for each entry, the ways the plugin reads
+// it, in the order it tries them.
 //
-// An entry is a NEVRA with globs: `name-[epoch:]version-release.arch`. Both the
-// name and the release contain hyphens, so neither the first nor the last one
-// separates the name. The version and release are the last two hyphen-separated
-// components, so removing them leaves the name whatever it contains:
+// The plugin hands the entry to hawkey, which offers every form it parses as:
+// name-[epoch:]version-release.arch, name-[epoch:]version-release,
+// name-[epoch:]version, name.arch and name. It takes them in that order and
+// stops at the first that matches a package. Each one it reaches, matching or
+// not, adds its name to the locked names, and the matching one decides which
+// versions stay available. Every other version of a locked name is excluded.
 //
-//	vim-minimal-2:8.2.2637-26.el9_8.4.*   -> vim-minimal
-//	java-1.8.0-openjdk-1:1.8.0.442-2.el9  -> java-1.8.0-openjdk
+// So the store holds a package when its name matches a locked name and the
+// entry that matched leaves out some of its versions:
 //
-// The second is why a left-to-right scan for "hyphen followed by a digit" does
-// not work: that name begins with one. An entry with fewer than two hyphens
-// names no version and is returned whole, so a glob such as `kernel*` survives
-// for `has` to match as a pattern.
-func versionlockEntryName(entry string) string {
-	// yum writes a leading `<epoch>:`; strip it before splitting.
-	if idx := strings.IndexByte(entry, ':'); idx > 0 && isAllDigits(entry[:idx]) {
-		entry = entry[idx+1:]
-	}
+//	g03-lock-0:1.0-1.*          holds g03-lock at 1.0-1
+//	g03-globlock*               holds nothing: the name form allows every version
+//	NetworkManager-cloud-setup  holds NetworkManager, not NetworkManager-cloud-setup
+//
+// The last one is the plugin's own reading: the form name-version-release
+// reads it as NetworkManager at version "cloud", which matches nothing, so
+// NetworkManager is locked to a version that does not exist; the name form
+// then matches NetworkManager-cloud-setup and allows all of its versions.
+//
+// The plugin stops at a package from the repositories too. Only the installed
+// ones are known here, so an entry is followed past a form that matches only
+// a repository package. That adds names no installed package carries, except
+// for an entry locking a version that is not installed, which then reads as
+// holding the package: the plugin offers only that version, and whether a
+// repository has it is not known from the files.
+type dnfVersionlock [][]nevraPattern
 
-	// drop release.arch, then epoch:version
-	rest, _, found := cutLast(entry, '-')
-	if !found {
-		return entry
-	}
-	name, _, found := cutLast(rest, '-')
-	if !found {
-		return entry
-	}
-	return name
+// nevraPattern is one reading of an entry. An empty field is not part of the
+// pattern; the others are globs, matched case sensitively as hawkey does.
+type nevraPattern struct {
+	name, epoch, version, release, arch string
 }
 
-// cutLast splits s around the last instance of sep.
-func cutLast(s string, sep byte) (before, after string, found bool) {
-	i := strings.LastIndexByte(s, sep)
-	if i < 0 {
-		return s, "", false
-	}
-	return s[:i], s[i+1:], true
+// The forms hawkey parses an entry as. A name cannot hold `:`; a version or
+// release cannot hold `-` or `:`, and an arch cannot hold `.` either.
+var nevraForms = []*regexp.Regexp{
+	regexp.MustCompile(`^([^:(/=<> ]+)-(?:([0-9]+):)?([^-:(/=<> ]+)-([^-:(/=<> ]+)\.([^-:.(/=<> ]+)$`),
+	regexp.MustCompile(`^([^:(/=<> ]+)-(?:([0-9]+):)?([^-:(/=<> ]+)-([^-:(/=<> ]+)$`),
+	regexp.MustCompile(`^([^:(/=<> ]+)-(?:([0-9]+):)?([^-:(/=<> ]+)$`),
+	regexp.MustCompile(`^([^:(/=<> ]+)\.([^-:.(/=<> ]+)$`),
+	regexp.MustCompile(`^([^:(/=<> ]+)$`),
 }
 
-func isAllDigits(s string) bool {
-	if s == "" {
+// nevraPossibilities returns the readings of an entry, in hawkey's order.
+func nevraPossibilities(entry string) []nevraPattern {
+	var out []nevraPattern
+	for i, re := range nevraForms {
+		m := re.FindStringSubmatch(entry)
+		if m == nil {
+			continue
+		}
+		switch i {
+		case 0:
+			out = append(out, nevraPattern{name: m[1], epoch: m[2], version: m[3], release: m[4], arch: m[5]})
+		case 1:
+			out = append(out, nevraPattern{name: m[1], epoch: m[2], version: m[3], release: m[4]})
+		case 2:
+			out = append(out, nevraPattern{name: m[1], epoch: m[2], version: m[3]})
+		case 3:
+			out = append(out, nevraPattern{name: m[1], arch: m[2]})
+		case 4:
+			out = append(out, nevraPattern{name: m[1]})
+		}
+	}
+	return out
+}
+
+func globMatch(pattern, s string) bool {
+	ok, err := path.Match(pattern, s)
+	return err == nil && ok
+}
+
+// matches reports whether a reading selects an installed package.
+func (p nevraPattern) matches(pkg Package) bool {
+	if !globMatch(p.name, pkg.Name) {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
+	epoch, version, release := splitEVR(installedEVR(pkg))
+	if p.epoch != "" {
+		e, err := strconv.ParseUint(p.epoch, 10, 64)
+		if err != nil || e != epoch {
+			return false
+		}
+	}
+	if p.version != "" && !globMatch(p.version, version) {
+		return false
+	}
+	if p.release != "" && !globMatch(p.release, release) {
+		return false
+	}
+	if p.arch != "" && !globMatch(p.arch, pkg.Arch) {
+		return false
+	}
+	return true
+}
+
+// allowsEveryVersion reports whether a reading leaves every version of the
+// packages it matches available.
+func (p nevraPattern) allowsEveryVersion() bool {
+	return p.epoch == "" && (p.version == "" || p.version == "*") && (p.release == "" || p.release == "*")
+}
+
+func (d dnfVersionlock) bind(installed []Package) lockSet {
+	var l dnfLocks
+	for _, forms := range d {
+		for _, p := range forms {
+			l.names = append(l.names, p.name)
+			if slices.ContainsFunc(installed, p.matches) {
+				l.allowed = append(l.allowed, p)
+				break
+			}
+		}
+	}
+	return l
+}
+
+// dnfLocks is a dnf4 store bound to the installed packages: the locked names,
+// and the readings that matched an installed package.
+type dnfLocks struct {
+	names   []string
+	allowed []nevraPattern
+}
+
+func (l dnfLocks) holds(pkg Package) bool {
+	if pkg.Name == "" || !slices.ContainsFunc(l.names, func(n string) bool { return globMatch(n, pkg.Name) }) {
+		return false
+	}
+	for _, p := range l.allowed {
+		if p.allowsEveryVersion() && p.matches(pkg) {
 			return false
 		}
 	}
 	return true
+}
+
+// parseYumVersionlockList reads the store as the yum 3 plugin does. yum
+// splits each entry with splitFilename and locks the name it returns, matched
+// exactly and without regard to case. Only the epoch:version-release that
+// follows stays available, and yum compares it as a string, so a glob there
+// allows nothing and still holds the package.
+//
+// splitFilename expects name-version-release.arch, optionally with a leading
+// `epoch:`, which is what `yum versionlock add` writes. It does not check the
+// shape, so other entries give other names: `g03-globlock*` locks a package
+// called `g03-globlock`, an entry in dnf's order (`name-epoch:version-...`)
+// locks nothing, and `kernel` locks `kerne`.
+func parseYumVersionlockList(content string) versionlockStore {
+	out := yumVersionlock{}
+	for line := range strings.SplitSeq(content, "\n") {
+		if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
+			continue
+		}
+		entry := strings.TrimRightFunc(line, unicode.IsSpace)
+		if entry[0] == '!' {
+			continue
+		}
+		if name := yumEntryName(entry); name != "" {
+			out[strings.ToLower(name)] = struct{}{}
+		}
+	}
+	return out
+}
+
+// yumVersionlock is a yum 3 store: the lower-cased names it locks.
+type yumVersionlock map[string]struct{}
+
+func (y yumVersionlock) bind([]Package) lockSet {
+	return y
+}
+
+func (y yumVersionlock) holds(pkg Package) bool {
+	_, ok := y[strings.ToLower(pkg.Name)]
+	return ok && pkg.Name != ""
+}
+
+// yumEntryName is the name rpmUtils.miscutils.splitFilename returns, kept to
+// its Python slicing: a find that fails returns -1, and a slice ending at -1
+// drops the last character.
+func yumEntryName(entry string) string {
+	s := strings.TrimSuffix(entry, ".rpm")
+	archIndex := strings.LastIndexByte(s, '.')
+	relIndex := strings.LastIndexByte(pySlice(s, 0, archIndex), '-')
+	verIndex := strings.LastIndexByte(pySlice(s, 0, relIndex), '-')
+	epochIndex := strings.IndexByte(s, ':')
+	return pySlice(s, epochIndex+1, verIndex)
+}
+
+// pySlice is Python's s[i:j].
+func pySlice(s string, i, j int) string {
+	clamp := func(k int) int {
+		if k < 0 {
+			k += len(s)
+		}
+		return max(0, min(k, len(s)))
+	}
+	i, j = clamp(i), clamp(j)
+	if i >= j {
+		return ""
+	}
+	return s[i:j]
 }
 
 // versionlockTOML is the store dnf5 writes, which is a different format rather

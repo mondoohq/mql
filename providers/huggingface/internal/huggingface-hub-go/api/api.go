@@ -12,7 +12,10 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/providers/huggingface/internal/huggingface-hub-go/models"
 )
@@ -22,17 +25,23 @@ const (
 	maxErrorBodySize    = 64 << 10 // 64 KB
 )
 
+// defaultInferenceEndpointsBaseURL is the Inference Endpoints API, which is
+// served from its own host rather than the Hub's.
+const defaultInferenceEndpointsBaseURL = "https://api.endpoints.huggingface.cloud"
+
 type API struct {
-	baseURL    string
-	httpClient *http.Client
-	token      string
+	baseURL          string
+	endpointsBaseURL string
+	httpClient       *http.Client
+	token            string
 }
 
 func NewAPI(baseURL string, httpClient *http.Client, token string) *API {
 	return &API{
-		baseURL:    baseURL,
-		httpClient: httpClient,
-		token:      token,
+		baseURL:          baseURL,
+		endpointsBaseURL: defaultInferenceEndpointsBaseURL,
+		httpClient:       httpClient,
+		token:            token,
 	}
 }
 
@@ -118,6 +127,39 @@ func setExpand(params url.Values, expand []string, full bool) {
 	}
 }
 
+// newAPIError reads an error response into a typed error, so callers decide
+// what the answer means from its status rather than from the message text. The
+// Hub sends a JSON body with an error field; the Inference Endpoints API does
+// too, but an unparseable body there is kept as the message when rawFallback
+// is set, as it may be the only explanation the API gave.
+func newAPIError(resp *http.Response, rawFallback bool) *models.APIError {
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
+	apiErr := &models.APIError{
+		StatusCode: resp.StatusCode,
+		Code:       resp.Header.Get("X-Error-Code"),
+		RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(bodyBytes, &body); err == nil && body.Error != "" {
+		apiErr.Message = body.Error
+	} else if rawFallback && len(bodyBytes) > 0 {
+		apiErr.Message = strings.TrimSpace(string(bodyBytes))
+	}
+	return apiErr
+}
+
+// parseRetryAfter reads a Retry-After header given in seconds. The HTTP-date
+// form and anything unparseable read as no hint.
+func parseRetryAfter(v string) time.Duration {
+	secs, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || secs <= 0 {
+		return 0
+	}
+	return time.Duration(secs) * time.Second
+}
+
 // getPaged performs a GET against a relative endpoint or an absolute URL (as
 // returned by parseNextLink), decodes the body into result, and returns the
 // URL of the next page (empty when the response has no rel="next" link).
@@ -146,12 +188,7 @@ func (a *API) getPaged(ctx context.Context, endpointOrURL string, result any) (s
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		var apiErr models.Error
-		if err := json.Unmarshal(bodyBytes, &apiErr); err != nil {
-			return "", fmt.Errorf("request failed (status: %d)", resp.StatusCode)
-		}
-		return "", fmt.Errorf("API error: %s (status: %d)", apiErr.Error, resp.StatusCode)
+		return "", newAPIError(resp, false)
 	}
 
 	if result != nil {
@@ -197,12 +234,7 @@ func (a *API) request(ctx context.Context, method, endpoint string, body any, re
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		var apiErr models.Error
-		if err := json.Unmarshal(bodyBytes, &apiErr); err != nil {
-			return fmt.Errorf("request failed (status: %d)", resp.StatusCode)
-		}
-		return fmt.Errorf("API error: %s (status: %d)", apiErr.Error, resp.StatusCode)
+		return newAPIError(resp, false)
 	}
 
 	if result != nil {
@@ -400,9 +432,41 @@ func (a *API) ListSpaces(ctx context.Context, opts *models.SpaceListOptions) (*m
 	return &spaceList, nil
 }
 
+// ListInferenceEndpoints returns every inference endpoint in the namespace.
+// The list paginates with a nextCursor in the body, which alone decides
+// whether another page follows: an empty page can still carry one. A cursor
+// seen twice, or more pages than any namespace holds, stops the walk with an
+// error instead of returning a partial list.
 func (a *API) ListInferenceEndpoints(ctx context.Context, namespace string) (*models.InferenceEndpointList, error) {
-	u := fmt.Sprintf("https://api.endpoints.huggingface.cloud/v2/endpoint/%s", url.PathEscape(namespace))
+	const maxPages = 1000
+	base := fmt.Sprintf("%s/v2/endpoint/%s", a.endpointsBaseURL, url.PathEscape(namespace))
 
+	all := &models.InferenceEndpointList{}
+	seen := map[string]bool{}
+	cursor := ""
+	for range maxPages {
+		u := base
+		if cursor != "" {
+			u += "?cursor=" + url.QueryEscape(cursor)
+		}
+		page, err := a.getInferenceEndpointPage(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		all.Endpoints = append(all.Endpoints, page.Endpoints...)
+		if page.NextCursor == nil || *page.NextCursor == "" {
+			return all, nil
+		}
+		cursor = *page.NextCursor
+		if seen[cursor] {
+			return nil, fmt.Errorf("inference endpoint list returned cursor %q twice", cursor)
+		}
+		seen[cursor] = true
+	}
+	return nil, fmt.Errorf("inference endpoint list exceeded %d pages", maxPages)
+}
+
+func (a *API) getInferenceEndpointPage(ctx context.Context, u string) (*models.InferenceEndpointList, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
@@ -419,15 +483,14 @@ func (a *API) ListInferenceEndpoints(ctx context.Context, namespace string) (*mo
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		return nil, fmt.Errorf("API error: %s (status: %d)", string(bodyBytes), resp.StatusCode)
+		return nil, newAPIError(resp, true)
 	}
 
-	var endpointList models.InferenceEndpointList
-	if err := json.NewDecoder(resp.Body).Decode(&endpointList); err != nil {
+	var page models.InferenceEndpointList
+	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
-	return &endpointList, nil
+	return &page, nil
 }
 
 func (a *API) ListWebhooks(ctx context.Context, opts *models.WebhookListOptions) ([]models.Webhook, error) {
@@ -477,6 +540,119 @@ func (a *API) ListWebhooks(ctx context.Context, opts *models.WebhookListOptions)
 	return []models.Webhook(webhookList), nil
 }
 
+// listAllPages walks a Hub list that returns a JSON array per page and names
+// the next page in an RFC 8288 Link header. A next link seen before stops the
+// walk, so a server pointing back at a page it already served cannot loop it.
+func listAllPages[T any](ctx context.Context, a *API, endpoint string) ([]T, error) {
+	var all []T
+	next := endpoint
+	seen := map[string]bool{}
+	for next != "" && !seen[next] {
+		seen[next] = true
+		var page []T
+		nextURL, err := a.getPaged(ctx, next, &page)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		next = nextURL
+	}
+	return all, nil
+}
+
+// ListOrgMembers returns every member of an organization. External
+// collaborators are requested too; the Hub honors that only for organization
+// administrators.
+func (a *API) ListOrgMembers(ctx context.Context, org string) ([]models.OrgMember, error) {
+	params := url.Values{}
+	params.Set("limit", "1000")
+	params.Set("includeExternal", "true")
+	endpoint := fmt.Sprintf("organizations/%s/members?%s", url.PathEscape(org), params.Encode())
+	return listAllPages[models.OrgMember](ctx, a, endpoint)
+}
+
+// GetOrgNetworkSecurity reads an organization's network security settings
+// (Team and Enterprise plans).
+func (a *API) GetOrgNetworkSecurity(ctx context.Context, org string) (*models.OrgNetworkSecurity, error) {
+	var ns models.OrgNetworkSecurity
+	err := a.request(ctx, http.MethodGet, fmt.Sprintf("organizations/%s/settings/network-security", url.PathEscape(org)), nil, &ns)
+	if err != nil {
+		return nil, err
+	}
+	return &ns, nil
+}
+
+// ListOrgMemberTokens returns the access tokens of an organization's members
+// (Team and Enterprise plans). The Hub's default filter leaves revoked tokens
+// out.
+func (a *API) ListOrgMemberTokens(ctx context.Context, org string) ([]models.OrgMemberToken, error) {
+	endpoint := fmt.Sprintf("organizations/%s/settings/tokens?limit=100", url.PathEscape(org))
+	return listAllPages[models.OrgMemberToken](ctx, a, endpoint)
+}
+
+// ListTrustedPublishers returns the trusted publishers configured on one
+// repository. The endpoint does not paginate.
+func (a *API) ListTrustedPublishers(ctx context.Context, repoType models.RepoType, repoID string) ([]models.TrustedPublisher, error) {
+	var pubs []models.TrustedPublisher
+	err := a.request(ctx, http.MethodGet, fmt.Sprintf("%s/%s/settings/trusted-publishers", repoType, escapeRepoID(repoID)), nil, &pubs)
+	if err != nil {
+		return nil, err
+	}
+	return pubs, nil
+}
+
+// ListAccessRequests returns the access requests with one status on a gated
+// model or dataset.
+func (a *API) ListAccessRequests(ctx context.Context, repoType models.RepoType, repoID string, status models.AccessRequestStatus) ([]models.AccessRequest, error) {
+	endpoint := fmt.Sprintf("%s/%s/user-access-request/%s?limit=1000", repoType, escapeRepoID(repoID), url.PathEscape(string(status)))
+	return listAllPages[models.AccessRequest](ctx, a, endpoint)
+}
+
+// ListJobs returns every job in a namespace. The list pages with a cursor in
+// the Link header.
+func (a *API) ListJobs(ctx context.Context, namespace string) ([]models.Job, error) {
+	return listAllPages[models.Job](ctx, a, fmt.Sprintf("jobs/%s", url.PathEscape(namespace)))
+}
+
+// ListScheduledJobs returns every scheduled job in a namespace.
+func (a *API) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
+	return listAllPages[models.ScheduledJob](ctx, a, fmt.Sprintf("scheduled-jobs/%s", url.PathEscape(namespace)))
+}
+
+// ListSpaceSecrets returns the secrets of a Space, sorted by name. The Hub
+// answers with an object keyed by secret name and never sends values. Reading
+// it needs write access to the Space.
+func (a *API) ListSpaceSecrets(ctx context.Context, spaceID string) ([]models.SpaceSecret, error) {
+	var byName map[string]models.SpaceSecret
+	if err := a.request(ctx, http.MethodGet, fmt.Sprintf("spaces/%s/secrets", escapeRepoID(spaceID)), nil, &byName); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	res := make([]models.SpaceSecret, 0, len(names))
+	for _, name := range names {
+		secret := byName[name]
+		if secret.Key == "" {
+			secret.Key = name
+		}
+		res = append(res, secret)
+	}
+	return res, nil
+}
+
+// ListSpaceHardware returns the hardware flavors Spaces can run on, with their
+// price.
+func (a *API) ListSpaceHardware(ctx context.Context) ([]models.SpaceHardwareFlavor, error) {
+	var flavors []models.SpaceHardwareFlavor
+	if err := a.request(ctx, http.MethodGet, "spaces/hardware", nil, &flavors); err != nil {
+		return nil, err
+	}
+	return flavors, nil
+}
+
 func (a *API) WhoAmI(ctx context.Context) (*models.User, error) {
 	var user models.User
 	err := a.request(ctx, http.MethodGet, "whoami-v2", nil, &user)
@@ -519,6 +695,22 @@ func (a *API) GetModelDetail(ctx context.Context, modelID string) (*models.Model
 	return &detail, nil
 }
 
+// GetModelExpanded reads one model with only the named fields (plus id). The
+// detail endpoint takes the same expand[] selector as the list.
+func (a *API) GetModelExpanded(ctx context.Context, modelID string, expand []string) (*models.Model, error) {
+	params := url.Values{}
+	setExpand(params, expand, false)
+	endpoint := fmt.Sprintf("models/%s", escapeRepoID(modelID))
+	if len(params) > 0 {
+		endpoint += "?" + params.Encode()
+	}
+	var model models.Model
+	if err := a.request(ctx, http.MethodGet, endpoint, nil, &model); err != nil {
+		return nil, err
+	}
+	return &model, nil
+}
+
 func (a *API) DownloadModelFile(ctx context.Context, modelID, filePath string) ([]byte, error) {
 	u, err := url.Parse(a.baseURL)
 	if err != nil {
@@ -541,7 +733,7 @@ func (a *API) DownloadModelFile(ctx context.Context, modelID, filePath string) (
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("download failed (status: %d)", resp.StatusCode)
+		return nil, newAPIError(resp, false)
 	}
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFileDownloadSize))

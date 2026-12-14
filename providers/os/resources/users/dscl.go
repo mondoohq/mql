@@ -34,6 +34,21 @@ func ParseDsclListResult(input io.Reader) (map[string]string, error) {
 	return userMap, nil
 }
 
+// dsclFirstPath returns the first value of a path attribute (NFSHomeDirectory,
+// UserShell) from a `dscl . -list` line. dscl joins the values of a
+// multi-valued attribute with spaces, and root's NFSHomeDirectory is
+// "/var/root /private/var/root" on some Macs. A single path can contain spaces
+// itself ("/Users/Jane Doe"), so the value is cut only where a space is
+// followed by another absolute path.
+func dsclFirstPath(value string) string {
+	if strings.HasPrefix(value, "/") {
+		if i := strings.Index(value, " /"); i > 0 {
+			return value[:i]
+		}
+	}
+	return value
+}
+
 // dsclAuthorityEnabled reports whether an AuthenticationAuthority value lets the
 // account log in. dscl omits records without the attribute, which is how macOS
 // disables root, so callers only see accounts that have one. `pwpolicy
@@ -92,12 +107,13 @@ func (s *OSXUserManager) List() ([]*User, error) {
 			log.Error().Err(err).Str("user", k).Msg("could not parse uid")
 		}
 
-		// dscl does not report whether an account is disabled
+		// Enabled stays false until AuthenticationAuthority says otherwise:
+		// dscl omits records without the attribute, which is how macOS
+		// disables root, so an account missing from that list is disabled.
 		users[k] = &User{
-			ID:             m[k],
-			Name:           k,
-			Uid:            uid,
-			EnabledUnknown: true,
+			ID:   m[k],
+			Name: k,
+			Uid:  uid,
 		}
 	}
 
@@ -113,7 +129,7 @@ func (s *OSXUserManager) List() ([]*User, error) {
 	}
 	for k := range m {
 		if u, ok := users[k]; ok {
-			u.Shell = m[k]
+			u.Shell = dsclFirstPath(m[k])
 		}
 	}
 
@@ -129,7 +145,7 @@ func (s *OSXUserManager) List() ([]*User, error) {
 	}
 	for k := range m {
 		if u, ok := users[k]; ok {
-			u.Home = m[k]
+			u.Home = dsclFirstPath(m[k])
 		}
 	}
 

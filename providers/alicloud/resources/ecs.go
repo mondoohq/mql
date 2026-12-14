@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/alicloud/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -323,6 +324,16 @@ func ecsInstanceRamRoleName(runtime *plugin.Runtime, region, instanceID string) 
 	return "", nil
 }
 
+// ecsSecureBootEnabled reads EnableSecureBoot from an instance's security
+// options. Nil when the instance reports no security options or leaves the
+// flag out, so the field reads null rather than claiming Secure Boot is off.
+func ecsSecureBootEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceSecurityOptions) *bool {
+	if opts == nil {
+		return nil
+	}
+	return opts.EnableSecureBoot
+}
+
 // newMqlEcsInstance maps one DescribeInstances item to a resource.
 func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.DescribeInstancesResponseBodyInstancesInstance) (*mqlAlicloudEcsInstance, error) {
 	var vpcId, vswitchId *string
@@ -376,6 +387,8 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 		metadataHopLimit = inst.MetadataOptions.HttpPutResponseHopLimit
 	}
 
+	secureBootEnabled := ecsSecureBootEnabled(inst.SecurityOptions)
+
 	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(region + "/" + instanceId),
 		"instanceId":              llx.StringDataPtr(inst.InstanceId),
@@ -424,6 +437,7 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 		"metadataEndpointEnabled": llx.BoolDataPtr(metadataEndpointEnabled),
 		"metadataHttpTokens":      llx.StringDataPtr(metadataHttpTokens),
 		"metadataHopLimit":        llx.IntDataPtr(metadataHopLimit),
+		"secureBootEnabled":       llx.BoolDataPtr(secureBootEnabled),
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.ecs.instance", args)
@@ -768,6 +782,41 @@ func ecsKeyPairTagsToMap(tags []*ecsclient.DescribeKeyPairsResponseBodyKeyPairsK
 	return out
 }
 
+// ecsKeyPairArgs builds the resource arguments for one key pair returned by
+// DescribeKeyPairs. publicKey, algorithm and bits stay null when the response
+// carries no public key; algorithm and bits stay null when it cannot be
+// parsed, and bits also when the key type has no known size.
+func ecsKeyPairArgs(region string, kp *ecsclient.DescribeKeyPairsResponseBodyKeyPairsKeyPair) map[string]*llx.RawData {
+	var tags []*ecsclient.DescribeKeyPairsResponseBodyKeyPairsKeyPairTagsTag
+	if kp.Tags != nil {
+		tags = kp.Tags.Tag
+	}
+	publicKey := llx.NilData
+	algorithm := llx.NilData
+	bits := llx.NilData
+	if pk := strDeref(kp.PublicKey); pk != "" {
+		publicKey = llx.StringData(pk)
+		if key, ok := sshutil.ParsePublicKeyLine(pk); ok {
+			algorithm = llx.StringData(key.Algorithm)
+			if key.Bits > 0 {
+				bits = llx.IntData(key.Bits)
+			}
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":               llx.StringData(region + "/" + strDeref(kp.KeyPairName)),
+		"keyPairName":        llx.StringDataPtr(kp.KeyPairName),
+		"keyPairFingerPrint": llx.StringDataPtr(kp.KeyPairFingerPrint),
+		"publicKey":          publicKey,
+		"algorithm":          algorithm,
+		"bits":               bits,
+		"creationTime":       llx.TimeDataPtr(parseEcsTime(kp.CreationTime)),
+		"resourceGroupId":    llx.StringDataPtr(kp.ResourceGroupId),
+		"regionId":           llx.StringData(region),
+		"tags":               llx.MapData(ecsKeyPairTagsToMap(tags), types.String),
+	}
+}
+
 func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	regions, err := conn.GetRegions()
@@ -786,9 +835,10 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 		pageSize := int32(50)
 		for {
 			req := &ecsclient.DescribeKeyPairsRequest{
-				RegionId:   &region,
-				PageNumber: &pageNumber,
-				PageSize:   &pageSize,
+				RegionId:         &region,
+				PageNumber:       &pageNumber,
+				PageSize:         &pageSize,
+				IncludePublicKey: new(true),
 			}
 			resp, err := client.DescribeKeyPairs(req)
 			if err != nil {
@@ -805,23 +855,7 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 					continue
 				}
 				count++
-				var tags []*ecsclient.DescribeKeyPairsResponseBodyKeyPairsKeyPairTagsTag
-				if kp.Tags != nil {
-					tags = kp.Tags.Tag
-				}
-				name := ""
-				if kp.KeyPairName != nil {
-					name = *kp.KeyPairName
-				}
-				resource, err := CreateResource(r.MqlRuntime, "alicloud.ecs.keypair", map[string]*llx.RawData{
-					"__id":               llx.StringData(region + "/" + name),
-					"keyPairName":        llx.StringDataPtr(kp.KeyPairName),
-					"keyPairFingerPrint": llx.StringDataPtr(kp.KeyPairFingerPrint),
-					"creationTime":       llx.TimeDataPtr(parseEcsTime(kp.CreationTime)),
-					"resourceGroupId":    llx.StringDataPtr(kp.ResourceGroupId),
-					"regionId":           llx.StringData(region),
-					"tags":               llx.MapData(ecsKeyPairTagsToMap(tags), types.String),
-				})
+				resource, err := CreateResource(r.MqlRuntime, "alicloud.ecs.keypair", ecsKeyPairArgs(region, kp))
 				if err != nil {
 					return nil, err
 				}
@@ -869,8 +903,9 @@ func initAlicloudEcsKeypair(runtime *plugin.Runtime, args map[string]*llx.RawDat
 		return nil, nil, err
 	}
 	resp, err := client.DescribeKeyPairs(&ecsclient.DescribeKeyPairsRequest{
-		RegionId:    &region,
-		KeyPairName: &name,
+		RegionId:         &region,
+		KeyPairName:      &name,
+		IncludePublicKey: new(true),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -883,19 +918,7 @@ func initAlicloudEcsKeypair(runtime *plugin.Runtime, args map[string]*llx.RawDat
 		if kp == nil || strDeref(kp.KeyPairName) != name {
 			continue
 		}
-		var tags []*ecsclient.DescribeKeyPairsResponseBodyKeyPairsKeyPairTagsTag
-		if kp.Tags != nil {
-			tags = kp.Tags.Tag
-		}
-		res, err := CreateResource(runtime, "alicloud.ecs.keypair", map[string]*llx.RawData{
-			"__id":               llx.StringData(region + "/" + name),
-			"keyPairName":        llx.StringDataPtr(kp.KeyPairName),
-			"keyPairFingerPrint": llx.StringDataPtr(kp.KeyPairFingerPrint),
-			"creationTime":       llx.TimeDataPtr(parseEcsTime(kp.CreationTime)),
-			"resourceGroupId":    llx.StringDataPtr(kp.ResourceGroupId),
-			"regionId":           llx.StringData(region),
-			"tags":               llx.MapData(ecsKeyPairTagsToMap(tags), types.String),
-		})
+		res, err := CreateResource(runtime, "alicloud.ecs.keypair", ecsKeyPairArgs(region, kp))
 		if err != nil {
 			return nil, nil, err
 		}

@@ -1,0 +1,121 @@
+# Synthetic: add-on workloads written for the k8s.addons tests. Image
+# references follow each project's chart or install manifest (see
+# addon_signatures.go); the digests are placeholders.
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: cilium, namespace: kube-system}
+spec:
+  selector: {matchLabels: {k8s-app: cilium}}
+  template:
+    metadata: {labels: {k8s-app: cilium}}
+    spec:
+      initContainers: [{name: mount-cgroup, image: "quay.io/cilium/cilium:v1.18.0@sha256:594ceea76b01c592858f803f9ff4d2cb40542cae2060410b2c95f75907d659e1"}]
+      containers: [{name: cilium-agent, image: "quay.io/cilium/cilium:v1.18.0@sha256:594ceea76b01c592858f803f9ff4d2cb40542cae2060410b2c95f75907d659e1"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cilium-operator, namespace: kube-system}
+spec:
+  selector: {matchLabels: {name: cilium-operator}}
+  template:
+    metadata: {labels: {name: cilium-operator}}
+    spec:
+      containers: [{name: cilium-operator, image: "quay.io/cilium/operator-generic:v1.17.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: coredns, namespace: kube-system}
+spec:
+  selector: {matchLabels: {k8s-app: kube-dns}}
+  template:
+    metadata: {labels: {k8s-app: kube-dns}}
+    spec:
+      containers: [{name: coredns, image: "registry.k8s.io/coredns/coredns:v1.11.3"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingress-nginx-controller, namespace: ingress-nginx}
+spec:
+  selector: {matchLabels: {app: ingress-nginx}}
+  template:
+    metadata: {labels: {app: ingress-nginx}}
+    spec:
+      containers: [{name: controller, image: "registry.example.com/mirror/ingress-nginx/controller:v1.15.1@sha256:594ceea76b01c592858f803f9ff4d2cb40542cae2060410b2c95f75907d659e1"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingress-nginx-controller, namespace: team-b}
+spec:
+  selector: {matchLabels: {app: ingress-nginx}}
+  template:
+    metadata: {labels: {app: ingress-nginx}}
+    spec:
+      containers: [{name: controller, image: "registry.k8s.io/ingress-nginx/controller:v1.14.0"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: istiod, namespace: istio-system}
+spec:
+  selector: {matchLabels: {app: istiod}}
+  template:
+    metadata: {labels: {app: istiod}}
+    spec:
+      containers: [{name: discovery, image: "docker.io/istio/pilot:1.27.0"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: web
+  labels: {app.kubernetes.io/name: ingress-nginx}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      initContainers: [{name: istio-init, image: "docker.io/istio/proxyv2:1.27.0"}]
+      containers:
+        - {name: nginx, image: "nginx:1.27"}
+        - {name: istio-proxy, image: "docker.io/istio/proxyv2:1.27.0"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: source-controller, namespace: flux-system}
+spec:
+  selector: {matchLabels: {app: source-controller}}
+  template:
+    metadata: {labels: {app: source-controller}}
+    spec:
+      containers: [{name: manager, image: "ghcr.io/fluxcd/source-controller:v1.6.2"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kustomize-controller, namespace: flux-system}
+spec:
+  selector: {matchLabels: {app: kustomize-controller}}
+  template:
+    metadata: {labels: {app: kustomize-controller}}
+    spec:
+      containers: [{name: manager, image: "ghcr.io/fluxcd/kustomize-controller:v1.6.1"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: argocd-server, namespace: argocd}
+spec:
+  selector: {matchLabels: {app: argocd-server}}
+  template:
+    metadata: {labels: {app: argocd-server}}
+    spec:
+      containers: [{name: argocd-server, image: "quay.io/argoproj/argocd:latest"}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: argocd-application-controller, namespace: argocd}
+spec:
+  serviceName: argocd-application-controller
+  selector: {matchLabels: {app: argocd-application-controller}}
+  template:
+    metadata: {labels: {app: argocd-application-controller}}
+    spec:
+      containers: [{name: argocd-application-controller, image: "quay.io/argoproj/argocd@sha256:594ceea76b01c592858f803f9ff4d2cb40542cae2060410b2c95f75907d659e1"}]

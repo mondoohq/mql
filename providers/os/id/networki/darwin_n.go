@@ -6,13 +6,14 @@ package networki
 import (
 	"bufio"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
-	"howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 // Compiled once: this is matched against every line of ifconfig output.
@@ -38,10 +39,26 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 	// works.
 	//
 	// Nothing is lost on a live scan: the plist contributes a name and Active,
-	// and ifconfig's own `status:` line already carries the latter.
+	// and ifconfig's own `status:` line already carries the latter. The display
+	// names it holds are added afterwards by labelInterfaces, which only labels
+	// the interfaces found here.
+	//
+	// The plist is read at most once: by the fallback detector, and for the
+	// display names.
+	var plistInterfaces []Interface
+	var plistErr error
+	plistRead := false
+	readPlist := func() ([]Interface, error) {
+		if !plistRead {
+			plistInterfaces, plistErr = n.getMacSystemConfigInterfaces()
+			plistRead = true
+		}
+		return plistInterfaces, plistErr
+	}
+
 	detectors := []func() ([]Interface, error){
 		n.getMacIfconfigInterfaces,
-		n.getMacSystemConfigInterfaces,
+		readPlist,
 		// Detector via: `networksetup -listallhardwareports`
 		// Detector via: `netstat -I <interface_name>`
 	}
@@ -75,19 +92,99 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 		return interfaces, errors.Join(errs...)
 	}
 
+	if known, err := readPlist(); err != nil {
+		log.Debug().Err(err).Msg("os.network.interface> unable to read interface display names")
+	} else {
+		labelInterfaces(interfaces, known)
+	}
+
+	for i := range interfaces {
+		if interfaces[i].Virtual == nil {
+			interfaces[i].Virtual = darwinInterfaceVirtual(interfaces[i].Name)
+		}
+		// ifconfig prints a status line only for interfaces that have a link
+		// (Ethernet, Wi-Fi). Loopback, tunnels and bridges have none, so they
+		// are active when the kernel reports them RUNNING.
+		if interfaces[i].Active == nil && interfaces[i].Flags != nil {
+			interfaces[i].Active = new(slices.Contains(interfaces[i].Flags, "RUNNING"))
+		}
+	}
+
 	return interfaces, nil
 }
 
+// darwinVirtualPrefixes are the BSD name prefixes of the interfaces macOS
+// creates in software: loopback, tunnels (gif, stf, utun, ipsec, ppp), bridges
+// and bonds, Apple Wireless Direct Link (awdl, llw), the Wi-Fi hotspot and
+// Wi-Fi Aware interfaces (ap, nan), the peripheral network interfaces behind
+// USB-C ports (anpi), packet taps, and hypervisor interfaces.
+var darwinVirtualPrefixes = []string{
+	"lo", "gif", "stf", "utun", "ipsec", "ppp", "bridge", "bond", "vlan",
+	"awdl", "llw", "ap", "nan", "anpi", "pktap", "iptap", "feth", "vmnet",
+	"vmenet", "tap", "tun",
+}
+
+// darwinInterfaceVirtual reports whether a macOS interface is virtual, by its
+// BSD name: en* are the hardware ports (Ethernet, Wi-Fi, Thunderbolt), the
+// prefixes above are created in software, and anything else is unknown.
+func darwinInterfaceVirtual(name string) *bool {
+	base := strings.TrimRight(name, "0123456789")
+	if base == "en" {
+		return new(false)
+	}
+	if slices.Contains(darwinVirtualPrefixes, base) {
+		return new(true)
+	}
+	return nil
+}
+
 func (n *neti) getMacSystemConfigInterfaces() ([]Interface, error) {
-	var interfaces []Interface
-	content, err := afero.ReadFile(
-		n.connection.FileSystem(),
-		"/Library/Preferences/SystemConfiguration/NetworkInterfaces.plist",
-	)
+	content, err := afero.ReadFile(n.connection.FileSystem(), darwinNetworkInterfacesPlist)
 	if err != nil {
 		return nil, err
 	}
 
+	interfaces, err := parseDarwinNetworkInterfacesPlist(content)
+	if err != nil {
+		return nil, err
+	}
+
+	log.Debug().
+		Interface("interfaces", interfaces).
+		Str("detector", "SystemConfiguration").
+		Msg("os.network.interfaces> discovered")
+	return interfaces, nil
+}
+
+// darwinNetworkInterfacesPlist is macOS's record of the network interfaces the
+// machine has seen, with the name System Settings shows for each.
+const darwinNetworkInterfacesPlist = "/Library/Preferences/SystemConfiguration/NetworkInterfaces.plist"
+
+// labelInterfaces copies the display name of each entry in known onto the
+// interface of the same name in interfaces. It only labels interfaces that
+// are already in the list: NetworkInterfaces.plist also remembers adapters
+// that are not attached, and those must not be reported.
+func labelInterfaces(interfaces []Interface, known []Interface) {
+	names := make(map[string]string, len(known))
+	for _, k := range known {
+		if k.DisplayName != "" {
+			names[k.Name] = k.DisplayName
+		}
+	}
+	for i := range interfaces {
+		if name, ok := names[interfaces[i].Name]; ok && interfaces[i].DisplayName == "" {
+			interfaces[i].DisplayName = name
+		}
+	}
+}
+
+// parseDarwinNetworkInterfacesPlist reads the interfaces of a
+// NetworkInterfaces.plist: the BSD name, the name System Settings shows
+// (`SCNetworkInterfaceInfo.UserDefinedName`, such as "Wi-Fi" or
+// "Thunderbolt Ethernet Slot 0") and whether the interface is active. Hidden
+// interfaces are left out.
+func parseDarwinNetworkInterfacesPlist(content []byte) ([]Interface, error) {
+	var interfaces []Interface
 	var result map[string]any
 	if _, err := plist.Unmarshal(content, &result); err != nil {
 		return nil, err
@@ -122,15 +219,17 @@ func (n *neti) getMacSystemConfigInterfaces() ([]Interface, error) {
 					intf.Active = &active
 				}
 
+				if info, ok := iface["SCNetworkInterfaceInfo"].(map[string]any); ok {
+					if name, ok := info["UserDefinedName"].(string); ok {
+						intf.DisplayName = strings.TrimSpace(name)
+					}
+				}
+
 				interfaces = append(interfaces, intf)
 			}
 		}
 	}
 
-	log.Debug().
-		Interface("interfaces", interfaces).
-		Str("detector", "SystemConfiguration").
-		Msg("os.network.interfaces> discovered")
 	return interfaces, nil
 }
 
@@ -204,9 +303,6 @@ func (n *neti) getMacIfconfigInterfaces() (interfaces []Interface, err error) {
 				interfaces = append(interfaces, *currentInterface)
 			}
 			currentInterface = &Interface{Name: header[1]}
-			if strings.HasPrefix(currentInterface.Name, "vmnet") {
-				currentInterface.Virtual = new(true)
-			}
 
 			// Flags and MTU are only ever on this line, and reading them here
 			// rather than from any line carrying them keeps a membership line
@@ -228,7 +324,11 @@ func (n *neti) getMacIfconfigInterfaces() (interfaces []Interface, err error) {
 			if strings.Contains(line, "ether") {
 				fields := strings.Fields(line)
 				if len(fields) > 1 {
-					currentInterface.SetMAC(fields[1])
+					if isRedactedMAC(fields[1]) {
+						currentInterface.MACErr = ErrLinkLayerRedacted
+					} else {
+						currentInterface.SetMAC(fields[1])
+					}
 				}
 			}
 

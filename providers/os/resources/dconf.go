@@ -321,10 +321,19 @@ func dconfKeyfileArgs(runtime *plugin.Runtime, fs afero.Fs, dir string, compiled
 	}
 	args["keyfiles"] = llx.ArrayData(files, types.Resource("file"))
 
+	// dconf update fails only this database when locks is not a directory
+	// and still compiles the others.
 	locksDir := path.Join(dir, "locks")
-	lockNames, err := dconfDirFiles(fs, locksDir)
-	if err != nil {
-		return err
+	var lockNames []string
+	if st, err := fs.Stat(locksDir); err == nil && !st.IsDir() {
+		if parseErr == nil {
+			parseErr = fmt.Errorf("failed to list %s: not a directory", locksDir)
+		}
+	} else {
+		lockNames, err = dconfDirFiles(fs, locksDir)
+		if err != nil {
+			return err
+		}
 	}
 	var locks []string
 	for _, name := range lockNames {

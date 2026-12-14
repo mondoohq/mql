@@ -35,8 +35,12 @@ type snowflakeGrant struct {
 	grantedTo   string
 	name        string
 	granteeName string
-	grantedBy   string
-	grantOption bool
+	// granteeQualifier is the part of grantee_name before the grantee itself,
+	// such as the application of an application role grantee when the row
+	// qualifies it. Empty when grantee_name is a bare name.
+	granteeQualifier string
+	grantedBy        string
+	grantOption      bool
 }
 
 // showGrantsRaw runs a SHOW GRANTS statement and reads its rows directly.
@@ -66,16 +70,25 @@ func parseGrantRows(rows []map[string]*any) []snowflakeGrant {
 		if grantedTo == "" {
 			grantedTo = unsafeString(row["grant_to"])
 		}
+		// SHOW GRANTS OF ROLE and OF DATABASE ROLE have no name column; the
+		// role granted is in the role column. Without it every grant of two
+		// different roles to the same grantee would share one cache key.
+		name := unsafeString(row["name"])
+		if name == "" {
+			name = unsafeString(row["role"])
+		}
 
+		granteeName := unsafeString(row["grantee_name"])
 		grants = append(grants, snowflakeGrant{
-			createdOn:   unsafeTime(row["created_on"]),
-			privilege:   unsafeString(row["privilege"]),
-			grantedOn:   grantedOn,
-			grantedTo:   grantedTo,
-			name:        quoteQualifiedName(unsafeString(row["name"])),
-			granteeName: identifierName(unsafeString(row["grantee_name"])),
-			grantedBy:   identifierName(unsafeString(row["granted_by"])),
-			grantOption: unsafeBool(row["grant_option"]),
+			createdOn:        unsafeTime(row["created_on"]),
+			privilege:        unsafeString(row["privilege"]),
+			grantedOn:        grantedOn,
+			grantedTo:        grantedTo,
+			name:             quoteQualifiedName(name),
+			granteeName:      identifierName(granteeName),
+			granteeQualifier: identifierQualifier(granteeName),
+			grantedBy:        identifierName(unsafeString(row["granted_by"])),
+			grantOption:      unsafeBool(row["grant_option"]),
 		})
 	}
 	return grants
@@ -142,4 +155,15 @@ func identifierName(name string) string {
 		last = strings.ReplaceAll(last, `""`, `"`)
 	}
 	return last
+}
+
+// identifierQualifier returns the bare part of a qualified name just before its
+// last part, such as the application of "SNOWFLAKE.PUBLIC". It is empty for a
+// bare name.
+func identifierQualifier(name string) string {
+	parts := splitQualifiedName(name)
+	if len(parts) < 2 {
+		return ""
+	}
+	return identifierName(parts[len(parts)-2])
 }

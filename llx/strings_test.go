@@ -5,8 +5,10 @@ package llx
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/types"
 )
 
 func TestTimeToDurationString(t *testing.T) {
@@ -30,4 +32,19 @@ func TestTimeToDurationString(t *testing.T) {
 	} {
 		assert.Equal(t, want, TimeToDurationString(DurationToTime(seconds)), "%d seconds", seconds)
 	}
+}
+
+func TestStringifyValue_time(t *testing.T) {
+	// Measured: ubuntu:tenacious (Ubuntu 27.04 daily, 2026-12-10) records its
+	// image config "created" as 1970-01-01T00:00:00Z, and docker.image
+	// createdAt printed "719528 days".
+	epoch := time.Unix(0, 0).UTC()
+	assert.Equal(t, "1970-01-01 00:00:00 +0000 UTC", StringifyValue(&epoch, types.Time))
+
+	// Synthetic: a duration, such as time.now - x, still prints as one.
+	dur := DurationToTime(2*24*60*60 + 5)
+	assert.Equal(t, "2 days 5 seconds", StringifyValue(&dur, types.Time))
+
+	never := NeverFutureTime
+	assert.Equal(t, "Never", StringifyValue(&never, types.Time))
 }

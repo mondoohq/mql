@@ -81,3 +81,46 @@ func TestServiceAccountRbacRollups(t *testing.T) {
 		assert.Empty(t, crbs.Data, "clusterRoleBindings")
 	})
 }
+
+func TestServiceAccountRbacRollups_GroupBindings(t *testing.T) {
+	// Synthetic: bindings that reach service accounts only through
+	// system:serviceaccounts[:<ns>] and system:authenticated. The live case
+	// (a ClusterRoleBinding to group system:serviceaccounts) was checked on
+	// minikube; the fixture covers each group separately.
+	k8sObj, err := NewResource(newManifestRuntime(t, "./testdata/rbac-group-bindings.yaml"), "k8s", nil)
+	require.NoError(t, err)
+	k8s := k8sObj.(*mqlK8s)
+
+	t.Run("namespace service-account group grants cluster-admin", func(t *testing.T) {
+		sa := serviceAccountByName(t, k8s, "team-a", "app")
+		assert.True(t, sa.GetIsClusterAdmin().Data, "isClusterAdmin")
+		assert.True(t, sa.GetHasWildcardPermissions().Data, "hasWildcardPermissions")
+		crbs := sa.GetClusterRoleBindings()
+		require.NoError(t, crbs.Error)
+		names := []string{}
+		for _, c := range crbs.Data {
+			names = append(names, c.(*mqlK8sRbacClusterrolebinding).GetName().Data)
+		}
+		assert.ElementsMatch(t, []string{"team-a-admins", "authenticated-binders"}, names)
+	})
+
+	t.Run("other namespace's group does not apply", func(t *testing.T) {
+		sa := serviceAccountByName(t, k8s, "team-b", "app")
+		assert.False(t, sa.GetIsClusterAdmin().Data, "isClusterAdmin")
+		assert.False(t, sa.GetHasWildcardPermissions().Data, "hasWildcardPermissions")
+	})
+
+	t.Run("all service accounts group", func(t *testing.T) {
+		sa := serviceAccountByName(t, k8s, "team-b", "app")
+		assert.True(t, sa.GetCanReadSecrets().Data, "canReadSecrets")
+		rbs := sa.GetRoleBindings()
+		require.NoError(t, rbs.Error)
+		require.Len(t, rbs.Data, 1)
+		assert.Equal(t, "all-sa-secrets", rbs.Data[0].(*mqlK8sRbacRolebinding).GetName().Data)
+	})
+
+	t.Run("authenticated group", func(t *testing.T) {
+		sa := serviceAccountByName(t, k8s, "team-b", "app")
+		assert.True(t, sa.GetCanEscalatePrivileges().Data, "canEscalatePrivileges")
+	})
+}

@@ -34,21 +34,16 @@ type mqlRunningBinariesInternal struct {
 func (r *mqlRunningBinaries) list() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
 	bins, err := runningbinaries.List(conn)
+	gaps, err := splitPartial(err)
 	if err != nil {
 		return nil, err
 	}
 
 	res := make([]any, 0, len(bins))
 	for _, b := range bins {
-		procs := make([]any, 0, len(b.Pids))
-		for _, pid := range b.Pids {
-			p, err := CreateResource(r.MqlRuntime, "process", map[string]*llx.RawData{
-				"pid": llx.IntData(pid),
-			})
-			if err != nil {
-				return nil, err
-			}
-			procs = append(procs, p)
+		procs, err := listedProcesses(r.MqlRuntime, b.Pids)
+		if err != nil {
+			return nil, err
 		}
 
 		o, err := CreateResource(r.MqlRuntime, "binary", map[string]*llx.RawData{
@@ -66,7 +61,42 @@ func (r *mqlRunningBinaries) list() ([]any, error) {
 		r.binaries = append(r.binaries, bin)
 		res = append(res, bin)
 	}
-	return res, nil
+	return res, gaps
+}
+
+// splitPartial separates the partial error a listing returns beside the
+// entries it could read, the processes whose executable the scan was refused,
+// from a failure. Through v14 the partial error is reported only with
+// StructuredErrors; without it the list reads as before, complete.
+func splitPartial(err error) (gaps error, failure error) {
+	if _, ok := llx.CoverageGapsOf(err); !ok {
+		return nil, err
+	}
+	if plugin.StructuredErrors() {
+		return err, nil
+	}
+	return nil, nil
+}
+
+// listedProcesses creates the process resources for pids. Their state,
+// executable and command come from the processes listing, read once the first
+// time any of them is asked for, rather than from one lookup per process.
+func listedProcesses(runtime *plugin.Runtime, pids []int64) ([]any, error) {
+	procs := make([]any, 0, len(pids))
+	for _, pid := range pids {
+		p, err := CreateResource(runtime, "process", map[string]*llx.RawData{
+			"pid": llx.IntData(pid),
+		})
+		if err != nil {
+			return nil, err
+		}
+		proc := p.(*mqlProcess)
+		proc.lock.Lock()
+		proc.fromListing = true
+		proc.lock.Unlock()
+		procs = append(procs, p)
+	}
+	return procs, nil
 }
 
 // resolveOwners looks up the owning package of every listed binary at once:

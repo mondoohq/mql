@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -149,6 +151,17 @@ func checkGoModUpdate(providerPath string, updateStrategy UpdateStrategy, ignore
 		beforeVersions[req.Mod.Path] = req.Mod.Version
 	}
 
+	// A `// pin <version>` comment above a require line holds that module at
+	// <version>. Read it on every requirement, indirect ones included, so a
+	// transitive dependency that breaks the build can be held back too.
+	pins := make(map[string]string)
+	for _, require := range modFile.Require {
+		if version, ok := pinnedVersion(require); ok {
+			log.Info().Msgf("Found pin comment for %s: %s", require.Mod.Path, version)
+			pins[require.Mod.Path] = version
+		}
+	}
+
 	// Iterate through the require statements and update dependencies
 	for _, require := range modFile.Require {
 		// Skip indirect dependencies
@@ -166,15 +179,8 @@ func checkGoModUpdate(providerPath string, updateStrategy UpdateStrategy, ignore
 			modPath = require.Mod.Path + "@" + require.Mod.Version
 		}
 
-		if require.Syntax.Before != nil {
-			for i := range require.Syntax.Before {
-				comment := require.Syntax.Before[i].Token
-				if after, ok := strings.CutPrefix(comment, "// pin"); ok {
-					version := strings.TrimSpace(after)
-					log.Info().Msgf("Found pin comment for %s: %s", require.Mod.Path, version)
-					modPath = require.Mod.Path + "@" + version
-				}
-			}
+		if version, ok := pins[require.Mod.Path]; ok {
+			modPath = require.Mod.Path + "@" + version
 		}
 
 		cmd := exec.Command("go", "get", "-u", modPath)
@@ -197,6 +203,20 @@ func checkGoModUpdate(providerPath string, updateStrategy UpdateStrategy, ignore
 		err := cmd.Run()
 		if err != nil {
 			log.Info().Msgf("Error updating %s: %v", require.Mod.Path, err)
+		}
+	}
+
+	// `go get -u` also raises the dependencies of the module it updates, so a
+	// pinned module that another requirement depends on is raised again by any
+	// update that runs after its own. Set every pin once more at the end.
+	for _, path := range slices.Sorted(maps.Keys(pins)) {
+		cmd := exec.Command("go", "get", path+"@"+pins[path])
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		cmd.Dir = providerPath
+		log.Info().Msgf("Holding %s at its pinned %s", path, pins[path])
+		if err := cmd.Run(); err != nil {
+			log.Error().Err(err).Str("package", path).Msg("failed to apply pin")
 		}
 	}
 
@@ -238,7 +258,7 @@ func checkGoModUpdate(providerPath string, updateStrategy UpdateStrategy, ignore
 	// downgraded.
 	const maxDowngradeFixPasses = 5
 	for pass := range maxDowngradeFixPasses {
-		reverted := revertDowngrades(providerPath, goModPath, beforeVersions)
+		reverted := revertDowngrades(providerPath, goModPath, beforeVersions, pins)
 		if reverted == 0 {
 			break
 		}
@@ -249,11 +269,54 @@ func checkGoModUpdate(providerPath string, updateStrategy UpdateStrategy, ignore
 	log.Info().Msgf("All dependencies updated and cleaned up successfully.")
 }
 
+// pinnedVersion returns the version of a `// pin <version>` comment on the
+// lines directly above a require line:
+//
+//	// pin v4.0.2
+//	github.com/nutanix/ntnx-api-golang-clients/clustermgmt-go-client/v4 v4.0.2
+func pinnedVersion(req *modfile.Require) (string, bool) {
+	if req.Syntax == nil {
+		return "", false
+	}
+	var version string
+	for _, comment := range req.Syntax.Before {
+		fields := strings.Fields(comment.Token)
+		if len(fields) == 3 && fields[0] == "//" && fields[1] == "pin" && semver.IsValid(fields[2]) {
+			version = fields[2]
+		}
+	}
+	return version, version != ""
+}
+
+type downgrade struct {
+	path, before, after string
+}
+
+// downgrades lists the requirements whose version is lower than before the
+// update, leaving out pinned ones: a pin below the earlier version is the
+// point of the pin, not a downgrade to undo.
+func downgrades(requires []*modfile.Require, beforeVersions, pins map[string]string) []downgrade {
+	var res []downgrade
+	for _, req := range requires {
+		if _, pinned := pins[req.Mod.Path]; pinned {
+			continue
+		}
+		before, ok := beforeVersions[req.Mod.Path]
+		if !ok {
+			continue // new dependency, not a downgrade
+		}
+		if semver.Compare(before, req.Mod.Version) > 0 {
+			res = append(res, downgrade{path: req.Mod.Path, before: before, after: req.Mod.Version})
+		}
+	}
+	return res
+}
+
 // revertDowngrades compares the current go.mod dependency versions against
 // the versions recorded before the update. Any dependency whose version
-// decreased is restored to its original version via "go get". It returns
-// the number of dependencies that were reverted.
-func revertDowngrades(providerPath, goModPath string, beforeVersions map[string]string) int {
+// decreased, and that is not pinned, is restored to its original version via
+// "go get". It returns the number of dependencies that were reverted.
+func revertDowngrades(providerPath, goModPath string, beforeVersions, pins map[string]string) int {
 	modContent, err := os.ReadFile(goModPath)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to read go.mod for downgrade check")
@@ -267,25 +330,19 @@ func revertDowngrades(providerPath, goModPath string, beforeVersions map[string]
 	}
 
 	var reverted int
-	for _, req := range modFile.Require {
-		before, ok := beforeVersions[req.Mod.Path]
-		if !ok {
-			continue // new dependency, not a downgrade
-		}
-		if semver.Compare(before, req.Mod.Version) > 0 {
-			log.Warn().Str("package", req.Mod.Path).Str("before", before).Str("after", req.Mod.Version).
-				Msg("detected downgrade, reverting")
+	for _, d := range downgrades(modFile.Require, beforeVersions, pins) {
+		log.Warn().Str("package", d.path).Str("before", d.before).Str("after", d.after).
+			Msg("detected downgrade, reverting")
 
-			cmd := exec.Command("go", "get", req.Mod.Path+"@"+before)
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			cmd.Dir = providerPath
-			if err := cmd.Run(); err != nil {
-				log.Error().Err(err).Str("package", req.Mod.Path).Msg("failed to revert downgrade")
-				continue
-			}
-			reverted++
+		cmd := exec.Command("go", "get", d.path+"@"+d.before)
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		cmd.Dir = providerPath
+		if err := cmd.Run(); err != nil {
+			log.Error().Err(err).Str("package", d.path).Msg("failed to revert downgrade")
+			continue
 		}
+		reverted++
 	}
 
 	return reverted

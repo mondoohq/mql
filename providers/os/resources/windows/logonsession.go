@@ -4,11 +4,12 @@
 package windows
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"strings"
 	"time"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 // LogonSessionsScript enumerates the active logon sessions and the account
@@ -129,11 +130,15 @@ func ParseLogonSessions(r io.Reader) ([]LogonSession, error) {
 	// StartTime is decoded separately so that an absent value stays nil. A
 	// time.Time field would decode a missing timestamp to the zero time, which
 	// reports every such session as having started in year 1.
-	var raw []struct {
+	//
+	// The script pipes its list into ConvertTo-Json, which unrolls it: one
+	// session (a standard user sees only its own) arrives as a bare object.
+	// UnmarshalList reads both shapes.
+	raw, err := powershell.UnmarshalList[struct {
 		LogonSession
 		StartTime *string `json:"StartTime"`
-	}
-	if err := json.Unmarshal([]byte(trimmed), &raw); err != nil {
+	}]([]byte(trimmed))
+	if err != nil {
 		return nil, errors.New("failed to parse logon sessions: " + err.Error())
 	}
 

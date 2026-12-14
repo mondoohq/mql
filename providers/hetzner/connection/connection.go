@@ -56,11 +56,15 @@ func NewHetznerConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		asset:      asset,
 	}
 
-	token, set := GetToken(conf)
+	token, set, err := GetToken(conf)
+	if err != nil {
+		return nil, err
+	}
 	if !set {
 		return nil, fmt.Errorf("a Hetzner Cloud API token is required. "+
-			"Use the --%s flag or set the %s environment variable.",
-			OPTION_TOKEN, HCLOUD_TOKEN_VAR)
+			"Use the --%s or --%s flag, set the %s or %s environment variable, "+
+			"or set an active context with `hcloud context use`.",
+			OPTION_TOKEN, OPTION_CONTEXT, HCLOUD_TOKEN_VAR, HCLOUD_CONTEXT_VAR)
 	}
 
 	opts := []hcloud.ClientOption{
@@ -116,6 +120,22 @@ func (c *HetznerConnection) PlatformInfo() *inventory.Platform {
 // no project-ID API, so we derive a short opaque hash of the token. This stays
 // consistent for the same token and avoids leaking the secret.
 func (c *HetznerConnection) Identifier() string {
-	sum := sha256.Sum256([]byte(c.token))
-	return PlatformIdHetznerProject + hex.EncodeToString(sum[:8])
+	return PlatformIdHetznerProject + tokenHash(c.token)
+}
+
+// ProjectName names the project asset. The Hetzner Cloud API exposes neither
+// a project name nor a project ID, so the name comes from the hcloud CLI
+// context that holds this token: `hcloud context create` asks for the project
+// name. Without a matching context it falls back to the token hash that also
+// ends the platform ID, which is unique per project and leaks nothing.
+func (c *HetznerConnection) ProjectName() string {
+	if name := contextNameForToken(c.token); name != "" {
+		return name
+	}
+	return tokenHash(c.token)
+}
+
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:8])
 }

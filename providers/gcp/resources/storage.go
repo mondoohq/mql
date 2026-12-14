@@ -366,6 +366,9 @@ func (g *mqlGcpProjectStorageServiceBucket) tags() (map[string]any, error) {
 		return nil, g.Location.Error
 	}
 	location := strings.ToLower(g.Location.Data)
+	if err := checkEndpointLocation("Cloud Storage bucket", location); err != nil {
+		return nil, err
+	}
 
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope)

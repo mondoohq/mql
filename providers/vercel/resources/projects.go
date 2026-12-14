@@ -526,6 +526,9 @@ func (c *mqlVercelProject) environmentVariables() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.EnvironmentVariables.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -760,6 +763,9 @@ func (c *mqlVercelProject) domains() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Domains.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -805,6 +811,9 @@ func (c *mqlVercelProjectDomain) apexDomain() (*mqlVercelDomain, error) {
 		Domain domainRecord `json:"domain"`
 	}
 	if err := conn.Get(context.Background(), "/v5/domains/"+c.apexName, connection.TeamQuery(c.teamID), &wrapper); err != nil {
+		if connection.IsForbidden(err) && conn.StructuredErrors() {
+			return nil, conn.Classify(err)
+		}
 		if connection.IsForbidden(err) || connection.IsNotFound(err) {
 			c.ApexDomain.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil

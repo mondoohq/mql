@@ -110,6 +110,27 @@ func newSimClient(t *testing.T) *IpmiClient {
 		return simResponse{simCompleted, 0x0f}
 	})
 
+	// Get Channel Cipher Suites. The records are 20 bytes long, so they span
+	// a full first chunk and a short second one. The request has to ask for
+	// the algorithms by cipher suite (bit 7 of the list index byte).
+	cipherRecords := []byte{
+		0xc0, 0x00, 0x00, 0x40, 0x80,
+		0xc0, 0x03, 0x01, 0x41, 0x81,
+		0xc0, 0x11, 0x03, 0x44, 0x81,
+		0xc0, 0x01, 0x01, 0x40, 0x80,
+	}
+	sim.SetHandler(ipmiTransport.NetworkFunctionApp, commandGetCipherSuites, func(m *ipmiTransport.Message) ipmiTransport.Response {
+		if len(m.Data) < 3 || m.Data[1] != 0x00 || m.Data[2]&0x80 == 0 {
+			return simResponse{simInvalidField}
+		}
+		start := int(m.Data[2]&0x3f) * 16
+		if start > len(cipherRecords) {
+			return simResponse{simInvalidField}
+		}
+		end := min(start+16, len(cipherRecords))
+		return simResponse(append([]byte{simCompleted, 0x01}, cipherRecords[start:end]...))
+	})
+
 	addr := sim.LocalAddr()
 	client, err := NewIpmiClient(&Connection{
 		Hostname:  addr.IP.String(),
@@ -227,4 +248,23 @@ func TestSimulatorUnsupportedCommandIsAnError(t *testing.T) {
 	// an error rather than as a resource full of zero values.
 	_, err := client.SELInfo()
 	require.Error(t, err)
+}
+
+func TestSimulatorCipherSuites(t *testing.T) {
+	client := newSimClient(t)
+
+	suites, err := client.CipherSuites(ChannelSelf)
+	require.NoError(t, err)
+
+	// Four records split across two responses. Stopping after the first
+	// would lose suite 1, whose record starts in the second chunk.
+	require.Len(t, suites, 4)
+	ids := []int64{}
+	for _, s := range suites {
+		ids = append(ids, s.ID)
+	}
+	assert.Equal(t, []int64{0, 3, 17, 1}, ids)
+	assert.Equal(t, "rakp-hmac-sha1", *suites[3].AuthenticationAlgorithm)
+	assert.Equal(t, []string{"none"}, suites[3].IntegrityAlgorithms)
+	assert.Equal(t, []string{"none"}, suites[3].ConfidentialityAlgorithms)
 }

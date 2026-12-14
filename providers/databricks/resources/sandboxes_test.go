@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -73,5 +74,44 @@ func TestSandboxFields(t *testing.T) {
 			Status: &sandbox.SandboxStatus{},
 		}))
 		assert.Nil(t, got["state"])
+	})
+
+	// Synthetic: spec blocks decoded from the API's JSON shape; no sandbox was
+	// read for this change.
+	t.Run("storage, compute size and network decode from the spec", func(t *testing.T) {
+		var sb sandbox.Sandbox
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"name": "sandboxes/d",
+			"spec": {
+				"compute": {"cpu": 2.5, "memory_mib": 8192},
+				"network": {"internet_access": false},
+				"storage": {"persistence_enabled": true}
+			}
+		}`), &sb))
+		got := plainValues(sandboxFields(sb))
+		assert.Equal(t, 2.5, got["cpu"])
+		assert.Equal(t, int64(8192), got["memoryMib"])
+		assert.Equal(t, true, got["persistenceEnabled"])
+		assert.Equal(t, false, got["internetAccess"], "an explicit false must not read as null")
+	})
+
+	// Synthetic: blocks present without the key, and blocks absent; no sandbox
+	// showed this.
+	t.Run("absent settings read as null rather than false or zero", func(t *testing.T) {
+		var sb sandbox.Sandbox
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"name": "sandboxes/e",
+			"spec": {"compute": {}, "network": {}, "storage": {}}
+		}`), &sb))
+		got := plainValues(sandboxFields(sb))
+		assert.Nil(t, got["cpu"])
+		assert.Nil(t, got["memoryMib"])
+		assert.Nil(t, got["persistenceEnabled"])
+		assert.Nil(t, got["internetAccess"])
+
+		bare := plainValues(sandboxFields(sandbox.Sandbox{Name: "sandboxes/f"}))
+		assert.Nil(t, bare["persistenceEnabled"])
+		assert.Nil(t, bare["internetAccess"])
+		assert.Nil(t, bare["cpu"])
 	})
 }

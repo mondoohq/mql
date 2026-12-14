@@ -120,6 +120,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
   - use: buildx
     goos: linux
@@ -136,6 +141,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
     # Standard containers
   - use: buildx
@@ -152,6 +162,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
   - use: buildx
     goos: linux
@@ -167,6 +182,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
   - use: buildx
     goos: linux
@@ -183,6 +203,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
   - use: buildx
     goos: linux
@@ -199,6 +224,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=root"
   # Rootless
     # UBI containers
@@ -217,6 +247,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
   - use: buildx
     goos: linux
@@ -233,6 +268,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
     # Standard containers
   - use: buildx
@@ -249,6 +289,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
   - use: buildx
     goos: linux
@@ -264,6 +309,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
   - use: buildx
     goos: linux
@@ -280,6 +330,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
   - use: buildx
     goos: linux
@@ -296,6 +351,11 @@ dockers: # https://goreleaser.com/customization/package/docker/
       - "--label=org.opencontainers.image.title={{.ProjectName}}"
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/mondoohq/mql"
+      - "--label=org.opencontainers.image.url=https://mondoo.com"
+      - "--label=org.opencontainers.image.documentation=https://mondoo.com/docs/"
+      - "--label=org.opencontainers.image.vendor=Mondoo, Inc."
+      - "--label=org.opencontainers.image.licenses=BUSL-1.1"
       - "--target=rootless"
 docker_manifests:  # https://goreleaser.com/customization/package/docker_manifest/
     # UBI containers

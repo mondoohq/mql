@@ -5,6 +5,7 @@ package resources
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -15,21 +16,29 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/fstab"
 	"go.mondoo.com/mql/types"
 )
 
-// lsblkCommand appends TYPE and KNAME to the --fs columns. Both columns and
-// the "+" form of --output predate --json (util-linux 2.27), so every lsblk
-// that can answer in JSON accepts them. An lsblk older than 2.27 (RHEL 7
-// ships 2.23) rejects --json, and the same columns are read from its
-// key="value" list instead, with PKNAME to rebuild the tree.
-const lsblkCommand = "lsblk --json --fs --output +TYPE,KNAME || lsblk --pairs --output " + lsblkPairsColumns
+// lsblkCommand appends TYPE, KNAME and MAJ:MIN to the --fs columns. All three
+// columns and the "+" form of --output predate --json (util-linux 2.27;
+// MAJ:MIN is in lsblk since 2.19), so every lsblk that can answer in JSON
+// accepts them. An lsblk older than 2.27 (RHEL 7 ships 2.23) rejects --json,
+// and the same columns are read from its key="value" list instead, with
+// PKNAME to rebuild the tree.
+const lsblkCommand = "lsblk --json --fs --output +TYPE,KNAME,MAJ:MIN || lsblk --pairs --output " + lsblkPairsColumns
 
 // luksLsblkCommand lists block devices by their full /dev path, which
 // cryptsetup luksDump needs, with the same key="value" fallback.
 const luksLsblkCommand = "lsblk --json --fs --paths || lsblk --pairs --paths --output " + lsblkPairsColumns
 
-const lsblkPairsColumns = "NAME,KNAME,PKNAME,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINT"
+const lsblkPairsColumns = "NAME,KNAME,PKNAME,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINT,MAJ:MIN"
+
+// mountinfoCommand reads the mount table lsblk 2.37 and later reads for its
+// MOUNTPOINTS column. It is read with a command rather than through the
+// connection's filesystem because a container connection copies files out
+// through the runtime, which reads /proc in the wrong process, if at all.
+const mountinfoCommand = "cat /proc/self/mountinfo"
 
 type mqlLsblkInternal struct {
 	lock     sync.Mutex
@@ -101,7 +110,34 @@ func (l *mqlLsblk) fetchTopology() (*blockTopology, error) {
 	if err != nil {
 		return nil, llx.MalformedData(errors.New("could not parse lsblk output: " + err.Error()))
 	}
+	if hasSingleMountpoint(blockEntries.Blockdevices) {
+		if mounts, ok := l.readMountinfo(); ok {
+			fillMountpointsFromMountinfo(blockEntries.Blockdevices, mounts)
+		}
+	}
 	return buildBlockTopology(blockEntries.Blockdevices), nil
+}
+
+// readMountinfo returns the mount table, or false when it cannot be read, in
+// which case each device keeps the one mount point lsblk reported.
+func (l *mqlLsblk) readMountinfo() ([]mountinfoMount, bool) {
+	o, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(mountinfoCommand),
+	})
+	if err != nil {
+		return nil, false
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil || exit.Data != 0 {
+		return nil, false
+	}
+	stdout := cmd.GetStdout()
+	if stdout.Error != nil {
+		return nil, false
+	}
+	mounts := parseMountinfo(stdout.Data)
+	return mounts, len(mounts) > 0
 }
 
 func (l *mqlLsblk) list() ([]any, error) {
@@ -469,6 +505,9 @@ func parseBlockPairs(out string) (blockdevices, error) {
 				Label:      fields["LABEL"],
 				Uuid:       fields["UUID"],
 				Mountpoint: fields["MOUNTPOINT"],
+				// util-linux 2.38 renamed the column to MAJ_MIN in --pairs
+				// output, where a colon is not valid in a shell variable.
+				MajMin: cmp.Or(fields["MAJ:MIN"], fields["MAJ_MIN"]),
 			}}
 			nodes[key] = node
 			order = append(order, key)
@@ -544,6 +583,9 @@ func parseLsblkPairsLine(line string) (map[string]string, error) {
 func normalizeMountpoints(devices []blockdevice) {
 	for i := range devices {
 		entry := devices[i]
+		// lsblk before util-linux 2.37 has no MOUNTPOINTS column and names
+		// only one mount point of a device mounted several times.
+		entry.singleMountpoint = entry.Mountpoints == nil && entry.Mountpoint != ""
 		// Some versions of the lsblk return [null] instead of empty array
 		entry.Mountpoints = slices.Collect(func(yield func(any) bool) {
 			for _, m := range entry.Mountpoints {
@@ -575,5 +617,101 @@ type blockdevice struct {
 	Uuid        string        `json:"uuid,omitempty"`
 	Mountpoints []any         `json:"mountpoints,omitempty"`
 	Mountpoint  string        `json:"mountpoint,omitempty"`
+	MajMin      string        `json:"maj:min,omitempty"`
 	Children    []blockdevice `json:"children,omitempty"`
+
+	// singleMountpoint marks a device whose mount points came from the
+	// MOUNTPOINT column of an lsblk without MOUNTPOINTS.
+	singleMountpoint bool
+}
+
+// hasSingleMountpoint reports whether any device in the tree took its mount
+// points from the single MOUNTPOINT column.
+func hasSingleMountpoint(devices []blockdevice) bool {
+	for i := range devices {
+		if devices[i].singleMountpoint || hasSingleMountpoint(devices[i].Children) {
+			return true
+		}
+	}
+	return false
+}
+
+// fillMountpointsFromMountinfo lists every mount of a device that an lsblk
+// without the MOUNTPOINTS column (util-linux before 2.37) reported with one
+// mount point only. It selects mounts the way lsblk 2.37 does for MOUNTPOINTS
+// (lsblk_device_get_filesystems in misc-utils/lsblk-mnt.c): a mount belongs to
+// the device when its device number is the device's MAJ:MIN or its source is
+// the device's path. The source match is what finds Btrfs mounts, which carry
+// an anonymous device number of the filesystem rather than the block
+// device's. Bind mounts share the device number and source, so they are
+// listed as lsblk 2.37 lists them. lsblk walks the table backwards, and the
+// order here follows it, the most recent mount first.
+//
+// A device none of whose mounts is in the table keeps the mount point lsblk
+// named; that is how an active swap area keeps "[SWAP]".
+func fillMountpointsFromMountinfo(devices []blockdevice, mounts []mountinfoMount) {
+	for i := range devices {
+		dev := &devices[i]
+		fillMountpointsFromMountinfo(dev.Children, mounts)
+		if !dev.singleMountpoint {
+			continue
+		}
+
+		paths := []string{}
+		for _, n := range []string{dev.Name, dev.Kname} {
+			if n == "" {
+				continue
+			}
+			if strings.HasPrefix(n, "/dev/") {
+				paths = append(paths, n)
+				continue
+			}
+			paths = append(paths, "/dev/"+n, "/dev/mapper/"+n)
+		}
+
+		found := []any{}
+		for j := len(mounts) - 1; j >= 0; j-- {
+			m := mounts[j]
+			if (dev.MajMin != "" && m.majMin == dev.MajMin) || slices.Contains(paths, m.source) {
+				found = append(found, m.mountPoint)
+			}
+		}
+		if len(found) > 0 {
+			dev.Mountpoints = found
+		}
+	}
+}
+
+// mountinfoMount is one line of /proc/self/mountinfo, reduced to what decides
+// which block device it belongs to.
+type mountinfoMount struct {
+	majMin     string
+	mountPoint string
+	source     string
+}
+
+// parseMountinfo reads the mount table in the format of proc_pid_mountinfo(5):
+// the device number is the third field, the mount point the fifth, and the
+// mount source the second field after the " - " separator. Both are octal
+// escaped. A line with a missing source, which an empty mount source
+// produces, is skipped.
+func parseMountinfo(data string) []mountinfoMount {
+	var mounts []mountinfoMount
+	for line := range strings.SplitSeq(data, "\n") {
+		head, tail, ok := strings.Cut(line, " - ")
+		if !ok {
+			continue
+		}
+		f := strings.Fields(head)
+		t := strings.Fields(tail)
+		if len(f) < 5 || len(t) < 2 {
+			continue
+		}
+		mounts = append(mounts, mountinfoMount{
+			majMin:     f[2],
+			mountPoint: fstab.UnescapeOctal(f[4]),
+			source:     fstab.UnescapeOctal(t[1]),
+		})
+	}
+	return mounts
 }

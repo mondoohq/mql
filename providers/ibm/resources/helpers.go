@@ -374,6 +374,33 @@ func getJSON(svc *core.BaseService, path string, headers map[string]string, out 
 	return json.Unmarshal(raw, out)
 }
 
+// getJSONQuery reads an API path with path parameters and query parameters
+// into out through the service's own client. The path parameters are escaped
+// as the SDK escapes them. A failed call keeps the HTTP status of the answer.
+func getJSONQuery(svc *core.BaseService, path string, pathParams map[string]string, query map[string]string, out any) error {
+	b := core.NewRequestBuilder(core.GET)
+	if _, err := b.ResolveRequestURL(svc.Options.URL, path, pathParams); err != nil {
+		return err
+	}
+	b.AddHeader("Accept", "application/json")
+	for k, v := range query {
+		b.AddQuery(k, v)
+	}
+	req, err := b.Build()
+	if err != nil {
+		return err
+	}
+	var raw json.RawMessage
+	resp, err := svc.Request(req, &raw)
+	if err != nil {
+		return withStatus(err, resp)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
+}
+
 // crnSegment returns a segment of a CRN:
 // crn:v1:bluemix:public:<service 4>:<location 5>:a/<account 6>:<instance 7>:<type 8>:<resource 9>
 func crnSegment(crn string, i int) string {

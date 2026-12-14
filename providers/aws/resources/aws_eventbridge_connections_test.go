@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/service/eventbridge"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // The EventBridge typed-ref methods (apiDestination.connection,
@@ -56,4 +59,52 @@ func TestReplayDestinationNullWhenArnEmpty(t *testing.T) {
 	assert.Nil(t, got)
 	assert.True(t, r.Destination.IsNull())
 	assert.True(t, r.Destination.IsSet())
+}
+
+func TestConnectionKmsKey(t *testing.T) {
+	t.Run("AWS owned key is null", func(t *testing.T) {
+		// Measured: DescribeConnection on a connection without a customer
+		// managed key returns no KmsKeyIdentifier, us-east-1, 2026-12-03.
+		c := &mqlAwsEventbridgeConnection{}
+		c.fetched = true
+		c.desc = &eventbridge.DescribeConnectionOutput{}
+		got, err := c.kmsKey()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, c.KmsKey.IsNull())
+	})
+
+	t.Run("refused describe is an error, not null", func(t *testing.T) {
+		// Synthetic: no scan role lacked events:DescribeConnection.
+		c := &mqlAwsEventbridgeConnection{}
+		c.fetched = true
+		c.deniedErr = errors.New("AccessDeniedException")
+		_, err := c.kmsKey()
+		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+		assert.False(t, c.KmsKey.IsNull())
+	})
+}
+
+func TestArchiveKmsKey(t *testing.T) {
+	t.Run("AWS owned key is null", func(t *testing.T) {
+		// Measured: DescribeArchive on an archive without a customer managed
+		// key returns no KmsKeyIdentifier, us-east-1, 2026-12-03.
+		a := &mqlAwsEventbridgeArchive{}
+		a.fetched = true
+		a.desc = &eventbridge.DescribeArchiveOutput{}
+		got, err := a.kmsKey()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, a.KmsKey.IsNull())
+	})
+
+	t.Run("refused describe is an error, not null", func(t *testing.T) {
+		// Synthetic: no scan role lacked events:DescribeArchive.
+		a := &mqlAwsEventbridgeArchive{}
+		a.fetched = true
+		a.deniedErr = errors.New("AccessDeniedException")
+		_, err := a.kmsKey()
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
 }

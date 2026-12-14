@@ -84,10 +84,17 @@ func (g *mqlGcpProjectIamService) workloadIdentityPools() ([]any, error) {
 						"additionalTrustAnchorCount":             llx.IntData(trust.anchorCount),
 						"certificateIssuanceCaPools":             llx.MapData(issuance.caPools, types.String),
 						"certificateIssuanceUsesDefaultSharedCa": llx.BoolData(issuance.usesDefaultSharedCa),
+						"certificateIssuanceKeyAlgorithm":        llx.StringData(issuance.keyAlgorithm),
+						"certificateIssuanceLifetime":            llx.StringData(issuance.lifetime),
+
+						"certificateIssuanceRotationWindowPercentage": llx.IntData(issuance.rotationWindowPercentage),
 					})
 				if err != nil {
 					return err
 				}
+				mqlP := mqlPool.(*mqlGcpProjectIamServiceWorkloadIdentityPool)
+				mqlP.cacheTrustAnchorPems = trust.anchorPems
+				mqlP.cacheIssuanceCaPoolNames = issuance.caPoolNames
 				pools = append(pools, mqlPool)
 			}
 			return nil
@@ -102,6 +109,8 @@ func (g *mqlGcpProjectIamService) workloadIdentityPools() ([]any, error) {
 type wifPoolTrust struct {
 	domains     []any
 	anchorCount int64
+	// anchorPems holds the PEM of every trust anchor, in sorted domain order.
+	anchorPems []string
 }
 
 // wifPoolTrustConfig flattens the additional trust bundles a pool configures on
@@ -136,6 +145,11 @@ func wifPoolTrustConfig(cfg *iam.InlineTrustConfig) wifPoolTrust {
 	sort.Strings(names)
 	for _, n := range names {
 		out.domains = append(out.domains, n)
+		for _, a := range cfg.AdditionalTrustBundles[n].TrustAnchors {
+			if a != nil {
+				out.anchorPems = append(out.anchorPems, a.PemCertificate)
+			}
+		}
 	}
 	return out
 }
@@ -145,6 +159,11 @@ func wifPoolTrustConfig(cfg *iam.InlineTrustConfig) wifPoolTrust {
 type wifPoolCertIssuanceConfig struct {
 	caPools             map[string]any
 	usesDefaultSharedCa bool
+	// caPoolNames holds the CA pool resource names sorted by region.
+	caPoolNames              []string
+	keyAlgorithm             string
+	lifetime                 string
+	rotationWindowPercentage int64
 }
 
 // wifPoolCertIssuance flattens which certificate authorities may mint mTLS
@@ -156,14 +175,52 @@ func wifPoolCertIssuance(cfg *iam.InlineCertificateIssuanceConfig) wifPoolCertIs
 	if cfg == nil {
 		return wifPoolCertIssuanceConfig{caPools: map[string]any{}}
 	}
+	regions := make([]string, 0, len(cfg.CaPools))
+	for region := range cfg.CaPools {
+		regions = append(regions, region)
+	}
+	sort.Strings(regions)
+	poolNames := make([]string, 0, len(regions))
+	for _, region := range regions {
+		if name := cfg.CaPools[region]; name != "" {
+			poolNames = append(poolNames, name)
+		}
+	}
 	return wifPoolCertIssuanceConfig{
-		caPools:             convert.MapToInterfaceMap(cfg.CaPools),
-		usesDefaultSharedCa: cfg.UseDefaultSharedCa,
+		caPools:                  convert.MapToInterfaceMap(cfg.CaPools),
+		usesDefaultSharedCa:      cfg.UseDefaultSharedCa,
+		caPoolNames:              poolNames,
+		keyAlgorithm:             cfg.KeyAlgorithm,
+		lifetime:                 cfg.Lifetime,
+		rotationWindowPercentage: cfg.RotationWindowPercentage,
 	}
 }
 
 func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) id() (string, error) {
 	return g.Name.Data, g.Name.Error
+}
+
+type mqlGcpProjectIamServiceWorkloadIdentityPoolInternal struct {
+	cacheTrustAnchorPems     []string
+	cacheIssuanceCaPoolNames []string
+}
+
+func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) additionalTrustAnchors() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cacheTrustAnchorPems...)
+}
+
+func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) certificateIssuancePools() ([]any, error) {
+	res := []any{}
+	for _, name := range g.cacheIssuanceCaPoolNames {
+		pool, err := getCaPoolByName(g.MqlRuntime, name, g.ProjectId.Data)
+		if err != nil {
+			return nil, err
+		}
+		if pool != nil {
+			res = append(res, pool)
+		}
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) providers() ([]any, error) {
@@ -225,6 +282,7 @@ func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) providers() ([]any, error)
 		Pages(ctx, func(resp *iam.ListWorkloadIdentityPoolProvidersResponse) error {
 			for _, p := range resp.WorkloadIdentityPoolProviders {
 				providerType, awsAccountId, oidcIssuer, oidcAudiences, samlMetadata, x509TrustAnchorCount := flattenWifProviderConfig(p)
+				x509Anchors, x509Intermediates := wifProviderX509Pems(p)
 				var oidcDiscoveryUri string
 				if p.Oidc != nil {
 					oidcDiscoveryUri = p.Oidc.DiscoveryUri
@@ -256,6 +314,8 @@ func (g *mqlGcpProjectIamServiceWorkloadIdentityPool) providers() ([]any, error)
 				}
 				provider := mqlProvider.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider)
 				provider.cacheActorProviderNames = p.ActorProviders
+				provider.cacheX509TrustAnchorPems = x509Anchors
+				provider.cacheX509IntermediatePems = x509Intermediates
 				byName[p.Name] = provider
 				providers = append(providers, mqlProvider)
 			}
@@ -277,6 +337,44 @@ type mqlGcpProjectIamServiceWorkloadIdentityPoolProviderInternal struct {
 	cacheActorProviderNames []string
 	// cachePoolProviders maps every provider of the parent pool by resource name.
 	cachePoolProviders map[string]*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider
+	// cacheX509TrustAnchorPems and cacheX509IntermediatePems hold the trust
+	// store of an X.509 provider.
+	cacheX509TrustAnchorPems  []string
+	cacheX509IntermediatePems []string
+}
+
+// wifProviderX509Pems returns the PEM-encoded trust anchors and intermediate
+// CAs of an X.509 provider's trust store. Both are empty for other providers.
+func wifProviderX509Pems(p *iam.WorkloadIdentityPoolProvider) (anchors, intermediates []string) {
+	if p.X509 == nil || p.X509.TrustStore == nil {
+		return nil, nil
+	}
+	for _, a := range p.X509.TrustStore.TrustAnchors {
+		if a != nil {
+			anchors = append(anchors, a.PemCertificate)
+		}
+	}
+	for _, i := range p.X509.TrustStore.IntermediateCas {
+		if i != nil {
+			intermediates = append(intermediates, i.PemCertificate)
+		}
+	}
+	return anchors, intermediates
+}
+
+func (g *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) x509TrustAnchors() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cacheX509TrustAnchorPems...)
+}
+
+func (g *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) x509IntermediateCas() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cacheX509IntermediatePems...)
+}
+
+func (g *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) samlSigningCertificates() ([]any, error) {
+	if g.SamlIdpMetadataXml.Error != nil {
+		return nil, g.SamlIdpMetadataXml.Error
+	}
+	return samlSigningCertificates(g.MqlRuntime, g.Name.Data, g.SamlIdpMetadataXml.Data)
 }
 
 func (g *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) id() (string, error) {

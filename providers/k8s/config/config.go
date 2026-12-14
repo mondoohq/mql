@@ -17,7 +17,7 @@ var Config = plugin.Provider{
 	// reports the concrete kind through ConnectRes.Root.
 	Root:    "k8s",
 	ID:      "go.mondoo.com/mql/providers/k8s",
-	Version: "14.2.5",
+	Version: "14.9.1",
 	Requires: []plugin.ProviderDep{
 		// Every root carries `asset`, which core owns, so rooting this provider
 		// makes core a peer it calls (ADR 042).
@@ -65,9 +65,11 @@ Examples:
 				resources.DiscoveryCronJobs,
 				resources.DiscoveryDaemonSets,
 				resources.DiscoveryDeployments,
+				resources.DiscoveryGateways,
 				resources.DiscoveryIngresses,
 				resources.DiscoveryJobs,
 				resources.DiscoveryNamespaces,
+				resources.DiscoveryNodes,
 				resources.DiscoveryPods,
 				resources.DiscoveryReplicaSets,
 				resources.DiscoveryServices,

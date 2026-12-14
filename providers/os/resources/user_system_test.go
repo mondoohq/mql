@@ -22,7 +22,10 @@ func TestParseUIDRange(t *testing.T) {
 		{name: "custom values", content: "UID_MIN 5000\nUID_MAX 2000000\n", want: uidRange{5000, 2000000}},
 		{name: "hex like strtoul base 0", content: "UID_MIN 0x1F4\n", want: uidRange{500, 60000}},
 		{name: "octal like strtoul base 0", content: "UID_MIN 0764\n", want: uidRange{500, 60000}},
-		{name: "trailing comment", content: "UID_MIN 2000 # site policy\n", want: uidRange{2000, 60000}},
+		// Measured: Debian 13 useradd prints "cannot parse UID_MIN value: '2000 # c'"
+		// and uses the default; login.defs has no inline comments.
+		{name: "trailing comment", content: "UID_MIN 2000 # site policy\n", want: uidRange{1000, 60000}},
+		{name: "quoted", content: "UID_MIN \"2000\"\n", want: uidRange{2000, 60000}},
 		{name: "absent", content: "PASS_MAX_DAYS 90\n", want: uidRange{1000, 60000}},
 		{name: "commented out", content: "# UID_MIN 500\n#UID_MAX 500\n", want: uidRange{1000, 60000}},
 		{name: "garbage", content: "UID_MIN lots\nUID_MAX many\n", want: uidRange{1000, 60000}},

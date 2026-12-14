@@ -150,3 +150,10 @@ content = """<?xml version="1.0" encoding="UTF-8"?>
 	<string>Interactive</string>
 </dict>
 </plist>"""
+
+[commands."launchctl print-disabled system"]
+stdout = """
+	disabled services = {
+		"com.example.daemon" => disabled
+	}
+"""

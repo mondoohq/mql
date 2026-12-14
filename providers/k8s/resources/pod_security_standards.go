@@ -15,13 +15,18 @@ package resources
 // The controls are evaluated against the typed PodSpec and reuse the rollup
 // helpers in workload_security.go. Coverage follows the PSS control list at
 // https://kubernetes.io/docs/concepts/security/pod-security-standards/ with two
-// documented simplifications: AppArmor and seccomp are read from the typed
-// securityContext fields only (the deprecated alpha annotations are not parsed),
-// and Linux-only controls treat the absence of a field as "not set" rather than
-// inferring node defaults. A pod template with no containers cannot satisfy the
+// documented simplifications: seccomp is read from the typed securityContext
+// fields only (the alpha annotations stopped counting in Kubernetes 1.19), and
+// Linux-only controls treat the absence of a field as "not set" rather than
+// inferring node defaults. AppArmor is read from both the typed fields and the
+// container.apparmor.security.beta.kubernetes.io/* annotations on the pod or
+// pod template, as the upstream check still does. A pod template with no containers cannot satisfy the
 // restricted "must explicitly set" controls, so it resolves to "baseline".
 
 import (
+	"slices"
+	"strings"
+
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -35,15 +40,17 @@ var baselineAllowedCapabilities = map[string]struct{}{
 }
 
 // allowedSELinuxTypes are the SELinux types permitted by baseline; an empty
-// type is also allowed. User and role must always be empty.
+// type is also allowed. User and role must always be empty. container_engine_t
+// was added in Kubernetes 1.31.
 var allowedSELinuxTypes = map[string]struct{}{
-	"container_t": {}, "container_init_t": {}, "container_kvm_t": {},
+	"container_t": {}, "container_init_t": {}, "container_kvm_t": {}, "container_engine_t": {},
 }
 
 // safeSysctls is the kubelet's safe sysctl set; baseline forbids any sysctl
 // outside it. It mirrors the Pod Security Standards "Sysctls" allowed values,
-// which gained the TCP keepalive and fin_timeout entries in Kubernetes 1.29 and
-// net.ipv4.tcp_rmem / net.ipv4.tcp_wmem in 1.32. Tuning TCP keepalives is
+// which gained the TCP keepalive and fin_timeout entries in Kubernetes 1.29,
+// net.ipv4.tcp_rmem / net.ipv4.tcp_wmem in 1.32, and
+// net.ipv4.tcp_slow_start_after_idle / net.ipv4.tcp_notsent_lowat in 1.37. Tuning TCP keepalives is
 // routine for long-lived connections, so a stale list here reports ordinary
 // workloads as baseline violations.
 var safeSysctls = map[string]struct{}{
@@ -59,6 +66,8 @@ var safeSysctls = map[string]struct{}{
 	"net.ipv4.tcp_keepalive_probes":       {},
 	"net.ipv4.tcp_rmem":                   {},
 	"net.ipv4.tcp_wmem":                   {},
+	"net.ipv4.tcp_slow_start_after_idle":  {},
+	"net.ipv4.tcp_notsent_lowat":          {},
 }
 
 // ---- baseline controls ----
@@ -112,7 +121,19 @@ func specBaselineSELinux(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// specBaselineProcMount reports whether every container keeps the default
+// /proc masks. Since Kubernetes 1.35 baseline allows any procMount in a pod
+// with its own user namespace (hostUsers: false); restricted does not.
 func specBaselineProcMount(spec *corev1.PodSpec) bool {
+	if !specHostUsers(spec) {
+		return true
+	}
+	return specDefaultProcMount(spec)
+}
+
+// specDefaultProcMount reports whether no container sets a procMount other
+// than Default.
+func specDefaultProcMount(spec *corev1.PodSpec) bool {
 	for _, c := range allWorkloadContainers(spec) {
 		if c.SecurityContext != nil && c.SecurityContext.ProcMount != nil &&
 			*c.SecurityContext.ProcMount != corev1.DefaultProcMount {
@@ -122,8 +143,30 @@ func specBaselineProcMount(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// appArmorAllowed reports whether a typed AppArmor profile is unset or one of
+// the types baseline allows, RuntimeDefault or Localhost.
 func appArmorAllowed(p *corev1.AppArmorProfile) bool {
-	return p == nil || p.Type != corev1.AppArmorProfileTypeUnconfined
+	return p == nil || p.Type == corev1.AppArmorProfileTypeRuntimeDefault ||
+		p.Type == corev1.AppArmorProfileTypeLocalhost
+}
+
+// appArmorAnnotationPrefix is the key prefix of the beta per-container AppArmor
+// annotations, which the PodSecurity admission plugin still evaluates.
+const appArmorAnnotationPrefix = "container.apparmor.security.beta.kubernetes.io/"
+
+// appArmorAnnotationsAllowed reports whether every AppArmor annotation on the
+// pod (or pod template) names an allowed profile: empty, runtime/default, or a
+// localhost/ profile. Any other value, such as unconfined, fails baseline.
+func appArmorAnnotationsAllowed(annotations map[string]string) bool {
+	for k, v := range annotations {
+		if !strings.HasPrefix(k, appArmorAnnotationPrefix) {
+			continue
+		}
+		if v != "" && v != "runtime/default" && !strings.HasPrefix(v, "localhost/") {
+			return false
+		}
+	}
+	return true
 }
 
 func specBaselineAppArmor(spec *corev1.PodSpec) bool {
@@ -136,6 +179,33 @@ func specBaselineAppArmor(spec *corev1.PodSpec) bool {
 	for _, c := range allWorkloadContainers(spec) {
 		if c.SecurityContext != nil && !appArmorAllowed(c.SecurityContext.AppArmorProfile) {
 			return false
+		}
+	}
+	return true
+}
+
+// probeOrHandlerHost reports whether an HTTP GET or TCP socket action sets a host.
+func probeOrHandlerHost(httpGet *corev1.HTTPGetAction, tcp *corev1.TCPSocketAction) bool {
+	return (httpGet != nil && httpGet.Host != "") || (tcp != nil && tcp.Host != "")
+}
+
+// specBaselineProbeHosts reports whether no probe or lifecycle handler targets
+// an explicit host. Baseline forbids the host field there since Kubernetes
+// 1.34, because it lets the kubelet send requests to arbitrary addresses.
+func specBaselineProbeHosts(spec *corev1.PodSpec) bool {
+	for _, c := range allWorkloadContainers(spec) {
+		for _, p := range []*corev1.Probe{c.LivenessProbe, c.ReadinessProbe, c.StartupProbe} {
+			if p != nil && probeOrHandlerHost(p.HTTPGet, p.TCPSocket) {
+				return false
+			}
+		}
+		if c.Lifecycle == nil {
+			continue
+		}
+		for _, h := range []*corev1.LifecycleHandler{c.Lifecycle.PostStart, c.Lifecycle.PreStop} {
+			if h != nil && probeOrHandlerHost(h.HTTPGet, h.TCPSocket) {
+				return false
+			}
 		}
 	}
 	return true
@@ -178,14 +248,15 @@ func specMeetsPodSecurityBaseline(spec *corev1.PodSpec) bool {
 		// Omitting it here reported a node-agent DaemonSet as baseline-compliant
 		// while PodSecurity enforcement refuses to admit it.
 		!specUsesHostPath(spec) &&
-		!specUsesUnconfinedSeccomp(spec) &&
+		specBaselineSeccomp(spec) &&
 		specBaselineHostPorts(spec) &&
 		specBaselineCapabilities(spec) &&
 		specBaselineSELinux(spec) &&
 		specBaselineProcMount(spec) &&
 		specBaselineAppArmor(spec) &&
 		specBaselineSysctls(spec) &&
-		specBaselineHostProcess(spec)
+		specBaselineHostProcess(spec) &&
+		specBaselineProbeHosts(spec)
 }
 
 // ---- restricted controls (evaluated on top of baseline) ----
@@ -196,8 +267,8 @@ func specMeetsPodSecurityBaseline(spec *corev1.PodSpec) bool {
 func restrictedAllowedVolume(v corev1.Volume) bool {
 	s := v.VolumeSource
 	return s.ConfigMap != nil || s.CSI != nil || s.DownwardAPI != nil ||
-		s.EmptyDir != nil || s.Ephemeral != nil || s.PersistentVolumeClaim != nil ||
-		s.Projected != nil || s.Secret != nil
+		s.EmptyDir != nil || s.Ephemeral != nil || s.Image != nil ||
+		s.PersistentVolumeClaim != nil || s.Projected != nil || s.Secret != nil
 }
 
 func specRestrictedVolumeTypes(spec *corev1.PodSpec) bool {
@@ -213,42 +284,90 @@ func specRestrictedVolumeTypes(spec *corev1.PodSpec) bool {
 }
 
 // specRestrictedRunAsNonRoot reports whether every container is required to run
-// as non-root: the effective runAsNonRoot (container value, else pod default)
-// must be explicitly true.
+// as non-root. As in the upstream PodSecurity admission check, the pod-level and
+// container-level values are judged independently: runAsNonRoot=false is
+// forbidden wherever it is set, even when every container overrides it, and a
+// container that leaves the field unset needs runAsNonRoot=true on the pod.
 func specRestrictedRunAsNonRoot(spec *corev1.PodSpec) bool {
 	containers := allWorkloadContainers(spec)
 	if len(containers) == 0 {
 		return false
 	}
-	var podNonRoot *bool
-	if spec != nil && spec.SecurityContext != nil {
-		podNonRoot = spec.SecurityContext.RunAsNonRoot
+	podNonRoot := false
+	if spec.SecurityContext != nil && spec.SecurityContext.RunAsNonRoot != nil {
+		if !*spec.SecurityContext.RunAsNonRoot {
+			return false
+		}
+		podNonRoot = true
 	}
 	for _, c := range containers {
-		nonRoot := podNonRoot
 		if c.SecurityContext != nil && c.SecurityContext.RunAsNonRoot != nil {
-			nonRoot = c.SecurityContext.RunAsNonRoot
-		}
-		if nonRoot == nil || !*nonRoot {
+			if !*c.SecurityContext.RunAsNonRoot {
+				return false
+			}
+		} else if !podNonRoot {
 			return false
 		}
 	}
 	return true
 }
 
-// specRestrictedRunAsUser reports whether no container is pinned to UID 0; the
-// effective runAsUser (container value, else pod default) must not be 0.
+// specRestrictedRunAsUser reports whether neither the pod nor any container sets
+// runAsUser to 0. Upstream forbids the value at either level, so a pod-level 0
+// fails even when every container sets its own non-zero user.
 func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
-	var podUser *int64
-	if spec != nil && spec.SecurityContext != nil {
-		podUser = spec.SecurityContext.RunAsUser
+	if spec == nil {
+		return true
+	}
+	if spec.SecurityContext != nil && spec.SecurityContext.RunAsUser != nil && *spec.SecurityContext.RunAsUser == 0 {
+		return false
 	}
 	for _, c := range allWorkloadContainers(spec) {
-		user := podUser
-		if c.SecurityContext != nil && c.SecurityContext.RunAsUser != nil {
-			user = c.SecurityContext.RunAsUser
+		if c.SecurityContext != nil && c.SecurityContext.RunAsUser != nil && *c.SecurityContext.RunAsUser == 0 {
+			return false
 		}
-		if user != nil && *user == 0 {
+	}
+	return true
+}
+
+// pssSeccompAllowed reports whether a seccomp profile type is one the Pod
+// Security Standards accept when it is set: RuntimeDefault or Localhost.
+func pssSeccompAllowed(p *corev1.SeccompProfile) bool {
+	return p.Type == corev1.SeccompProfileTypeRuntimeDefault || p.Type == corev1.SeccompProfileTypeLocalhost
+}
+
+// specBaselineSeccomp reports whether no seccomp profile set on the pod or on
+// any container is outside RuntimeDefault and Localhost. Each level is judged on
+// its own value: an Unconfined pod default fails even when every container sets
+// its own profile.
+func specBaselineSeccomp(spec *corev1.PodSpec) bool {
+	if spec == nil {
+		return true
+	}
+	if spec.SecurityContext != nil && spec.SecurityContext.SeccompProfile != nil &&
+		!pssSeccompAllowed(spec.SecurityContext.SeccompProfile) {
+		return false
+	}
+	for _, c := range allWorkloadContainers(spec) {
+		if c.SecurityContext != nil && c.SecurityContext.SeccompProfile != nil &&
+			!pssSeccompAllowed(c.SecurityContext.SeccompProfile) {
+			return false
+		}
+	}
+	return true
+}
+
+// specRestrictedSeccomp adds the restricted requirement on top of
+// specBaselineSeccomp: a container that sets no profile of its own needs an
+// allowed profile on the pod.
+func specRestrictedSeccomp(spec *corev1.PodSpec) bool {
+	containers := allWorkloadContainers(spec)
+	if len(containers) == 0 || !specBaselineSeccomp(spec) {
+		return false
+	}
+	podSet := spec.SecurityContext != nil && spec.SecurityContext.SeccompProfile != nil
+	for _, c := range containers {
+		if (c.SecurityContext == nil || c.SecurityContext.SeccompProfile == nil) && !podSet {
 			return false
 		}
 	}
@@ -256,14 +375,24 @@ func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
 }
 
 // specRestrictedCapabilities reports whether every container drops ALL and adds
-// nothing beyond NET_BIND_SERVICE.
+// nothing beyond NET_BIND_SERVICE. Both names are matched exactly, as the
+// upstream PodSecurity admission check does: drop: ["all"] does not satisfy
+// restricted, even though container runtimes treat it as ALL. dropsAllCapabilities
+// keeps the runtime's case-insensitive reading.
 func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
-	if !specDropsAllCapabilities(spec) {
+	containers := allWorkloadContainers(spec)
+	if len(containers) == 0 {
 		return false
 	}
-	for _, name := range specAddedCapabilities(spec) {
-		if name.(string) != "NET_BIND_SERVICE" {
+	for _, c := range containers {
+		if c.SecurityContext == nil || c.SecurityContext.Capabilities == nil ||
+			!slices.Contains(c.SecurityContext.Capabilities.Drop, "ALL") {
 			return false
+		}
+		for _, a := range c.SecurityContext.Capabilities.Add {
+			if a != "NET_BIND_SERVICE" {
+				return false
+			}
 		}
 	}
 	return true
@@ -271,11 +400,31 @@ func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
 
 func specMeetsPodSecurityRestricted(spec *corev1.PodSpec) bool {
 	return specMeetsPodSecurityBaseline(spec) &&
-		specHasSeccompProfile(spec) &&
 		specRestrictedVolumeTypes(spec) &&
+		// Since Kubernetes 1.35 a pod with its own user namespace
+		// (hostUsers: false) may run as UID 0, which maps to an unprivileged
+		// user on the node.
+		(!specHostUsers(spec) || specRestrictedRunAsNonRoot(spec)) &&
+		(!specHostUsers(spec) || specRestrictedRunAsUser(spec)) &&
+		specDefaultProcMount(spec) &&
+		specRestrictedLinuxControls(spec)
+}
+
+// specIsWindows reports whether the pod declares spec.os.name: windows.
+func specIsWindows(spec *corev1.PodSpec) bool {
+	return spec != nil && spec.OS != nil && spec.OS.Name == corev1.Windows
+}
+
+// specRestrictedLinuxControls evaluates the restricted controls that apply only
+// to Linux: seccomp, allowPrivilegeEscalation and capabilities. Since
+// Kubernetes 1.25 the upstream checks pass a pod that sets spec.os.name to
+// windows, where these fields do not exist.
+func specRestrictedLinuxControls(spec *corev1.PodSpec) bool {
+	if specIsWindows(spec) {
+		return true
+	}
+	return specRestrictedSeccomp(spec) &&
 		!specAllowsPrivilegeEscalation(spec) &&
-		specRestrictedRunAsNonRoot(spec) &&
-		specRestrictedRunAsUser(spec) &&
 		specRestrictedCapabilities(spec)
 }
 
@@ -292,118 +441,187 @@ func specPodSecurityStandard(spec *corev1.PodSpec) string {
 	}
 }
 
-// stringFromSpec adapts a string-returning spec helper to the (value, error)
-// shape the generated resource accessors expect.
-func stringFromSpec(spec *corev1.PodSpec, err error, fn func(*corev1.PodSpec) string) (string, error) {
+// podSecurityStandardOf, meetsPodSecurityBaselineOf and
+// meetsPodSecurityRestrictedOf combine the pod spec controls with the AppArmor
+// annotations of the pod or pod template, in the (value, error) shape the
+// generated resource accessors expect. AppArmor is a baseline control, so a
+// forbidden annotation drops the level to privileged.
+func podSecurityStandardOf(annotations map[string]string, spec *corev1.PodSpec, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fn(spec), nil
+	if !appArmorAnnotationsAllowed(annotations) {
+		return "privileged", nil
+	}
+	return specPodSecurityStandard(spec), nil
+}
+
+func meetsPodSecurityBaselineOf(annotations map[string]string, spec *corev1.PodSpec, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	return appArmorAnnotationsAllowed(annotations) && specMeetsPodSecurityBaseline(spec), nil
+}
+
+func meetsPodSecurityRestrictedOf(annotations map[string]string, spec *corev1.PodSpec, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	return appArmorAnnotationsAllowed(annotations) && specMeetsPodSecurityRestricted(spec), nil
 }
 
 // ---- per-kind wiring ----
 
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the pod.
+func (k *mqlK8sPod) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	p, err := k.getPod()
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.Annotations, &p.Spec, nil
+}
+
 func (k *mqlK8sPod) podSecurityStandard() (string, error) {
-	spec, err := k.podSpecTyped()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sPod) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.podSpecTyped()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sPod) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.podSpecTyped()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the deployment.
+func (k *mqlK8sDeployment) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sDeployment) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDeployment) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDeployment) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the daemonset.
+func (k *mqlK8sDaemonset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getDaemonSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sDaemonset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDaemonset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDaemonset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the statefulset.
+func (k *mqlK8sStatefulset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getStatefulSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sStatefulset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sStatefulset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sStatefulset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the replicaset.
+func (k *mqlK8sReplicaset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getReplicaSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sReplicaset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicaset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicaset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the job.
+func (k *mqlK8sJob) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getJob()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sJob) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sJob) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sJob) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the cronjob.
+func (k *mqlK8sCronjob) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getCronJob()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.JobTemplate.Spec.Template.Annotations, &d.Spec.JobTemplate.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sCronjob) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sCronjob) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sCronjob) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
 }

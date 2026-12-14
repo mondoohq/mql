@@ -6,12 +6,15 @@ package date
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
@@ -51,12 +54,18 @@ func WindowsTimeSync(conn shared.Connection) (*TimeSync, error) {
 	if err := json.Unmarshal(content, &out); err != nil {
 		return nil, fmt.Errorf("failed to parse the Windows Time service status: %w", err)
 	}
-	return parseW32tm(out.Status, out.Source), nil
+	return parseW32tm(out.Status, out.Source)
 }
 
-// w32tmServiceNotStarted is the HRESULT w32tm prints when the Windows Time
-// service is not running. The message around it is localized, the code is not.
-const w32tmServiceNotStarted = "0x80070426"
+// HRESULTs w32tm prints in place of the status. The message around them is
+// localized (and, from a legacy code page, often unreadable), the code is not.
+const (
+	// w32tmServiceNotStarted: the Windows Time service is not running.
+	w32tmServiceNotStarted = "0x80070426"
+	// w32tmAccessDenied: E_ACCESSDENIED, the account may not query the
+	// service. A standard user gets this on every Windows release.
+	w32tmAccessDenied = "0x80070005"
+)
 
 // Reference IDs that mean the clock follows no external source: none at all
 // (the "Local CMOS Clock" source), and "LOCL", the free-running system clock.
@@ -75,12 +84,26 @@ const (
 // 10.0.0.4)"). The source is only reported while the clock follows an
 // external one, since otherwise it names the local clock in the system's
 // language.
-func parseW32tm(status, source string) *TimeSync {
+//
+// Output that is not a status (w32tm was refused, or failed with another
+// error) is an error rather than an empty result: an empty result reads as
+// null, as if the platform had nothing to report.
+func parseW32tm(status, source string) (*TimeSync, error) {
 	res := &TimeSync{}
 	if strings.Contains(status, w32tmServiceNotStarted) {
 		// No service, no synchronization.
 		res.Synchronized = new(false)
-		return res
+		return res, nil
+	}
+	if strings.Contains(status, w32tmAccessDenied) {
+		if !plugin.StructuredErrors() {
+			// v13 reported both fields as null here.
+			return res, nil
+		}
+		return nil, llx.Forbidden(errors.New("cannot query the Windows Time service, w32tm was denied access (" + w32tmAccessDenied + ")"))
+	}
+	unrecognized := func() (*TimeSync, error) {
+		return nil, fmt.Errorf("cannot read the Windows Time service status, w32tm printed: %q", firstLine(status))
 	}
 
 	var values []string
@@ -91,21 +114,21 @@ func parseW32tm(status, source string) *TimeSync {
 		}
 		_, value, ok := strings.Cut(line, ":")
 		if !ok {
-			return res
+			return unrecognized()
 		}
 		values = append(values, strings.TrimSpace(value))
 	}
 	if len(values) < 2 {
-		return res
+		return unrecognized()
 	}
 
 	leap, ok := leadingInt(values[0])
 	if !ok || leap < 0 || leap > 3 {
-		return res
+		return unrecognized()
 	}
 	stratum, ok := leadingInt(values[1])
 	if !ok {
-		return res
+		return unrecognized()
 	}
 	refID, ok := uint64(0), false
 	for _, v := range values[2:] {
@@ -121,7 +144,7 @@ func parseW32tm(status, source string) *TimeSync {
 		}
 	}
 	if !ok {
-		return res
+		return unrecognized()
 	}
 
 	synced := leap != 3 && stratum >= 1 && stratum <= 15 &&
@@ -130,7 +153,17 @@ func parseW32tm(status, source string) *TimeSync {
 	if synced {
 		res.Source = windowsTimeSource(source)
 	}
-	return res
+	return res, nil
+}
+
+// firstLine returns the first non-empty line of s, trimmed.
+func firstLine(s string) string {
+	for line := range strings.SplitSeq(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // windowsTimeSource trims the configuration flags Windows keeps on a peer

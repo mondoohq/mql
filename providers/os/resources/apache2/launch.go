@@ -82,12 +82,67 @@ type SUSESysconfig struct {
 	UnitArgs []string
 	// Exists reports whether a file or directory exists.
 	Exists func(string) bool
+	// Script is the text of the installed start_apache2, "" when it cannot
+	// be read. Releases differ in the variables it turns into directives.
+	Script string
+}
+
+// suseGlobalDirectives are the global.conf directives start_apache2 writes
+// from sysconfig variables, in the order it writes them. Every release reads
+// all of them except APACHE_TRACEENABLE: start_apache2 reads it from SLES and
+// openSUSE Leap 15.6 on (apache2 2.4.58-150600) and on Tumbleweed, but not on
+// SLES 12 or SLES and Leap 15.5 and older.
+var suseGlobalDirectives = []struct {
+	name, variable string
+	everyRelease   bool
+}{
+	{"ServerAdmin", "APACHE_SERVERADMIN", true},
+	{"ServerName", "APACHE_SERVERNAME", true},
+	{"ServerSignature", "APACHE_SERVERSIGNATURE", true},
+	{"LogLevel", "APACHE_LOGLEVEL", true},
+	{"UseCanonicalName", "APACHE_USE_CANONICAL_NAME", true},
+	{"ServerTokens", "APACHE_SERVERTOKENS", true},
+	{"TraceEnable", "APACHE_TRACEENABLE", false},
+}
+
+// reads reports whether start_apache2 expands variable. When the script
+// cannot be read, only the variables every release reads count, so a setting
+// the server may ignore is not reported as applied.
+func (s SUSESysconfig) reads(variable string, everyRelease bool) bool {
+	if s.Script == "" {
+		return everyRelease
+	}
+	return strings.Contains(s.Script, "$"+variable) || strings.Contains(s.Script, "${"+variable)
+}
+
+// extendedStatus returns what start_apache2 makes of APACHE_EXTENDED_STATUS.
+// SLES and Leap 15.6 and later turn "on" and "lua" into -DEXTENDED_STATUS and
+// -DLUA_STATUS, which mod_status.conf acts on; SLES 12 and SLES and Leap 15.5
+// and older write `ExtendedStatus <value>` into global.conf. When the script
+// cannot be read it returns neither.
+func (s SUSESysconfig) extendedStatus() (defines, directives []string) {
+	val := s.Vars["APACHE_EXTENDED_STATUS"]
+	if val == "" {
+		return nil, nil
+	}
+	switch {
+	case strings.Contains(s.Script, "-DEXTENDED_STATUS"):
+		switch val {
+		case "lua":
+			return []string{"LUA_STATUS"}, nil
+		case "on":
+			return []string{"EXTENDED_STATUS"}, nil
+		}
+	case strings.Contains(s.Script, "ExtendedStatus $APACHE_EXTENDED_STATUS"):
+		return nil, []string{"ExtendedStatus " + val}
+	}
+	return nil, nil
 }
 
 var phpModuleID = regexp.MustCompile(`^php[89]_module$`)
 
-// Launch returns the command line start_apache2 (SLES 15 and 16, openSUSE
-// Leap 15 and 16) runs httpd with, with the files it generates into
+// Launch returns the command line start_apache2 (SLES 12, 15 and 16, openSUSE
+// Leap and Tumbleweed) runs httpd with, with the files it generates into
 // /etc/apache2/sysconfig.d/ inlined as the directives they hold:
 //
 //	httpd-<mpm> -DSYSCONFIG <flags> -C "PidFile /run/httpd.pid"
@@ -95,7 +150,9 @@ var phpModuleID = regexp.MustCompile(`^php[89]_module$`)
 //	  -f /etc/apache2/httpd.conf -c "Include sysconfig.d/include.conf" <unit args>
 //
 // start_apache2 regenerates those files from the sysconfig variables on
-// every start, so this is the configuration the next start loads.
+// every start, so this is the configuration the next start loads. The
+// sysconfig.d files an earlier start left are not read: they hold the
+// sysconfig of that start, which may have changed since.
 func (s SUSESysconfig) Launch() Launch {
 	exists := s.Exists
 	if exists == nil {
@@ -113,12 +170,8 @@ func (s SUSESysconfig) Launch() Launch {
 			l.Defines = append(l.Defines, f)
 		}
 	}
-	switch v["APACHE_EXTENDED_STATUS"] {
-	case "lua":
-		l.Defines = append(l.Defines, "LUA_STATUS")
-	case "on":
-		l.Defines = append(l.Defines, "EXTENDED_STATUS")
-	}
+	statusDefines, statusDirectives := s.extendedStatus()
+	l.Defines = append(l.Defines, statusDefines...)
 
 	l.ConfigFile = v["APACHE_HTTPD_CONF"]
 	if l.ConfigFile == "" {
@@ -137,19 +190,12 @@ func (s SUSESysconfig) Launch() Launch {
 			l.PreDirectives = append(l.PreDirectives, "CustomLog "+rest)
 		}
 	}
-	for _, d := range []struct{ name, variable string }{
-		{"ServerAdmin", "APACHE_SERVERADMIN"},
-		{"ServerName", "APACHE_SERVERNAME"},
-		{"ServerSignature", "APACHE_SERVERSIGNATURE"},
-		{"LogLevel", "APACHE_LOGLEVEL"},
-		{"UseCanonicalName", "APACHE_USE_CANONICAL_NAME"},
-		{"ServerTokens", "APACHE_SERVERTOKENS"},
-		{"TraceEnable", "APACHE_TRACEENABLE"},
-	} {
-		if val := v[d.variable]; val != "" {
+	for _, d := range suseGlobalDirectives {
+		if val := v[d.variable]; val != "" && s.reads(d.variable, d.everyRelease) {
 			l.PreDirectives = append(l.PreDirectives, d.name+" "+val)
 		}
 	}
+	l.PreDirectives = append(l.PreDirectives, statusDirectives...)
 
 	// include.conf
 	for f := range strings.FieldsSeq(v["APACHE_CONF_INCLUDE_FILES"]) {

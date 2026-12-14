@@ -1,0 +1,1 @@
+{"request_id":"e562a2b6-2d23-ffd2-f842-51457c877a4b","lease_id":"","renewable":false,"lease_duration":0,"data":{"name":"days","policy":"path \"a\" {\n  capabilities = [\"read\"]\n  max_wrapping_ttl = \"2d\"\n}\n"},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"system"}

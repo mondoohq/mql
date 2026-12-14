@@ -122,6 +122,54 @@ func TestCertificateArgs(t *testing.T) {
 	assert.True(t, time.Date(2025, 1, 24, 10, 0, 0, 0, time.UTC).Equal(*before))
 }
 
+func TestCertificateKeySize(t *testing.T) {
+	// Synthetic: RouterOS reports key-size as a bit count for RSA and as a
+	// curve name for EC (the key-size enum in the RouterOS certificate
+	// reference); no captured device held an EC certificate.
+	for in, want := range map[string]int64{
+		"2048":       2048,
+		"prime256v1": 256,
+		"secp384r1":  384,
+		"secp521r1":  521,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-type": "ec", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keySize"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: a curve this provider does not know is null, not 0
+	args := certificateArgs(map[string]string{"name": "c", "key-size": "brainpoolP512r1"}, time.Now())
+	assert.Nil(t, args["keySize"].Value)
+}
+
+func TestCertificateKeyCurve(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64, 2026-12-09. Certificates added with
+	// key-size=prime256v1, secp384r1, and 2048 list key-type=ec with the curve
+	// in key-size, and key-type=rsa with the bit count.
+	for in, want := range map[string]any{
+		"prime256v1": "prime256v1",
+		"secp384r1":  "secp384r1",
+		"2048":       nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: the other curve in the RouterOS key-size enum, a curve this
+	// provider has no bit size for, surrounding whitespace, and an empty or
+	// absent key-size; no target showed these.
+	for in, want := range map[string]any{
+		"secp521r1":       "secp521r1",
+		"brainpoolP512r1": "brainpoolP512r1",
+		" secp521r1 ":     "secp521r1",
+		"":                nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+	args := certificateArgs(map[string]string{"name": "c"}, time.Now())
+	assert.Nil(t, args["keyCurve"].Value)
+}
+
 func TestCertificateArgsAbsentAttributes(t *testing.T) {
 	// a certificate row that carries only a name must not gain a validity
 	// window, a key size, or a confident "not expired"
@@ -145,60 +193,4 @@ func TestCertificateRefName(t *testing.T) {
 	assert.Equal(t, "", certificateRefName("   "))
 	assert.Equal(t, "webfig", certificateRefName("webfig"))
 	assert.Equal(t, "webfig", certificateRefName(" webfig "))
-}
-
-func TestSshArgs(t *testing.T) {
-	row := map[string]string{
-		"forwarding-enabled":          "no",
-		"always-allow-password-login": "false",
-		"host-key-size":               "2048",
-		"host-key-type":               "rsa",
-		"strong-crypto":               "false",
-		"allow-none-crypto":           "false",
-	}
-	args := sshArgs(row)
-
-	assert.Equal(t, "mikrotik.ssh", args["__id"].Value)
-	// the RouterOS default: strong crypto off, which leaves SHA1, CBC, and
-	// 1024-bit Diffie-Hellman acceptable
-	assert.Equal(t, false, args["strongCrypto"].Value)
-	assert.Equal(t, false, args["allowNoneCrypto"].Value)
-	assert.Equal(t, int64(2048), args["hostKeySize"].Value)
-	assert.Equal(t, "rsa", args["hostKeyType"].Value)
-	// forwarding-enabled is an enum on RouterOS, not a flag
-	assert.Equal(t, "no", args["forwardingEnabled"].Value)
-	// this RouterOS version does not expose cipher selection here
-	assert.Nil(t, args["ciphers"].Value)
-}
-
-func TestSshArgsHardened(t *testing.T) {
-	row := map[string]string{
-		"forwarding-enabled":          "both",
-		"always-allow-password-login": "yes",
-		"host-key-size":               "4096",
-		"host-key-type":               "ed25519",
-		"strong-crypto":               "yes",
-		"allow-none-crypto":           "yes",
-		"ciphers":                     "chacha20-poly1305,aes256-gcm,aes128-ctr",
-	}
-	args := sshArgs(row)
-
-	assert.Equal(t, true, args["strongCrypto"].Value)
-	// allow-none-crypto permits an entirely unencrypted session
-	assert.Equal(t, true, args["allowNoneCrypto"].Value)
-	assert.Equal(t, true, args["alwaysAllowPasswordLogin"].Value)
-	assert.Equal(t, "both", args["forwardingEnabled"].Value)
-	assert.Equal(t, []any{"chacha20-poly1305", "aes256-gcm", "aes128-ctr"}, args["ciphers"].Value)
-}
-
-func TestSshArgsAbsentMenu(t *testing.T) {
-	// nothing may read as a hardened setting when the device reported nothing
-	args := sshArgs(map[string]string{})
-
-	assert.Nil(t, args["strongCrypto"].Value)
-	assert.Nil(t, args["allowNoneCrypto"].Value)
-	assert.Nil(t, args["alwaysAllowPasswordLogin"].Value)
-	assert.Nil(t, args["hostKeySize"].Value)
-	assert.Nil(t, args["ciphers"].Value)
-	assert.Equal(t, "", args["hostKeyType"].Value)
 }

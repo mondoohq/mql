@@ -76,10 +76,19 @@ func (s Fs) Stat(path string) (os.FileInfo, error) {
 	return statutil.New(s.commandRunner).Stat(path)
 }
 
-// NOTE: deliberately no Lstat. Connection.FileInfo probes for an Lstat method
-// and uses it as the primary call, so declaring one that always errors makes
-// every stat fail instead of falling through to Stat above, which works. Symlink
-// detection on this filesystem is handled by statutil's compound command.
+// Lstat reports a dangling symlink as the link itself, where Stat reports it
+// as missing. Connection.FileInfo uses it as the primary call, so it must
+// work for every path, not only links.
+func (s Fs) Lstat(path string) (os.FileInfo, error) {
+	return statutil.New(s.commandRunner).Lstat(path)
+}
+
+// LstatIfPossible satisfies afero.Lstater, so afero.Walk sees a dangling
+// symlink instead of an error.
+func (s Fs) LstatIfPossible(path string) (os.FileInfo, bool, error) {
+	fi, err := s.Lstat(path)
+	return fi, true, err
+}
 
 func (s Fs) Chmod(name string, mode os.FileMode) error {
 	return errors.New("chmod not implemented")

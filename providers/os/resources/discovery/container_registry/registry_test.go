@@ -6,16 +6,25 @@ package container_registry
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/id/containerid"
 )
 
 func TestDockerRegistry(t *testing.T) {
@@ -51,8 +60,10 @@ func TestHarbor(t *testing.T) {
 		assert.NotNil(t, ref, url)
 
 		dri := ImageLister{}
-		a, err := dri.toAsset(ref, nil)
+		assets, err := dri.toAssets(ref, nil)
 		require.NoError(t, err, url)
+		require.Len(t, assets, 1, url)
+		a := assets[0]
 
 		// check that we resolved it correctly and we got a specific shasum
 		assert.Equal(t, "registry-image", a.Connections[0].Type)
@@ -124,4 +135,83 @@ func TestAssetFromDescriptorClaims(t *testing.T) {
 	assert.Equal(t, asset.Claims[0].Claims, asset2.Claims[0].Claims)
 	asset.AddClaim(asset2.Claims[0])
 	assert.Len(t, asset.Claims, 1)
+}
+
+// multiPlatformRegistry serves a linux/amd64 + linux/arm64 index, plus a
+// buildx attestation manifest, at <host>/test/multi:1. It returns the
+// reference and the digests of the index and of each platform image.
+func multiPlatformRegistry(t *testing.T) (name.Reference, []remote.Option, string, map[string]string) {
+	t.Helper()
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+	opts := []remote.Option{remote.WithTransport(http.DefaultTransport)}
+
+	digests := map[string]string{}
+	addenda := []mutate.IndexAddendum{}
+	for _, p := range []v1.Platform{
+		{OS: "linux", Architecture: "amd64"},
+		{OS: "linux", Architecture: "arm64"},
+		{OS: "unknown", Architecture: "unknown"},
+	} {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		d, err := img.Digest()
+		require.NoError(t, err)
+		digests[p.String()] = d.String()
+		addenda = append(addenda, mutate.IndexAddendum{Add: img, Descriptor: v1.Descriptor{Platform: &p}})
+	}
+	idx := mutate.AppendManifests(mutate.IndexMediaType(empty.Index, types.OCIImageIndex), addenda...)
+	idxDigest, err := idx.Digest()
+	require.NoError(t, err)
+
+	ref, err := name.ParseReference(strings.TrimPrefix(srv.URL, "http://") + "/test/multi:1")
+	require.NoError(t, err)
+	require.NoError(t, remote.WriteIndex(ref, idx, opts...))
+	return ref, opts, idxDigest.String(), digests
+}
+
+// Synthetic: an in-memory registry with a two-platform index; covers no
+// platform, one platform and all.
+func TestToAssetsPlatform(t *testing.T) {
+	ref, opts, idxDigest, digests := multiPlatformRegistry(t)
+	repo := ref.Context().Name()
+
+	t.Run("without a platform the index is one asset", func(t *testing.T) {
+		assets, err := (&ImageLister{}).toAssets(ref, nil, opts...)
+		require.NoError(t, err)
+		require.Len(t, assets, 1)
+		assert.Equal(t, repo+"@"+idxDigest, assets[0].Connections[0].Host)
+		assert.Empty(t, assets[0].Connections[0].Options)
+	})
+
+	t.Run("a platform is passed on to the image connection", func(t *testing.T) {
+		assets, err := (&ImageLister{Platform: "linux/arm64"}).toAssets(ref, nil, opts...)
+		require.NoError(t, err)
+		require.Len(t, assets, 1)
+		assert.Equal(t, repo+"@"+idxDigest, assets[0].Connections[0].Host)
+		assert.Equal(t, "linux/arm64", assets[0].Connections[0].Options[shared.ImagePlatformOption])
+	})
+
+	t.Run("all is one asset per platform, without attestations", func(t *testing.T) {
+		assets, err := (&ImageLister{Platform: "all"}).toAssets(ref, nil, opts...)
+		require.NoError(t, err)
+		require.Len(t, assets, 2)
+
+		for i, platform := range []string{"linux/amd64", "linux/arm64"} {
+			a := assets[i]
+			d := digests[platform]
+			assert.Equal(t, repo+"@"+d, a.Connections[0].Host)
+			assert.Equal(t, string(shared.Type_RegistryImage), a.Connections[0].Type)
+			assert.Equal(t, []string{containerid.MondooContainerImageID(d)}, a.PlatformIds)
+			assert.Equal(t, repo+"@"+containerid.ShortContainerImageID(d), a.Name)
+			assert.Equal(t, platform, a.Labels[ImagePlatformLabel])
+			assert.Equal(t, idxDigest, a.Labels[IndexDigestLabel])
+			assert.Equal(t, d, a.Labels["docker.io/digest"])
+			assert.Equal(t, "1", a.Labels["docker.io/tags"])
+
+			require.Len(t, a.Claims, 1)
+			assert.Equal(t, d, a.Claims[0].Claims[inventory.AssetClaimDigest])
+			assert.Equal(t, strings.TrimPrefix(platform, "linux/"), a.Claims[0].Claims[inventory.AssetClaimArch])
+		}
+	})
 }

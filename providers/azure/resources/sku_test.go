@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	armautomation "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/automation/armautomation"
-	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v4"
+	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v5"
 	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
 	armredis "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/redis/armredis/v4"
 	"github.com/stretchr/testify/assert"
@@ -89,8 +89,13 @@ func TestSetSkuRef(t *testing.T) {
 		assert.Equal(t, "/subscriptions/s/rg/disks/one/sku", res.MqlID())
 		assert.Equal(t, "Premium_LRS", res.GetName().Data)
 		assert.Equal(t, "Premium", res.GetTier().Data)
-		// Nothing passed for size, so it never becomes an empty string.
-		assert.True(t, res.Size.State&plugin.StateIsNull != 0 || res.Size.Data == "")
+		// Nothing passed for size, family, model or capacity: each is set and
+		// null, neither an empty value nor a field the provider never answered.
+		for name, state := range map[string]plugin.State{
+			"size": res.Size.State, "family": res.Family.State, "model": res.Model.State, "capacity": res.Capacity.State,
+		} {
+			assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, state, name)
+		}
 	})
 
 	t.Run("a resource with no SKU reports null, not an empty SKU", func(t *testing.T) {
@@ -182,8 +187,8 @@ func TestSetIdentityRef(t *testing.T) {
 		require.True(t, ok, "resourceIdentity should hold a resourceIdentity")
 		assert.Equal(t, "/pools/one/identity", res.MqlID())
 		assert.Equal(t, "UserAssigned", res.GetType().Data)
-		assert.Equal(t, "", res.PrincipalId.Data)
-		assert.NotEqual(t, 0, res.PrincipalId.State&plugin.StateIsNull)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.PrincipalId.State)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.TenantId.State)
 		assert.Equal(t, []string{"/subscriptions/s/a"}, res.cacheUserAssignedIdentityIds)
 	})
 
@@ -213,4 +218,24 @@ func TestSetIdentityRef(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, []string{"/subscriptions/s/a"}, res.cacheUserAssignedIdentityIds)
 	})
+}
+
+func roleAssignmentWithID(id string) *mqlAzureSubscriptionAuthorizationServiceRoleAssignment {
+	return &mqlAzureSubscriptionAuthorizationServiceRoleAssignment{
+		Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet},
+	}
+}
+
+func TestMergeRoleAssignments(t *testing.T) {
+	// Synthetic: one resource whose system-assigned identity and two
+	// user-assigned identities each hold grants; no target showed a duplicate.
+	ra1 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/1")
+	ra2 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/2")
+	ra2Upper := roleAssignmentWithID("/SUBSCRIPTIONS/s/providers/Microsoft.Authorization/roleAssignments/2")
+	ra3 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/3")
+
+	got := mergeRoleAssignments([]any{ra1}, []any{ra2, ra3}, []any{ra2Upper, "not-an-assignment"})
+	assert.Equal(t, []any{ra1, ra2, ra3}, got)
+
+	assert.Empty(t, mergeRoleAssignments(nil, []any{}))
 }

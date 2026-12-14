@@ -42,11 +42,8 @@ func TestParseShorthand(t *testing.T) {
 	err := fs.ParseCommand(cmd)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
-		"run":                   "",
-		"apps/mondoo/mondoo.go": "",
-		"shell":                 "",
-		"t":                     "ssh://docker@1.1.1.1",
-		"i":                     "~/.minikube/machines/minikube/id_rsa",
+		"t": "ssh://docker@1.1.1.1",
+		"i": "~/.minikube/machines/minikube/id_rsa",
 	}, fs.actual)
 }
 
@@ -134,26 +131,17 @@ func TestFlagParser(t *testing.T) {
 		{
 			// FreeBSD periodic(8) runs as `#!/bin/sh -`; ps on 13.5 and 15.1
 			// shows the lone "-" before the script path.
-			cmd: "/bin/sh - /usr/sbin/periodic daily",
-			flags: map[string]string{
-				"-":                  "",
-				"/usr/sbin/periodic": "",
-				"daily":              "",
-			},
+			cmd:   "/bin/sh - /usr/sbin/periodic daily",
+			flags: map[string]string{},
 		},
 		{
-			cmd: "/bin/sh - /usr/local/etc/periodic/security/460.pkg-checksum",
-			flags: map[string]string{
-				"-": "",
-				"/usr/local/etc/periodic/security/460.pkg-checksum": "",
-			},
+			cmd:   "/bin/sh - /usr/local/etc/periodic/security/460.pkg-checksum",
+			flags: map[string]string{},
 		},
 		{
 			cmd: "/usr/bin/tool ---weird -=x --good=1",
 			flags: map[string]string{
-				"---weird": "",
-				"-=x":      "",
-				"good":     "1",
+				"good": "1",
 			},
 		},
 		{
@@ -161,7 +149,6 @@ func TestFlagParser(t *testing.T) {
 			cmd: "/bin/sh -c echo don't --verbose",
 			flags: map[string]string{
 				"c":       "echo",
-				"don't":   "",
 				"verbose": "",
 			},
 		},
@@ -193,12 +180,12 @@ func TestParseCommandPOSIX(t *testing.T) {
 		},
 		{
 			cmd:   "/usr/bin/python3 -Es /usr/sbin/tuned -l -P",
-			flags: map[string]string{"es": "/usr/sbin/tuned", "l": "", "p": ""},
+			flags: map[string]string{"Es": "/usr/sbin/tuned", "l": "", "P": ""},
 		},
 		{
 			// quotes group an argument that contains a space
 			cmd:   `/usr/bin/tool --name "a b" C:\x`,
-			flags: map[string]string{"name": "a b", "C:x": ""},
+			flags: map[string]string{"name": "a b"},
 		},
 	}
 	for _, test := range tests {
@@ -219,22 +206,19 @@ func TestParseFlagsEqualsValueKeepsNextWord(t *testing.T) {
 				"switched-root": "",
 				"system":        "",
 				"deserialize":   "35",
-				"dis_ucode_ldr": "",
 			},
 		},
 		{
 			cmd: "/usr/lib/systemd/systemd --system --deserialize=30 dis_ucode_ldr",
 			flags: map[string]string{
-				"system":        "",
-				"deserialize":   "30",
-				"dis_ucode_ldr": "",
+				"system":      "",
+				"deserialize": "30",
 			},
 		},
 		{
 			cmd: "prog -o=1 operand",
 			flags: map[string]string{
-				"o":       "1",
-				"operand": "",
+				"o": "1",
 			},
 		},
 		{
@@ -244,6 +228,45 @@ func TestParseFlagsEqualsValueKeepsNextWord(t *testing.T) {
 				"config": "/etc/prog.conf",
 				"v":      "2",
 			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.cmd, func(t *testing.T) {
+			fs := FlagSet{}
+			require.NoError(t, fs.ParseCommand(tc.cmd))
+			assert.Equal(t, tc.flags, fs.Map())
+		})
+	}
+}
+
+// Flag names keep their case on POSIX systems, where -D and -d are different
+// flags, and positional words are operands, not flags.
+func TestParseCommandKeepsCase(t *testing.T) {
+	tests := []testSet{
+		{
+			// Measured: Debian 13 and Ubuntu 24.04, `ps -eo args`, 2026-12-04
+			cmd:   "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups",
+			flags: map[string]string{"D": "[listener]"},
+		},
+		{
+			// Measured: Debian 13 and Ubuntu 24.04, `ps -eo args`, 2026-12-04
+			cmd:   "/usr/sbin/rsyslogd -n -iNONE",
+			flags: map[string]string{"n": "", "iNONE": ""},
+		},
+		{
+			// Measured: Ubuntu 24.04, `ps -eo args`, 2026-12-04
+			cmd:   "/usr/sbin/cron -f -P",
+			flags: map[string]string{"f": "", "P": ""},
+		},
+		{
+			// Synthetic: -d and -D side by side stay two flags; no target showed this.
+			cmd:   "/usr/sbin/sshd -d -D",
+			flags: map[string]string{"d": "", "D": ""},
+		},
+		{
+			// Synthetic: a POSIX word starting with "/" is a path operand, not a switch.
+			cmd:   "/usr/bin/tool /C --Config=/etc/x",
+			flags: map[string]string{"Config": "/etc/x"},
 		},
 	}
 	for _, tc := range tests {

@@ -14,82 +14,123 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/services"
 )
 
-func TestParseServiceLaunchD(t *testing.T) {
+func servicesByName(list []*services.Service) map[string]*services.Service {
+	res := map[string]*services.Service{}
+	for _, s := range list {
+		res[s.Name] = s
+	}
+	return res
+}
+
+// Measured: macOS 27.2 (26B123) VM, 2026-12-05 (testdata/macos.toml).
+func TestParseLaunchdSystemDomain(t *testing.T) {
 	mock, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
 			Name:   "macos",
 			Family: []string{"unix", "darwin"},
 		},
 	}, mock.WithPath("./testdata/macos.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := mock.RunCommand("launchctl list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assert.Nil(t, err)
-	m, err := services.ParseServiceLaunchD(c.Stdout)
-	assert.Nil(t, err)
-	assert.Equal(t, 15, len(m), "detected the right amount of services")
-
-	assert.Equal(t, "com.apple.SafariHistoryServiceAgent", m[0].Name, "service name detected")
-	assert.Equal(t, false, m[0].Running, "service is running")
-	assert.Equal(t, true, m[0].Installed, "service is installed")
-	assert.Equal(t, "launchd", m[0].Type, "service type is added")
-}
-
-// launchctl reports the last exit status as a signed integer. Matching it as a
-// single digit dropped every job that had been killed (-9, -15) or exited with
-// a multi-digit code, which silently hid around 40% of the services on a
-// normal macOS install -- including third-party security agents.
-func TestParseServiceLaunchDNonZeroStatus(t *testing.T) {
-	input := strings.Join([]string{
-		"PID\tStatus\tLabel",
-		"28494\t-9\tcom.apple.accessibility.axassetsd",
-		"-\t-9\tcom.apple.AccessibilityVisualsAgent",
-		"-\t-15\tcom.apple.terminated.by.sigterm",
-		"1354\t0\tcom.crowdstrike.falcon.UserAgent",
-		"-\t0\tcom.apple.screensharing.agent",
-		"500\t78\tcom.example.multidigit",
-		"-\t127\tcom.example.exit127",
-	}, "\n")
-
-	list, err := services.ParseServiceLaunchD(strings.NewReader(input))
+	require.NoError(t, err)
+	c, err := mock.RunCommand("launchctl print system")
 	require.NoError(t, err)
 
-	byName := map[string]*services.Service{}
-	for _, s := range list {
-		byName[s.Name] = s
-	}
+	list, err := services.ParseLaunchdSystemDomain(c.Stdout)
+	require.NoError(t, err)
+	assert.Len(t, list, 9)
+	byName := servicesByName(list)
 
-	// the header line must not be picked up as a service
-	assert.NotContains(t, byName, "Label")
-	assert.Len(t, list, 7)
+	// sshd is loaded on demand: launchd listens on port 22 and starts one
+	// instance per connection, so the job itself has no PID.
+	require.Contains(t, byName, "com.openssh.sshd")
+	sshd := byName["com.openssh.sshd"]
+	assert.True(t, sshd.Installed)
+	assert.True(t, sshd.Enabled)
+	assert.False(t, sshd.Running)
+	assert.Equal(t, "launchd", sshd.Type)
 
-	for _, name := range []string{
-		"com.apple.accessibility.axassetsd",
-		"com.apple.AccessibilityVisualsAgent",
-		"com.apple.terminated.by.sigterm",
-		"com.example.multidigit",
-		"com.example.exit127",
-	} {
-		assert.Contains(t, byName, name, "service with a non-zero exit status must still be listed")
-	}
+	// a PID other than 0 means the job is running
+	assert.True(t, byName["com.openssh.sshd.040792F6-2F2A-4E89-B90F-7B0BF08C43C9"].Running)
+	assert.True(t, byName["com.apple.runningboardd"].Running)
+	assert.False(t, byName["com.apple.uarphidd"].Running)
 
-	// a PID means the job is running; "-" means it is not
-	assert.True(t, byName["com.apple.accessibility.axassetsd"].Running)
-	assert.False(t, byName["com.apple.AccessibilityVisualsAgent"].Running)
-	assert.True(t, byName["com.crowdstrike.falcon.UserAgent"].Running)
+	// jobs that exited non-zero or were killed are still listed
+	assert.Contains(t, byName, "com.mqlaudit.exit123")
+	assert.Contains(t, byName, "com.mqlaudit.sigterm")
+
+	// the disabled services block names jobs that are not loaded
+	assert.NotContains(t, byName, "com.apple.screensharing")
+	assert.NotContains(t, byName, "com.apple.smbd")
 }
 
-// A label must not keep the carriage return of a CRLF line ending.
-func TestParseServiceLaunchDCRLF(t *testing.T) {
-	input := "PID\tStatus\tLabel\r\n-\t0\tcom.apple.SafariHistoryServiceAgent\r\n1354\t0\tcom.crowdstrike.falcon.UserAgent\r\n"
+// Measured: macOS 27.2.1 on Apple silicon hardware, 2026-12-05, `launchctl
+// print system` as a normal user (excerpt). 139 of 447 entries carried a
+// "(pe)" or "(jt)" marker in the status column, running jobs among them.
+func TestParseLaunchdSystemDomainStatusMarkers(t *testing.T) {
+	input := "system = {\n" +
+		"\tservices = {\n" +
+		"\t\t       0   (pe) \tcom.apple.lskdd\n" +
+		"\t\t   77888   (jt) \tcom.apple.trustd\n" +
+		"\t\t   47998   (pe) \tcom.apple.logd_helper\n" +
+		"\t\t       0      - \tcom.apple.uarphidd\n" +
+		"\t}\n" +
+		"}\n"
 
-	list, err := services.ParseServiceLaunchD(strings.NewReader(input))
+	list, err := services.ParseLaunchdSystemDomain(strings.NewReader(input))
 	require.NoError(t, err)
-	require.Len(t, list, 2)
-	assert.Equal(t, "com.apple.SafariHistoryServiceAgent", list[0].Name)
-	assert.Equal(t, "com.crowdstrike.falcon.UserAgent", list[1].Name)
+	byName := servicesByName(list)
+	assert.Len(t, list, 4)
+	require.Contains(t, byName, "com.apple.trustd")
+	assert.True(t, byName["com.apple.trustd"].Running)
+	require.Contains(t, byName, "com.apple.logd_helper")
+	assert.True(t, byName["com.apple.logd_helper"].Running)
+	require.Contains(t, byName, "com.apple.lskdd")
+	assert.False(t, byName["com.apple.lskdd"].Running)
+}
+
+// Synthetic: lines shaped like service entries outside the services block;
+// no target showed this.
+func TestParseLaunchdSystemDomainReadsOnlyServicesBlock(t *testing.T) {
+	input := "system = {\n" +
+		"\tother = {\n\t\t       0      - \tcom.example.notaservice\n\t}\n\n" +
+		"\tservices = {\n\t\t     178      - \tcom.example.running\r\n\t\t       0     -9 \tcom.example.killed\n\t}\n\n" +
+		"\tlater = {\n\t\t       0      - \tcom.example.alsonot\n\t}\n" +
+		"}\n"
+
+	list, err := services.ParseLaunchdSystemDomain(strings.NewReader(input))
+	require.NoError(t, err)
+	byName := servicesByName(list)
+	assert.Len(t, list, 2)
+	require.Contains(t, byName, "com.example.running")
+	assert.True(t, byName["com.example.running"].Running)
+	require.Contains(t, byName, "com.example.killed")
+	assert.False(t, byName["com.example.killed"].Running)
+}
+
+// Synthetic: output in another format, such as `launchctl list` from an
+// older release; it must not read as "no services".
+func TestParseLaunchdSystemDomainWithoutServicesBlock(t *testing.T) {
+	_, err := services.ParseLaunchdSystemDomain(strings.NewReader("PID\tStatus\tLabel\n-\t0\tcom.apple.Finder\n"))
+	assert.Error(t, err)
+}
+
+// Synthetic: launchctl refuses; the manager reports the error instead of an
+// empty list.
+func TestLaunchdManagerReportsFailedCommand(t *testing.T) {
+	mock, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:   "macos",
+			Family: []string{"unix", "darwin"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"launchctl print system": {Stderr: "Could not find domain for system", ExitStatus: 113},
+		},
+	}))
+	require.NoError(t, err)
+
+	mm, err := services.ResolveManager(mock)
+	require.NoError(t, err)
+	_, err = mm.List()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Could not find domain")
 }

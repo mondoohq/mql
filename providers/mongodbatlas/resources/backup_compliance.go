@@ -10,7 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 func (r *mqlMongodbatlas) backupCompliancePolicy() (*mqlMongodbatlasBackupComplianceConfig, error) {
@@ -23,11 +23,11 @@ func (r *mqlMongodbatlas) backupCompliancePolicy() (*mqlMongodbatlasBackupCompli
 		// The Backup Compliance Policy is a feature-gated guardrail that is not
 		// configured on every project; degrade to null rather than failing the
 		// scan when it is unavailable or the credential cannot read it.
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.BackupCompliancePolicy.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	res, err := CreateResource(r.MqlRuntime, "mongodbatlas.backupComplianceConfig", map[string]*llx.RawData{

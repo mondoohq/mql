@@ -277,3 +277,68 @@ func TestGetSDNControllers(t *testing.T) {
 	require.True(t, controllers[0].EBGP.Bool())
 	require.Equal(t, "new", controllers[0].State)
 }
+
+func TestCorosyncConfigTotemValue(t *testing.T) {
+	// Synthetic: totem section as /cluster/config/join returns it for a
+	// cluster with explicit knet crypto; no live cluster showed this.
+	f := newFakePVE(t)
+	f.route("/cluster/config/join", map[string]any{
+		"totem": map[string]any{
+			"cluster_name":   "prod",
+			"config_version": 4,
+			"secauth":        "on",
+			"crypto_cipher":  "aes128",
+			"crypto_hash":    "sha1",
+			"transport":      "knet",
+		},
+	})
+	cfg, err := f.conn().GetCorosyncConfig()
+	require.NoError(t, err)
+
+	v, ok := cfg.TotemValue("crypto_cipher")
+	require.True(t, ok)
+	require.Equal(t, "aes128", v)
+	v, ok = cfg.TotemValue("crypto_hash")
+	require.True(t, ok)
+	require.Equal(t, "sha1", v)
+	v, ok = cfg.TotemValue("transport")
+	require.True(t, ok)
+	require.Equal(t, "knet", v)
+	v, ok = cfg.TotemValue("config_version")
+	require.True(t, ok, "a numeric value is still reported")
+	require.Equal(t, "4", v)
+
+	_, ok = cfg.TotemValue("crypto_model")
+	require.False(t, ok, "an unset option is absent, not empty")
+
+	on, ok := cfg.SecureAuthentication()
+	require.True(t, ok)
+	require.True(t, on)
+}
+
+func TestCorosyncConfigSecureAuthentication(t *testing.T) {
+	// Synthetic: corosync only treats the literal "on" as enabled.
+	cases := []struct {
+		totem  map[string]any
+		wantOn bool
+		wantOk bool
+	}{
+		{map[string]any{"secauth": "on"}, true, true},
+		{map[string]any{"secauth": "off"}, false, true},
+		{map[string]any{"secauth": "yes"}, false, true},
+		{map[string]any{"secauth": nil}, false, false},
+		{map[string]any{"cluster_name": "prod"}, false, false},
+		{nil, false, false},
+	}
+	for _, tc := range cases {
+		cfg := &CorosyncConfig{Totem: tc.totem}
+		on, ok := cfg.SecureAuthentication()
+		require.Equal(t, tc.wantOk, ok, "%v", tc.totem)
+		require.Equal(t, tc.wantOn, on, "%v", tc.totem)
+	}
+
+	// A standalone node has no corosync configuration at all.
+	var none *CorosyncConfig
+	_, ok := none.TotemValue("crypto_cipher")
+	require.False(t, ok)
+}

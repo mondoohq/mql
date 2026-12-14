@@ -5,6 +5,7 @@ package resources
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 // The default paths overlap by design -- a specific pattern such as
@@ -42,12 +44,36 @@ func TestCollectPythonPackagesInPaths_DeduplicatesOverlappingGlobMatches(t *test
 	}
 	require.Greater(t, matches, 1, "precondition: the directory must be matched by several patterns")
 
-	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	require.NoError(t, err)
 
 	require.Len(t, results, 1, "a directory matched by several patterns must be collected once")
 	assert.Equal(t, "requests", results[0].Name)
 	assert.Equal(t, "2.32.3", results[0].Version)
+}
+
+// Measured: Oracle Solaris 11.4.86, 2026-12-05. IPS installs the python
+// packages it ships into vendor-packages; site-packages holds only README.txt
+// and vendor-packages.pth.
+func TestCollectPythonPackagesInPaths_SolarisVendorPackages(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	const lib = "/usr/lib/python3.11"
+	require.NoError(t, fs.MkdirAll(lib+"/site-packages", 0o755))
+	require.NoError(t, afero.WriteFile(fs, lib+"/site-packages/vendor-packages.pth",
+		[]byte("import site; site.addsitedir('/usr/lib/python3.11/vendor-packages')\n"), 0o644))
+	for _, d := range []string{"attrs-24.2.0.dist-info", "Automat-24.8.1.dist-info", "cffi-1.17.1.dist-info"} {
+		require.NoError(t, fs.MkdirAll(lib+"/vendor-packages/"+d, 0o755))
+	}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
+	require.NoError(t, err)
+
+	got := map[string]string{}
+	for _, r := range results {
+		got[r.Name] = r.Version
+		assert.Equal(t, lib+"/vendor-packages", pythonPackageSiteDir(r.File))
+	}
+	assert.Equal(t, map[string]string{"attrs": "24.2.0", "Automat": "24.8.1", "cffi": "1.17.1"}, got)
 }
 
 // An install whose metadata cannot be read still has its identity in the
@@ -350,13 +376,13 @@ func TestMergePythonPackages_EmptySecondary(t *testing.T) {
 	assert.Equal(t, primary, merged)
 }
 
-// walkedPaths returns every directory defaultPythonPaths resolves to on the
+// walkedPaths returns every directory unixPythonPaths resolves to on the
 // given filesystem. This is the discovery half of collectPythonPackagesInPaths,
 // isolated so it can be exercised without a plugin runtime.
 func walkedPaths(t *testing.T, fs afero.Fs) []string {
 	t.Helper()
 	found := []string{}
-	err := fsutil.WalkGlob(fs, defaultPythonPaths, func(fs afero.Fs, walkPath string) error {
+	err := fsutil.WalkGlob(fs, unixPythonPaths, func(fs afero.Fs, walkPath string) error {
 		found = append(found, walkPath)
 		return nil
 	})
@@ -465,14 +491,14 @@ func TestCollectPythonPackagesInPaths_SkipsUnreadableMatches(t *testing.T) {
 	require.NoError(t, fs.MkdirAll("/app/.venv/lib/python3.13/site-packages", 0o755))
 
 	found := []string{}
-	err = fsutil.WalkGlob(fs, defaultPythonPaths, func(fs afero.Fs, walkPath string) error {
+	err = fsutil.WalkGlob(fs, unixPythonPaths, func(fs afero.Fs, walkPath string) error {
 		found = append(found, walkPath)
 		return nil
 	})
 	require.NoError(t, err)
 	require.Contains(t, found, "/opt/weird/lib/python3.12", "precondition: the file must be matched by a glob")
 
-	_, err = collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	_, err = collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	assert.NoError(t, err, "an unreadable match must be skipped, not fatal")
 }
 
@@ -524,4 +550,115 @@ func TestCollectPythonPackages_UnreadableEntryDoesNotAbortDirectory(t *testing.T
 	_, err = collectPythonPackages(nil, fs, siteDir)
 	assert.NoError(t, err,
 		"one unreadable entry must be skipped, not fail the entire site-packages directory")
+}
+
+// osOwned is false only when the whole package database was read and no
+// package owns the metadata. Everything the index cannot tell is null.
+func TestPythonOwnedFromState(t *testing.T) {
+	for state, want := range map[packages.OwnerState][2]bool{
+		packages.OwnerFound:        {true, true},
+		packages.OwnerNone:         {false, true},
+		packages.OwnerUndetermined: {false, false},
+	} {
+		v, known := pythonOwnedFromState(state)
+		assert.Equal(t, want, [2]bool{v, known}, "state %d", state)
+	}
+}
+
+// Measured: AIX 7.1 TL5 SP9 (7100-05-09) with the Toolbox python 2.7.10,
+// 2026-12-05. /usr/lib/python2.7 -> ../../opt/freeware/lib/python2.7 and
+// /usr/lib64/python2.7 -> ../../opt/freeware/lib64/python2.7. Both
+// "/usr/lib/python*" and "/opt/*/lib/python*" match the first directory, so
+// python.packages listed its 19 packages twice (40 for 21). lib64 holds its
+// own Cheetah egg-info, a separate directory, which stays.
+//
+// The memory filesystem has no links, so the linked directories' content is
+// written under both names.
+func TestCollectPythonPackagesInPaths_SymlinkedLibDir(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	for _, dir := range []string{"/usr/lib/python2.7", "/opt/freeware/lib/python2.7"} {
+		for _, egg := range []string{"Cheetah-2.4.4-py2.7.egg-info", "six-1.10.0-py2.7.egg-info"} {
+			require.NoError(t, mem.MkdirAll(dir+"/site-packages/"+egg, 0o755))
+		}
+	}
+	for _, dir := range []string{"/usr/lib64/python2.7", "/opt/freeware/lib64/python2.7"} {
+		require.NoError(t, mem.MkdirAll(dir+"/site-packages/Cheetah-2.4.4-py2.7.egg-info", 0o755))
+	}
+	fs := &linkFs{Fs: mem, links: map[string]string{
+		"/usr/lib/python2.7":   "../../opt/freeware/lib/python2.7",
+		"/usr/lib64/python2.7": "../../opt/freeware/lib64/python2.7",
+	}}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
+	require.NoError(t, err)
+
+	var got []string
+	for _, r := range results {
+		got = append(got, r.Name+" "+pythonPackageSiteDir(r.File))
+	}
+	assert.ElementsMatch(t, []string{
+		"Cheetah /opt/freeware/lib/python2.7/site-packages",
+		"six /opt/freeware/lib/python2.7/site-packages",
+		"Cheetah /usr/lib64/python2.7/site-packages",
+	}, got, "the real path wins; the lib64 directory is reached only through its link")
+}
+
+func TestDedupePythonDirs(t *testing.T) {
+	// Synthetic: names in glob order with their resolved paths.
+	dirs := []string{"/usr/lib/python3/site-packages", "/usr/lib64/python3/site-packages", "/opt/x/lib/python3/site-packages", "/usr/local/lib/python3/site-packages"}
+	real := map[string]string{
+		"/usr/lib/python3/site-packages":   "/opt/x/lib/python3/site-packages",
+		"/usr/lib64/python3/site-packages": "/opt/y/lib/python3/site-packages",
+	}
+	assert.Equal(t, []string{
+		"/opt/x/lib/python3/site-packages",     // its real path is among the names
+		"/usr/lib64/python3/site-packages",     // the real path is not, the first name stays
+		"/usr/local/lib/python3/site-packages", // not resolved, kept as is
+	}, dedupePythonDirs(dirs, real))
+	assert.Empty(t, dedupePythonDirs(nil, nil))
+}
+
+// windowsPathFs accepts a Windows target's paths (C:\Python39 and
+// C:/Python39 alike) on any test runner, storing them under /C:/ in memory.
+type windowsPathFs struct{ afero.Fs }
+
+func (w windowsPathFs) key(name string) string {
+	return "/" + strings.ReplaceAll(name, `\`, "/")
+}
+
+func (w windowsPathFs) Open(name string) (afero.File, error)  { return w.Fs.Open(w.key(name)) }
+func (w windowsPathFs) Stat(name string) (os.FileInfo, error) { return w.Fs.Stat(w.key(name)) }
+
+// Synthetic: the fake install the 2026-12-05 audit planted on Windows Server
+// 2019 (C:\Python39\Lib\site-packages\mqlfake-1.2.3.dist-info), which default
+// discovery missed while python(path: ...) found it. The dist-info carries no
+// METADATA so the package resolves through the directory name and the test
+// needs no plugin runtime.
+func TestCollectPythonPackagesInPaths_WindowsDriveRootInstall(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll("/C:/Python39/Lib/site-packages/mqlfake-1.2.3.dist-info", 0o755))
+	require.NoError(t, mem.MkdirAll("/C:/Program Files/Python312/Lib/site-packages/requests-2.32.3.dist-info", 0o755))
+
+	results, err := collectPythonPackagesInPaths(nil, windowsPathFs{mem}, pythonSearchPaths(true))
+	require.NoError(t, err)
+
+	names := []string{}
+	for _, r := range results {
+		names = append(names, r.Name+"@"+r.Version)
+	}
+	assert.ElementsMatch(t, []string{"mqlfake@1.2.3", "requests@2.32.3"}, names)
+}
+
+// A Windows asset is searched with Windows paths only and any other asset with
+// Unix paths only. On Windows the target resolves /Users/*/*/lib/python* to
+// C:\Users and lists every profile directory, one WinRM round trip each.
+func TestPythonSearchPaths(t *testing.T) {
+	for _, p := range pythonSearchPaths(true) {
+		assert.Regexp(t, `^[A-Z]:\\`, p)
+	}
+	for _, p := range pythonSearchPaths(false) {
+		assert.True(t, strings.HasPrefix(p, "/"), p)
+	}
+	assert.Contains(t, pythonSearchPaths(true), `C:\Python*\Lib`)
+	assert.Contains(t, pythonSearchPaths(false), "/usr/lib/python*")
 }

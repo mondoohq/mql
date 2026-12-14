@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// The host this provider connects to (ADR 031).
 	Root:    "network.host",
 	ID:      "go.mondoo.com/mql/providers/network",
-	Version: "14.0.8",
+	Version: "14.4.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -39,10 +39,16 @@ Examples:
 
 Note:
   If you don't provide a protocol, Mondoo assumes HTTPS.
+  A domain is scanned together with a host for every address it resolves to;
+  use --discover none to scan the domain alone.
 `,
-			MinArgs:   1,
-			MaxArgs:   1,
-			Discovery: []string{},
+			MinArgs: 1,
+			MaxArgs: 1,
+			Discovery: []string{
+				provider.DiscoveryAuto,
+				provider.DiscoveryAll,
+				provider.DiscoveryHosts,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "insecure",
@@ -62,6 +68,12 @@ Note:
 	AssetUrlTrees: []*inventory.AssetUrlBranch{
 		{
 			PathSegments: []string{"technology=network", "category=host"},
+		},
+		{
+			PathSegments: []string{"technology=network", "category=domain"},
+		},
+		{
+			PathSegments: []string{"technology=network", "category=domain-namespace"},
 		},
 	},
 }

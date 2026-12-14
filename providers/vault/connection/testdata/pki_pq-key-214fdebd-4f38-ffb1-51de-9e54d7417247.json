@@ -1,0 +1,17 @@
+{
+  "request_id": "0b24d303-46b5-c6a0-28fd-43c003ec0ffc",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "key_id": "214fdebd-4f38-ffb1-51de-9e54d7417247",
+    "key_name": "ecroot",
+    "key_type": "ec",
+    "parameter_set": "ml-dsa-44",
+    "subject_key_id": "e8:e0:a7:80:a9:d3:6c:8b:8a:41:5b:11:72:84:0a:db:3d:fb:ae:1e"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "pki"
+}

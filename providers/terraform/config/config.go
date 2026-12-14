@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "terraform",
 	ID:      "go.mondoo.com/mql/providers/terraform",
-	Version: "14.0.10",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -46,9 +46,10 @@ var Config = plugin.Provider{
 	},
 	Connectors: []plugin.Connector{
 		{
-			Name:  "terraform",
-			Use:   "terraform PATH",
-			Short: "Terraform HCL configurations, plan files, and state files",
+			Name:    "terraform",
+			Aliases: []string{"tf"},
+			Use:     "terraform PATH",
+			Short:   "Terraform HCL configurations, plan files, and state files",
 			Long: `Use the terraform connector to query Terraform HCL, plan, or state files as well as directories of files.
 
 A directory is read the way Terraform itself reads it: the .tf, .tf.json,
@@ -80,15 +81,14 @@ Examples:
 
 A directory is read the way OpenTofu itself reads it. Where a .tofu-flavored
 file shares a name with its Terraform equivalent, the .tofu file wins and the
-.tf file is not read: main.tofu replaces main.tf, and .tofu.json, .tofuvars and
-.tofuvars.json replace their .tf equivalents in the same way. Files with no
-.tofu counterpart are read as they are, so a configuration that has not been
-renamed is queried unchanged.
+.tf file is not read: main.tofu replaces main.tf, and main.tofu.json replaces
+main.tf.json. Files with no .tofu counterpart are read as they are, so a
+configuration that has not been renamed is queried unchanged. Variable files
+are the same for both tools: terraform.tfvars, terraform.tfvars.json and
+*.auto.tfvars[.json].
 
-Plan and state files carry no marker of their own -- their JSON is identical
-between the two tools -- so the connector is what says which tool produced them.
-It selects the platform the asset is reported under; the file is read the same
-way either way.
+Plan and state files are read the same way by both connectors. The connector
+selects the platform the asset is reported under.
 
 Available commands:
   plan                       OpenTofu plan file

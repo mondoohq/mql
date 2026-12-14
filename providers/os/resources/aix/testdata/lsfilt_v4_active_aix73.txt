@@ -1,0 +1,26 @@
+Beginning of IPv4 filter rules.
+Rule 1:
+*** Dynamic filter placement rule for IKE tunnels ***
+Logging control     : no
+
+Rule 2:
+Rule action         : permit
+Source Address      : 0.0.0.0
+Source Mask         : 0.0.0.0
+Destination Address : 0.0.0.0
+Destination Mask    : 0.0.0.0
+Source Routing      : yes
+Protocol            : all
+Source Port         : any 0
+Destination Port    : any 0
+Scope               : both
+Direction           : both
+Logging control     : no
+Fragment control    : all packets
+Tunnel ID number    : 0
+Interface           : all
+Auto-Generated      : no
+Expiration Time     : 0
+Description         :
+
+End of IPv4 filter rules.

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/base64"
+	"encoding/pem"
 	"fmt"
 	"strings"
 
@@ -52,7 +54,7 @@ func newMqlUser(runtime *plugin.Runtime, u *authn.User) (*mqlNutanixIamUser, err
 		"idpId":                       llx.StringDataPtr(u.IdpId),
 		"locale":                      llx.StringDataPtr(u.Locale),
 		"region":                      llx.StringDataPtr(u.Region),
-		"isForceResetPasswordEnabled": llx.BoolData(derefBool(u.IsForceResetPasswordEnabled)),
+		"isForceResetPasswordEnabled": llx.BoolDataPtr(u.IsForceResetPasswordEnabled),
 		"createdBy":                   llx.StringDataPtr(u.CreatedBy),
 		"createdTime":                 llx.TimeDataPtr(u.CreatedTime),
 		"lastLoginTime":               llx.TimeDataPtr(u.LastLoginTime),
@@ -207,7 +209,7 @@ func newMqlRole(runtime *plugin.Runtime, r *authz.Role) (*mqlNutanixIamRole, err
 		"tenantId":                llx.StringDataPtr(r.TenantId),
 		"displayName":             llx.StringDataPtr(r.DisplayName),
 		"description":             llx.StringDataPtr(r.Description),
-		"isSystemDefined":         llx.BoolData(derefBool(r.IsSystemDefined)),
+		"isSystemDefined":         llx.BoolDataPtr(r.IsSystemDefined),
 		"operations":              llx.ArrayData(operations, types.String),
 		"accessibleEntityTypes":   llx.ArrayData(entityTypes, types.String),
 		"assignedUsersCount":      llx.IntData(derefInt64(r.AssignedUsersCount)),
@@ -309,7 +311,7 @@ func (a *mqlNutanix) authorizationPolicies() ([]any, error) {
 				"displayName":             llx.StringDataPtr(ap.DisplayName),
 				"description":             llx.StringDataPtr(ap.Description),
 				"authorizationPolicyType": llx.StringData(policyType),
-				"isSystemDefined":         llx.BoolData(derefBool(ap.IsSystemDefined)),
+				"isSystemDefined":         llx.BoolDataPtr(ap.IsSystemDefined),
 				"assignedUsersCount":      llx.IntData(derefInt(ap.AssignedUsersCount)),
 				"assignedUserGroupsCount": llx.IntData(derefInt(ap.AssignedUserGroupsCount)),
 				"entities":                llx.ArrayData(entities, types.Dict),
@@ -497,12 +499,15 @@ func (a *mqlNutanix) samlIdentityProviders() ([]any, error) {
 				"emailAttribute":          llx.StringDataPtr(idp.EmailAttribute),
 				"groupsAttribute":         llx.StringDataPtr(idp.GroupsAttribute),
 				"idpMetadataUrl":          llx.StringDataPtr(idp.IdpMetadataUrl),
-				"isSignedAuthnReqEnabled": llx.BoolData(derefBool(idp.IsSignedAuthnReqEnabled)),
+				"isSignedAuthnReqEnabled": llx.BoolDataPtr(idp.IsSignedAuthnReqEnabled),
 				"createdTime":             llx.TimeDataPtr(idp.CreatedTime),
 				"lastUpdatedTime":         llx.TimeDataPtr(idp.LastUpdatedTime),
 			})
 			if err != nil {
 				return nil, err
+			}
+			if idp.IdpMetadata != nil && idp.IdpMetadata.Certificate != nil {
+				mqlIdp.(*mqlNutanixIamSamlIdentityProvider).cacheCertificate = *idp.IdpMetadata.Certificate
 			}
 			res = append(res, mqlIdp)
 		}
@@ -511,4 +516,59 @@ func (a *mqlNutanix) samlIdentityProviders() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+type mqlNutanixIamSamlIdentityProviderInternal struct {
+	cacheCertificate string
+}
+
+func (a *mqlNutanixIamSamlIdentityProvider) certificate() (plugin.Resource, error) {
+	pemData, err := idpCertificatePEM(a.cacheCertificate)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if pemData == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := a.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(pemData),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := a.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok || len(items) == 0 {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, fmt.Errorf("nutanix: unexpected certificate type %T", items[0])
+	}
+	return res, nil
+}
+
+// idpCertificatePEM turns the certificate from SAML IdP metadata into PEM.
+// SAML metadata carries the bare base64 DER of an X509Certificate element,
+// often wrapped across lines; a value that is already PEM passes through.
+// An empty value returns an empty string.
+func idpCertificatePEM(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if strings.Contains(raw, "-----BEGIN") {
+		return raw, nil
+	}
+	compact := strings.Join(strings.Fields(raw), "")
+	der, err := base64.StdEncoding.DecodeString(compact)
+	if err != nil {
+		return "", fmt.Errorf("nutanix: SAML identity provider certificate is neither PEM nor base64: %w", err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), nil
 }

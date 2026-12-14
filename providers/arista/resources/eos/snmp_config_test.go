@@ -185,7 +185,8 @@ func TestParseSnmpConfig_Hosts(t *testing.T) {
 
 	informs := cfg.Hosts[2]
 	assert.Equal(t, "informs", informs.NotificationType)
-	assert.Equal(t, "", informs.Vrf)
+	// A line naming no routing instance uses the default one.
+	assert.Equal(t, "default", informs.Vrf)
 	assert.Equal(t, "v2c", informs.Version)
 
 	withPort := cfg.Hosts[3]

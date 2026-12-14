@@ -37,15 +37,15 @@ func ParseLine(line string) (*PamLine, error) {
 		return nil, nil
 	}
 
-	fields := strings.Fields(line)
+	fields := tokenize(line)
 
 	options := []any{}
 
 	// check if we have @include
-	if len(fields) == 2 && fields[0] == "@include" {
+	if len(fields) == 2 && !fields[0].bracketed && fields[0].text == "@include" {
 		return &PamLine{
-			PamType: fields[0],
-			Control: fields[1],
+			PamType: fields[0].text,
+			Control: fields[1].text,
 			Module:  "",
 			Options: options,
 		}, nil
@@ -55,22 +55,18 @@ func ParseLine(line string) (*PamLine, error) {
 		return &PamLine{}, fmt.Errorf("invalid pam entry: %s", line)
 	}
 
-	// parse modules
-
-	pamType, ignoreMissing := splitType(fields[0])
-	control := fields[1]
+	pamType, ignoreMissing := splitType(fields[0].text)
 	// Control can either be one word or several contained in [] brackets
-	if control[0] == '[' && control[len(control)-1] != ']' {
-		return complicatedParse(fields)
-	}
-	module := fields[2]
-
-	if len(fields) >= 3 {
-		for _, f := range fields[3:] {
-			options = append(options, f)
+	control := fields[1].text
+	if fields[1].bracketed {
+		if !fields[1].closed {
+			return &PamLine{}, fmt.Errorf("invalid pam entry: %s", line)
 		}
-	} else {
-		options = nil
+		control = "[" + strings.Join(strings.Fields(control), " ") + "]"
+	}
+	module := fields[2].text
+	for _, f := range fields[3:] {
+		options = append(options, f.text)
 	}
 
 	pl := &PamLine{
@@ -92,44 +88,103 @@ func splitType(token string) (string, bool) {
 	return token, false
 }
 
-func complicatedParse(fields []string) (*PamLine, error) {
-	pamType, ignoreMissing := splitType(fields[0])
-	var control strings.Builder
-	control.WriteString(fields[1])
-	i := 2
-	closed := false
-	// Accumulate fields into the bracketed control until the closing `]`.
-	// The loop must be able to inspect the final field as well, otherwise a
-	// control that runs to the end of the line is never recognized as closed.
-	for ; i < len(fields); i++ {
-		str := fields[i]
-		control.WriteString(" " + str)
-		if strings.HasSuffix(str, "]") {
-			closed = true
-			break
+// token is one field of a PAM configuration line.
+type token struct {
+	// text is the field; for a bracketed field, what is between the brackets
+	// with each `\]` turned into `]`
+	text string
+	// bracketed is set for a field that starts with '['
+	bracketed bool
+	// closed is set when a bracketed field ends in ']' rather than at the end
+	// of the line
+	closed bool
+}
+
+// tokenize splits a line into fields the way _pam_tokenize in libpam's
+// pam_misc.c does, for the control and for each module argument. Fields are
+// separated by blanks, except that a field starting with '[' runs to the
+// first ']' not escaped as `\]`, blanks included, so `[badwords=foo bar]`
+// is one argument, which the module receives as `badwords=foo bar`.
+func tokenize(line string) []token {
+	var res []token
+	i := 0
+	for {
+		for i < len(line) && isPamDelimiter(line[i]) {
+			i++
 		}
-	}
-	// The module is the token after the closing bracket. If the bracket was
-	// never closed, or there is no field after it, the line is malformed —
-	// return an error rather than indexing out of range.
-	if !closed || i+1 >= len(fields) {
-		return &PamLine{}, fmt.Errorf("invalid pam entry: %s", strings.Join(fields, " "))
-	}
-	module := fields[i+1]
-	options := []any{}
-	if i+2 < len(fields) {
-		for _, f := range fields[i+2:] {
-			options = append(options, f)
+		if i >= len(line) {
+			return res
 		}
+		if line[i] != '[' {
+			j := i
+			for j < len(line) && !isPamDelimiter(line[j]) {
+				j++
+			}
+			res = append(res, token{text: line[i:j]})
+			i = j
+			continue
+		}
+
+		var text strings.Builder
+		closed := false
+		for i++; i < len(line); i++ {
+			if line[i] == ']' {
+				closed = true
+				i++
+				break
+			}
+			if line[i] == '\\' && i+1 < len(line) && line[i+1] == ']' {
+				i++
+			}
+			text.WriteByte(line[i])
+		}
+		res = append(res, token{text: text.String(), bracketed: true, closed: closed})
 	}
-	pl := &PamLine{
-		PamType:       pamType,
-		Control:       control.String(),
-		Module:        module,
-		Options:       options,
-		IgnoreMissing: ignoreMissing,
+}
+
+// isPamDelimiter reports whether c separates fields: DELIMITERS in libpam's
+// pam_private.h.
+func isPamDelimiter(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n'
+}
+
+// Line is one configuration line of a PAM file.
+type Line struct {
+	// Number is the zero-based line of the file the configuration line
+	// starts on.
+	Number int
+	Text   string
+}
+
+// Lines splits the content of a PAM file into configuration lines the way
+// Linux-PAM reads them (_pam_assemble_line in libpam/pam_handlers.c, and
+// _pam_line_assemble in pam_line.c since 1.7). A line that ends in a
+// backslash, trailing blanks aside, continues on the next line, with the
+// backslash replaced by a space. A line with a comment does not continue.
+// Linux-PAM 1.7 ends a continued line at a blank or comment line, which is
+// what joining it does here; 1.5 and older skip those lines and continue on
+// the line after them.
+func Lines(content string) []Line {
+	physical := strings.Split(content, "\n")
+	res := make([]Line, 0, len(physical))
+	for i := 0; i < len(physical); i++ {
+		start := i
+		var text strings.Builder
+		for {
+			part := strings.TrimRight(physical[i], " \t\r")
+			stripped := StripComments(part)
+			continued := strings.HasSuffix(part, "\\") && stripped == strings.TrimLeft(part, " \t") && i+1 < len(physical)
+			if !continued {
+				text.WriteString(physical[i])
+				break
+			}
+			text.WriteString(strings.TrimSuffix(part, "\\"))
+			text.WriteByte(' ')
+			i++
+		}
+		res = append(res, Line{Number: start, Text: text.String()})
 	}
-	return pl, nil
+	return res
 }
 
 func StripComments(line string) string {

@@ -1,0 +1,86 @@
+# Synthetic: BackendTLSPolicies in two namespaces that both target a Service
+# named "backend", so each target must resolve in its own policy's namespace.
+# The CA is a throwaway self-signed P-256 certificate generated for this
+# fixture.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: team-a
+spec:
+  ports:
+    - name: https
+      port: 443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: team-b
+spec:
+  ports:
+    - name: https
+      port: 8443
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-ca
+  namespace: team-a
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBZzCCAQ6gAwIBAgIUCrgKgszssjisu9Mcv9SIL+GPdkYwCgYIKoZIzj0EAwIw
+    GTEXMBUGA1UEAwwObXFsdi10ZXN0LXJvb3QwIBcNMjYxMjAzMTc0MjAzWhgPMjEy
+    NjExMDkxNzQyMDNaMBkxFzAVBgNVBAMMDm1xbHYtdGVzdC1yb290MFkwEwYHKoZI
+    zj0CAQYIKoZIzj0DAQcDQgAE54zJ+DgXMAlePCTRW9771tfnFlstMMY7WZq01hPI
+    S6O4SADPL6l5X8h2KnXxg9ljwmQqhqLQaqXB3s1VUmgapaMyMDAwHQYDVR0OBBYE
+    FM4nzA755F1ynMFaFvuYdsH7jPL3MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0E
+    AwIDRwAwRAIgcGj7ZAI7r+anKYkPIEvGMOrEiT80MMv//eEy2f83Rq0CIDUgOAm2
+    7ZJWrzq2/Fdm13bho25b1qSEfQD8MtEsgzwb
+    -----END CERTIFICATE-----
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: backend-tls
+  namespace: team-a
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: backend
+      sectionName: https
+    - group: multicluster.x-k8s.io
+      kind: ServiceImport
+      name: backend
+  validation:
+    hostname: backend.team-a.svc
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: backend-ca
+      - group: ""
+        kind: ConfigMap
+        name: missing-ca
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: backend-tls
+  namespace: team-b
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: backend
+  validation:
+    hostname: backend.example.com
+    wellKnownCACertificates: System
+    subjectAltNames:
+      - type: Hostname
+        hostname: backend.example.com
+      - type: URI
+        uri: spiffe://example.com/backend
+  options:
+    example.com/min-tls-version: "1.3"

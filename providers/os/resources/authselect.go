@@ -352,26 +352,7 @@ func readSymlinkTargets(conn shared.Connection, paths []string) (map[string]stri
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return nil, errors.New("cannot read symbolic links on this connection")
 	}
-	var script strings.Builder
-	script.WriteString("for p in")
-	for _, p := range paths {
-		script.WriteString(" " + shellQuote(p))
-	}
-	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(readlink "$p" 2>/dev/null)"; done`)
-	// Run through sh -c so that --sudo elevates the loop as one command rather
-	// than prefixing only its first word.
-	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
-	if err != nil {
-		return nil, err
-	}
-	if cmd.ExitStatus != 0 {
-		return nil, fmt.Errorf("reading symbolic links failed with exit status %d", cmd.ExitStatus)
-	}
-	data, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, err
-	}
-	return parseReadlinkOutput(string(data)), nil
+	return runPathLoop(conn, paths, `readlink "$p" 2>/dev/null`)
 }
 
 // readAuthselectFile reads a file of at most authselectMaxFileSize bytes.

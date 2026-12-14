@@ -89,14 +89,7 @@ func (a *mqlAwsSagemaker) getEndpoints(conn *connection.AwsConnection) []*jobpoo
 					}
 
 					mqlEndpoint, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerEndpoint,
-						map[string]*llx.RawData{
-							"arn":            llx.StringDataPtr(endpoint.EndpointArn),
-							"name":           llx.StringDataPtr(endpoint.EndpointName),
-							"region":         llx.StringData(region),
-							"createdAt":      llx.TimeDataPtr(endpoint.CreationTime),
-							"lastModifiedAt": llx.TimeDataPtr(endpoint.LastModifiedTime),
-							"status":         llx.StringData(string(endpoint.EndpointStatus)),
-						})
+						sagemakerEndpointArgs(endpoint, region))
 					if err != nil {
 						return nil, err
 					}
@@ -113,6 +106,80 @@ func (a *mqlAwsSagemaker) getEndpoints(conn *connection.AwsConnection) []*jobpoo
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// sagemakerEndpointArgs maps a listed endpoint onto the fields
+// aws.sagemaker.endpoint declares, for the lister and the init alike.
+func sagemakerEndpointArgs(endpoint sagemakerTypes.EndpointSummary, region string) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"arn":            llx.StringDataPtr(endpoint.EndpointArn),
+		"name":           llx.StringDataPtr(endpoint.EndpointName),
+		"region":         llx.StringData(region),
+		"createdAt":      llx.TimeDataPtr(endpoint.CreationTime),
+		"lastModifiedAt": llx.TimeDataPtr(endpoint.LastModifiedTime),
+		"status":         llx.StringData(string(endpoint.EndpointStatus)),
+	}
+}
+
+// findSagemakerEndpoint returns the endpoint whose ARN is endpointArn. SageMaker
+// writes the endpoint name into its ARN in lower case, so an ARN taken from
+// elsewhere may differ in case from the one ListEndpoints returns; ARNs are
+// compared ignoring case.
+func findSagemakerEndpoint(endpoints []sagemakerTypes.EndpointSummary, endpointArn string) (sagemakerTypes.EndpointSummary, bool) {
+	for _, endpoint := range endpoints {
+		if endpoint.EndpointArn != nil && strings.EqualFold(*endpoint.EndpointArn, endpointArn) {
+			return endpoint, true
+		}
+	}
+	return sagemakerTypes.EndpointSummary{}, false
+}
+
+// initAwsSagemakerEndpoint resolves an endpoint from its ARN, which is how a
+// discovered aws-sagemaker-endpoint asset is scanned. The name in an endpoint
+// ARN is lower case and DescribeEndpoint needs the name as created, so the init
+// lists the endpoints of the ARN's region and matches on the ARN instead.
+func initAwsSagemakerEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformSagemakerEndpoint); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.sagemaker.endpoint")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.sagemaker.endpoint initialization, it must be a string")
+	}
+	region, _, err := regionAndIdFromArn(arnVal, "sagemaker", "endpoint")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Sagemaker(region)
+	ctx := context.Background()
+	paginator := sagemaker.NewListEndpointsPaginator(svc, &sagemaker.ListEndpointsInput{})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, nil, llx.Forbidden(err, llx.WithPermissions("sagemaker:ListEndpoints"))
+			}
+			return nil, nil, err
+		}
+		if endpoint, found := findSagemakerEndpoint(page.Endpoints, arnVal); found {
+			res, err := CreateResource(runtime, ResourceAwsSagemakerEndpoint, sagemakerEndpointArgs(endpoint, region))
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, res, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("aws.sagemaker.endpoint with arn %q not found", arnVal)
 }
 
 // endpointConfig resolves the endpoint's configuration as a typed
@@ -471,6 +538,18 @@ func (a *mqlAwsSagemakerEndpoint) fetchDetails() (*sagemaker.DescribeEndpointOut
 	a.cacheDescribe = resp
 	a.fetched = true
 	return resp, nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) failureReason() (string, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return "", err
+	}
+	if resp.FailureReason == nil {
+		a.FailureReason.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", nil
+	}
+	return *resp.FailureReason, nil
 }
 
 func (a *mqlAwsSagemakerEndpoint) endpointConfigName() (string, error) {
@@ -1076,6 +1155,13 @@ func (a *mqlAwsSagemakerModel) vpc() (*mqlAwsVpc, error) {
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
 }
 
+func (a *mqlAwsSagemakerModel) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
 // ---- Training Jobs ----
 
 func (a *mqlAwsSagemaker) trainingJobs() ([]any, error) {
@@ -1174,6 +1260,7 @@ type mqlAwsSagemakerTrainingjobInternal struct {
 	cacheBillableTime                int64
 	cacheVpcConfig                   any
 	cacheVpcSubnetIds                []string
+	cacheVpcSecurityGroupIds         []string
 	cacheOutputDataConfig            any
 	cacheOutputS3Uri                 string
 	cacheOutputKmsKeyId              string
@@ -1235,6 +1322,7 @@ func (a *mqlAwsSagemakerTrainingjob) fetchDetails() error {
 	a.cacheVpcConfig, _ = convert.JsonToDict(resp.VpcConfig)
 	if resp.VpcConfig != nil {
 		a.cacheVpcSubnetIds = resp.VpcConfig.Subnets
+		a.cacheVpcSecurityGroupIds = resp.VpcConfig.SecurityGroupIds
 	}
 	a.cacheOutputDataConfig, _ = convert.JsonToDict(resp.OutputDataConfig)
 	if resp.OutputDataConfig != nil {
@@ -1493,6 +1581,20 @@ func (a *mqlAwsSagemakerTrainingjob) vpc() (*mqlAwsVpc, error) {
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
 }
 
+func (a *mqlAwsSagemakerTrainingjob) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) securityGroups() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSecurityGroups(a.MqlRuntime, a.Region.Data, a.cacheVpcSecurityGroupIds)
+}
+
 func (a *mqlAwsSagemakerTrainingjob) outputDataConfig() (map[string]any, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
@@ -1637,6 +1739,7 @@ type mqlAwsSagemakerProcessingjobInternal struct {
 	cacheEnableInterContainerEncrypt bool
 	cacheVpcConfig                   any
 	cacheVpcSubnetIds                []string
+	cacheVpcSecurityGroupIds         []string
 	cacheProcessingResources         any
 	cacheEnvironment                 map[string]string
 	cacheProcessingInputs            []any
@@ -1686,6 +1789,7 @@ func (a *mqlAwsSagemakerProcessingjob) fetchDetails() error {
 		a.cacheVpcConfig, _ = convert.JsonToDict(resp.NetworkConfig.VpcConfig)
 		if resp.NetworkConfig.VpcConfig != nil {
 			a.cacheVpcSubnetIds = resp.NetworkConfig.VpcConfig.Subnets
+			a.cacheVpcSecurityGroupIds = resp.NetworkConfig.VpcConfig.SecurityGroupIds
 		}
 	}
 	a.cacheProcessingResources, _ = convert.JsonToDict(resp.ProcessingResources)
@@ -1798,6 +1902,20 @@ func (a *mqlAwsSagemakerProcessingjob) vpc() (*mqlAwsVpc, error) {
 		return nil, err
 	}
 	return sagemakerResolveVpc(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds, &a.Vpc)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) subnets() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSubnets(a.MqlRuntime, a.Region.Data, a.cacheVpcSubnetIds), nil
+}
+
+func (a *mqlAwsSagemakerProcessingjob) securityGroups() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	return sagemakerSecurityGroups(a.MqlRuntime, a.Region.Data, a.cacheVpcSecurityGroupIds)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) processingResources() (map[string]any, error) {
@@ -3440,6 +3558,13 @@ func (a *mqlAwsSagemaker) modelPackages() ([]any, error) {
 	return res, nil
 }
 
+// modelPackagesListInput lists versioned and unversioned packages. With no
+// ModelPackageType, ListModelPackages returns only unversioned packages, so
+// every version registered in a model package group would be left out.
+func modelPackagesListInput() *sagemaker.ListModelPackagesInput {
+	return &sagemaker.ListModelPackagesInput{ModelPackageType: sagemakerTypes.ModelPackageTypeBoth}
+}
+
 func (a *mqlAwsSagemaker) getModelPackages(conn *connection.AwsConnection) []*jobpool.Job {
 	tasks := make([]*jobpool.Job, 0)
 	regions, err := conn.Regions()
@@ -3453,7 +3578,7 @@ func (a *mqlAwsSagemaker) getModelPackages(conn *connection.AwsConnection) []*jo
 			ctx := context.Background()
 			res := []any{}
 
-			paginator := sagemaker.NewListModelPackagesPaginator(svc, &sagemaker.ListModelPackagesInput{})
+			paginator := sagemaker.NewListModelPackagesPaginator(svc, modelPackagesListInput())
 			for paginator.HasMorePages() {
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
@@ -3860,6 +3985,12 @@ func (a *mqlAwsSagemakerModelPackageGroup) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsSagemakerModelPackageGroup) isPublic() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSagemakerModelPackageGroup) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
@@ -4432,6 +4563,13 @@ func sagemakerSecurityGroups(runtime *plugin.Runtime, region string, sgIds []str
 	return awsSecurityGroupRefs(runtime, region, sgIds)
 }
 
+// sagemakerSubnets resolves a list of subnet IDs to typed aws.vpc.subnet
+// resources. Shared by the model, training-job and processing-job accessors.
+func sagemakerSubnets(runtime *plugin.Runtime, region string, subnetIds []string) []any {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	return resolveSubnetRefs(runtime, region, conn.AccountId(), subnetIds)
+}
+
 // sagemakerIamRole resolves a role ARN to a typed aws.iam.role, marking the
 // field null when the ARN is empty. field is the resource's role TValue so the
 // runtime learns the field is set even when null.
@@ -4567,4 +4705,192 @@ func initAwsSagemakerProcessingjob(runtime *plugin.Runtime, args map[string]*llx
 		}
 	}
 	return nil, nil, errors.New("sagemaker processing job does not exist")
+}
+
+// sagemakerRegionList fans collect out over the connection's regions. A region
+// that refuses the call or doesn't offer it is logged and skipped.
+func sagemakerRegionList(conn *connection.AwsConnection, collect func(svc *sagemaker.Client, region string) ([]any, error)) ([]any, error) {
+	regions, err := conn.Regions()
+	if err != nil {
+		return nil, err
+	}
+	tasks := make([]*jobpool.Job, 0, len(regions))
+	for _, region := range regions {
+		tasks = append(tasks, jobpool.NewJob(func() (jobpool.JobResult, error) {
+			res, err := collect(conn.Sagemaker(region), region)
+			if err != nil {
+				if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+					log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+					return []any{}, nil
+				}
+				return nil, err
+			}
+			return jobpool.JobResult(res), nil
+		}))
+	}
+	pool := jobpool.CreatePool(tasks, 5)
+	pool.Run()
+	if pool.HasErrors() {
+		return nil, pool.GetErrors()
+	}
+	res := []any{}
+	for i := range pool.Jobs {
+		if pool.Jobs[i].Result != nil {
+			res = append(res, pool.Jobs[i].Result.([]any)...)
+		}
+	}
+	return res, nil
+}
+
+func (a *mqlAwsSagemakerDomain) homeEfsFileSystem() (*mqlAwsEfsFilesystem, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	fsId := convert.ToValue(a.cacheHomeEfsId)
+	if fsId == "" {
+		a.HomeEfsFileSystem.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEfsFilesystem,
+		map[string]*llx.RawData{"arn": llx.StringData(fmt.Sprintf(efsFilesystemArnPattern, a.Region.Data, conn.AccountId(), fsId))})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEfsFilesystem), nil
+}
+
+// sagemakerCrossRegionTraffic reads one value out of an endpoint or endpoint
+// configuration's cross-region traffic configuration. Both members are
+// required whenever the configuration is present, so a nil configuration or a
+// nil member means the endpoint carries no cross-region traffic setting and
+// reads null rather than 0.
+func sagemakerCrossRegionTraffic(cfg *sagemakerTypes.CrossRegionTrafficConfig, get func(*sagemakerTypes.CrossRegionTrafficConfig) *int32) *int64 {
+	if cfg == nil {
+		return nil
+	}
+	v := get(cfg)
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+func sagemakerCrossRegionMaxPercent(c *sagemakerTypes.CrossRegionTrafficConfig) *int32 {
+	return c.MaxCrossRegionPercentPerEndpoint
+}
+
+func sagemakerCrossRegionMaxInvocations(c *sagemakerTypes.CrossRegionTrafficConfig) *int32 {
+	return c.MaxInvocationsPerSecondPerInstance
+}
+
+func (a *mqlAwsSagemakerEndpoint) crossRegionMaxPercent() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxPercent)
+	if v == nil {
+		a.CrossRegionMaxPercent.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) crossRegionMaxInvocationsPerSecondPerInstance() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxInvocations)
+	if v == nil {
+		a.CrossRegionMaxInvocationsPerSecondPerInstance.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) crossRegionMaxPercent() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxPercent)
+	if v == nil {
+		a.CrossRegionMaxPercent.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) crossRegionMaxInvocationsPerSecondPerInstance() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxInvocations)
+	if v == nil {
+		a.CrossRegionMaxInvocationsPerSecondPerInstance.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+// sagemakerTracingEnabled reports whether request tracing is on. An absent
+// tracing configuration means tracing is disabled.
+func sagemakerTracingEnabled(cfg *sagemakerTypes.TracingConfig) bool {
+	return cfg != nil && cfg.EnableTracing != nil && *cfg.EnableTracing
+}
+
+// sagemakerTracingSampling returns the share of requests traced, or nil when
+// the resource has no tracing configuration.
+func sagemakerTracingSampling(cfg *sagemakerTypes.TracingConfig) *int64 {
+	if cfg == nil || cfg.InitialSamplingPercentage == nil {
+		return nil
+	}
+	v := int64(*cfg.InitialSamplingPercentage)
+	return &v
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
 }

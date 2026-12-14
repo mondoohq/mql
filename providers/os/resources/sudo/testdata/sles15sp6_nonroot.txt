@@ -1,0 +1,5 @@
+Sudo version 1.9.15p5
+Sudoers policy plugin version 1.9.15p5
+Sudoers file grammar version 50
+Sudoers I/O plugin version 1.9.15p5
+Sudoers audit plugin version 1.9.15p5

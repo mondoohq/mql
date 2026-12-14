@@ -223,3 +223,21 @@ func TestFlattenConfigurationSetting_IsJSONNative(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Empty(t, result.Error)
 }
+
+// Synthetic: policies sharing a template, one without a template reference
+// and one with an empty template id; no target showed this.
+func TestConfigurationPolicyTemplateIDs(t *testing.T) {
+	node, err := kjson.NewJsonParseNode([]byte(`{"value": [
+	  {"id": "p1", "templateReference": {"templateId": "tpl-a"}},
+	  {"id": "p2"},
+	  {"id": "p3", "templateReference": {"templateId": ""}},
+	  {"id": "p4", "templateReference": {"templateId": "tpl-b"}},
+	  {"id": "p5", "templateReference": {"templateId": "tpl-a"}}
+	]}`))
+	require.NoError(t, err)
+	parsed, err := node.GetObjectValue(betamodels.CreateDeviceManagementConfigurationPolicyCollectionResponseFromDiscriminatorValue)
+	require.NoError(t, err)
+	policies := parsed.(betamodels.DeviceManagementConfigurationPolicyCollectionResponseable).GetValue()
+
+	assert.Equal(t, []string{"tpl-a", "tpl-b"}, configurationPolicyTemplateIDs(append(policies, nil)))
+}

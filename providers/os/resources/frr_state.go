@@ -5,6 +5,7 @@ package resources
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -62,14 +63,44 @@ func runOutput(conn shared.Connection, command string) ([]byte, error) {
 		return nil, fmt.Errorf("cannot read output of %q: %w", command, err)
 	}
 	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
+		stderr := readStderr(cmd)
+		if vtyshRefused(stderr) {
+			return nil, vtyshRefusalError(command, stderr)
+		}
 		msg := strings.TrimSpace(string(stderr))
 		if msg == "" {
 			msg = strings.TrimSpace(string(data))
 		}
 		return nil, fmt.Errorf("%q failed with exit status %d: %s", command, cmd.ExitStatus, msg)
 	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		if stderr := readStderr(cmd); vtyshRefused(stderr) {
+			return nil, vtyshRefusalError(command, stderr)
+		}
+	}
 	return data, nil
+}
+
+func readStderr(cmd *shared.Command) []byte {
+	if cmd.Stderr == nil {
+		return nil
+	}
+	data, _ := io.ReadAll(cmd.Stderr)
+	return data
+}
+
+// vtyshRefused reports whether vtysh refused to run for the scan user. FRR
+// builds with PAM (the SUSE packages) allow only root by default. They print
+// the refusal on stderr, write nothing to stdout and exit 0, so the exit
+// status alone reads as an empty answer.
+func vtyshRefused(stderr []byte) bool {
+	return bytes.Contains(stderr, []byte("vtysh_pam:"))
+}
+
+func vtyshRefusalError(command string, stderr []byte) error {
+	return llx.Forbidden(fmt.Errorf(
+		"vtysh refused %q for the scan user, its PAM policy (/etc/pam.d/frr) allows only root by default, run the scan as root: %s",
+		command, strings.TrimSpace(string(stderr))))
 }
 
 // ======================================================================
@@ -120,6 +151,11 @@ func (n *mqlFrr) loadVRFs() ([]frr.VRFState, error) {
 	var zebra []frr.ZebraVRF
 	out, vtyshErr := runOutput(conn, vtyshCommand("show vrf"))
 	if vtyshErr != nil {
+		// A refusal is not a VRF missing from FRR. The kernel view alone
+		// would report every VRF with `inFrr` false.
+		if plugin.StructuredErrors() && errors.Is(vtyshErr, llx.ErrForbidden) {
+			return nil, vtyshErr
+		}
 		// The kernel view alone is still worth returning. A VRF device
 		// without FRR is exactly what `inFrr` reports.
 		log.Debug().Err(vtyshErr).Msg("cannot read vrfs from vtysh")
@@ -610,7 +646,10 @@ func (s *mqlFrrRouteTable) load() (*frr.RouteTable, error) {
 		return nil, fmt.Errorf("cannot run %q, the connection returned no result", command)
 	}
 	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
+		stderr := readStderr(cmd)
+		if vtyshRefused(stderr) {
+			return nil, vtyshRefusalError(vtyshCommand(command), stderr)
+		}
 		return nil, fmt.Errorf("%q failed with exit status %d: %s",
 			command, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
 	}
@@ -618,7 +657,18 @@ func (s *mqlFrrRouteTable) load() (*frr.RouteTable, error) {
 	// vtysh answers an unknown VRF with a percent sign and a zero exit
 	// status, so the first byte decides whether this is a result at all.
 	reader := bufio.NewReader(io.LimitReader(cmd.Stdout, frrRouteByteLimit))
-	if head, perr := reader.Peek(1); perr == nil && head[0] == '%' {
+	head, perr := reader.Peek(1)
+	if errors.Is(perr, io.EOF) {
+		// Nothing on stdout is either an empty table or a refusal, which
+		// only stderr tells apart.
+		if stderr := readStderr(cmd); vtyshRefused(stderr) {
+			if plugin.StructuredErrors() {
+				return nil, vtyshRefusalError(vtyshCommand(command), stderr)
+			}
+			log.Debug().Str("answer", strings.TrimSpace(string(stderr))).Msg("vtysh refused the route command")
+		}
+	}
+	if perr == nil && head[0] == '%' {
 		rest, _ := io.ReadAll(reader)
 		log.Debug().Str("vrf", vrf.Data).Str("answer", strings.TrimSpace(string(head)+string(rest))).
 			Msg("vtysh has no routes for this vrf")

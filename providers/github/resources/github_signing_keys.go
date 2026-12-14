@@ -161,14 +161,16 @@ func (g *mqlGithubUser) sshSigningKeys() ([]any, error) {
 
 	res := make([]any, 0, len(allKeys))
 	for _, k := range allKeys {
-		r, err := CreateResource(g.MqlRuntime, "github.sshSigningKey", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":      llx.StringData("github.sshSigningKey/" + userLogin + "/" + strconv.FormatInt(k.GetID(), 10)),
 			"id":        llx.IntDataPtr(k.ID),
 			"title":     llx.StringDataPtr(k.Title),
 			"key":       llx.StringDataPtr(k.Key),
 			"createdAt": llx.TimeDataPtr(githubTime(k.CreatedAt)),
 			"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
-		})
+		}
+		sshKeyArgs(args, k.Key)
+		r, err := CreateResource(g.MqlRuntime, "github.sshSigningKey", args)
 		if err != nil {
 			return nil, err
 		}

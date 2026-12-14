@@ -4,95 +4,102 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
 
-func TestCidrIsPublic(t *testing.T) {
+func TestAddressesAdmitInternet(t *testing.T) {
+	// Synthetic: address group members and listener allow-lists built for the
+	// coverage rule; no target showed these.
 	tests := []struct {
-		cidr string
-		want bool
+		name    string
+		entries []any
+		want    bool
 	}{
-		// all-addresses
-		{"0.0.0.0/0", true},
-		{"::/0", true},
-		// broad public blocks that the literal-/0 check used to miss
-		{"0.0.0.0/1", true},
-		{"128.0.0.0/1", true},
-		{"13.0.0.0/8", true},
-		// private / reserved ranges are not internet exposure
-		{"10.0.0.0/8", false},
-		{"172.16.0.0/12", false},
-		{"192.168.0.0/16", false},
-		{"127.0.0.0/8", false},
-		{"169.254.0.0/16", false},
-		{"100.64.0.0/10", false},
-		{"fc00::/7", false},
-		// specific or narrow ranges are scoped, not "the internet"
-		{"203.0.113.5/32", false},
-		{"52.94.0.0/16", false},
-		{"2600:1f00::/24", true},
-		{"2001:db8::/48", false},
-		// malformed / empty
-		{"", false},
-		{"not-a-cidr", false},
-		{"0.0.0.0", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.cidr, func(t *testing.T) {
-			assert.Equal(t, tt.want, cidrIsPublic(tt.cidr))
-		})
-	}
-}
+		{"all addresses", []any{"0.0.0.0/0"}, true},
+		{"all addresses v6", []any{"::/0"}, true},
+		{"half the internet", []any{"0.0.0.0/1"}, true},
+		{"an aligned /7", []any{"2.0.0.0/7"}, true},
+		{"an aligned IPv6 /11", []any{"2600::/11"}, true},
+		{"padded range covering everything", []any{" 0.0.0.0 - 255.255.255.255 "}, true},
+		// Synthetic: these used to read closed, because each entry was judged on
+		// its own and none is a /8 or wider.
+		{"/9s adding up to an aligned /7", lowerAndUpperNines(2, 3), true},
+		{"/9s adding up to an unaligned /7", lowerAndUpperNines(1, 2), false},
+		{"ranges adding up to a /7", []any{"2.0.0.0-2.255.255.255", "3.0.0.0-3.255.255.255"}, true},
+		// Synthetic: a lone public /8 (or IPv6 /32), or a range that wide,
+		// counted under the old /8 rule; netx does not count it.
+		{"lone public /8", []any{"13.0.0.0/8"}, false},
+		{"range spanning a full /8", []any{"13.0.0.0-13.255.255.255"}, false},
+		{"range of two /8s holding no aligned /7", []any{"11.0.0.0-12.255.255.255"}, false},
+		{"broad v6 range", []any{"2600:1f00::-2600:1fff:ffff:ffff:ffff:ffff:ffff:ffff"}, false},
+		{"range crossing out of private space, holding 12.0.0.0/7", []any{"10.0.0.0-13.255.255.255"}, true},
 
-func TestAddressIsPublic(t *testing.T) {
-	tests := []struct {
-		name string
-		addr string
-		want bool
-	}{
-		// CIDR members follow the same rules as a rule's remote IP prefix
-		{"all addresses", "0.0.0.0/0", true},
-		{"all addresses v6", "::/0", true},
-		{"private block", "10.0.0.0/8", false},
-		{"single host", "203.0.113.5/32", false},
-
-		// ranges: broad enough to count, and outside private space
-		{"range spanning a full /8", "13.0.0.0-13.255.255.255", true},
-		{"range spanning more than a /8", "13.0.0.0-15.255.255.255", true},
-		{"range one short of a /8", "13.0.0.1-13.255.255.255", false},
-		{"private range spanning a /8", "10.0.0.0-10.255.255.255", false},
-		{"loopback range", "127.0.0.0-127.255.255.255", false},
-		{"narrow public range", "203.0.113.10-203.0.113.20", false},
-		{"broad v6 range", "2600:1f00::-2600:1fff:ffff:ffff:ffff:ffff:ffff:ffff", true},
-		{"narrow v6 range", "2600:1f00::1-2600:1f00::ff", false},
-
-		// a range that spans out of private space into public is not contained
-		// by any single reserved block, so it counts
-		{"range crossing out of private space", "10.0.0.0-13.255.255.255", true},
-
-		// whitespace is tolerated; the members come from a JSON list
-		{"padded range", " 13.0.0.0 - 13.255.255.255 ", true},
-
-		// malformed and degenerate inputs
-		{"empty", "", false},
-		{"bare address", "203.0.113.5", false},
-		{"reversed range", "13.255.255.255-13.0.0.0", false},
-		{"mixed family range", "13.0.0.0-2600:1f00::", false},
-		{"garbage range", "not-an-ip-at-all", false},
-		{"half a range", "13.0.0.0-", false},
+		{"private blocks", []any{"10.0.0.0/8", "192.168.0.0/16"}, false},
+		{"single host", []any{"203.0.113.5/32"}, false},
+		{"bare address", []any{"203.0.113.5"}, false},
+		{"narrow public range", []any{"203.0.113.10-203.0.113.20"}, false},
+		{"reversed range", []any{"255.255.255.255-0.0.0.0"}, false},
+		{"mixed family range", []any{"0.0.0.0-ffff::"}, false},
+		{"garbage", []any{"not-an-ip-at-all", "13.0.0.0-"}, false},
+		{"non-string entries", []any{42, "10.0.0.0/8"}, false},
+		{"empty", []any{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, addressIsPublic(tt.addr))
+			assert.Equal(t, tt.want, addressesAdmitInternet(tt.entries))
 		})
 	}
 }
 
-func TestAnyCidrPublic(t *testing.T) {
-	assert.True(t, anyCidrPublic([]any{"10.0.0.0/8", "0.0.0.0/1"}))
-	assert.False(t, anyCidrPublic([]any{"10.0.0.0/8", "192.168.1.0/24"}))
-	assert.False(t, anyCidrPublic([]any{}))
-	assert.False(t, anyCidrPublic([]any{42, "10.0.0.0/8"}))
+func TestOpenRulesByPort(t *testing.T) {
+	// Synthetic: rule sets built for the per-port union; no target showed these.
+	tcp := func(from, to int64, sources ...string) portRule {
+		return portRule{protocol: "tcp", from: from, to: to, sources: sources}
+	}
+	tests := []struct {
+		name  string
+		rules []portRule
+		want  []int
+	}{
+		// The halves of 2.0.0.0/7: neither admits the internet on its own.
+		{"split halves on the same port", []portRule{tcp(22, 22, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []portRule{tcp(22, 22, "2.0.0.0/8"), tcp(443, 443, "3.0.0.0/8")}, []int{}},
+		// A /1 admits the internet on its own, so each is open on its port.
+		{"/1 halves on different ports", []portRule{tcp(22, 22, "0.0.0.0/1"), tcp(443, 443, "128.0.0.0/1")}, []int{0, 1}},
+		{"range plus single port with complementary /8s", []portRule{tcp(20, 25, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{"ranges that do not overlap", []portRule{tcp(20, 21, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{}},
+		{
+			"all-ports rule plus single-port rule with complementary /8s",
+			[]portRule{{protocol: "tcp", allPorts: true, sources: []string{"2.0.0.0/8"}}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{
+			"any-protocol rule plus a tcp rule with complementary /8s",
+			[]portRule{{anyProtocol: true, allPorts: true, sources: []string{"2.0.0.0/8"}}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{"different protocols do not combine", []portRule{tcp(22, 22, "2.0.0.0/8"), {protocol: "udp", from: 22, to: 22, sources: []string{"3.0.0.0/8"}}}, []int{}},
+		{"lone public /8", []portRule{tcp(22, 22, "13.0.0.0/8")}, []int{}},
+		{"private rule beside an open one on the same port", []portRule{tcp(22, 22, "0.0.0.0/0"), tcp(22, 22, "10.0.0.0/8"), tcp(80, 80, "10.0.0.0/8")}, []int{0, 1}},
+		{"rule without sources", []portRule{tcp(22, 22)}, []int{}},
+		{"empty", nil, []int{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, openRulesByPort(tt.rules))
+		})
+	}
+}
+
+// lowerAndUpperNines returns both /9 halves of each /8 from first to last, so
+// that together they form whole /8s without any single entry being one.
+func lowerAndUpperNines(first, last int) []any {
+	res := []any{}
+	for i := first; i <= last; i++ {
+		res = append(res, fmt.Sprintf("%d.0.0.0/9", i), fmt.Sprintf("%d.128.0.0/9", i))
+	}
+	return res
 }

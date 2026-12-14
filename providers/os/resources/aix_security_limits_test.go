@@ -34,3 +34,23 @@ func TestAixSecurityLimit(t *testing.T) {
 	assert.True(t, root.CoreHard.IsNull())
 	assert.Equal(t, int64(2000), root.Nofiles.Data)
 }
+
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02), 2026-12-05. A user stanza with
+// `nofiles = unlimited`, `rss = UNLIMITED` and `stack = 12345`: lsuser -a
+// prints nofiles=2000 rss=65536 stack=12345, and the user's login shell
+// reports ulimit -n 2000 and ulimit -m 32768 (65536 blocks). AIX ignores a
+// value that is not a number and applies the default stanza's. 7.1 TL5 SP9
+// and 7.2 TL5 SP13 did the same for nofiles = unlimited and fsize = lots.
+func TestAixSecurityLimitNotANumberFallsBackToDefault(t *testing.T) {
+	rt := newAixRuntime(t, aixPlatform, map[string]string{
+		"/etc/security/limits": "aix/testdata/limits_unlimited_aix73.txt",
+	}, nil)
+	r, err := NewResource(rt, "aix.security.limit", map[string]*llx.RawData{"name": llx.StringData("mqluser1")})
+	require.NoError(t, err)
+	lim := r.(*mqlAixSecurityLimit)
+	assert.Equal(t, int64(2000), lim.Nofiles.Data)
+	assert.Equal(t, int64(65536), lim.Rss.Data)
+	assert.Equal(t, int64(12345), lim.Stack.Data, "a number of its own wins")
+	assert.Equal(t, int64(-1), lim.Fsize.Data, "inherited")
+	assert.Equal(t, "unlimited", lim.Attributes.Data["nofiles"], "attributes keep the value as written")
+}

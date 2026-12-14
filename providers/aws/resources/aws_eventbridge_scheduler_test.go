@@ -32,6 +32,10 @@ func TestScheduleTargetType(t *testing.T) {
 		{"sagemaker pipeline", "arn:aws:sagemaker:us-east-1:111:pipeline/foo", nil, "sagemakerPipeline"},
 		{"sagemaker non-pipeline ignored", "arn:aws:sagemaker:us-east-1:111:notebook-instance/foo", nil, "unknown"},
 		{"codebuild", "arn:aws:codebuild:us-east-1:111:project/foo", nil, "codebuild"},
+		{"sns aws-us-gov", "arn:aws-us-gov:sns:us-gov-west-1:111:topic", nil, "sns"},
+		{"sns aws-cn", "arn:aws-cn:sns:cn-north-1:111:topic", nil, "sns"},
+		{"universal target aws-us-gov", "arn:aws-us-gov:scheduler:::aws-sdk:s3:PutObject", nil, "universal"},
+		{"scheduler schedule ARN is not a universal target", "arn:aws:scheduler:us-east-1:111:schedule/default/foo", nil, "unknown"},
 
 		// fallback: parameter block tells us when ARN doesn't match
 		{"unknown ARN with EcsParameters falls back to ecs", "arn:aws:other:something", &scheduler_types.Target{EcsParameters: &scheduler_types.EcsParameters{}}, "ecs"},
@@ -63,6 +67,9 @@ func TestParseUniversalTargetArn(t *testing.T) {
 		{"missing prefix", "arn:aws:scheduler:us-east-1:111:schedule/default/foo", "", ""},
 		{"valid s3 PutObject", "arn:aws:scheduler:::aws-sdk:s3:PutObject", "s3", "PutObject"},
 		{"valid ec2 RunInstances", "arn:aws:scheduler:::aws-sdk:ec2:RunInstances", "ec2", "RunInstances"},
+		{"aws-us-gov partition", "arn:aws-us-gov:scheduler:::aws-sdk:sqs:SendMessage", "sqs", "SendMessage"},
+		{"aws-cn partition", "arn:aws-cn:scheduler:::aws-sdk:sns:Publish", "sns", "Publish"},
+		{"other service with aws-sdk resource", "arn:aws:lambda:::aws-sdk:s3:PutObject", "", ""},
 		{"valid action with colons in path-style ARN", "arn:aws:scheduler:::aws-sdk:dynamodb:UpdateItem", "dynamodb", "UpdateItem"},
 
 		// malformed: missing action

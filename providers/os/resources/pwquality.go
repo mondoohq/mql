@@ -28,8 +28,17 @@ var libpwqualityPackages = []string{"libpwquality", "libpwquality1"}
 
 type mqlPwqualityInternal struct {
 	lock        sync.Mutex
-	legacy      *bool
+	pkgLooked   bool
+	pkg         pwqualityPackage
 	configCache map[string]pwqualityConfig
+}
+
+// pwqualityPackage is what the package database says about libpwquality.
+type pwqualityPackage struct {
+	// known is false when no package lookup succeeded
+	known     bool
+	installed bool
+	version   string
 }
 
 // pwqualityConfig is one configuration file read with its drop-ins.
@@ -46,10 +55,16 @@ func (s *mqlPwquality) id() (string, error) {
 // which read no drop-ins and had other defaults. Without the package, or when
 // packages cannot be listed, it assumes a current one.
 func (s *mqlPwquality) isLegacy() bool {
-	if s.legacy != nil {
-		return *s.legacy
+	pkg := s.libpwqualityPackage()
+	return pkg.installed && pwquality.IsLegacy(pkg.version)
+}
+
+// libpwqualityPackage looks up the libpwquality package once.
+func (s *mqlPwquality) libpwqualityPackage() pwqualityPackage {
+	if s.pkgLooked {
+		return s.pkg
 	}
-	res := false
+	s.pkgLooked = true
 	for _, name := range libpwqualityPackages {
 		raw, err := NewResource(s.MqlRuntime, "package", map[string]*llx.RawData{"name": llx.StringData(name)})
 		if err != nil {
@@ -57,22 +72,35 @@ func (s *mqlPwquality) isLegacy() bool {
 			continue
 		}
 		pkg := raw.(*mqlPackage)
-		if installed := pkg.GetInstalled(); installed.Error != nil || !installed.Data {
+		installed := pkg.GetInstalled()
+		if installed.Error != nil {
 			continue
 		}
+		s.pkg.known = true
+		if !installed.Data {
+			continue
+		}
+		s.pkg.installed = true
 		if version := pkg.GetVersion(); version.Error == nil {
-			res = pwquality.IsLegacy(version.Data)
+			s.pkg.version = version.Data
 		}
 		break
 	}
-	s.legacy = &res
-	return res
+	return s.pkg
+}
+
+// pwqualityAbsent reports whether libpwquality is not on the system: no
+// configuration file, no PAM service loading pam_pwquality, and a package
+// database that knows of no libpwquality package. Its defaults then describe
+// nothing that checks a password.
+func pwqualityAbsent(files int, pamLines int, pkg pwqualityPackage) bool {
+	return files == 0 && pamLines == 0 && pkg.known && !pkg.installed
 }
 
 // configPaths lists the files libpwquality reads for the configuration file
 // cfg, in order, keeping those that exist.
 func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
-	mainExists, err := pwqualityExists(fs, cfg)
+	mainExists, err := regularFileExists(fs, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +119,7 @@ func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
 
 	var res []string
 	for _, p := range pwquality.Files(cfg, mainExists, etcNames, baseNames, dropIns) {
-		ok, err := pwqualityExists(fs, p)
+		ok, err := regularFileExists(fs, p)
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +130,7 @@ func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
 	return res, nil
 }
 
-func pwqualityExists(fs afero.Fs, p string) (bool, error) {
+func regularFileExists(fs afero.Fs, p string) (bool, error) {
 	st, err := fs.Stat(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -204,6 +232,16 @@ func (s *mqlPwquality) settings(files []any) (*mqlPwqualitySettings, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(c.paths) == 0 {
+		pam := s.GetPam()
+		if pam.Error != nil {
+			return nil, pam.Error
+		}
+		if pwqualityAbsent(len(c.paths), len(pam.Data), s.libpwqualityPackage()) {
+			s.Settings.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+	}
 	return newPwqualitySettings(s.MqlRuntime, "pwquality.settings", c.settings, s.isLegacy())
 }
 
@@ -226,8 +264,13 @@ func (s *mqlPwquality) pam() ([]any, error) {
 		return nil, entries.Error
 	}
 
+	// a file another one links to is read once, under the link's name
+	aliases := obj.(*mqlPamConf).pamAliasTargets()
 	services := make([]string, 0, len(entries.Data))
 	for service := range entries.Data {
+		if aliases[service] {
+			continue
+		}
 		services = append(services, service)
 	}
 	sort.Strings(services)

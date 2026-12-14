@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -166,4 +167,29 @@ func TestCreateEventHubConsumerGroupRawDataWithoutProperties(t *testing.T) {
 	assert.Equal(t, "", raw["userMetadata"].Value)
 	// an absent creation time stays null rather than becoming the zero time
 	assert.Nil(t, raw["creationTime"].Value)
+}
+
+func TestEventHubNamespaceEncryptionKeyURIs(t *testing.T) {
+	t.Run("customer-managed keys", func(t *testing.T) {
+		// Synthetic: the encryption block as the Event Hubs REST reference
+		// documents it; no target showed this.
+		var props armeventhub.EHNamespaceProperties
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"encryption": {
+				"keySource": "Microsoft.KeyVault",
+				"keyVaultProperties": [
+					{"keyName": "eh-cmk", "keyVaultUri": "https://ehvault.vault.azure.net/", "keyVersion": "beef"}
+				]
+			}
+		}`), &props))
+		assert.Equal(t, []string{"https://ehvault.vault.azure.net/keys/eh-cmk/beef"},
+			eventHubNamespaceEncryptionKeyURIs(&props))
+	})
+
+	t.Run("Microsoft-managed keys", func(t *testing.T) {
+		// Measured: Standard namespace, germanywestcentral, 2026-12-09:
+		// cmkKeySource "" and cmkKeys [], so the namespace has no encryption block.
+		assert.Empty(t, eventHubNamespaceEncryptionKeyURIs(&armeventhub.EHNamespaceProperties{}))
+		assert.Empty(t, eventHubNamespaceEncryptionKeyURIs(nil))
+	})
 }

@@ -6,6 +6,7 @@ package registry
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -92,6 +93,36 @@ func openHiveFile(path string) (*hiveFile, error) {
 		return nil, fmt.Errorf("%s has no root key: %w", path, err)
 	}
 	return h, nil
+}
+
+// HiveReader reads a hive from any io.ReaderAt, such as a file opened through
+// a remote connection's file system. The caller owns r and the logs' readers.
+type HiveReader struct {
+	h *hiveFile
+}
+
+// OpenHiveReader parses the hive in r, which holds size bytes. When the hive
+// is dirty, the logs are replayed in memory as openHiveFile does.
+func OpenHiveReader(r io.ReaderAt, size int64, logs ...regf.Log) (*HiveReader, error) {
+	hive, err := regf.Open(r, size, logs...)
+	if err != nil {
+		return nil, fmt.Errorf("not a valid registry hive: %w", err)
+	}
+	root, err := hive.Root()
+	if err != nil {
+		return nil, fmt.Errorf("registry hive has no root key: %w", err)
+	}
+	return &HiveReader{h: &hiveFile{hive: hive, recovered: hive.Replayed(), root: root, children: map[uint32]*keyChildren{}}}, nil
+}
+
+// Children returns the names of the key's subkeys in hive order.
+func (r *HiveReader) Children(keyPath string) ([]string, error) {
+	return r.h.Children(keyPath)
+}
+
+// Items returns all values of the key in stored order.
+func (r *HiveReader) Items(keyPath string) ([]RegistryKeyItem, error) {
+	return r.h.Items(keyPath)
 }
 
 // openHiveLogs opens the transaction logs next to the hive.

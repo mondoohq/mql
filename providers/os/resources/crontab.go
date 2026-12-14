@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -31,6 +32,9 @@ var systemCronDirs = []string{
 	"/usr/local/etc/cron.d", // FreeBSD, crontabs installed by packages
 }
 
+// linuxCronDirs are the systemCronDirs a Linux cron reads.
+var linuxCronDirs = []string{"/etc/cron.d"}
+
 // User crontab directories (without user field, filename is the user)
 //
 // SUSE keeps per-user crontabs one level below the RHEL location, in
@@ -43,6 +47,25 @@ var userCrontabDirs = []string{
 	"/var/spool/cron",          // RHEL/CentOS/Fedora
 	"/usr/lib/cron/tabs",       // macOS
 	"/var/cron/tabs",           // FreeBSD, OpenBSD, NetBSD
+}
+
+// linuxUserCrontabDirs are the userCrontabDirs a Linux cron reads.
+var linuxUserCrontabDirs = []string{
+	"/var/spool/cron/crontabs",
+	"/var/spool/cron/tabs",
+	"/var/spool/cron",
+}
+
+// cronSearchDirs returns the cron.d and user crontab directories to read on
+// the asset. On Linux the macOS and BSD locations are left out: every path is
+// a probe of the target, a remote call on a container or SSH connection, and
+// no Linux cron reads them. Other platforms, and an asset whose platform is
+// not known, get every directory.
+func cronSearchDirs(asset *inventory.Asset) (systemDirs []string, userDirs []string) {
+	if asset != nil && asset.Platform != nil && asset.Platform.IsFamily(inventory.FAMILY_LINUX) {
+		return linuxCronDirs, linuxUserCrontabDirs
+	}
+	return systemCronDirs, userCrontabDirs
 }
 
 func (c *mqlCrontab) id() (string, error) {
@@ -65,10 +88,21 @@ func (c *mqlCrontab) entries() ([]any, error) {
 	var allFiles []any
 
 	flavor := cronFlavorOf(conn.Asset())
+	if flavor == cronFlavorDefault && crondIsBusybox(conn) {
+		flavor = cronFlavorBusybox
+	}
+
+	// BusyBox crond and Solaris cron read only the per-user crontabs in their
+	// spool directory
+	systemDirs, userDirs := cronSearchDirs(conn.Asset())
+	systemPaths := systemCrontabPaths
+	if flavor == cronFlavorBusybox || flavor == cronFlavorSolaris {
+		systemPaths, systemDirs = nil, nil
+	}
 
 	// Parse system crontabs (/etc/crontab)
-	systemLabels := cronSELinuxTypes(conn, flavor, systemCrontabPaths)
-	for _, path := range systemCrontabPaths {
+	systemLabels := cronSELinuxTypes(conn, flavor, systemPaths)
+	for _, path := range systemPaths {
 		if cronRefusesFile(conn, path, flavor) {
 			continue
 		}
@@ -89,7 +123,7 @@ func (c *mqlCrontab) entries() ([]any, error) {
 	}
 
 	// Parse system cron.d directory
-	for _, dir := range systemCronDirs {
+	for _, dir := range systemDirs {
 		entries, files, err := c.parseCronDir(conn, afs, dir, true, flavor)
 		if err != nil {
 			// a file in the directory the scan may not read
@@ -107,11 +141,14 @@ func (c *mqlCrontab) entries() ([]any, error) {
 
 	// Parse user crontabs. The filename is the user, so the entries carry
 	// that name as their default user.
-	userFiles, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	userFiles, err := collectUserCrontabFiles(afs, userDirs, flavor)
 	if err != nil {
 		return nil, err
 	}
 	for _, uc := range userFiles {
+		if flavor == cronFlavorBusybox && busyboxCrondRefusesFile(conn, uc.path) {
+			continue
+		}
 		entries, fileRes, err := c.parseCrontabFile(afs, uc.path, false, uc.user, flavor)
 		if err != nil {
 			if refusal := cronReadRefusal(uc.path, err); refusal != nil {
@@ -160,6 +197,10 @@ func (c *mqlCrontab) parseCrontabFile(afs *afero.Afero, path string, hasUserFiel
 	content, ok := cronFileContent(string(data), flavor)
 	if !ok {
 		// the daemon ignores the whole file
+		return nil, nil, nil
+	}
+	if flavor == cronFlavorDebian && !crontab.DebianCronLoads(content, hasUserField) {
+		// Debian's cron ignores the whole file for one line it cannot parse
 		return nil, nil, nil
 	}
 	f := strings.NewReader(content)
@@ -224,13 +265,77 @@ const (
 	// cronFlavorCronie is cronie (RHEL, Fedora, SUSE, Amazon Linux), which runs
 	// every file except a few it names.
 	cronFlavorCronie
+	// cronFlavorBusybox is BusyBox crond (the default cron on Alpine), which
+	// reads neither /etc/crontab nor /etc/cron.d, only the per-user crontabs
+	// in its spool directory.
+	cronFlavorBusybox
+	// cronFlavorSolaris is Oracle Solaris cron, which reads only
+	// /var/spool/cron/crontabs/<user>. Its /etc/cron.d holds cron's access
+	// control and queue files (cron.deny, at.deny, queuedefs), not crontabs.
+	cronFlavorSolaris
 )
+
+// crondPath is where BusyBox installs its crond applet, and where cronie and
+// dcron install their daemon when one of them replaces it.
+const crondPath = "/usr/sbin/crond"
+
+// crondIsBusybox reports whether the host's crond is BusyBox's applet: a
+// symlink to the busybox binary. On Alpine, installing cronie or dcron puts a
+// real binary in its place, and that daemon reads its own files.
+func crondIsBusybox(conn shared.Connection) bool {
+	targets, err := readSymlinkTargets(conn, []string{crondPath})
+	if err != nil {
+		return false
+	}
+	target, ok := targets[crondPath]
+	return ok && isBusyboxLinkTarget(target)
+}
+
+// isBusyboxLinkTarget reports whether a symlink target names the busybox
+// binary, as an applet link does ("/bin/busybox", "../../bin/busybox").
+func isBusyboxLinkTarget(target string) bool {
+	return path.Base(target) == "busybox"
+}
+
+// busyboxCrondRefusesFile reports whether BusyBox crond skips the user
+// crontab at path because root does not own it (load_crontab in its crond.c
+// loads a file only when st_uid is 0). A file that cannot be stat'ed, or
+// whose owner the connection cannot tell (-1), is left to the parser.
+func busyboxCrondRefusesFile(conn shared.Connection, path string) bool {
+	info, err := conn.FileInfo(path)
+	if err != nil {
+		return false
+	}
+	return info.Uid > 0
+}
+
+// userCrontabNameIsSkipped reports whether the cron daemon ignores the file
+// with this name in a user crontab spool directory. BusyBox crond skips every
+// name with a dot, which includes its cron.update signal file. On Solaris,
+// <user>.au is the audit record crontab(1) writes beside the user's crontab.
+func userCrontabNameIsSkipped(name string, flavor cronFlavor) bool {
+	if strings.HasPrefix(name, ".") ||
+		strings.HasSuffix(name, "~") ||
+		strings.HasSuffix(name, ".bak") {
+		return true
+	}
+	switch flavor {
+	case cronFlavorBusybox:
+		return strings.Contains(name, ".")
+	case cronFlavorSolaris:
+		return strings.HasSuffix(name, ".au")
+	default:
+		return false
+	}
+}
 
 func cronFlavorOf(asset *inventory.Asset) cronFlavor {
 	if asset == nil || asset.Platform == nil {
 		return cronFlavorDefault
 	}
 	switch {
+	case asset.Platform.Name == "solaris":
+		return cronFlavorSolaris
 	case asset.Platform.IsFamily("debian"):
 		return cronFlavorDebian
 	case asset.Platform.IsFamily("redhat"), asset.Platform.IsFamily("suse"),
@@ -485,7 +590,7 @@ type userCrontabFile struct {
 // A spool directory that exists but cannot be listed (RHEL's /var/spool/cron
 // is 0700, so any scan that is not root) is an error: skipping it reported the
 // host's user crontabs as none.
-func collectUserCrontabFiles(afs *afero.Afero, dirs []string) ([]userCrontabFile, error) {
+func collectUserCrontabFiles(afs *afero.Afero, dirs []string, flavor cronFlavor) ([]userCrontabFile, error) {
 	var out []userCrontabFile
 
 	for _, dir := range dirs {
@@ -502,11 +607,8 @@ func collectUserCrontabFiles(afs *afero.Afero, dirs []string) ([]userCrontabFile
 			if file.IsDir() {
 				continue
 			}
-			// Skip hidden files and common backup files
 			name := file.Name()
-			if strings.HasPrefix(name, ".") ||
-				strings.HasSuffix(name, "~") ||
-				strings.HasSuffix(name, ".bak") {
+			if userCrontabNameIsSkipped(name, flavor) {
 				continue
 			}
 

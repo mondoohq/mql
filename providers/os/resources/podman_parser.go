@@ -211,9 +211,9 @@ func podmanAppArmorProfile(recorded string, privileged bool, engine *podmanInfoS
 // else the engine's from `podman info`, which is the one a container created
 // now gets. readProfile reads a named profile, so one that allows every
 // system call is reported as unconfined.
-func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, readProfile func(string) string) string {
+func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, readProfile func(string) (string, error)) (string, error) {
 	if privileged {
-		return "unconfined"
+		return "unconfined", nil
 	}
 	named := ""
 	for _, opt := range securityOpt {
@@ -225,31 +225,40 @@ func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, 
 
 	if spec != nil {
 		if spec.seccompUnconfined() {
-			return "unconfined"
+			return "unconfined", nil
 		}
 		if named != "" && named != "unconfined" && !isPodmanDefaultSeccompProfile(named) {
-			return "custom"
+			return "custom", nil
 		}
 		if named == "" && engine != nil && engine.SeccompProfilePath != "unconfined" && !isPodmanDefaultSeccompProfile(engine.SeccompProfilePath) {
-			return "custom"
+			return "custom", nil
 		}
-		return "default"
+		return "default", nil
 	}
 
 	if engine != nil && !engine.SeccompEnabled {
-		return "unconfined"
+		return "unconfined", nil
 	}
 	profile := named
 	if profile == "" && engine != nil {
 		profile = engine.SeccompProfilePath
 	}
 	if isPodmanDefaultSeccompProfile(profile) {
-		return "default"
+		return "default", nil
 	}
-	if profile == "unconfined" || seccompAllowsAll(readProfile(profile)) {
-		return "unconfined"
+	if profile == "unconfined" {
+		return "unconfined", nil
 	}
-	return "custom"
+	// whether the profile allows every call decides the answer, so one that
+	// cannot be read leaves it unknown
+	content, err := readProfile(profile)
+	if err != nil {
+		return "", err
+	}
+	if seccompAllowsAll(content) {
+		return "unconfined", nil
+	}
+	return "custom", nil
 }
 
 // podmanStoragePath reports whether a path lies under one of podman's storage
@@ -380,6 +389,51 @@ func parsePodmanPs(data string) ([]podmanPsEntry, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// podmanMaxNetnsHops bounds how many containers podmanJoinedNetworks follows
+// from a container to the one owning its network namespace. A pod member is
+// one hop from its infra container. podman records the container named in
+// --network container:<id> as is, so a container joining a container that
+// itself joined another is two hops from the owner.
+const podmanMaxNetnsHops = 2
+
+// podmanJoinedNetworks returns the networks of the container with the given id.
+// podman ps lists no networks for a container that shares another container's
+// network namespace (network mode container:<id>, which every member of a pod
+// with a shared network has), although it is attached to that container's
+// networks. networksOf returns the networks podman ps lists for a container and
+// whether the listing has it; networkModeOf returns its network mode. A
+// container whose namespace owner is not listed, or a chain that loops or runs
+// too long, keeps the networks podman ps lists for it.
+func podmanJoinedNetworks(id string, networksOf func(id string) ([]string, bool), networkModeOf func(id string) (string, error)) ([]string, error) {
+	own, _ := networksOf(id)
+	if len(own) > 0 {
+		return own, nil
+	}
+
+	visited := map[string]bool{id: true}
+	cur := id
+	for hop := 0; hop < podmanMaxNetnsHops; hop++ {
+		mode, err := networkModeOf(cur)
+		if err != nil {
+			return nil, err
+		}
+		owner, ok := strings.CutPrefix(mode, "container:")
+		if !ok || owner == "" || visited[owner] {
+			return own, nil
+		}
+		networks, ok := networksOf(owner)
+		if !ok {
+			return own, nil
+		}
+		if len(networks) > 0 {
+			return networks, nil
+		}
+		visited[owner] = true
+		cur = owner
+	}
+	return own, nil
 }
 
 func parsePodmanImages(data string) ([]podmanImageEntry, error) {

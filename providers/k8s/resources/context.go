@@ -98,6 +98,16 @@ func (x *mqlK8sAdmissionMutatingwebhookconfiguration) context() (*mqlK8sContext,
 	return nil, nil
 }
 
+func (x *mqlK8sAdmissionMutatingadmissionpolicy) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sAdmissionMutatingadmissionpolicybinding) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sAdmissionValidatingadmissionpolicy) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
@@ -118,7 +128,22 @@ func (x *mqlK8sApiservice) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sBackendTLSPolicy) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sCertificatesigningrequest) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sCsiDriver) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sClusterTrustBundle) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -134,6 +159,11 @@ func (x *mqlK8sCronjob) context() (*mqlK8sContext, error) {
 }
 
 func (x *mqlK8sCustomresource) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sCustomresourcedefinition) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -178,6 +208,11 @@ func (x *mqlK8sHttproute) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sEvent) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sIngress) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
@@ -189,6 +224,11 @@ func (x *mqlK8sIngressclass) context() (*mqlK8sContext, error) {
 }
 
 func (x *mqlK8sJob) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sListenerSet) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -264,6 +304,11 @@ func (x *mqlK8sReferencegrant) context() (*mqlK8sContext, error) {
 }
 
 func (x *mqlK8sReplicaset) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sReplicationcontroller) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }

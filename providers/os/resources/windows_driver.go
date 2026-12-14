@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"errors"
 	"io"
 
 	"go.mondoo.com/mql/llx"
@@ -52,7 +51,12 @@ func (r *mqlWindowsDrivers) list() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, errors.New("failed to retrieve drivers: " + string(stderr))
+		if cmd.ExitStatus == windows.DriversQueryFailed && !plugin.StructuredErrors() {
+			// v13 behavior: the script swallowed a failed CIM query and
+			// reported no drivers.
+			return []any{}, nil
+		}
+		return nil, windows.DriversError(string(stderr))
 	}
 
 	drivers, err := windows.ParseDrivers(cmd.Stdout)

@@ -54,10 +54,12 @@ func (l *mqlLimits) files() ([]any, error) {
 		fs = conn.FileSystem()
 	}
 
-	// Add main limits file. On distributions that ship packaged defaults under
-	// /usr/etc (openSUSE Leap 16, SLE 16) this is where the file actually is.
+	// Add main limits file. Where Linux-PAM was built with a vendor directory
+	// (/usr/etc on openSUSE Leap 16 and SLE 16, /usr/share/pam on Alpine 3.25),
+	// pam_limits reads the one there when /etc has none.
+	vendorDirs := pamVendorDirs(fs)
 	mainFile, err := CreateResource(l.MqlRuntime, "file", map[string]*llx.RawData{
-		"path": llx.StringData(resolveVendorConfigPath(fs, defaultLimitsFile)),
+		"path": llx.StringData(resolveVendorPathIn(fs, defaultLimitsFile, vendorDirs)),
 	})
 	if err != nil {
 		return nil, err
@@ -73,9 +75,9 @@ func (l *mqlLimits) files() ([]any, error) {
 	}
 
 	// Drop-ins merge across both trees, with /etc shadowing a same-named file
-	// in /usr/etc.
+	// in the vendor directory.
 	var dropIns []*mqlFile
-	for _, dir := range vendorConfigDirs(fs, defaultLimitsDir) {
+	for _, dir := range vendorDirsIn(fs, defaultLimitsDir, vendorDirs) {
 		// pam_limits globs limits.d/*.conf, which does not descend into
 		// subdirectories
 		files, err := CreateResource(l.MqlRuntime, "files.find", map[string]*llx.RawData{
@@ -104,7 +106,7 @@ func (l *mqlLimits) files() ([]any, error) {
 			if !isLimitsDropIn(basename.Data) {
 				continue
 			}
-			if vendorConfigShadowed(fs, file.Path.Data) {
+			if vendorShadowedIn(fs, file.Path.Data, vendorDirs) {
 				continue
 			}
 			dropIns = append(dropIns, file)
@@ -126,8 +128,8 @@ func isLimitsDropIn(name string) bool {
 }
 
 // sortLimitsDropIns puts limits.d files in the order pam_limits reads them:
-// sorted by file name with strcmp, whichever of /etc and /usr/etc they come
-// from (read_limits_dir in pam_limits.c). files.find returns them in
+// sorted by file name with strcmp, whichever of /etc and the vendor directory
+// they come from (read_limits_dir in pam_limits.c). files.find returns them in
 // directory order, so on Debian 13 60-local.conf came before
 // 10-coredump-debian.conf. Order matters: for the same kind of domain, an
 // entry read later replaces an earlier one.

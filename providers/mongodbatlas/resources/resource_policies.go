@@ -23,7 +23,7 @@ func (r *mqlMongodbatlas) resourcePolicies() ([]any, error) {
 		// "nothing constrains this organization". A credential without access
 		// has not established that, and returning a nil slice would still
 		// render as empty, so the field is marked null explicitly.
-		if isAccessDenied(httpResp) {
+		if nullOnDenied(httpResp) {
 			r.ResourcePolicies.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -31,7 +31,7 @@ func (r *mqlMongodbatlas) resourcePolicies() ([]any, error) {
 		if httpResp != nil && httpResp.StatusCode == http.StatusNotFound {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	out := []any{}

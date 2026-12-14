@@ -74,6 +74,7 @@ func TestLinuxSmbios_AllAttributesReadable(t *testing.T) {
 	assert.Equal(t, "board-secret", info.BaseBoardInfo.SerialNumber)
 	assert.Equal(t, "chassis-secret", info.ChassisInfo.SerialNumber)
 	assert.Equal(t, "1", info.ChassisInfo.Type)
+	assert.Empty(t, info.ReadErrors)
 }
 
 // The kernel marks product_serial, board_serial, chassis_serial and
@@ -116,6 +117,25 @@ func TestLinuxSmbios_KeepsReadableAttributesWhenSerialsAreRootOnly(t *testing.T)
 	assert.Empty(t, info.SysInfo.UUID)
 	assert.Empty(t, info.BaseBoardInfo.SerialNumber)
 	assert.Empty(t, info.ChassisInfo.SerialNumber)
+
+	// and each of them records why, so the machine.* fields can tell a
+	// refusal from an empty value
+	require.Len(t, info.ReadErrors, 4)
+	for _, name := range []string{"product_serial", "board_serial", "chassis_serial", "product_uuid"} {
+		assert.ErrorIs(t, info.ReadErrors[name], os.ErrPermission, name)
+	}
+}
+
+// An attribute the firmware does not export has no file at all. That is no
+// read error: the field stays empty as before.
+func TestLinuxSmbios_MissingAttributeIsNoReadError(t *testing.T) {
+	fs := dmiFs(t)
+	require.NoError(t, fs.Remove(dmiRoot+"product_serial"))
+
+	info, err := readLinuxSmbios(fs)
+	require.NoError(t, err)
+	assert.Empty(t, info.SysInfo.SerialNumber)
+	assert.Empty(t, info.ReadErrors)
 }
 
 // A host with no DMI tables at all reports an empty struct, not an error.

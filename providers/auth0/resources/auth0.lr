@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/auth0"
 option go_package = "go.mondoo.com/mql/providers/auth0/resources"
@@ -10,8 +11,9 @@ option root = "auth0"
 // Auth0 tenant
 //
 // Namespace for the identity resources reachable through an Auth0 tenant's
-// Management API: applications, identity connections, users, roles, actions,
-// and log streams. Query auth0.tenant for tenant-wide session and flag
+// Management API: applications, identity connections, users, groups, roles,
+// actions, log streams, AI agents, and rate limit policies. Query
+// auth0.tenant for tenant-wide session and flag
 // settings, and auth0.attackProtection for the brute-force, suspicious-IP,
 // and breached-password defenses that apply across the whole tenant.
 auth0 @maturity("experimental") @root {
@@ -33,6 +35,34 @@ auth0 @maturity("experimental") @root {
   clientGrants() []auth0.clientGrant
   // Organizations used for B2B multi-tenancy
   organizations() []auth0.organization
+  // Rate limit policies applied to callers of the tenant's APIs
+  //
+  // Requires the read:rate_limit_policies scope and a tenant with the feature
+  // available.
+  rateLimitPolicies() []auth0.rateLimitPolicy
+  // AI agents registered in the tenant
+  //
+  // Requires the read:agents scope and a tenant with the feature available.
+  agents() []auth0.agent
+  // Groups of users defined in the tenant
+  //
+  // Requires the read:groups scope and a tenant with the feature available.
+  groups() []auth0.group
+  // Keys the tenant signs ID tokens and access tokens with
+  //
+  // The current, next, previous and revoked application signing keys.
+  // Requires the read:signing_keys scope.
+  signingKeys() []auth0.signingKey
+  // External token issuers whose workload tokens applications can exchange for Auth0 tokens
+  //
+  // Requires the read:workload_identity_issuers scope and a tenant with the
+  // feature available.
+  workloadIdentityIssuers() []auth0.workloadIdentityIssuer
+  // Connection profiles that set defaults for connections created by organization administrators
+  //
+  // Requires the read:connection_profiles scope and a tenant with the feature
+  // available.
+  connectionProfiles() []auth0.connectionProfile
 }
 
 // Auth0 tenant settings
@@ -70,7 +100,7 @@ auth0.tenant @defaults("friendlyName") @maturity("experimental") {
   // Tenant feature flags
   //
   // Raw flag payload as returned by the API, keyed by flag name (for example
-  // enableApisSection, changePwdFlowV1, disableClickjackProtectionHeaders).
+  // enable_apis_section, change_pwd_flow_v1, disable_clickjack_protection_headers).
   flags dict
   // Whether the end user is prompted before an OIDC logout completes
   //
@@ -85,6 +115,19 @@ auth0.tenant @defaults("friendlyName") @maturity("experimental") {
   //
   // Null when anonymous sessions are not enabled for the tenant.
   anonymousSessionCookieEnabled bool
+  // Whether applications can be registered from a Client ID Metadata Document
+  //
+  // When true, an application can be identified by the URL of a Client ID
+  // Metadata Document (CIMD) instead of a client ID issued by Auth0. Null when
+  // the API does not return the setting.
+  clientIdMetadataDocumentSupported bool
+  // Whether applications can register themselves from their Client ID Metadata Document
+  //
+  // When true, any application that presents a Client ID Metadata Document URL
+  // at runtime is registered in the tenant without an administrator creating
+  // it first. Requires clientIdMetadataDocumentSupported. Early Access: null
+  // when the feature is not enabled for the tenant.
+  clientIdMetadataDocumentDynamicRegistrationSupported bool
 }
 
 // Auth0 application
@@ -162,18 +205,30 @@ auth0.client @defaults("name appType") @maturity("experimental") {
   initiateLoginUri string
   // Signing algorithm and lifetime for ID tokens
   //
-  // Keys: alg (RS256 or HS256, where HS256 shares a symmetric secret) and
-  // lifetimeInSeconds.
+  // Keys: alg (one of HS256, RS256, RS512, or PS256, where HS256 shares a
+  // symmetric secret) and lifetimeInSeconds.
   jwtConfiguration dict
   // Free-form metadata attached to the application
   clientMetadata map[string]string
   // Advanced client-authentication methods configured
   //
-  // Any of private_key_jwt, tls_client_auth (CA-based mutual TLS), and
-  // self_signed_tls_client_auth (self-signed mutual TLS). Empty when the
-  // application authenticates with a client secret or is a public client. See
-  // tokenEndpointAuthMethod for the client-secret posture.
+  // Any of private_key_jwt, tls_client_auth (CA-based mutual TLS),
+  // self_signed_tls_client_auth (self-signed mutual TLS), and
+  // workload_federation (a token from a trusted workload identity issuer).
+  // Empty when the application authenticates with a client secret or is a
+  // public client. See tokenEndpointAuthMethod for the client-secret posture.
   authenticationMethods []string
+  // Workload identity issuer this application trusts for workload identity federation
+  //
+  // Null when workload_federation is not among authenticationMethods.
+  workloadFederationIssuer() auth0.workloadIdentityIssuer
+  // Claim rules a workload token must satisfy to authenticate as this application
+  //
+  // Each entry has a claim (a claim name the issuer maps) and a pattern (an
+  // exact value, or a prefix ending in `*`). A rule whose pattern is only `*`
+  // accepts any workload the issuer vouches for. Empty when workload
+  // identity federation is not configured.
+  workloadFederationRules []dict
   // Identity connections this application is enabled on
   enabledConnections() []auth0.connection
   // Whether this application may create anonymous sessions
@@ -188,6 +243,38 @@ auth0.client @defaults("name appType") @maturity("experimental") {
   // or assign permissions to themselves (enforceSelfAssignmentRestriction).
   // Null when the feature is not configured for the application.
   myOrganization auth0.client.myOrganizationConfiguration
+  // Identifier of the agent this application is linked to
+  //
+  // Deprecated in favor of agent, which resolves the linked agent.
+  agentId @maturity("deprecated") string
+  // AI agent this application is linked to
+  //
+  // An application is linked to at most one agent. Early Access: null when the
+  // application is not linked to an agent or the feature is not enabled for
+  // the tenant.
+  agent() auth0.agent
+  // URL of the Client ID Metadata Document that identifies this application
+  //
+  // Null unless the application was registered from a Client ID Metadata
+  // Document (CIMD).
+  metadataDocumentUrl string
+  // Type of external metadata the application was registered from
+  //
+  // cimd for an application registered from a Client ID Metadata Document.
+  // Null for applications created in the tenant.
+  externalMetadataType string
+  // Who registered the application from its Client ID Metadata Document
+  //
+  // One of admin (created through the Management API), client (the
+  // application registered itself), or unknown. Null for applications not
+  // registered from a Client ID Metadata Document.
+  externalMetadataCreatedBy string
+  // Whether Auth0 can currently resolve the application's Client ID Metadata Document
+  //
+  // One of available or unavailable. Early Access: null for applications not
+  // registered from a Client ID Metadata Document or when the feature is not
+  // enabled for the tenant.
+  externalMetadataStatus string
 }
 
 // Self-service organization settings for an Auth0 application
@@ -267,6 +354,30 @@ auth0.connection @defaults("name strategy") @maturity("experimental") {
   options dict
   // Applications enabled on this connection
   enabledClients() []auth0.client
+  // Number of digits in one-time passwords sent by email
+  //
+  // Database (auth0 strategy) connections only. Early Access: null when the
+  // feature is not enabled for the tenant or the email channel is not
+  // configured, in which case Auth0 uses 6 digits.
+  otpEmailLength int
+  // Seconds before a one-time password sent by email expires
+  //
+  // Database (auth0 strategy) connections only. Early Access: null when the
+  // feature is not enabled for the tenant or the email channel is not
+  // configured, in which case Auth0 uses 900 seconds.
+  otpEmailExpiry int
+  // Number of digits in one-time passwords sent by phone
+  //
+  // Database (auth0 strategy) connections only. Early Access: null when the
+  // feature is not enabled for the tenant or the phone channel is not
+  // configured, in which case Auth0 uses 6 digits.
+  otpPhoneLength int
+  // Seconds before a one-time password sent by phone expires
+  //
+  // Database (auth0 strategy) connections only. Early Access: null when the
+  // feature is not enabled for the tenant or the phone channel is not
+  // configured, in which case Auth0 uses 900 seconds.
+  otpPhoneExpiry int
 }
 
 // Auth0 user
@@ -390,6 +501,37 @@ auth0.action @defaults("name status") @maturity("experimental") {
   createdAt time
   // Timestamp when the action was last updated
   updatedAt time
+  // Identifier of the marketplace integration installation this action came from
+  //
+  // Null for an action written in the tenant.
+  installedIntegrationId string
+  // Marketplace integration this action was installed from
+  //
+  // Null for an action written in the tenant.
+  integration auth0.marketplaceIntegration
+}
+
+// Auth0 Marketplace integration an action was installed from
+private auth0.marketplaceIntegration @defaults("name featureType") {
+  // Integration ID
+  id string
+  // Integration name as listed in the Marketplace
+  name string
+  // Identifier of the integration in the Marketplace catalog
+  catalogId string
+  // Identifier of the partner that publishes the integration
+  partnerId string
+  // Integration description
+  description string
+  // Kind of integration
+  //
+  // One of action, social_connection, log_stream, sso_integration,
+  // sms_provider, or unspecified.
+  featureType string
+  // Timestamp when the integration was created
+  createdAt time
+  // Timestamp when the integration was last updated
+  updatedAt time
 }
 
 // Auth0 log stream
@@ -487,10 +629,9 @@ auth0.attackProtection @defaults("bruteForceEnabled breachedPasswordDetectionEna
 // confidence-score (adaptive MFA that challenges only risky logins). The
 // per-factor flags (otpEnabled, webAuthnPlatformEnabled, webAuthnRoamingEnabled,
 // pushEnabled, duoEnabled, phoneEnabled, emailEnabled, recoveryCodeEnabled)
-// report which factor types end users may enroll, and the
-// webAuthn*UserVerification fields report how strictly the WebAuthn factors
-// verify the user. A tenant with `policy` never, or one that offers only the
-// phishable phoneEnabled/emailEnabled factors, is a common finding.
+// report which factor types end users may enroll. A tenant with `policy`
+// never, or one that offers only the phishable phoneEnabled/emailEnabled
+// factors, is a common finding.
 auth0.guardian @defaults("policy") @maturity("experimental") {
   // MFA enrollment policy
   //
@@ -516,14 +657,16 @@ auth0.guardian @defaults("policy") @maturity("experimental") {
   recoveryCodeEnabled bool
   // User-verification requirement for the platform WebAuthn factor
   //
-  // One of required, preferred, or discouraged. Empty when the platform
-  // WebAuthn factor is not configured.
-  webAuthnPlatformUserVerification string
+  // Always null. The WebAuthn factor settings endpoint is not part of the
+  // Management API specification the provider reads, so the requirement can no
+  // longer be read. Previously one of required, preferred, or discouraged.
+  webAuthnPlatformUserVerification @maturity("deprecated") string
   // User-verification requirement for the roaming WebAuthn factor
   //
-  // One of required, preferred, or discouraged. Empty when the roaming
-  // WebAuthn factor is not configured.
-  webAuthnRoamingUserVerification string
+  // Always null. The WebAuthn factor settings endpoint is not part of the
+  // Management API specification the provider reads, so the requirement can no
+  // longer be read. Previously one of required, preferred, or discouraged.
+  webAuthnRoamingUserVerification @maturity("deprecated") string
 }
 
 // Auth0 API
@@ -552,8 +695,8 @@ auth0.resourceServer @defaults("name identifier") @maturity("experimental") {
   identifier string
   // Algorithm used to sign issued access tokens
   //
-  // One of RS256 (asymmetric, the hardened default) or HS256 (a shared
-  // symmetric secret). PS256 is available as an add-on.
+  // One of RS256 (asymmetric, the hardened default), RS512, PS256 (available
+  // as an add-on), or HS256 (a shared symmetric secret).
   signingAlgorithm string
   // Access token lifetime in seconds
   tokenLifetime int
@@ -614,6 +757,19 @@ auth0.resourceServer @defaults("name identifier") @maturity("experimental") {
   // Keyed by claim name, with the expression that resolves the claim value.
   // Null when the feature is not enabled for the tenant.
   accessTokenCustomClaims map[string]string
+  // Resource server type
+  //
+  // universal_commerce_protocol_server for the tenant's Universal Commerce
+  // Protocol (UCP) server, the only API that accepts dev.ucp scopes. A tenant
+  // has at most one such API. Null for a regular API.
+  type string
+  // Whether access tokens issued for this API carry agent subject claims
+  //
+  // One of off or auth0-v1. With auth0-v1, access tokens include claims that
+  // identify whether the subject is a user, a service, or an AI agent, and the
+  // sub claim can name an agent ID. Auth0 treats an unset value as off. Null
+  // when the API does not return the setting.
+  agentSubjectClaims string
 }
 
 // Auth0 client grant
@@ -678,4 +834,249 @@ auth0.organization @defaults("name displayName") @maturity("experimental") {
   connections() []auth0.connection
   // Users who are members of the organization
   members() []auth0.user
+}
+
+// Auth0 rate limit policy
+//
+// Limit on how many requests per second a consumer of one of the tenant's
+// APIs may make, and what Auth0 does when the consumer goes over it.
+// `consumerSelector` picks the consumer the policy applies to, for example
+// `client_id:<client_id>` for one application, `third_party_clients` for every
+// third-party application, or `default` for any consumer no other policy
+// targets; `client` resolves the application when the selector names one.
+// `action` is allow, block, log, or redirect, and `limit` is the requests per
+// second allowed before it applies. A policy that only logs, or a missing
+// `default` policy, leaves an API open to request floods.
+auth0.rateLimitPolicy @defaults("consumerSelector action limit") @maturity("experimental") {
+  // Rate limit policy ID
+  id string
+  // API the policy applies to
+  //
+  // For example oauth_authentication_api.
+  resource string
+  // Kind of consumer the policy applies to
+  //
+  // For example client.
+  consumer string
+  // Consumer or category of consumers the policy applies to
+  //
+  // client_id:<client_id> for one application (the client ID of an
+  // application registered from a Client ID Metadata Document is its URL),
+  // cimd_clients for every such application, third_party_clients for every
+  // third-party application, or default for any consumer no other policy
+  // targets.
+  consumerSelector string
+  // Application the policy applies to
+  //
+  // Null when consumerSelector names a category of consumers rather than one
+  // application.
+  client() auth0.client
+  // What Auth0 does when the limit is exceeded
+  //
+  // One of allow (requests are never limited), block, log (the request is
+  // allowed and the event logged), or redirect.
+  action string
+  // Maximum number of requests per second
+  //
+  // Null when action is allow.
+  limit int
+  // HTTPS URI requests are redirected to when the limit is exceeded
+  //
+  // Null unless action is redirect.
+  redirectUri string
+  // Timestamp when the policy was created
+  createdAt time
+  // Timestamp when the policy was last updated
+  updatedAt time
+}
+
+// Auth0 AI agent
+//
+// AI agent registered in the tenant, selected by its `id`. `clients` resolves
+// the applications linked to the agent, `externalAgentId` is the agent's
+// identifier in the system it runs in, and `metadata` carries the custom
+// key/value pairs attached to it.
+auth0.agent @defaults("name") @maturity("experimental") {
+  init(id string)
+  // Agent ID
+  id string
+  // Agent name
+  name string
+  // Identifier of the agent in the system it runs in
+  //
+  // Null when not set.
+  externalAgentId string
+  // Custom metadata attached to the agent
+  metadata dict
+  // Timestamp when the agent was created
+  createdAt time
+  // Timestamp when the agent was last updated
+  updatedAt time
+  // Applications linked to this agent
+  clients() []auth0.client
+}
+
+// Auth0 group
+//
+// Named group of users in the tenant, selected by its `name`. A group that
+// belongs to an identity connection resolves it through `connection`, and
+// `externalId` is the group's identifier in an external directory, often set
+// by SCIM provisioning.
+auth0.group @defaults("name") @maturity("experimental") {
+  // Group ID
+  id string
+  // Group name, unique within its connection
+  name string
+  // Identifier of the group in an external directory, often set by SCIM
+  externalId string
+  // Identity connection the group belongs to
+  //
+  // Null for a group that is not tied to a connection.
+  connection() auth0.connection
+  // Name of the tenant the group belongs to
+  tenantName string
+  // Timestamp when the group was created
+  createdAt time
+  // Timestamp when the group was last updated
+  updatedAt time
+}
+
+// Auth0 application signing key
+//
+// Key the tenant signs ID tokens and access tokens with, selected by its key
+// ID `kid`, the value tokens carry in their header and the tenant publishes in
+// its JWKS. `certificate` is the key's public certificate with its public key
+// algorithm and size, `current`, `next`, `previous` and `revoked` give its
+// place in the rotation, and `currentSince`, `currentUntil` and `revokedAt`
+// date it. No private key material is exposed.
+auth0.signingKey @defaults("kid current") @maturity("experimental") {
+  // Key ID
+  //
+  // The kid tokens signed with this key carry in their header.
+  kid string
+  // Public certificate of the key
+  //
+  // The certificate with its signature algorithm, public key algorithm and
+  // size, issuer and validity. Null when Auth0 returns no certificate.
+  certificate() network.certificate
+  // Whether the tenant currently signs tokens with this key
+  current bool
+  // Whether this key is the next key, used after the next rotation
+  next bool
+  // Whether this key is the key that was current before the last rotation
+  previous bool
+  // Whether this key is revoked
+  revoked bool
+  // Timestamp when the key became the current key
+  currentSince time
+  // Timestamp when the key stopped being the current key
+  currentUntil time
+  // Timestamp when the key was revoked
+  revokedAt time
+  // Certificate fingerprint
+  //
+  // SHA-1 fingerprint of the certificate as Auth0 reports it, colon-separated
+  // hex.
+  fingerprint string
+  // Certificate thumbprint
+  //
+  // SHA-1 thumbprint of the certificate as Auth0 reports it, hex.
+  thumbprint string
+}
+
+// Auth0 workload identity issuer
+//
+// External token issuer, such as a cloud provider or CI system, whose signed
+// workload tokens applications can exchange for Auth0 access tokens without a
+// client secret, selected by its `id`. `issuer` is the token issuer URL,
+// `jwksUri` is where its signing keys are published, `claimMappings` maps the
+// claims of the workload token to the names client rules refer to, and
+// `clients` resolves the applications that trust this issuer.
+auth0.workloadIdentityIssuer @defaults("displayName issuer") @maturity("experimental") {
+  init(id string)
+  // Workload identity issuer ID
+  id string
+  // Display name
+  displayName string
+  // Issuer URL
+  //
+  // The iss claim of workload tokens this issuer signs. Unique within the
+  // tenant.
+  issuer string
+  // URL of the JSON Web Key Set the issuer signs workload tokens with
+  jwksUri string
+  // Claim mappings
+  //
+  // Keyed by the claim name in Auth0, which client rules refer to, with the
+  // name of the claim in the workload token as the value.
+  claimMappings map[string]string
+  // Timestamp when the issuer was created
+  createdAt time
+  // Timestamp when the issuer was last updated
+  updatedAt time
+  // Applications that trust this issuer for workload identity federation
+  clients() []auth0.client
+}
+
+// Auth0 connection profile
+//
+// Defaults applied to the enterprise connections organization administrators
+// create for themselves, selected by its `id`. `enabledFeatures` lists the
+// connection features turned on (scim, universal_logout, directory_sync),
+// `domainVerification` sets whether domain aliases must be verified, and the
+// `scimToken*` fields bound the SCIM tokens administrators can issue.
+// `strategyOverrides` carries the settings that replace the defaults for
+// individual strategies such as okta or samlp.
+auth0.connectionProfile @defaults("name") @maturity("experimental") {
+  // Connection profile ID
+  id string
+  // Connection profile name
+  name string
+  // Template for the prefix of connection names
+  //
+  // For example con-{org_id}-.
+  connectionNamePrefixTemplate string
+  // Connection features enabled by the profile
+  //
+  // Any of scim, universal_logout, and directory_sync.
+  enabledFeatures []string
+  // Whether the connection is shown as a button on the organization's login page
+  //
+  // One of none, optional, or required.
+  showAsButton string
+  // Whether users who log in through the connection become organization members
+  //
+  // One of none, optional, or required.
+  assignMembershipOnLogin string
+  // Whether domain aliases of the connection must be verified
+  //
+  // One of none, optional, or required.
+  domainVerification string
+  // Scopes SCIM tokens issued for the connection may carry
+  //
+  // Any of get:users, post:users, put:users, patch:users, and delete:users.
+  scimTokenScopes []string
+  // Default lifetime of a SCIM token in seconds
+  //
+  // Null when tokens do not expire by default.
+  scimTokenDefaultExpiry int
+  // Maximum lifetime of a SCIM token in seconds
+  //
+  // Null when no maximum is set.
+  scimTokenMaxAllowedExpiry int
+  // Whether Google Workspace connections sync users
+  //
+  // Null when Google Workspace provisioning is not configured.
+  googleWorkspaceSyncUsers bool
+  // Default cross-app access status for connections
+  //
+  // One of enabled or disabled. Null when cross-app access is not configured.
+  crossAppAccessDefaultStatus string
+  // Cross-app access statuses administrators may choose from
+  crossAppAccessAllowedStatuses []string
+  // Settings that replace the profile defaults for individual strategies
+  //
+  // Keyed by strategy (pingfederate, ad, adfs, waad, google-apps, okta, oidc,
+  // samlp), each with enabled_features, connection_config, and provisioning.
+  strategyOverrides dict
 }

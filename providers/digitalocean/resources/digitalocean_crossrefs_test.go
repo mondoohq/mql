@@ -55,3 +55,26 @@ func TestDoURNId(t *testing.T) {
 		})
 	}
 }
+
+func TestResourceURN(t *testing.T) {
+	assert.Equal(t, "do:kubernetes:bd5f5959-5e1e-4205-a714-a914373942af", resourceURN("kubernetes", "bd5f5959-5e1e-4205-a714-a914373942af"))
+	assert.Equal(t, "do:droplet:3164444", resourceURN("droplet", "3164444"))
+	assert.Equal(t, "do:space:static-assets", resourceURN("space", "static-assets"))
+	// An unknown id must not produce a URN that could match an entry.
+	assert.Equal(t, "", resourceURN("droplet", ""))
+	assert.Equal(t, "", resourceURN("", "123"))
+}
+
+// Synthetic: assignment lists of two projects, with a blank entry and a URN
+// listed by both; no live account showed this.
+func TestAddProjectURNs(t *testing.T) {
+	idx := map[string]string{}
+	addProjectURNs(idx, "prod", []string{"do:kubernetes:abc", " do:space:logs ", ""})
+	addProjectURNs(idx, "dev", []string{"do:droplet:42", "do:kubernetes:abc"})
+
+	assert.Equal(t, map[string]string{
+		"do:kubernetes:abc": "prod",
+		"do:space:logs":     "prod",
+		"do:droplet:42":     "dev",
+	}, idx)
+}

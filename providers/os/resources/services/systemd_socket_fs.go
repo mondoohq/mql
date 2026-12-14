@@ -67,12 +67,7 @@ func (m *SystemdFSSocketManager) Get(name string) (*SystemdSocket, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, s := range sockets {
-		if s.Name == name {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
+	return FindSystemdSocket(sockets, name)
 }
 
 func (m *SystemdFSSocketManager) ShowSocketProperties(name string) (map[string]string, error) {

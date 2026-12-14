@@ -10,7 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // mqlMongodbatlasConnectedOrgConfigInternal carries the federation the
@@ -38,12 +38,12 @@ func (r *mqlMongodbatlasFederationConfig) connectedOrgConfigs() ([]any, error) {
 			ListConnectedOrgConfigs(ctx, fedID).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.ConnectedOrgConfigs.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -70,12 +70,14 @@ func newMqlMongodbatlasConnectedOrgConfig(runtime *plugin.Runtime, fedID string,
 	res, err := CreateResource(runtime, "mongodbatlas.connectedOrgConfig", map[string]*llx.RawData{
 		// One organization can be connected to more than one federation, so
 		// the federation is a dimension of the key alongside the organization.
-		"__id":                            llx.StringData("mongodbatlas.connectedOrgConfig/" + fedID + "/" + c.GetOrgId()),
-		"orgId":                           llx.StringData(c.GetOrgId()),
-		"domainRestrictionEnabled":        llx.BoolData(c.GetDomainRestrictionEnabled()),
-		"domainAllowList":                 llx.ArrayData(strSlice(c.GetDomainAllowList()), types.String),
-		"postAuthRoleGrants":              llx.ArrayData(strSlice(c.GetPostAuthRoleGrants()), types.String),
-		"instantUserProvisioningDisabled": llx.BoolDataPtr(c.InstantUserProvisioningDisabled),
+		"__id":                     llx.StringData("mongodbatlas.connectedOrgConfig/" + fedID + "/" + c.GetOrgId()),
+		"orgId":                    llx.StringData(c.GetOrgId()),
+		"domainRestrictionEnabled": llx.BoolData(c.GetDomainRestrictionEnabled()),
+		"domainAllowList":          llx.ArrayData(strSlice(c.GetDomainAllowList()), types.String),
+		"postAuthRoleGrants":       llx.ArrayData(strSlice(c.GetPostAuthRoleGrants()), types.String),
+		// The Atlas Admin API dropped this setting from the connected
+		// organization response, so the deprecated field is always null.
+		"instantUserProvisioningDisabled": llx.NilData,
 		"conflictingUsernames":            llx.ArrayData(strSlice(conflicts), types.String),
 	})
 	if err != nil {
@@ -94,10 +96,10 @@ func resolveIdentityProvider(runtime *plugin.Runtime, fedID, idpID string) (*mql
 	idp, httpResp, err := atlasClient(runtime).FederatedAuthenticationAPI.
 		GetIdentityProvider(context.Background(), fedID, idpID).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	return newMqlMongodbatlasIdentityProvider(runtime, fedID, *idp)
 }
@@ -161,11 +163,11 @@ func (r *mqlMongodbatlasConnectedOrgConfig) roleMappings() ([]any, error) {
 		if err != nil {
 			// An unread mapping set is not an absent one, and "no mapping
 			// grants ORG_OWNER" is precisely the assertion this feeds.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.RoleMappings.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		mappings = resp.GetResults()
 	}

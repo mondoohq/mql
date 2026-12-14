@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -32,25 +33,151 @@ type ipRouteJSON struct {
 	Flags    []string `json:"flags,omitempty"`
 }
 
-// List detects network routes on Linux
+// ipRouteCommands read every routing table with details. -d makes ip print
+// the type, scope, protocol and table of every route; without it ip leaves
+// out the common values (unicast, global, boot, main). ip lives in /usr/sbin
+// or /sbin on most distributions, which a non-root user on RHEL 7 does not
+// have on the PATH, so the absolute paths follow the bare name.
+var ipRouteCommands = []string{
+	"ip -d -json route show table all",
+	"/usr/sbin/ip -d -json route show table all",
+	"/sbin/ip -d -json route show table all",
+}
+
+// List detects network routes on Linux.
+//
+// The routes come from /proc/net/route and /proc/net/ipv6_route, which name
+// neither the protocol, scope, preferred source and type of a route, nor the
+// table of an IPv6 one. `ip -json route` reports those, so they are filled in
+// from it when ip is there and speaks JSON. iproute2 4.11 (CentOS 7) and
+// busybox ip do not, and those fields then stay empty. When the proc fs
+// cannot be read, ip is the whole source.
 func (l *linuxRouteDetector) List() ([]Route, error) {
-	routes, err := l.getRoutesFromProcFs()
+	routes, procErr := l.getRoutesFromProcFs()
+
+	var ipRoutes []Route
+	output, err := l.ipRouteJSONOutput()
 	if err == nil {
+		ipRoutes, err = l.parseIpRouteJSON(output)
+	}
+	if err != nil {
+		log.Debug().Err(err).Msg("Failed to get routes from ip route")
+	}
+
+	if procErr == nil {
+		if err == nil {
+			addIPRouteDetails(routes, ipRoutes)
+		}
 		return routes, nil
 	}
-	log.Debug().Err(err).Msg("Failed to get routes from proc fs, falling back to ip route show table all")
+	log.Debug().Err(procErr).Msg("Failed to get routes from proc fs")
 
-	// use ip route command as fallback in case the proc fs doesn't work for some reason
-	output, err := runCommand(l.conn, l.platform, "ip -json route show table all")
 	if err == nil {
-		routes, err := l.parseIpRouteJSON(output)
-		if err == nil {
-			return routes, nil
+		return ipRoutes, nil
+	}
+	return nil, errors.New("failed to get network routes")
+}
+
+// ipRouteJSONOutput runs the first of ipRouteCommands whose ip is installed
+// and returns its output.
+func (l *linuxRouteDetector) ipRouteJSONOutput() (string, error) {
+	for _, c := range ipRouteCommands {
+		cmd, err := l.conn.RunCommand(c)
+		if err != nil {
+			return "", err
 		}
-		log.Debug().Err(err).Msg("Failed to parse ip route JSON output")
+		stderr, _ := io.ReadAll(cmd.Stderr)
+		if isCommandNotFound(cmd.ExitStatus, string(stderr)) {
+			continue
+		}
+		if cmd.ExitStatus != 0 {
+			return "", fmt.Errorf("%s exited with %d: %s", c, cmd.ExitStatus, strings.TrimSpace(string(stderr)))
+		}
+		stdout, err := io.ReadAll(cmd.Stdout)
+		if err != nil {
+			return "", err
+		}
+		return string(stdout), nil
+	}
+	return "", errors.New("ip is not installed")
+}
+
+// isCommandNotFound reports whether the shell, sudo or doas could not find
+// the tool: shells exit with 127, sudo and doas with 1 and a message.
+func isCommandNotFound(exit int, stderr string) bool {
+	return exit == 127 || (exit != 0 && strings.Contains(stderr, "command not found"))
+}
+
+// addIPRouteDetails fills the table, protocol, scope, source and type of the
+// proc fs routes from the matching `ip -json route` routes. A route matches
+// on destination, gateway, interface and metric, and on the table when the
+// proc fs route names one (main, for IPv4). When several ip routes match and
+// disagree on a field, for example the same prefix in two tables, that field
+// stays empty rather than taking either value.
+func addIPRouteDetails(routes []Route, ipRoutes []Route) {
+	byKey := map[string][]*Route{}
+	for i := range ipRoutes {
+		k := routeMatchKey(&ipRoutes[i])
+		byKey[k] = append(byKey[k], &ipRoutes[i])
 	}
 
-	return nil, errors.New("failed to get network routes")
+	for i := range routes {
+		r := &routes[i]
+		var candidates []*Route
+		for _, c := range byKey[routeMatchKey(r)] {
+			if r.Table == "" || r.Table == c.Table {
+				candidates = append(candidates, c)
+			}
+		}
+		if len(candidates) == 0 {
+			continue
+		}
+		field := func(get func(*Route) string) string {
+			v := get(candidates[0])
+			for _, c := range candidates[1:] {
+				if get(c) != v {
+					return ""
+				}
+			}
+			return v
+		}
+		if r.Table == "" {
+			r.Table = field(func(x *Route) string { return x.Table })
+		}
+		r.Protocol = field(func(x *Route) string { return x.Protocol })
+		r.Scope = field(func(x *Route) string { return x.Scope })
+		r.Source = field(func(x *Route) string { return x.Source })
+		r.Type = field(func(x *Route) string { return x.Type })
+	}
+}
+
+// routeMatchKey writes a route the same way for both sources. ip names the
+// default route "default", a host route by its bare address, and gives an
+// IPv6 route without a next hop no gateway; the proc fs source writes
+// 0.0.0.0/0 or ::/0, a /32 or /128 prefix, and ::.
+func routeMatchKey(r *Route) string {
+	dest := r.Destination
+	switch dest {
+	case "0.0.0.0", "0.0.0.0/0":
+		dest = "0.0.0.0/0"
+	case "::", "::/0":
+		dest = "::/0"
+	default:
+		if !strings.Contains(dest, "/") {
+			if ip := net.ParseIP(dest); ip != nil {
+				if ip.To4() != nil {
+					dest += "/32"
+				} else {
+					dest += "/128"
+				}
+			}
+		}
+	}
+	gw := r.Gateway
+	if gw == "" && strings.Contains(dest, ":") {
+		gw = "::"
+	}
+	return dest + "|" + gw + "|" + r.Interface + "|" + strconv.FormatInt(r.Metric, 10)
 }
 
 func (l *linuxRouteDetector) getRoutesFromProcFs() ([]Route, error) {

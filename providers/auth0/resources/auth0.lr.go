@@ -24,12 +24,19 @@ const (
 	ResourceAuth0User                              string = "auth0.user"
 	ResourceAuth0Role                              string = "auth0.role"
 	ResourceAuth0Action                            string = "auth0.action"
+	ResourceAuth0MarketplaceIntegration            string = "auth0.marketplaceIntegration"
 	ResourceAuth0LogStream                         string = "auth0.logStream"
 	ResourceAuth0AttackProtection                  string = "auth0.attackProtection"
 	ResourceAuth0Guardian                          string = "auth0.guardian"
 	ResourceAuth0ResourceServer                    string = "auth0.resourceServer"
 	ResourceAuth0ClientGrant                       string = "auth0.clientGrant"
 	ResourceAuth0Organization                      string = "auth0.organization"
+	ResourceAuth0RateLimitPolicy                   string = "auth0.rateLimitPolicy"
+	ResourceAuth0Agent                             string = "auth0.agent"
+	ResourceAuth0Group                             string = "auth0.group"
+	ResourceAuth0SigningKey                        string = "auth0.signingKey"
+	ResourceAuth0WorkloadIdentityIssuer            string = "auth0.workloadIdentityIssuer"
+	ResourceAuth0ConnectionProfile                 string = "auth0.connectionProfile"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -68,6 +75,10 @@ func init() {
 			// to override args, implement: initAuth0Action(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAuth0Action,
 		},
+		"auth0.marketplaceIntegration": {
+			// to override args, implement: initAuth0MarketplaceIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0MarketplaceIntegration,
+		},
 		"auth0.logStream": {
 			// to override args, implement: initAuth0LogStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAuth0LogStream,
@@ -91,6 +102,30 @@ func init() {
 		"auth0.organization": {
 			// to override args, implement: initAuth0Organization(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAuth0Organization,
+		},
+		"auth0.rateLimitPolicy": {
+			// to override args, implement: initAuth0RateLimitPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0RateLimitPolicy,
+		},
+		"auth0.agent": {
+			Init:   initAuth0Agent,
+			Create: createAuth0Agent,
+		},
+		"auth0.group": {
+			// to override args, implement: initAuth0Group(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0Group,
+		},
+		"auth0.signingKey": {
+			// to override args, implement: initAuth0SigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0SigningKey,
+		},
+		"auth0.workloadIdentityIssuer": {
+			Init:   initAuth0WorkloadIdentityIssuer,
+			Create: createAuth0WorkloadIdentityIssuer,
+		},
+		"auth0.connectionProfile": {
+			// to override args, implement: initAuth0ConnectionProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0ConnectionProfile,
 		},
 	}
 }
@@ -190,6 +225,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auth0.organizations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0).GetOrganizations()).ToDataRes(types.Array(types.Resource("auth0.organization")))
 	},
+	"auth0.rateLimitPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetRateLimitPolicies()).ToDataRes(types.Array(types.Resource("auth0.rateLimitPolicy")))
+	},
+	"auth0.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetAgents()).ToDataRes(types.Array(types.Resource("auth0.agent")))
+	},
+	"auth0.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetGroups()).ToDataRes(types.Array(types.Resource("auth0.group")))
+	},
+	"auth0.signingKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetSigningKeys()).ToDataRes(types.Array(types.Resource("auth0.signingKey")))
+	},
+	"auth0.workloadIdentityIssuers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetWorkloadIdentityIssuers()).ToDataRes(types.Array(types.Resource("auth0.workloadIdentityIssuer")))
+	},
+	"auth0.connectionProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetConnectionProfiles()).ToDataRes(types.Array(types.Resource("auth0.connectionProfile")))
+	},
 	"auth0.tenant.friendlyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Tenant).GetFriendlyName()).ToDataRes(types.String)
 	},
@@ -231,6 +284,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.tenant.anonymousSessionCookieEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Tenant).GetAnonymousSessionCookieEnabled()).ToDataRes(types.Bool)
+	},
+	"auth0.tenant.clientIdMetadataDocumentSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Tenant).GetClientIdMetadataDocumentSupported()).ToDataRes(types.Bool)
+	},
+	"auth0.tenant.clientIdMetadataDocumentDynamicRegistrationSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Tenant).GetClientIdMetadataDocumentDynamicRegistrationSupported()).ToDataRes(types.Bool)
 	},
 	"auth0.client.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Client).GetId()).ToDataRes(types.String)
@@ -301,6 +360,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auth0.client.authenticationMethods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Client).GetAuthenticationMethods()).ToDataRes(types.Array(types.String))
 	},
+	"auth0.client.workloadFederationIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetWorkloadFederationIssuer()).ToDataRes(types.Resource("auth0.workloadIdentityIssuer"))
+	},
+	"auth0.client.workloadFederationRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetWorkloadFederationRules()).ToDataRes(types.Array(types.Dict))
+	},
 	"auth0.client.enabledConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Client).GetEnabledConnections()).ToDataRes(types.Array(types.Resource("auth0.connection")))
 	},
@@ -309,6 +374,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.client.myOrganization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Client).GetMyOrganization()).ToDataRes(types.Resource("auth0.client.myOrganizationConfiguration"))
+	},
+	"auth0.client.agentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetAgentId()).ToDataRes(types.String)
+	},
+	"auth0.client.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetAgent()).ToDataRes(types.Resource("auth0.agent"))
+	},
+	"auth0.client.metadataDocumentUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetMetadataDocumentUrl()).ToDataRes(types.String)
+	},
+	"auth0.client.externalMetadataType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetExternalMetadataType()).ToDataRes(types.String)
+	},
+	"auth0.client.externalMetadataCreatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetExternalMetadataCreatedBy()).ToDataRes(types.String)
+	},
+	"auth0.client.externalMetadataStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Client).GetExternalMetadataStatus()).ToDataRes(types.String)
 	},
 	"auth0.client.myOrganizationConfiguration.enforcePermissionCeiling": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0ClientMyOrganizationConfiguration).GetEnforcePermissionCeiling()).ToDataRes(types.Bool)
@@ -372,6 +455,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.connection.enabledClients": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Connection).GetEnabledClients()).ToDataRes(types.Array(types.Resource("auth0.client")))
+	},
+	"auth0.connection.otpEmailLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetOtpEmailLength()).ToDataRes(types.Int)
+	},
+	"auth0.connection.otpEmailExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetOtpEmailExpiry()).ToDataRes(types.Int)
+	},
+	"auth0.connection.otpPhoneLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetOtpPhoneLength()).ToDataRes(types.Int)
+	},
+	"auth0.connection.otpPhoneExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetOtpPhoneExpiry()).ToDataRes(types.Int)
 	},
 	"auth0.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0User).GetId()).ToDataRes(types.String)
@@ -474,6 +569,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.action.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Action).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.action.installedIntegrationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Action).GetInstalledIntegrationId()).ToDataRes(types.String)
+	},
+	"auth0.action.integration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Action).GetIntegration()).ToDataRes(types.Resource("auth0.marketplaceIntegration"))
+	},
+	"auth0.marketplaceIntegration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetId()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetName()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.catalogId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetCatalogId()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.partnerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetPartnerId()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetDescription()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.featureType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetFeatureType()).ToDataRes(types.String)
+	},
+	"auth0.marketplaceIntegration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.marketplaceIntegration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0MarketplaceIntegration).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"auth0.logStream.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0LogStream).GetId()).ToDataRes(types.String)
@@ -622,6 +747,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auth0.resourceServer.accessTokenCustomClaims": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0ResourceServer).GetAccessTokenCustomClaims()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"auth0.resourceServer.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ResourceServer).GetType()).ToDataRes(types.String)
+	},
+	"auth0.resourceServer.agentSubjectClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ResourceServer).GetAgentSubjectClaims()).ToDataRes(types.String)
+	},
 	"auth0.clientGrant.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0ClientGrant).GetId()).ToDataRes(types.String)
 	},
@@ -669,6 +800,177 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.organization.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Organization).GetMembers()).ToDataRes(types.Array(types.Resource("auth0.user")))
+	},
+	"auth0.rateLimitPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetId()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.resource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetResource()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.consumer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetConsumer()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.consumerSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetConsumerSelector()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.client": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetClient()).ToDataRes(types.Resource("auth0.client"))
+	},
+	"auth0.rateLimitPolicy.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetAction()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.limit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetLimit()).ToDataRes(types.Int)
+	},
+	"auth0.rateLimitPolicy.redirectUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetRedirectUri()).ToDataRes(types.String)
+	},
+	"auth0.rateLimitPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.rateLimitPolicy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0RateLimitPolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.agent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetId()).ToDataRes(types.String)
+	},
+	"auth0.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetName()).ToDataRes(types.String)
+	},
+	"auth0.agent.externalAgentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetExternalAgentId()).ToDataRes(types.String)
+	},
+	"auth0.agent.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetMetadata()).ToDataRes(types.Dict)
+	},
+	"auth0.agent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.agent.clients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Agent).GetClients()).ToDataRes(types.Array(types.Resource("auth0.client")))
+	},
+	"auth0.group.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetId()).ToDataRes(types.String)
+	},
+	"auth0.group.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetName()).ToDataRes(types.String)
+	},
+	"auth0.group.externalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetExternalId()).ToDataRes(types.String)
+	},
+	"auth0.group.connection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetConnection()).ToDataRes(types.Resource("auth0.connection"))
+	},
+	"auth0.group.tenantName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetTenantName()).ToDataRes(types.String)
+	},
+	"auth0.group.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.group.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Group).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.kid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetKid()).ToDataRes(types.String)
+	},
+	"auth0.signingKey.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"auth0.signingKey.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrent()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.next": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetNext()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.previous": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetPrevious()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.revoked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetRevoked()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.currentSince": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrentSince()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.currentUntil": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrentUntil()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.revokedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetRevokedAt()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"auth0.signingKey.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetThumbprint()).ToDataRes(types.String)
+	},
+	"auth0.workloadIdentityIssuer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetId()).ToDataRes(types.String)
+	},
+	"auth0.workloadIdentityIssuer.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetDisplayName()).ToDataRes(types.String)
+	},
+	"auth0.workloadIdentityIssuer.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetIssuer()).ToDataRes(types.String)
+	},
+	"auth0.workloadIdentityIssuer.jwksUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetJwksUri()).ToDataRes(types.String)
+	},
+	"auth0.workloadIdentityIssuer.claimMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetClaimMappings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"auth0.workloadIdentityIssuer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.workloadIdentityIssuer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"auth0.workloadIdentityIssuer.clients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0WorkloadIdentityIssuer).GetClients()).ToDataRes(types.Array(types.Resource("auth0.client")))
+	},
+	"auth0.connectionProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetId()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetName()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.connectionNamePrefixTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetConnectionNamePrefixTemplate()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.enabledFeatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetEnabledFeatures()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connectionProfile.showAsButton": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetShowAsButton()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.assignMembershipOnLogin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetAssignMembershipOnLogin()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.domainVerification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetDomainVerification()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.scimTokenScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetScimTokenScopes()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connectionProfile.scimTokenDefaultExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetScimTokenDefaultExpiry()).ToDataRes(types.Int)
+	},
+	"auth0.connectionProfile.scimTokenMaxAllowedExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetScimTokenMaxAllowedExpiry()).ToDataRes(types.Int)
+	},
+	"auth0.connectionProfile.googleWorkspaceSyncUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetGoogleWorkspaceSyncUsers()).ToDataRes(types.Bool)
+	},
+	"auth0.connectionProfile.crossAppAccessDefaultStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetCrossAppAccessDefaultStatus()).ToDataRes(types.String)
+	},
+	"auth0.connectionProfile.crossAppAccessAllowedStatuses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetCrossAppAccessAllowedStatuses()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connectionProfile.strategyOverrides": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0ConnectionProfile).GetStrategyOverrides()).ToDataRes(types.Dict)
 	},
 }
 
@@ -720,6 +1022,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.organizations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0).Organizations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).RateLimitPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).WorkloadIdentityIssuers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).ConnectionProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"auth0.tenant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -780,6 +1106,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.tenant.anonymousSessionCookieEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Tenant).AnonymousSessionCookieEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.tenant.clientIdMetadataDocumentSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Tenant).ClientIdMetadataDocumentSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.tenant.clientIdMetadataDocumentDynamicRegistrationSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Tenant).ClientIdMetadataDocumentDynamicRegistrationSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"auth0.client.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -878,6 +1212,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAuth0Client).AuthenticationMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"auth0.client.workloadFederationIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).WorkloadFederationIssuer, ok = plugin.RawToTValue[*mqlAuth0WorkloadIdentityIssuer](v.Value, v.Error)
+		return
+	},
+	"auth0.client.workloadFederationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).WorkloadFederationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"auth0.client.enabledConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Client).EnabledConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -888,6 +1230,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.client.myOrganization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Client).MyOrganization, ok = plugin.RawToTValue[*mqlAuth0ClientMyOrganizationConfiguration](v.Value, v.Error)
+		return
+	},
+	"auth0.client.agentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).AgentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.client.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).Agent, ok = plugin.RawToTValue[*mqlAuth0Agent](v.Value, v.Error)
+		return
+	},
+	"auth0.client.metadataDocumentUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).MetadataDocumentUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.client.externalMetadataType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).ExternalMetadataType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.client.externalMetadataCreatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).ExternalMetadataCreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.client.externalMetadataStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Client).ExternalMetadataStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"auth0.client.myOrganizationConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -980,6 +1346,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.connection.enabledClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Connection).EnabledClients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.otpEmailLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).OtpEmailLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.otpEmailExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).OtpEmailExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.otpPhoneLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).OtpPhoneLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.otpPhoneExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).OtpPhoneExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"auth0.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1128,6 +1510,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.action.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Action).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.action.installedIntegrationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Action).InstalledIntegrationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.action.integration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Action).Integration, ok = plugin.RawToTValue[*mqlAuth0MarketplaceIntegration](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.marketplaceIntegration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.catalogId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).CatalogId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.partnerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).PartnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.featureType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).FeatureType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.marketplaceIntegration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0MarketplaceIntegration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"auth0.logStream.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1342,6 +1768,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAuth0ResourceServer).AccessTokenCustomClaims, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"auth0.resourceServer.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ResourceServer).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.resourceServer.agentSubjectClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ResourceServer).AgentSubjectClaims, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"auth0.clientGrant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0ClientGrant).__id, ok = v.Value.(string)
 		return
@@ -1414,6 +1848,258 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAuth0Organization).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"auth0.rateLimitPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.rateLimitPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.resource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Resource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.consumer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Consumer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.consumerSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).ConsumerSelector, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.client": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Client, ok = plugin.RawToTValue[*mqlAuth0Client](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.limit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).Limit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.redirectUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).RedirectUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.rateLimitPolicy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0RateLimitPolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.agent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.externalAgentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).ExternalAgentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).Metadata, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.agent.clients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Agent).Clients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.group.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.group.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.group.externalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).ExternalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.group.connection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).Connection, ok = plugin.RawToTValue[*mqlAuth0Connection](v.Value, v.Error)
+		return
+	},
+	"auth0.group.tenantName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).TenantName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.group.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.group.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Group).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.signingKey.kid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Kid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Current, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.next": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Next, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.previous": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Previous, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.revoked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Revoked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.currentSince": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).CurrentSince, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.currentUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).CurrentUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.revokedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).RevokedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.workloadIdentityIssuer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.jwksUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).JwksUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.claimMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).ClaimMappings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.workloadIdentityIssuer.clients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0WorkloadIdentityIssuer).Clients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.connectionProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.connectionNamePrefixTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).ConnectionNamePrefixTemplate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.enabledFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).EnabledFeatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.showAsButton": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).ShowAsButton, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.assignMembershipOnLogin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).AssignMembershipOnLogin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.domainVerification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).DomainVerification, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.scimTokenScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).ScimTokenScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.scimTokenDefaultExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).ScimTokenDefaultExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.scimTokenMaxAllowedExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).ScimTokenMaxAllowedExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.googleWorkspaceSyncUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).GoogleWorkspaceSyncUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.crossAppAccessDefaultStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).CrossAppAccessDefaultStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.crossAppAccessAllowedStatuses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).CrossAppAccessAllowedStatuses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connectionProfile.strategyOverrides": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0ConnectionProfile).StrategyOverrides, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1443,15 +2129,21 @@ type mqlAuth0 struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAuth0Internal it will be used here
-	Clients         plugin.TValue[[]any]
-	Connections     plugin.TValue[[]any]
-	Users           plugin.TValue[[]any]
-	Roles           plugin.TValue[[]any]
-	Actions         plugin.TValue[[]any]
-	LogStreams      plugin.TValue[[]any]
-	ResourceServers plugin.TValue[[]any]
-	ClientGrants    plugin.TValue[[]any]
-	Organizations   plugin.TValue[[]any]
+	Clients                 plugin.TValue[[]any]
+	Connections             plugin.TValue[[]any]
+	Users                   plugin.TValue[[]any]
+	Roles                   plugin.TValue[[]any]
+	Actions                 plugin.TValue[[]any]
+	LogStreams              plugin.TValue[[]any]
+	ResourceServers         plugin.TValue[[]any]
+	ClientGrants            plugin.TValue[[]any]
+	Organizations           plugin.TValue[[]any]
+	RateLimitPolicies       plugin.TValue[[]any]
+	Agents                  plugin.TValue[[]any]
+	Groups                  plugin.TValue[[]any]
+	SigningKeys             plugin.TValue[[]any]
+	WorkloadIdentityIssuers plugin.TValue[[]any]
+	ConnectionProfiles      plugin.TValue[[]any]
 }
 
 // createAuth0 creates a new instance of this resource
@@ -1635,25 +2327,123 @@ func (c *mqlAuth0) GetOrganizations() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAuth0) GetRateLimitPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RateLimitPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "rateLimitPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rateLimitPolicies()
+	})
+}
+
+func (c *mqlAuth0) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlAuth0) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+func (c *mqlAuth0) GetSigningKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "signingKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingKeys()
+	})
+}
+
+func (c *mqlAuth0) GetWorkloadIdentityIssuers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkloadIdentityIssuers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "workloadIdentityIssuers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workloadIdentityIssuers()
+	})
+}
+
+func (c *mqlAuth0) GetConnectionProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConnectionProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "connectionProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectionProfiles()
+	})
+}
+
 // mqlAuth0Tenant for the auth0.tenant resource
 type mqlAuth0Tenant struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAuth0TenantInternal it will be used here
-	FriendlyName                  plugin.TValue[string]
-	SupportEmail                  plugin.TValue[string]
-	SupportUrl                    plugin.TValue[string]
-	PictureUrl                    plugin.TValue[string]
-	AllowedLogoutUrls             plugin.TValue[[]any]
-	SessionLifetime               plugin.TValue[float64]
-	IdleSessionLifetime           plugin.TValue[float64]
-	DefaultAudience               plugin.TValue[string]
-	DefaultDirectory              plugin.TValue[string]
-	EnabledLocales                plugin.TValue[[]any]
-	Flags                         plugin.TValue[any]
-	OidcLogoutPromptEnabled       plugin.TValue[bool]
-	AnonymousSessionLifetime      plugin.TValue[int64]
-	AnonymousSessionCookieEnabled plugin.TValue[bool]
+	FriendlyName                                         plugin.TValue[string]
+	SupportEmail                                         plugin.TValue[string]
+	SupportUrl                                           plugin.TValue[string]
+	PictureUrl                                           plugin.TValue[string]
+	AllowedLogoutUrls                                    plugin.TValue[[]any]
+	SessionLifetime                                      plugin.TValue[float64]
+	IdleSessionLifetime                                  plugin.TValue[float64]
+	DefaultAudience                                      plugin.TValue[string]
+	DefaultDirectory                                     plugin.TValue[string]
+	EnabledLocales                                       plugin.TValue[[]any]
+	Flags                                                plugin.TValue[any]
+	OidcLogoutPromptEnabled                              plugin.TValue[bool]
+	AnonymousSessionLifetime                             plugin.TValue[int64]
+	AnonymousSessionCookieEnabled                        plugin.TValue[bool]
+	ClientIdMetadataDocumentSupported                    plugin.TValue[bool]
+	ClientIdMetadataDocumentDynamicRegistrationSupported plugin.TValue[bool]
 }
 
 // createAuth0Tenant creates a new instance of this resource
@@ -1744,11 +2534,19 @@ func (c *mqlAuth0Tenant) GetAnonymousSessionCookieEnabled() *plugin.TValue[bool]
 	return &c.AnonymousSessionCookieEnabled
 }
 
+func (c *mqlAuth0Tenant) GetClientIdMetadataDocumentSupported() *plugin.TValue[bool] {
+	return &c.ClientIdMetadataDocumentSupported
+}
+
+func (c *mqlAuth0Tenant) GetClientIdMetadataDocumentDynamicRegistrationSupported() *plugin.TValue[bool] {
+	return &c.ClientIdMetadataDocumentDynamicRegistrationSupported
+}
+
 // mqlAuth0Client for the auth0.client resource
 type mqlAuth0Client struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAuth0ClientInternal it will be used here
+	mqlAuth0ClientInternal
 	Id                         plugin.TValue[string]
 	Name                       plugin.TValue[string]
 	Description                plugin.TValue[string]
@@ -1772,9 +2570,17 @@ type mqlAuth0Client struct {
 	JwtConfiguration           plugin.TValue[any]
 	ClientMetadata             plugin.TValue[map[string]any]
 	AuthenticationMethods      plugin.TValue[[]any]
+	WorkloadFederationIssuer   plugin.TValue[*mqlAuth0WorkloadIdentityIssuer]
+	WorkloadFederationRules    plugin.TValue[[]any]
 	EnabledConnections         plugin.TValue[[]any]
 	AnonymousSessionsEnabled   plugin.TValue[bool]
 	MyOrganization             plugin.TValue[*mqlAuth0ClientMyOrganizationConfiguration]
+	AgentId                    plugin.TValue[string]
+	Agent                      plugin.TValue[*mqlAuth0Agent]
+	MetadataDocumentUrl        plugin.TValue[string]
+	ExternalMetadataType       plugin.TValue[string]
+	ExternalMetadataCreatedBy  plugin.TValue[string]
+	ExternalMetadataStatus     plugin.TValue[string]
 }
 
 // createAuth0Client creates a new instance of this resource
@@ -1906,6 +2712,26 @@ func (c *mqlAuth0Client) GetAuthenticationMethods() *plugin.TValue[[]any] {
 	return &c.AuthenticationMethods
 }
 
+func (c *mqlAuth0Client) GetWorkloadFederationIssuer() *plugin.TValue[*mqlAuth0WorkloadIdentityIssuer] {
+	return plugin.GetOrCompute[*mqlAuth0WorkloadIdentityIssuer](&c.WorkloadFederationIssuer, func() (*mqlAuth0WorkloadIdentityIssuer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.client", c.__id, "workloadFederationIssuer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAuth0WorkloadIdentityIssuer), nil
+			}
+		}
+
+		return c.workloadFederationIssuer()
+	})
+}
+
+func (c *mqlAuth0Client) GetWorkloadFederationRules() *plugin.TValue[[]any] {
+	return &c.WorkloadFederationRules
+}
+
 func (c *mqlAuth0Client) GetEnabledConnections() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.EnabledConnections, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1928,6 +2754,42 @@ func (c *mqlAuth0Client) GetAnonymousSessionsEnabled() *plugin.TValue[bool] {
 
 func (c *mqlAuth0Client) GetMyOrganization() *plugin.TValue[*mqlAuth0ClientMyOrganizationConfiguration] {
 	return &c.MyOrganization
+}
+
+func (c *mqlAuth0Client) GetAgentId() *plugin.TValue[string] {
+	return &c.AgentId
+}
+
+func (c *mqlAuth0Client) GetAgent() *plugin.TValue[*mqlAuth0Agent] {
+	return plugin.GetOrCompute[*mqlAuth0Agent](&c.Agent, func() (*mqlAuth0Agent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.client", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAuth0Agent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlAuth0Client) GetMetadataDocumentUrl() *plugin.TValue[string] {
+	return &c.MetadataDocumentUrl
+}
+
+func (c *mqlAuth0Client) GetExternalMetadataType() *plugin.TValue[string] {
+	return &c.ExternalMetadataType
+}
+
+func (c *mqlAuth0Client) GetExternalMetadataCreatedBy() *plugin.TValue[string] {
+	return &c.ExternalMetadataCreatedBy
+}
+
+func (c *mqlAuth0Client) GetExternalMetadataStatus() *plugin.TValue[string] {
+	return &c.ExternalMetadataStatus
 }
 
 // mqlAuth0ClientMyOrganizationConfiguration for the auth0.client.myOrganizationConfiguration resource
@@ -2010,7 +2872,7 @@ func (c *mqlAuth0ClientMyOrganizationConfiguration) GetInvitationLandingClient()
 type mqlAuth0Connection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	mqlAuth0ConnectionInternal
+	// optional: if you define mqlAuth0ConnectionInternal it will be used here
 	Id                        plugin.TValue[string]
 	Name                      plugin.TValue[string]
 	Strategy                  plugin.TValue[string]
@@ -2027,6 +2889,10 @@ type mqlAuth0Connection struct {
 	BruteForceProtection      plugin.TValue[bool]
 	Options                   plugin.TValue[any]
 	EnabledClients            plugin.TValue[[]any]
+	OtpEmailLength            plugin.TValue[int64]
+	OtpEmailExpiry            plugin.TValue[int64]
+	OtpPhoneLength            plugin.TValue[int64]
+	OtpPhoneExpiry            plugin.TValue[int64]
 }
 
 // createAuth0Connection creates a new instance of this resource
@@ -2140,6 +3006,22 @@ func (c *mqlAuth0Connection) GetEnabledClients() *plugin.TValue[[]any] {
 
 		return c.enabledClients()
 	})
+}
+
+func (c *mqlAuth0Connection) GetOtpEmailLength() *plugin.TValue[int64] {
+	return &c.OtpEmailLength
+}
+
+func (c *mqlAuth0Connection) GetOtpEmailExpiry() *plugin.TValue[int64] {
+	return &c.OtpEmailExpiry
+}
+
+func (c *mqlAuth0Connection) GetOtpPhoneLength() *plugin.TValue[int64] {
+	return &c.OtpPhoneLength
+}
+
+func (c *mqlAuth0Connection) GetOtpPhoneExpiry() *plugin.TValue[int64] {
+	return &c.OtpPhoneExpiry
 }
 
 // mqlAuth0User for the auth0.user resource
@@ -2376,17 +3258,19 @@ type mqlAuth0Action struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAuth0ActionInternal it will be used here
-	Id                plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Runtime           plugin.TValue[string]
-	SupportedTriggers plugin.TValue[[]any]
-	Status            plugin.TValue[string]
-	Deployed          plugin.TValue[bool]
-	Code              plugin.TValue[string]
-	Dependencies      plugin.TValue[[]any]
-	Secrets           plugin.TValue[[]any]
-	CreatedAt         plugin.TValue[*time.Time]
-	UpdatedAt         plugin.TValue[*time.Time]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Runtime                plugin.TValue[string]
+	SupportedTriggers      plugin.TValue[[]any]
+	Status                 plugin.TValue[string]
+	Deployed               plugin.TValue[bool]
+	Code                   plugin.TValue[string]
+	Dependencies           plugin.TValue[[]any]
+	Secrets                plugin.TValue[[]any]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	InstalledIntegrationId plugin.TValue[string]
+	Integration            plugin.TValue[*mqlAuth0MarketplaceIntegration]
 }
 
 // createAuth0Action creates a new instance of this resource
@@ -2467,6 +3351,93 @@ func (c *mqlAuth0Action) GetCreatedAt() *plugin.TValue[*time.Time] {
 }
 
 func (c *mqlAuth0Action) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAuth0Action) GetInstalledIntegrationId() *plugin.TValue[string] {
+	return &c.InstalledIntegrationId
+}
+
+func (c *mqlAuth0Action) GetIntegration() *plugin.TValue[*mqlAuth0MarketplaceIntegration] {
+	return &c.Integration
+}
+
+// mqlAuth0MarketplaceIntegration for the auth0.marketplaceIntegration resource
+type mqlAuth0MarketplaceIntegration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuth0MarketplaceIntegrationInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	CatalogId   plugin.TValue[string]
+	PartnerId   plugin.TValue[string]
+	Description plugin.TValue[string]
+	FeatureType plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createAuth0MarketplaceIntegration creates a new instance of this resource
+func createAuth0MarketplaceIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0MarketplaceIntegration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.marketplaceIntegration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0MarketplaceIntegration) MqlName() string {
+	return "auth0.marketplaceIntegration"
+}
+
+func (c *mqlAuth0MarketplaceIntegration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetCatalogId() *plugin.TValue[string] {
+	return &c.CatalogId
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetPartnerId() *plugin.TValue[string] {
+	return &c.PartnerId
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetFeatureType() *plugin.TValue[string] {
+	return &c.FeatureType
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAuth0MarketplaceIntegration) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
@@ -2762,6 +3733,8 @@ type mqlAuth0ResourceServer struct {
 	ClientPolicy                              plugin.TValue[string]
 	AnonymousUserPolicy                       plugin.TValue[string]
 	AccessTokenCustomClaims                   plugin.TValue[map[string]any]
+	Type                                      plugin.TValue[string]
+	AgentSubjectClaims                        plugin.TValue[string]
 }
 
 // createAuth0ResourceServer creates a new instance of this resource
@@ -2879,6 +3852,14 @@ func (c *mqlAuth0ResourceServer) GetAnonymousUserPolicy() *plugin.TValue[string]
 
 func (c *mqlAuth0ResourceServer) GetAccessTokenCustomClaims() *plugin.TValue[map[string]any] {
 	return &c.AccessTokenCustomClaims
+}
+
+func (c *mqlAuth0ResourceServer) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAuth0ResourceServer) GetAgentSubjectClaims() *plugin.TValue[string] {
+	return &c.AgentSubjectClaims
 }
 
 // mqlAuth0ClientGrant for the auth0.clientGrant resource
@@ -3095,4 +4076,608 @@ func (c *mqlAuth0Organization) GetMembers() *plugin.TValue[[]any] {
 
 		return c.members()
 	})
+}
+
+// mqlAuth0RateLimitPolicy for the auth0.rateLimitPolicy resource
+type mqlAuth0RateLimitPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuth0RateLimitPolicyInternal it will be used here
+	Id               plugin.TValue[string]
+	Resource         plugin.TValue[string]
+	Consumer         plugin.TValue[string]
+	ConsumerSelector plugin.TValue[string]
+	Client           plugin.TValue[*mqlAuth0Client]
+	Action           plugin.TValue[string]
+	Limit            plugin.TValue[int64]
+	RedirectUri      plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+}
+
+// createAuth0RateLimitPolicy creates a new instance of this resource
+func createAuth0RateLimitPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0RateLimitPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.rateLimitPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0RateLimitPolicy) MqlName() string {
+	return "auth0.rateLimitPolicy"
+}
+
+func (c *mqlAuth0RateLimitPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetResource() *plugin.TValue[string] {
+	return &c.Resource
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetConsumer() *plugin.TValue[string] {
+	return &c.Consumer
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetConsumerSelector() *plugin.TValue[string] {
+	return &c.ConsumerSelector
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetClient() *plugin.TValue[*mqlAuth0Client] {
+	return plugin.GetOrCompute[*mqlAuth0Client](&c.Client, func() (*mqlAuth0Client, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.rateLimitPolicy", c.__id, "client")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAuth0Client), nil
+			}
+		}
+
+		return c.client()
+	})
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetLimit() *plugin.TValue[int64] {
+	return &c.Limit
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetRedirectUri() *plugin.TValue[string] {
+	return &c.RedirectUri
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAuth0RateLimitPolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAuth0Agent for the auth0.agent resource
+type mqlAuth0Agent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuth0AgentInternal it will be used here
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	ExternalAgentId plugin.TValue[string]
+	Metadata        plugin.TValue[any]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	Clients         plugin.TValue[[]any]
+}
+
+// createAuth0Agent creates a new instance of this resource
+func createAuth0Agent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0Agent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0Agent) MqlName() string {
+	return "auth0.agent"
+}
+
+func (c *mqlAuth0Agent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0Agent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0Agent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAuth0Agent) GetExternalAgentId() *plugin.TValue[string] {
+	return &c.ExternalAgentId
+}
+
+func (c *mqlAuth0Agent) GetMetadata() *plugin.TValue[any] {
+	return &c.Metadata
+}
+
+func (c *mqlAuth0Agent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAuth0Agent) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAuth0Agent) GetClients() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clients, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.agent", c.__id, "clients")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clients()
+	})
+}
+
+// mqlAuth0Group for the auth0.group resource
+type mqlAuth0Group struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAuth0GroupInternal
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	ExternalId plugin.TValue[string]
+	Connection plugin.TValue[*mqlAuth0Connection]
+	TenantName plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	UpdatedAt  plugin.TValue[*time.Time]
+}
+
+// createAuth0Group creates a new instance of this resource
+func createAuth0Group(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0Group{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0Group) MqlName() string {
+	return "auth0.group"
+}
+
+func (c *mqlAuth0Group) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0Group) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0Group) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAuth0Group) GetExternalId() *plugin.TValue[string] {
+	return &c.ExternalId
+}
+
+func (c *mqlAuth0Group) GetConnection() *plugin.TValue[*mqlAuth0Connection] {
+	return plugin.GetOrCompute[*mqlAuth0Connection](&c.Connection, func() (*mqlAuth0Connection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.group", c.__id, "connection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAuth0Connection), nil
+			}
+		}
+
+		return c.connection()
+	})
+}
+
+func (c *mqlAuth0Group) GetTenantName() *plugin.TValue[string] {
+	return &c.TenantName
+}
+
+func (c *mqlAuth0Group) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAuth0Group) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAuth0SigningKey for the auth0.signingKey resource
+type mqlAuth0SigningKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAuth0SigningKeyInternal
+	Kid          plugin.TValue[string]
+	Certificate  plugin.TValue[plugin.Resource]
+	Current      plugin.TValue[bool]
+	Next         plugin.TValue[bool]
+	Previous     plugin.TValue[bool]
+	Revoked      plugin.TValue[bool]
+	CurrentSince plugin.TValue[*time.Time]
+	CurrentUntil plugin.TValue[*time.Time]
+	RevokedAt    plugin.TValue[*time.Time]
+	Fingerprint  plugin.TValue[string]
+	Thumbprint   plugin.TValue[string]
+}
+
+// createAuth0SigningKey creates a new instance of this resource
+func createAuth0SigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0SigningKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.signingKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0SigningKey) MqlName() string {
+	return "auth0.signingKey"
+}
+
+func (c *mqlAuth0SigningKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0SigningKey) GetKid() *plugin.TValue[string] {
+	return &c.Kid
+}
+
+func (c *mqlAuth0SigningKey) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.signingKey", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAuth0SigningKey) GetCurrent() *plugin.TValue[bool] {
+	return &c.Current
+}
+
+func (c *mqlAuth0SigningKey) GetNext() *plugin.TValue[bool] {
+	return &c.Next
+}
+
+func (c *mqlAuth0SigningKey) GetPrevious() *plugin.TValue[bool] {
+	return &c.Previous
+}
+
+func (c *mqlAuth0SigningKey) GetRevoked() *plugin.TValue[bool] {
+	return &c.Revoked
+}
+
+func (c *mqlAuth0SigningKey) GetCurrentSince() *plugin.TValue[*time.Time] {
+	return &c.CurrentSince
+}
+
+func (c *mqlAuth0SigningKey) GetCurrentUntil() *plugin.TValue[*time.Time] {
+	return &c.CurrentUntil
+}
+
+func (c *mqlAuth0SigningKey) GetRevokedAt() *plugin.TValue[*time.Time] {
+	return &c.RevokedAt
+}
+
+func (c *mqlAuth0SigningKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlAuth0SigningKey) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+// mqlAuth0WorkloadIdentityIssuer for the auth0.workloadIdentityIssuer resource
+type mqlAuth0WorkloadIdentityIssuer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuth0WorkloadIdentityIssuerInternal it will be used here
+	Id            plugin.TValue[string]
+	DisplayName   plugin.TValue[string]
+	Issuer        plugin.TValue[string]
+	JwksUri       plugin.TValue[string]
+	ClaimMappings plugin.TValue[map[string]any]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Clients       plugin.TValue[[]any]
+}
+
+// createAuth0WorkloadIdentityIssuer creates a new instance of this resource
+func createAuth0WorkloadIdentityIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0WorkloadIdentityIssuer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.workloadIdentityIssuer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) MqlName() string {
+	return "auth0.workloadIdentityIssuer"
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetJwksUri() *plugin.TValue[string] {
+	return &c.JwksUri
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetClaimMappings() *plugin.TValue[map[string]any] {
+	return &c.ClaimMappings
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAuth0WorkloadIdentityIssuer) GetClients() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clients, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.workloadIdentityIssuer", c.__id, "clients")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clients()
+	})
+}
+
+// mqlAuth0ConnectionProfile for the auth0.connectionProfile resource
+type mqlAuth0ConnectionProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuth0ConnectionProfileInternal it will be used here
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	ConnectionNamePrefixTemplate  plugin.TValue[string]
+	EnabledFeatures               plugin.TValue[[]any]
+	ShowAsButton                  plugin.TValue[string]
+	AssignMembershipOnLogin       plugin.TValue[string]
+	DomainVerification            plugin.TValue[string]
+	ScimTokenScopes               plugin.TValue[[]any]
+	ScimTokenDefaultExpiry        plugin.TValue[int64]
+	ScimTokenMaxAllowedExpiry     plugin.TValue[int64]
+	GoogleWorkspaceSyncUsers      plugin.TValue[bool]
+	CrossAppAccessDefaultStatus   plugin.TValue[string]
+	CrossAppAccessAllowedStatuses plugin.TValue[[]any]
+	StrategyOverrides             plugin.TValue[any]
+}
+
+// createAuth0ConnectionProfile creates a new instance of this resource
+func createAuth0ConnectionProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0ConnectionProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.connectionProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0ConnectionProfile) MqlName() string {
+	return "auth0.connectionProfile"
+}
+
+func (c *mqlAuth0ConnectionProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0ConnectionProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAuth0ConnectionProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAuth0ConnectionProfile) GetConnectionNamePrefixTemplate() *plugin.TValue[string] {
+	return &c.ConnectionNamePrefixTemplate
+}
+
+func (c *mqlAuth0ConnectionProfile) GetEnabledFeatures() *plugin.TValue[[]any] {
+	return &c.EnabledFeatures
+}
+
+func (c *mqlAuth0ConnectionProfile) GetShowAsButton() *plugin.TValue[string] {
+	return &c.ShowAsButton
+}
+
+func (c *mqlAuth0ConnectionProfile) GetAssignMembershipOnLogin() *plugin.TValue[string] {
+	return &c.AssignMembershipOnLogin
+}
+
+func (c *mqlAuth0ConnectionProfile) GetDomainVerification() *plugin.TValue[string] {
+	return &c.DomainVerification
+}
+
+func (c *mqlAuth0ConnectionProfile) GetScimTokenScopes() *plugin.TValue[[]any] {
+	return &c.ScimTokenScopes
+}
+
+func (c *mqlAuth0ConnectionProfile) GetScimTokenDefaultExpiry() *plugin.TValue[int64] {
+	return &c.ScimTokenDefaultExpiry
+}
+
+func (c *mqlAuth0ConnectionProfile) GetScimTokenMaxAllowedExpiry() *plugin.TValue[int64] {
+	return &c.ScimTokenMaxAllowedExpiry
+}
+
+func (c *mqlAuth0ConnectionProfile) GetGoogleWorkspaceSyncUsers() *plugin.TValue[bool] {
+	return &c.GoogleWorkspaceSyncUsers
+}
+
+func (c *mqlAuth0ConnectionProfile) GetCrossAppAccessDefaultStatus() *plugin.TValue[string] {
+	return &c.CrossAppAccessDefaultStatus
+}
+
+func (c *mqlAuth0ConnectionProfile) GetCrossAppAccessAllowedStatuses() *plugin.TValue[[]any] {
+	return &c.CrossAppAccessAllowedStatuses
+}
+
+func (c *mqlAuth0ConnectionProfile) GetStrategyOverrides() *plugin.TValue[any] {
+	return &c.StrategyOverrides
 }

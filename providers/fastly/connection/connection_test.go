@@ -1,0 +1,68 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package connection
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/fastly/go-fastly/v10/fastly"
+	"github.com/stretchr/testify/require"
+)
+
+// newTestConn builds a connection whose Fastly client talks to srv, without
+// going through NewFastlyConnection (which authenticates on connect).
+func newTestConn(t *testing.T, srv *httptest.Server) *FastlyConnection {
+	t.Helper()
+	client, err := fastly.NewClientForEndpoint("test-token", srv.URL)
+	require.NoError(t, err)
+	return &FastlyConnection{
+		client:           client,
+		healthCheckCache: map[string][]*fastly.HealthCheck{},
+		healthCheckLocks: map[string]*sync.Mutex{},
+	}
+}
+
+// Concurrent callers for the same service version must trigger exactly one
+// upstream list call; the rest read the cache. A different version lists
+// again. This guards the per-version dedup in HealthChecks.
+func TestHealthChecksDedupPerVersion(t *testing.T) {
+	var calls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt64(&calls, 1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"name":"hc-1"}]`))
+	}))
+	defer srv.Close()
+
+	conn := newTestConn(t, srv)
+
+	const goroutines = 20
+	var wg sync.WaitGroup
+	wg.Add(goroutines)
+	for i := 0; i < goroutines; i++ {
+		go func() {
+			defer wg.Done()
+			hcs, err := conn.HealthChecks("svc", 1)
+			require.NoError(t, err)
+			require.Len(t, hcs, 1)
+		}()
+	}
+	wg.Wait()
+
+	require.Equal(t, int64(1), atomic.LoadInt64(&calls), "same version listed more than once")
+
+	// A different version is a different key, so it lists again.
+	_, err := conn.HealthChecks("svc", 2)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), atomic.LoadInt64(&calls))
+
+	// The first version is cached, so no further call.
+	_, err = conn.HealthChecks("svc", 1)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), atomic.LoadInt64(&calls))
+}

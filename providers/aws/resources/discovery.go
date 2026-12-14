@@ -72,6 +72,7 @@ const (
 	DiscoveryMskClusters                 = "msk-clusters"
 	DiscoveryMqBrokers                   = "mq-brokers"
 	DiscoveryEcsTaskDefinitions          = "ecs-taskdefinitions"
+	DiscoveryEcsClusters                 = "ecs-clusters"
 	DiscoveryRoute53HostedZones          = "route53-hostedzones"
 	DiscoveryEcrRepositories             = "ecr-repositories"
 	DiscoveryMemorydbClusters            = "memorydb-clusters"
@@ -86,6 +87,14 @@ const (
 	DiscoveryDocumentDBInstances         = "documentdb-instances"
 	DiscoverySnsTopics                   = "sns-topics"
 	DiscoverySqsQueues                   = "sqs-queues"
+	DiscoveryBedrockAgents               = "bedrock-agents"
+	DiscoveryBedrockAgentCoreGateways    = "bedrock-agentcore-gateways"
+	DiscoveryBedrockAgentCoreRuntimes    = "bedrock-agentcore-runtimes"
+	DiscoveryBedrockGuardrails           = "bedrock-guardrails"
+	DiscoveryBedrockKnowledgeBases       = "bedrock-knowledgebases"
+	DiscoveryBedrockCustomModels         = "bedrock-custommodels"
+	DiscoveryBedrockImportedModels       = "bedrock-importedmodels"
+	DiscoverySagemakerEndpoints          = "sagemaker-endpoints"
 )
 
 var AllAPIResources = []string{
@@ -130,6 +139,7 @@ var AllAPIResources = []string{
 	DiscoveryMskClusters,
 	DiscoveryMqBrokers,
 	DiscoveryEcsTaskDefinitions,
+	DiscoveryEcsClusters,
 	DiscoveryRoute53HostedZones,
 	DiscoveryEcrRepositories,
 	DiscoveryMemorydbClusters,
@@ -144,6 +154,14 @@ var AllAPIResources = []string{
 	DiscoveryDocumentDBInstances,
 	DiscoverySnsTopics,
 	DiscoverySqsQueues,
+	DiscoveryBedrockAgents,
+	DiscoveryBedrockAgentCoreGateways,
+	DiscoveryBedrockAgentCoreRuntimes,
+	DiscoveryBedrockGuardrails,
+	DiscoveryBedrockKnowledgeBases,
+	DiscoveryBedrockCustomModels,
+	DiscoveryBedrockImportedModels,
+	DiscoverySagemakerEndpoints,
 }
 
 var Auto = append(
@@ -1268,6 +1286,9 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 
 		for i := range cs.Data {
 			f := cs.Data[i].(*mqlAwsEmrCluster)
+			if !emrClusterIsDiscoverable(f.Status.Data) {
+				continue
+			}
 
 			region, err := GetRegionFromArn(f.Arn.Data)
 			if err != nil {
@@ -1460,6 +1481,33 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.BrokerId.Data, service: "mq", objectType: "broker",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryEcsClusters:
+		res, err := NewResource(runtime, "aws.ecs", map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		clusters := res.(*mqlAwsEcs).GetClusters()
+		if clusters == nil {
+			return assetList, nil
+		}
+		if clusters.Error != nil {
+			return nil, clusters.Error
+		}
+
+		for i := range clusters.Data {
+			c := clusters.Data[i].(*mqlAwsEcsCluster)
+
+			tags := mapStringInterfaceToStringString(c.Tags.Data)
+			obj := mqlObject{
+				name: c.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: c.Region.Data, arn: c.Arn.Data,
+					id: c.Arn.Data, service: "ecs", objectType: "cluster",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
@@ -1708,7 +1756,7 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 
 			tags := mapStringInterfaceToStringString(f.GetTags().Data)
 			obj := mqlObject{
-				name: f.Name.Data, labels: tags,
+				name: regionalAssetName(f.Name.Data, f.Region.Data), labels: tags,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.Name.Data, service: "athena", objectType: "workgroup",
@@ -1909,6 +1957,252 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: queueArn.Data,
 					id: queueArn.Data, service: "sqs", objectType: "queue",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockAgents:
+		res, err := NewResource(runtime, ResourceAwsBedrock, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		agents := res.(*mqlAwsBedrock).GetAgents()
+		if agents == nil {
+			return assetList, nil
+		}
+		if agents.Error != nil {
+			return nil, agents.Error
+		}
+
+		for i := range agents.Data {
+			ag := agents.Data[i].(*mqlAwsBedrockAgent)
+
+			// Agents are listed without their ARN; it comes from the agent
+			// detail, so skip an agent whose detail is unreadable rather than
+			// emitting an asset with no platform id.
+			agentArn := ag.GetArn()
+			if agentArn.Error != nil || agentArn.Data == "" {
+				log.Error().Err(agentArn.Error).Str("agent", ag.Id.Data).Str("region", ag.Region.Data).Msg("unable to fetch bedrock agent arn")
+				continue
+			}
+
+			tags := mapStringInterfaceToStringString(ag.GetTags().Data)
+			obj := mqlObject{
+				name: ag.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: ag.Region.Data, arn: agentArn.Data,
+					id: agentArn.Data, service: "bedrock", objectType: "agent",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockAgentCoreGateways:
+		agentCore, err := harnessAgentCoreRoot(runtime)
+		if err != nil {
+			return nil, err
+		}
+
+		gateways := agentCore.GetGateways()
+		if gateways == nil {
+			return assetList, nil
+		}
+		if gateways.Error != nil {
+			return nil, gateways.Error
+		}
+
+		for i := range gateways.Data {
+			gw := gateways.Data[i].(*mqlAwsBedrockAgentCoreGateway)
+
+			// Gateways are listed without their ARN; it comes from the
+			// gateway detail, so skip a gateway whose detail is unreadable
+			// rather than emitting an asset with no platform id.
+			gatewayArn := gw.GetArn()
+			if gatewayArn.Error != nil || gatewayArn.Data == "" {
+				log.Error().Err(gatewayArn.Error).Str("gateway", gw.cacheGatewayId).Str("region", gw.Region.Data).Msg("unable to fetch bedrock agentcore gateway arn")
+				continue
+			}
+
+			tags := mapStringInterfaceToStringString(gw.GetTags().Data)
+			obj := mqlObject{
+				name: gw.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: gw.Region.Data, arn: gatewayArn.Data,
+					id: gatewayArn.Data, service: "bedrock-agentcore", objectType: "gateway",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockAgentCoreRuntimes:
+		agentCore, err := harnessAgentCoreRoot(runtime)
+		if err != nil {
+			return nil, err
+		}
+
+		runtimes := agentCore.GetRuntimes()
+		if runtimes == nil {
+			return assetList, nil
+		}
+		if runtimes.Error != nil {
+			return nil, runtimes.Error
+		}
+
+		for i := range runtimes.Data {
+			rt := runtimes.Data[i].(*mqlAwsBedrockAgentCoreRuntime)
+
+			// Skip a runtime listed without an ARN rather than emitting an
+			// asset with no platform id.
+			if rt.Arn.Data == "" {
+				log.Error().Str("runtime", rt.Id.Data).Str("region", rt.Region.Data).Msg("bedrock agentcore runtime listed without an arn")
+				continue
+			}
+
+			tags := mapStringInterfaceToStringString(rt.GetTags().Data)
+			obj := mqlObject{
+				name: rt.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: rt.Region.Data, arn: rt.Arn.Data,
+					id: rt.Arn.Data, service: "bedrock-agentcore", objectType: "runtime",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockGuardrails:
+		res, err := NewResource(runtime, ResourceAwsBedrock, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		guardrails := res.(*mqlAwsBedrock).GetGuardrails()
+		if guardrails == nil {
+			return assetList, nil
+		}
+		if guardrails.Error != nil {
+			return nil, guardrails.Error
+		}
+
+		for i := range guardrails.Data {
+			g := guardrails.Data[i].(*mqlAwsBedrockGuardrail)
+			tags := mapStringInterfaceToStringString(g.GetTags().Data)
+			obj := mqlObject{
+				name: g.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: g.Region.Data, arn: g.Arn.Data,
+					id: g.Arn.Data, service: "bedrock", objectType: "guardrail",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockKnowledgeBases:
+		res, err := NewResource(runtime, ResourceAwsBedrock, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		kbs := res.(*mqlAwsBedrock).GetKnowledgeBases()
+		if kbs == nil {
+			return assetList, nil
+		}
+		if kbs.Error != nil {
+			return nil, kbs.Error
+		}
+
+		for i := range kbs.Data {
+			kb := kbs.Data[i].(*mqlAwsBedrockKnowledgeBase)
+
+			// Knowledge bases are listed without their ARN; it comes from the
+			// knowledge base detail, so skip one whose detail is unreadable
+			// rather than emitting an asset with no platform id.
+			kbArn := kb.GetArn()
+			if kbArn.Error != nil || kbArn.Data == "" {
+				log.Error().Err(kbArn.Error).Str("knowledgeBase", kb.Id.Data).Str("region", kb.Region.Data).Msg("unable to fetch bedrock knowledge base arn")
+				continue
+			}
+
+			tags := mapStringInterfaceToStringString(kb.GetTags().Data)
+			obj := mqlObject{
+				name: kb.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: kb.Region.Data, arn: kbArn.Data,
+					id: kbArn.Data, service: "bedrock", objectType: "knowledgebase",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockCustomModels:
+		res, err := NewResource(runtime, ResourceAwsBedrock, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		models := res.(*mqlAwsBedrock).GetCustomModels()
+		if models == nil {
+			return assetList, nil
+		}
+		if models.Error != nil {
+			return nil, models.Error
+		}
+
+		for i := range models.Data {
+			m := models.Data[i].(*mqlAwsBedrockCustomModel)
+			tags := mapStringInterfaceToStringString(m.GetTags().Data)
+			obj := mqlObject{
+				name: m.ModelName.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: m.Region.Data, arn: m.ModelArn.Data,
+					id: m.ModelArn.Data, service: "bedrock", objectType: "custommodel",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryBedrockImportedModels:
+		res, err := NewResource(runtime, ResourceAwsBedrock, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		models := res.(*mqlAwsBedrock).GetImportedModels()
+		if models == nil {
+			return assetList, nil
+		}
+		if models.Error != nil {
+			return nil, models.Error
+		}
+
+		for i := range models.Data {
+			m := models.Data[i].(*mqlAwsBedrockImportedModel)
+			tags := mapStringInterfaceToStringString(m.GetTags().Data)
+			obj := mqlObject{
+				name: m.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: m.Region.Data, arn: m.Arn.Data,
+					id: m.Arn.Data, service: "bedrock", objectType: "importedmodel",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoverySagemakerEndpoints:
+		res, err := NewResource(runtime, ResourceAwsSagemaker, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		endpoints := res.(*mqlAwsSagemaker).GetEndpoints()
+		if endpoints == nil {
+			return assetList, nil
+		}
+		if endpoints.Error != nil {
+			return nil, endpoints.Error
+		}
+
+		for i := range endpoints.Data {
+			ep := endpoints.Data[i].(*mqlAwsSagemakerEndpoint)
+			tags := mapStringInterfaceToStringString(ep.GetTags().Data)
+			obj := mqlObject{
+				name: ep.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: ep.Region.Data, arn: ep.Arn.Data,
+					id: ep.Arn.Data, service: "sagemaker", objectType: "endpoint",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

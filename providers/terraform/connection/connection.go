@@ -4,6 +4,8 @@
 package connection
 
 import (
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/hashicorp/hcl/v2"
@@ -37,19 +39,52 @@ type Connection struct {
 	cloneRoot string
 
 	// dialect records whether this configuration is Terraform's or OpenTofu's.
-	// For HCL it is detected from the files on disk; for state and plan files,
-	// whose JSON representations are identical, it comes from the connector the
-	// user invoked.
+	// A connector or inventory option chooses it; without one, HCL detects it
+	// from the files on disk and plan and state files from the registry their
+	// providers were installed from.
 	dialect Dialect
 
 	// features carries the active MQL feature flags (encoded bitset) for this
 	// connection, as sent by the client at Connect time.
 	features []byte
 
-	// varCtx memoizes the resolved var.*/local.* evaluation context so it is
-	// built only once per connection. Guarded by varCtxOnce.
-	varCtx     *hcl.EvalContext
-	varCtxOnce sync.Once
+	// tfVarsByDir holds the .tfvars values of each directory, which set the
+	// variables of the module in that directory only. tfVars is the merged
+	// view of all of them. Nil for a connection that reads a single file.
+	tfVarsByDir map[string]map[string]*hcl.Attribute
+
+	// rootDir is the root module directory: the scanned directory, or the
+	// directory of the scanned file. Empty for state and plan connections.
+	rootDir string
+
+	// varCtx memoizes the resolved var.*/local.* evaluation context of each
+	// module directory, so each is built only once per connection. Guarded
+	// by varCtxLock.
+	varCtx     map[string]*hcl.EvalContext
+	varCtxLock sync.Mutex
+
+	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
+	moduleFiles     map[string]*hcl.File
+	moduleFilesOnce sync.Once
+
+	// lockFileDir is the root module directory whose .terraform.lock.hcl is
+	// read. Empty for state and plan connections, which have no lock file.
+	lockFileDir  string
+	lockFile     *LockFile
+	lockFileErr  error
+	lockFileOnce sync.Once
+}
+
+// LockFile returns the dependency lock file of the scanned root module, read
+// on first use. It is nil when there is none.
+func (c *Connection) LockFile() (*LockFile, error) {
+	c.lockFileOnce.Do(func() {
+		if c.lockFileDir == "" {
+			return
+		}
+		c.lockFile, c.lockFileErr = readLockFile(c.lockFileDir)
+	})
+	return c.lockFile, c.lockFileErr
 }
 
 // SetFeatures stores the active MQL feature-flag bitset on the connection.
@@ -62,10 +97,57 @@ func (c *Connection) Features() []byte {
 	return c.features
 }
 
+// RootDir is the root module directory: the scanned directory, or the
+// directory of the scanned file. When it is unknown, it is the directory of
+// the first configuration file by path.
+func (c *Connection) RootDir() string {
+	if c.rootDir != "" {
+		return c.rootDir
+	}
+	if c.parsed == nil {
+		return ""
+	}
+	first := ""
+	for path := range c.parsed.Files() {
+		if first == "" || path < first {
+			first = path
+		}
+	}
+	if first == "" {
+		return ""
+	}
+	return filepath.Dir(first)
+}
+
 // CloneRoot is the directory a git connection cloned into, or "" when the
 // connection reads a path the user gave.
 func (c *Connection) CloneRoot() string {
 	return c.cloneRoot
+}
+
+// RepositoryPath is path as a user sees it in the repository a git connection
+// cloned: relative to the clone, with forward slashes. The clone is a new
+// temporary directory on every scan, so this is the path a user can open, and
+// the same one on the next scan. A path outside the clone, and every path of a
+// connection that reads a path the user gave, is returned as given.
+func (c *Connection) RepositoryPath(path string) string {
+	if c.cloneRoot == "" {
+		return path
+	}
+	rel, err := filepath.Rel(c.cloneRoot, path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(rel)
+}
+
+// SourcePath is the file on disk that a RepositoryPath names: inside the clone
+// for a git connection's repository path, as given otherwise.
+func (c *Connection) SourcePath(path string) string {
+	if c.cloneRoot == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(c.cloneRoot, filepath.FromSlash(path))
 }
 
 func (c *Connection) Close() {
@@ -105,6 +187,22 @@ func (c *Connection) Name() string {
 
 func (c *Connection) Parser() *hclparse.Parser {
 	return c.parsed
+}
+
+// ModuleFiles returns the parsed configuration files with override files
+// merged in, the configuration Terraform and OpenTofu apply. It has the same
+// keys as Parser().Files(): a normal file holds its blocks with every
+// override applied, an override file only the blocks that had nothing to
+// merge into. See mergeOverrideFiles. It returns nil for assets without an
+// HCL parser (plan/state).
+func (c *Connection) ModuleFiles() map[string]*hcl.File {
+	if c.parsed == nil {
+		return nil
+	}
+	c.moduleFilesOnce.Do(func() {
+		c.moduleFiles = mergeOverrideFiles(c.parsed.Files())
+	})
+	return c.moduleFiles
 }
 
 func (c *Connection) TfVars() map[string]*hcl.Attribute {

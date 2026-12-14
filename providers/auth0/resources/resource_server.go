@@ -7,8 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/auth0/go-auth0"
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/auth0/connection"
@@ -17,31 +16,20 @@ import (
 
 // resourceServers lists every API (resource server) registered in the tenant.
 func (a *mqlAuth0) resourceServers() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().ResourceServers.List(ctx, &management.ListResourceServerRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:resource_servers")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.ResourceServer.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, rs := range list {
+		r, err := newMqlAuth0ResourceServer(a.MqlRuntime, rs)
 		if err != nil {
 			return nil, err
 		}
-		for _, rs := range list.ResourceServers {
-			r, err := newMqlAuth0ResourceServer(a.MqlRuntime, rs)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
@@ -49,34 +37,28 @@ func (a *mqlAuth0) resourceServers() ([]any, error) {
 // newMqlAuth0ResourceServer maps a single SDK resource server to its MQL resource.
 func newMqlAuth0ResourceServer(runtime *plugin.Runtime, rs *management.ResourceServer) (plugin.Resource, error) {
 	scopes := map[string]any{}
-	if rs.Scopes != nil {
-		for _, s := range *rs.Scopes {
-			key := auth0.StringValue(s.Value)
-			if key == "" {
-				continue
-			}
-			scopes[key] = auth0.StringValue(s.Description)
+	for _, s := range rs.Scopes {
+		if s == nil || s.Value == "" {
+			continue
 		}
+		desc := ""
+		if s.Description != nil {
+			desc = *s.Description
+		}
+		scopes[s.Value] = desc
 	}
 
-	var popMechanism, popRequiredFor *string
-	var popRequired *bool
-	if rs.ProofOfPossession != nil {
-		popMechanism = rs.ProofOfPossession.Mechanism
-		popRequired = rs.ProofOfPossession.Required
-		popRequiredFor = rs.ProofOfPossession.RequiredFor
-	}
-
+	popMechanism, popRequired, popRequiredFor := proofOfPossession(rs.ProofOfPossession)
 	userPolicy, clientPolicy, anonymousUserPolicy := subjectTypePolicies(rs.SubjectTypeAuthorization)
 
 	r, err := CreateResource(runtime, "auth0.resourceServer", map[string]*llx.RawData{
 		"id":                  llx.StringDataPtr(rs.ID),
 		"name":                llx.StringDataPtr(rs.Name),
 		"identifier":          llx.StringDataPtr(rs.Identifier),
-		"signingAlgorithm":    llx.StringDataPtr(rs.SigningAlgorithm),
+		"signingAlgorithm":    llx.StringDataPtr(enumPtr(rs.SigningAlg)),
 		"tokenLifetime":       llx.IntDataPtr(rs.TokenLifetime),
 		"tokenLifetimeForWeb": llx.IntDataPtr(rs.TokenLifetimeForWeb),
-		"tokenDialect":        llx.StringDataPtr(rs.TokenDialect),
+		"tokenDialect":        llx.StringDataPtr(enumPtr(rs.TokenDialect)),
 		"enforcePolicies":     llx.BoolDataPtr(rs.EnforcePolicies),
 		"allowOfflineAccess":  llx.BoolDataPtr(rs.AllowOfflineAccess),
 		"skipConsentForVerifiableFirstPartyClients": llx.BoolDataPtr(rs.SkipConsentForVerifiableFirstPartyClients),
@@ -90,6 +72,8 @@ func newMqlAuth0ResourceServer(runtime *plugin.Runtime, rs *management.ResourceS
 		"clientPolicy":                          llx.StringDataPtr(clientPolicy),
 		"anonymousUserPolicy":                   llx.StringDataPtr(anonymousUserPolicy),
 		"accessTokenCustomClaims":               accessTokenCustomClaims(rs.AccessToken),
+		"type":                                  llx.StringDataPtr(enumPtr(rs.Type)),
+		"agentSubjectClaims":                    llx.StringDataPtr(enumPtr(rs.AgentSubjectClaims)),
 	})
 	if err != nil {
 		return nil, err
@@ -123,12 +107,13 @@ func initAuth0ResourceServer(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 
 	conn := runtime.Connection.(*connection.Auth0Connection)
-	rs, err := conn.Client().ResourceServer.Read(context.Background(), key)
+	rs, err := conn.Client().ResourceServers.Get(context.Background(), key, &management.GetResourceServerRequestParameters{})
 	if err != nil {
-		return nil, nil, fmt.Errorf("auth0.resourceServer %q not found: %w", key, err)
+		return nil, nil, fmt.Errorf("auth0.resourceServer %q not found: %w", key, classifyAuth0Error(err, "read:resource_servers"))
 	}
 
-	res, err := newMqlAuth0ResourceServer(runtime, rs)
+	server := management.ResourceServer(*rs)
+	res, err := newMqlAuth0ResourceServer(runtime, &server)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -139,6 +124,17 @@ func (r *mqlAuth0ResourceServer) id() (string, error) {
 	return "auth0.resourceServer/" + r.Id.Data, nil
 }
 
+// proofOfPossession returns the proof-of-possession mechanism, whether it is
+// required, and which clients must use it, each nil when the API did not
+// report a proof-of-possession configuration.
+func proofOfPossession(p *management.ResourceServerProofOfPossession) (mechanism *string, required *bool, requiredFor *string) {
+	if p == nil {
+		return nil, nil, nil
+	}
+	req := p.Required
+	return enumVal(p.Mechanism), &req, enumPtr(p.RequiredFor)
+}
+
 // subjectTypePolicies returns the user, client, and anonymous-user
 // authorization policies, each nil when the API did not report it.
 func subjectTypePolicies(sta *management.ResourceServerSubjectTypeAuthorization) (user, client, anonymousUser *string) {
@@ -146,13 +142,13 @@ func subjectTypePolicies(sta *management.ResourceServerSubjectTypeAuthorization)
 		return nil, nil, nil
 	}
 	if sta.User != nil {
-		user = sta.User.Policy
+		user = enumPtr(sta.User.Policy)
 	}
 	if sta.Client != nil {
-		client = sta.Client.Policy
+		client = enumPtr(sta.Client.Policy)
 	}
 	if sta.AnonymousUser != nil {
-		anonymousUser = sta.AnonymousUser.Policy
+		anonymousUser = enumPtr(sta.AnonymousUser.Policy)
 	}
 	return user, client, anonymousUser
 }
@@ -165,10 +161,10 @@ func accessTokenCustomClaims(at *management.ResourceServerAccessToken) *llx.RawD
 	}
 	claims := map[string]any{}
 	for _, c := range *at.ClaimsMapping.CustomClaims {
-		if c.Name == nil || *c.Name == "" {
+		if c == nil || c.Name == "" {
 			continue
 		}
-		claims[*c.Name] = auth0.StringValue(c.Expression)
+		claims[c.Name] = c.Expression
 	}
 	return llx.MapData(claims, types.String)
 }

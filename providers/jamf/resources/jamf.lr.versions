@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 jamf 13.0.0
+jamf.certificateAuthority 14.0.16
+jamf.certificateAuthority.extendedKeyUsage 14.0.16
+jamf.certificateAuthority.issuer 14.0.16
+jamf.certificateAuthority.keyUsage 14.0.16
+jamf.certificateAuthority.notAfter 14.0.16
+jamf.certificateAuthority.notBefore 14.0.16
+jamf.certificateAuthority.serialNumber 14.0.16
+jamf.certificateAuthority.sha256Fingerprint 14.0.16
+jamf.certificateAuthority.signatureAlgorithm 14.0.16
+jamf.certificateAuthority.signatureAlgorithmOid 14.0.16
+jamf.certificateAuthority.subject 14.0.16
 jamf.computer 13.0.0
 jamf.computer.activationLockEnabled 13.0.0
 jamf.computer.assetTag 13.0.0

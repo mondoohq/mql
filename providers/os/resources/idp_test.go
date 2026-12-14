@@ -45,10 +45,11 @@ func TestIdpResultSet_UndetectedIsNull(t *testing.T) {
 	})
 }
 
-// populate must not report a membership it did not read. Windows Server is the
-// case that matters for Entra: it can be Entra-joined, but only client
-// editions are asked for their device certificates, so the labels there say
-// nothing and joined rests on Active Directory alone.
+// populate must not report a membership it did not read. Windows editions with
+// a known product type are asked for their device certificates, servers
+// included, so there the labels are a measured answer. A Windows system with an
+// unknown product type was never asked, and joined rests on Active Directory
+// alone.
 func TestIdpPopulate_PlatformsWithoutDetection(t *testing.T) {
 	null := plugin.StateIsSet | plugin.StateIsNull
 	// Made-up identifiers.
@@ -76,12 +77,46 @@ func TestIdpPopulate_PlatformsWithoutDetection(t *testing.T) {
 		return pf
 	}
 
-	t.Run("Windows Server ignores Entra labels", func(t *testing.T) {
-		i := newIdp(t, windows("3", "Windows Server 2022 Datacenter", labels), workgroup)
+	t.Run("an unknown product type ignores Entra labels", func(t *testing.T) {
+		i := newIdp(t, windows("", "Windows", labels), workgroup)
 		require.NoError(t, i.populate())
 		assert.Equal(t, plugin.StateIsSet, i.Joined.State, "Active Directory was read")
 		assert.False(t, i.Joined.Data)
 		assert.Equal(t, null, i.Entra.State)
+	})
+
+	t.Run("an Entra-joined server reports its membership", func(t *testing.T) {
+		i := newIdp(t, windows("3", "Windows Server 2028 Datacenter Azure Edition", labels), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.True(t, i.Joined.Data)
+		require.NotNil(t, i.Entra.Data)
+		assert.Equal(t, labels[detwin.LabelEntraDeviceID], i.Entra.Data.DeviceId.Data)
+	})
+
+	t.Run("a server with no identity reports a measured false", func(t *testing.T) {
+		i := newIdp(t, windows("3", "Windows Server 2028 Datacenter Azure Edition", nil), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.False(t, i.Joined.Data)
+		assert.Equal(t, null, i.Entra.State)
+	})
+
+	t.Run("a domain controller with no identity reports a measured false", func(t *testing.T) {
+		i := newIdp(t, windows("2", "Windows Server 2028 Datacenter", nil), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.False(t, i.Joined.Data)
+		assert.Equal(t, null, i.Entra.State)
+	})
+
+	t.Run("a domain controller with Entra labels reports them", func(t *testing.T) {
+		i := newIdp(t, windows("2", "Windows Server 2028 Datacenter", labels), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.True(t, i.Joined.Data)
+		require.NotNil(t, i.Entra.Data)
+		assert.Equal(t, labels[detwin.LabelEntraDeviceID], i.Entra.Data.DeviceId.Data)
 	})
 
 	t.Run("FreeBSD is null, not false", func(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 )
 
 const twoClusterKubeconfig = `apiVersion: v1
@@ -80,4 +81,37 @@ func TestBuildConfigFromFlagsUnknownContext(t *testing.T) {
 	_, _, err := buildConfigFromFlags("", path, "does-not-exist")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does-not-exist")
+}
+
+func TestAPIServerEndpoint(t *testing.T) {
+	cases := []struct {
+		name       string
+		host       string
+		serverName string
+		want       shared.APIServerEndpoint
+		ok         bool
+	}{
+		// Measured: the server URL kind v1.37.0 wrote to its kubeconfig, 2026-12-09.
+		{"kind", "https://127.0.0.1:57916", "", shared.APIServerEndpoint{Host: "127.0.0.1", Port: 57916}, true},
+		// Synthetic: the in-cluster host client-go builds from
+		// KUBERNETES_SERVICE_HOST, without a scheme.
+		{"bare host", "10.96.0.1:443", "", shared.APIServerEndpoint{Host: "10.96.0.1", Port: 443}, true},
+		// Synthetic: a hostname is sent as the server name; https defaults to 443.
+		{"hostname", "https://api.example.com", "", shared.APIServerEndpoint{Host: "api.example.com", Port: 443, ServerName: "api.example.com"}, true},
+		// Synthetic: tls-server-name in the kubeconfig overrides the host.
+		{"tls server name", "https://10.0.0.1:6443", "kubernetes", shared.APIServerEndpoint{Host: "10.0.0.1", Port: 6443, ServerName: "kubernetes"}, true},
+		// Synthetic: a path prefix, as a proxy URL carries, is dropped.
+		{"path", "https://[2001:db8::1]:8443/k8s/clusters/c-1", "", shared.APIServerEndpoint{Host: "2001:db8::1", Port: 8443}, true},
+		// Synthetic: no TLS endpoint.
+		{"http", "http://localhost:8080", "", shared.APIServerEndpoint{}, false},
+		{"bad port", "https://host:99999", "", shared.APIServerEndpoint{}, false},
+		{"empty", "", "", shared.APIServerEndpoint{}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := apiServerEndpoint(tc.host, tc.serverName)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }

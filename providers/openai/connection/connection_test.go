@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"context"
 	"io"
 	"maps"
 	"net/http"
@@ -220,4 +221,74 @@ func TestConnectionIdentityIsUnchangedByTheAdminToken(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, projectOnly.PlatformId(), withAdmin.PlatformId())
+}
+
+func TestAccessTokenIdentityIsStable(t *testing.T) {
+	// A workload identity access token is replaced every hour. The asset it
+	// scans must keep one platform id across those tokens, so the id comes
+	// from the project or organization, never from the token.
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+
+	first, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-one", ProjectOption: "proj_abc",
+	}})
+	require.NoError(t, err)
+	second, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-two", ProjectOption: "proj_abc",
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, first.PlatformId(), second.PlatformId())
+	assert.Equal(t, PlatformIdPrefix+"/project/proj_abc", first.PlatformId())
+}
+
+func TestAccessTokenWithoutTargetIsRefused(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+	// The organization probe fails, so nothing but the token is left to
+	// identify the account.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+
+	_, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-one", BaseURLOption: srv.URL,
+	}})
+	assert.ErrorContains(t, err, "--organization or --project")
+
+	// An API key keeps its old identity: a hash of the key.
+	conn, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "sk-proj-one", BaseURLOption: srv.URL,
+	}})
+	require.NoError(t, err)
+	assert.Contains(t, conn.PlatformId(), "/key/")
+}
+
+// Synthetic: the SDK refuses authenticated requests over plain HTTP, so a
+// --base-url pointing at a local proxy or development server only works if
+// the connection opts in to loopback HTTP.
+func TestHTTPBaseURLReachesALoopbackServer(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"gpt-test","object":"model","created":0,"owned_by":"test"}`)
+	}))
+	defer srv.Close()
+
+	conn, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "sk-proj-one", BaseURLOption: srv.URL + "/v1/",
+	}})
+	require.NoError(t, err)
+
+	model, err := conn.Client().Models.Get(context.Background(), "gpt-test")
+	require.NoError(t, err)
+	assert.Equal(t, "gpt-test", model.ID)
 }

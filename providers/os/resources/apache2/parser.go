@@ -32,9 +32,33 @@ type VirtualHost struct {
 	SSLCertificateFile      string         // SSLCertificateFile path
 	SSLCertificateKeyFile   string         // SSLCertificateKeyFile path
 	SSLCertificateChainFile string         // SSLCertificateChainFile path (deprecated)
+	SSLOpenSSLConfCmds      []SSLConfCmd   // SSLOpenSSLConfCmd directives, in order
 	Redirects               []Redirect     // Redirect / RedirectMatch directives
 	Params                  map[string]any // all directives in this block
 	File                    string         // configuration file the block is written in
+}
+
+// SSLConfCmd is an `SSLOpenSSLConfCmd name value` directive, an OpenSSL
+// configuration command mod_ssl hands to SSL_CONF_cmd.
+type SSLConfCmd struct {
+	Name  string
+	Value string
+}
+
+// parseSSLConfCmd splits the argument of an SSLOpenSSLConfCmd directive into
+// the command name and value, either of which may be quoted.
+func parseSSLConfCmd(arg string) (SSLConfCmd, bool) {
+	arg = strings.TrimSpace(arg)
+	i := strings.IndexAny(arg, " \t")
+	if i < 0 {
+		return SSLConfCmd{}, false
+	}
+	name := strings.Trim(arg[:i], `"`)
+	value := strings.Trim(strings.TrimSpace(arg[i+1:]), `"`)
+	if name == "" || value == "" {
+		return SSLConfCmd{}, false
+	}
+	return SSLConfCmd{Name: name, Value: value}, true
 }
 
 // Redirect represents a Redirect or RedirectMatch directive inside a VirtualHost.
@@ -74,6 +98,9 @@ type Config struct {
 	Locations []Location          // <Location> / <LocationMatch> blocks at top-level scope
 	Headers   map[string][]string // headers added via `Header always set` at any scope
 	Includes  []string            // Include/IncludeOptional paths (unexpanded)
+	// SSLOpenSSLConfCmds are the server-level SSLOpenSSLConfCmd directives,
+	// in order. Every virtual host applies them before its own.
+	SSLOpenSSLConfCmds []SSLConfCmd
 }
 
 type (
@@ -526,6 +553,11 @@ func (st *parseState) parseLines(cfg *Config, lines []string, depth int) {
 				delete(st.vars, name)
 				delete(st.defines, name)
 			}
+		case "sslopensslconfcmd":
+			if c, ok := parseSSLConfCmd(value); ok {
+				cfg.SSLOpenSSLConfCmds = append(cfg.SSLOpenSSLConfCmds, c)
+			}
+			setParam(cfg.Params, key, value)
 		default:
 			setParam(cfg.Params, key, value)
 		}
@@ -698,6 +730,10 @@ func parseVirtualHost(address string, lines []string, vars map[string]string, co
 			vh.SSLCertificateKeyFile = value
 		case "sslcertificatechainfile":
 			vh.SSLCertificateChainFile = value
+		case "sslopensslconfcmd":
+			if c, ok := parseSSLConfCmd(value); ok {
+				vh.SSLOpenSSLConfCmds = append(vh.SSLOpenSSLConfCmds, c)
+			}
 		case "redirect", "redirectmatch":
 			if r, ok := parseRedirect(key, value); ok {
 				vh.Redirects = append(vh.Redirects, r)
@@ -1071,20 +1107,21 @@ func ParamValue(m map[string]any, key string) (string, bool) {
 // isMultiParam lists directives that can appear multiple times and should
 // be concatenated rather than overwritten.
 var isMultiParam = map[string]bool{
-	"listen":          true,
-	"header":          true,
-	"loadmodule":      true,
-	"alias":           true,
-	"redirect":        true,
-	"rewriterule":     true,
-	"rewritecond":     true,
-	"setenvif":        true,
-	"customlog":       true,
-	"logformat":       true,
-	"serveralias":     true,
-	"allowmethods":    true,
-	"require":         true,
-	"addtype":         true,
-	"addhandler":      true,
-	"addoutputfilter": true,
+	"listen":            true,
+	"header":            true,
+	"loadmodule":        true,
+	"alias":             true,
+	"redirect":          true,
+	"rewriterule":       true,
+	"rewritecond":       true,
+	"setenvif":          true,
+	"customlog":         true,
+	"logformat":         true,
+	"serveralias":       true,
+	"allowmethods":      true,
+	"require":           true,
+	"addtype":           true,
+	"addhandler":        true,
+	"addoutputfilter":   true,
+	"sslopensslconfcmd": true,
 }

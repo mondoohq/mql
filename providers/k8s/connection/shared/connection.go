@@ -4,6 +4,7 @@
 package shared
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -63,6 +64,48 @@ type Connection interface {
 	Namespaces() ([]v1.Namespace, error)
 
 	InventoryConfig() *inventory.Config
+}
+
+// AllNamespacesLister is implemented by connections that can list objects
+// beyond their namespace scope. A connection is scoped by --namespaces and
+// --namespaces-exclude, and an asset discovered in a namespace (a namespace,
+// workload or Gateway asset) is scoped to that namespace. Relationships that
+// cross namespaces, such as the routes and backends of a Gateway, read
+// through this interface so that they give the same answer on every asset.
+type AllNamespacesLister interface {
+	// NamespaceScoped reports whether Resources leaves out some namespaces.
+	NamespaceScoped() bool
+	// AllNamespacesResources returns the objects of the kind in every
+	// namespace, ignoring the namespace scope.
+	AllNamespacesResources(kind string) (*ResourceResult, error)
+}
+
+// APIServerEndpoint is the TLS endpoint of the API server a connection talks
+// to.
+type APIServerEndpoint struct {
+	Host string
+	Port int64
+	// ServerName is the name the client sends in TLS SNI and verifies the
+	// certificate against. Empty when Host is an IP address and the
+	// configuration names no server.
+	ServerName string
+}
+
+// APIServerConnection is implemented by connections that talk to a live API
+// server. Manifest and admission review connections have none.
+type APIServerConnection interface {
+	// APIServerEndpoint returns the API server's TLS endpoint, and false when
+	// the API server is not reached over https.
+	APIServerEndpoint() (APIServerEndpoint, bool)
+}
+
+// RawGetter is implemented by connections that talk to a live API server.
+// Manifest and admission review connections have none.
+type RawGetter interface {
+	// GetRaw reads a path of the API server that is not an API resource, such
+	// as /openid/v1/jwks, with the connection's credentials. Errors are the
+	// API server's status errors.
+	GetRaw(ctx context.Context, path string) ([]byte, error)
 }
 
 type ClusterInfo struct {

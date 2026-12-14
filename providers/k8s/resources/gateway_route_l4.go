@@ -45,19 +45,20 @@ var (
 )
 
 func (k *mqlK8s) tlsRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, tlsRouteResourceKinds, "k8s.tlsroute")
+	return gatewayRouteResources(k, tlsRouteResourceKinds, "k8s.tlsroute")
 }
 
 func (k *mqlK8s) tcpRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, tcpRouteResourceKinds, "k8s.tcproute")
+	return gatewayRouteResources(k, tcpRouteResourceKinds, "k8s.tcproute")
 }
 
 func (k *mqlK8s) udpRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, udpRouteResourceKinds, "k8s.udproute")
+	return gatewayRouteResources(k, udpRouteResourceKinds, "k8s.udproute")
 }
 
-func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName string) ([]any, error) {
-	objects, err := optionalK8sResources(rt, kinds...)
+func gatewayRouteResources(k *mqlK8s, kinds []string, resourceName string) ([]any, error) {
+	rt := k.MqlRuntime
+	objects, err := optionalListedK8sResources(rt, k.listKind, kinds...)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +105,7 @@ func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName stri
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"parentRefs":      llx.ArrayData(parentRefs, types.Dict),
 			"hostnames":       llx.ArrayData(hostnames, types.String),
 			"rules":           llx.ArrayData(rules, types.Dict),

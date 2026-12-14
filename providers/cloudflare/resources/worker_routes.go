@@ -103,6 +103,8 @@ func (c *mqlCloudflareZoneWorkerRoute) worker() (*mqlCloudflareWorkersWorker, er
 
 type mqlCloudflareWorkersWorkerInternal struct {
 	accountID string
+	// cacheTag is the script's immutable tag from the workers list.
+	cacheTag string
 
 	settingsLock    sync.Mutex
 	settingsFetched bool
@@ -307,4 +309,87 @@ func (c *mqlCloudflareWorkersWorker) observabilityEnabled() (bool, error) {
 		return false, nil
 	}
 	return settings.Observability.Enabled, nil
+}
+
+// observabilityAgentsEnabled reports whether Agents observability is on for the
+// Worker, null when the settings cannot be read or carry no Agents settings.
+func (c *mqlCloudflareWorkersWorker) observabilityAgentsEnabled() (bool, error) {
+	agents, ok, err := c.observabilityAgents()
+	if err != nil {
+		return false, err
+	}
+	if !ok || agents.JSON.Enabled.IsNull() {
+		c.ObservabilityAgentsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return agents.Enabled, nil
+}
+
+// observabilityAgentsPersist reports whether Agents observability data is
+// retained, null when the settings cannot be read or do not report it.
+func (c *mqlCloudflareWorkersWorker) observabilityAgentsPersist() (bool, error) {
+	agents, ok, err := c.observabilityAgents()
+	if err != nil {
+		return false, err
+	}
+	if !ok || agents.JSON.Persist.IsNull() {
+		c.ObservabilityAgentsPersist.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return agents.Persist, nil
+}
+
+// observabilityAgentsSamplingRate reports the Agents sampling rate, null when
+// the settings cannot be read or set none of their own.
+func (c *mqlCloudflareWorkersWorker) observabilityAgentsSamplingRate() (float64, error) {
+	agents, ok, err := c.observabilityAgents()
+	if err != nil {
+		return 0, err
+	}
+	if !ok || agents.JSON.HeadSamplingRate.IsNull() {
+		c.ObservabilityAgentsSamplingRate.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return agents.HeadSamplingRate, nil
+}
+
+// observabilityAgents returns the Agents observability settings. ok is false
+// when the settings cannot be read or carry no Agents settings.
+func (c *mqlCloudflareWorkersWorker) observabilityAgents() (workers.ScriptScriptAndVersionSettingGetResponseObservabilityAgents, bool, error) {
+	ok, settings, err := c.fetchSettings()
+	if err != nil || !ok {
+		return workers.ScriptScriptAndVersionSettingGetResponseObservabilityAgents{}, false, err
+	}
+	if settings.Observability.JSON.Agents.IsNull() {
+		return workers.ScriptScriptAndVersionSettingGetResponseObservabilityAgents{}, false, nil
+	}
+	return settings.Observability.Agents, true, nil
+}
+
+// subrequestLimit reports how many subrequests the Worker may make per
+// request, null when the settings cannot be read or set no limit.
+func (c *mqlCloudflareWorkersWorker) subrequestLimit() (int64, error) {
+	ok, settings, err := c.fetchSettings()
+	if err != nil {
+		return 0, err
+	}
+	if !ok || settings.JSON.Limits.IsNull() || settings.Limits.JSON.Subrequests.IsNull() {
+		c.SubrequestLimit.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return settings.Limits.Subrequests, nil
+}
+
+// cpuLimitMs reports the CPU time the Worker may use per request, null when the
+// settings cannot be read or set no limit.
+func (c *mqlCloudflareWorkersWorker) cpuLimitMs() (int64, error) {
+	ok, settings, err := c.fetchSettings()
+	if err != nil {
+		return 0, err
+	}
+	if !ok || settings.JSON.Limits.IsNull() || settings.Limits.JSON.CPUMs.IsNull() {
+		c.CpuLimitMs.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return settings.Limits.CPUMs, nil
 }

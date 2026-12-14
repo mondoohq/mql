@@ -19,15 +19,17 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
+	aiplatformrest "google.golang.org/api/aiplatform/v1"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
+	locationpb "google.golang.org/genproto/googleapis/cloud/location"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// vertexaiRegions lists the known Vertex AI regions to iterate when listing resources.
-// TODO: Replace with a dynamic location listing API call when available to avoid
-// missing resources in newly added GCP regions. Last updated: 2026-03.
+// vertexaiRegions is the fallback list of Vertex AI regions, used only when the
+// project's ListLocations call fails. The live list comes from
+// vertexaiService.candidateRegions. Last updated: 2026-03.
 // See: https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/general/locations
 var vertexaiRegions = []string{
 	"us-central1",
@@ -68,8 +70,25 @@ var vertexaiRegions = []string{
 // vertexaiMaxConcurrency is the maximum number of regions to query concurrently.
 const vertexaiMaxConcurrency = 10
 
-func vertexaiEndpoint(region string) string {
-	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region)
+// vertexaiEndpoint is the regional gRPC endpoint of Vertex AI. The region
+// often comes from a resource name returned by the API, so anything that is
+// not a region is refused rather than placed in the host name: a crafted name
+// must never send the scanner's credentials to another host.
+func vertexaiEndpoint(region string) (string, error) {
+	if !gcpRegionPattern.MatchString(region) {
+		return "", fmt.Errorf("invalid Vertex AI region %q", region)
+	}
+	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region), nil
+}
+
+// vertexaiRESTEndpoint is the regional base URL of the Vertex AI REST API.
+// The region comes from a resource name, so anything that is not a region is
+// refused rather than placed in the host name.
+func vertexaiRESTEndpoint(region string) (string, error) {
+	if !gcpRegionPattern.MatchString(region) {
+		return "", fmt.Errorf("invalid Vertex AI region %q", region)
+	}
+	return fmt.Sprintf("https://%s-aiplatform.googleapis.com/", region), nil
 }
 
 type mqlGcpProjectVertexaiServiceInternal struct {
@@ -82,19 +101,106 @@ type mqlGcpProjectVertexaiServiceInternal struct {
 	// every other one — silently truncating models, endpoints and jobs.
 	skippedRegions map[string]map[string]bool
 	lock           sync.Mutex
+
+	// regions is the project's Vertex AI location list, read once per
+	// service resource by candidateRegions.
+	regionsOnce sync.Once
+	regions     []string
+}
+
+// candidateRegions returns the Vertex AI regions to fan out over. It asks the
+// API once (ListLocations on the project) so regions added after the static
+// list was written are scanned too, and falls back to vertexaiRegions when
+// the call fails or returns nothing usable.
+func (g *mqlGcpProjectVertexaiService) candidateRegions() []string {
+	g.regionsOnce.Do(func() {
+		g.regions = vertexaiRegions
+		if g.MqlRuntime == nil || g.ProjectId.Error != nil || g.ProjectId.Data == "" {
+			return
+		}
+		conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+		if !ok {
+			return
+		}
+		regions, err := listVertexaiLocations(context.Background(), conn, g.ProjectId.Data)
+		if err != nil {
+			log.Debug().Err(err).Msg("vertexai: could not list locations, using the built-in region list")
+			return
+		}
+		if len(regions) > 0 {
+			g.regions = regions
+		}
+	})
+	return g.regions
+}
+
+// listVertexaiLocations lists the project's Vertex AI locations through the
+// location mixin on a regional endpoint, which answers for every region.
+// us-central1 is used because it is Vertex AI's default region, where every
+// service is offered; if the call fails, the static list is used instead.
+func listVertexaiLocations(ctx context.Context, conn *connection.GcpConnection, projectId string) ([]string, error) {
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	endpoint, err := vertexaiEndpoint("us-central1")
+	if err != nil {
+		return nil, err
+	}
+	client, err := aiplatform.NewEndpointClient(ctx,
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	it := client.ListLocations(ctx, &locationpb.ListLocationsRequest{
+		Name: fmt.Sprintf("projects/%s", projectId),
+	})
+	var ids []string
+	for {
+		l, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, l.GetLocationId())
+	}
+	return vertexaiRegionalLocations(ids), nil
+}
+
+// vertexaiRegionalLocations keeps the location IDs that have a regional
+// endpoint (<region>-aiplatform.googleapis.com), dropping "global" and
+// multi-regions such as "us" or "eu", and removes duplicates.
+func vertexaiRegionalLocations(ids []string) []string {
+	seen := make(map[string]bool, len(ids))
+	res := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !strings.Contains(id, "-") || seen[id] {
+			continue
+		}
+		seen[id] = true
+		res = append(res, id)
+	}
+	return res
 }
 
 // getRegions returns the list of candidate regions for one resource kind,
 // excluding any that kind has previously marked as skipped.
 func (g *mqlGcpProjectVertexaiService) getRegions(kind string) []string {
+	all := g.candidateRegions()
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	skipped := g.skippedRegions[kind]
 	if len(skipped) == 0 {
-		return vertexaiRegions
+		return all
 	}
-	regions := make([]string, 0, len(vertexaiRegions))
-	for _, r := range vertexaiRegions {
+	regions := make([]string, 0, len(all))
+	for _, r := range all {
 		if !skipped[r] {
 			regions = append(regions, r)
 		}
@@ -253,9 +359,13 @@ func (g *mqlGcpProjectVertexaiService) models() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("models", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewModelClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -375,9 +485,13 @@ func (g *mqlGcpProjectVertexaiService) endpoints() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("endpoints", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewEndpointClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -490,6 +604,7 @@ func newMqlVertexaiEndpoint(runtime *plugin.Runtime, projectId string, ep *aipla
 
 	mqlEndpoint, err := CreateResource(runtime, "gcp.project.vertexaiService.endpoint", map[string]*llx.RawData{
 		"name":                                 llx.StringData(ep.Name),
+		"location":                             llx.StringData(locationFromResourceName(ep.Name)),
 		"displayName":                          llx.StringData(ep.DisplayName),
 		"description":                          llx.StringData(ep.Description),
 		"deployments":                          llx.ArrayData(deployments, types.Resource("gcp.project.vertexaiService.endpoint.deployment")),
@@ -541,9 +656,13 @@ func resolveVertexaiEndpointRef(runtime *plugin.Runtime, field *plugin.TValue[*m
 	}
 
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -626,9 +745,13 @@ func resolveVertexaiModelRef(runtime *plugin.Runtime, field *plugin.TValue[*mqlG
 	}
 
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewModelClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -691,9 +814,13 @@ func (g *mqlGcpProjectVertexaiService) pipelineJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("pipelineJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPipelineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -762,6 +889,7 @@ func newMqlVertexaiPipelineJob(runtime *plugin.Runtime, job *aiplatformpb.Pipeli
 
 	mqlJob, err := CreateResource(runtime, "gcp.project.vertexaiService.pipelineJob", map[string]*llx.RawData{
 		"name":             llx.StringData(job.Name),
+		"location":         llx.StringData(locationFromResourceName(job.Name)),
 		"displayName":      llx.StringData(job.DisplayName),
 		"state":            llx.StringData(job.State.String()),
 		"pipelineSpec":     llx.DictData(pipelineSpec),
@@ -857,9 +985,13 @@ func (g *mqlGcpProjectVertexaiService) datasets() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("datasets", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewDatasetClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -944,9 +1076,13 @@ func (g *mqlGcpProjectVertexaiService) featureOnlineStores() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("featureOnlineStores", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewFeatureOnlineStoreAdminClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1008,6 +1144,7 @@ func (g *mqlGcpProjectVertexaiService) featureOnlineStores() ([]any, error) {
 				return nil, false, err
 			}
 			mqlStore.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).cacheKmsKeyName = store.GetEncryptionSpec().GetKmsKeyName()
+			mqlStore.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).cacheProjectId = projectId
 			items = append(items, mqlStore)
 		}
 		return items, false, nil
@@ -1047,9 +1184,13 @@ func (g *mqlGcpProjectVertexaiService) tensorboards() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("tensorboards", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewTensorboardClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1206,9 +1347,13 @@ func initGcpProjectVertexaiServiceCustomJob(runtime *plugin.Runtime, args map[st
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewJobClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1280,9 +1425,13 @@ func initGcpProjectVertexaiServiceEndpoint(runtime *plugin.Runtime, args map[str
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1353,9 +1502,13 @@ func initGcpProjectVertexaiServicePipelineJob(runtime *plugin.Runtime, args map[
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewPipelineClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1426,9 +1579,13 @@ func initGcpProjectVertexaiServiceNotebookRuntimeTemplate(runtime *plugin.Runtim
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewNotebookClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1445,6 +1602,137 @@ func initGcpProjectVertexaiServiceNotebookRuntimeTemplate(runtime *plugin.Runtim
 		return nil, nil, err
 	}
 	return args, res, nil
+}
+
+// vertexaiInitClientOptions checks that Vertex AI is enabled on the project a
+// resource name belongs to and returns the client options for the name's
+// region. The enablement answer is memoized per project.
+func vertexaiInitClientOptions(runtime *plugin.Runtime, name string) ([]option.ClientOption, error) {
+	region := vertexaiRegionFromName(name)
+	if region == "" {
+		return nil, errors.New("could not determine the Vertex AI region from name " + name)
+	}
+	conn, ok := runtime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	projectId := parseProjectFromPath(name)
+	if enabled, err := serviceEnabledForInit(runtime, projectId, service_aiplatform); err != nil {
+		return nil, err
+	} else if !enabled {
+		return nil, errors.New("Vertex AI API is not enabled on project " + projectId)
+	}
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, err
+	}
+	return []option.ClientOption{
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	}, nil
+}
+
+// initGcpProjectVertexaiServiceNotebookRuntime resolves a single Vertex AI
+// notebook runtime, which is how a discovered gcp-vertexai-notebookruntime
+// asset is scanned.
+func initGcpProjectVertexaiServiceNotebookRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, err := resourceNameForInit(runtime, args, "gcp.project.vertexaiService.notebookRuntime", "notebookRuntimes")
+	if err != nil {
+		return nil, nil, err
+	}
+	opts, err := vertexaiInitClientOptions(runtime, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	client, err := aiplatform.NewNotebookClient(ctx, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer client.Close()
+
+	rt, err := client.GetNotebookRuntime(ctx, &aiplatformpb.GetNotebookRuntimeRequest{Name: name})
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := newMqlVertexaiNotebookRuntime(runtime, vertexaiProjectFromName(name), rt)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
+// initGcpProjectVertexaiServiceIndexEndpoint resolves a single Vertex AI index
+// endpoint, which is how a discovered gcp-vertexai-indexendpoint asset is
+// scanned.
+func initGcpProjectVertexaiServiceIndexEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, err := resourceNameForInit(runtime, args, "gcp.project.vertexaiService.indexEndpoint", "indexEndpoints")
+	if err != nil {
+		return nil, nil, err
+	}
+	opts, err := vertexaiInitClientOptions(runtime, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	client, err := aiplatform.NewIndexEndpointClient(ctx, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer client.Close()
+
+	ep, err := client.GetIndexEndpoint(ctx, &aiplatformpb.GetIndexEndpointRequest{Name: name})
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := newMqlVertexaiIndexEndpoint(runtime, ep)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
+// initGcpProjectVertexaiServiceReasoningEngine resolves a single Vertex AI
+// reasoning engine (Agent Engine), which is how a discovered
+// gcp-vertexai-reasoningengine asset is scanned.
+func initGcpProjectVertexaiServiceReasoningEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, err := resourceNameForInit(runtime, args, "gcp.project.vertexaiService.reasoningEngine", "reasoningEngines")
+	if err != nil {
+		return nil, nil, err
+	}
+	opts, err := vertexaiInitClientOptions(runtime, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	client, err := aiplatform.NewReasoningEngineClient(ctx, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer client.Close()
+
+	engine, err := client.GetReasoningEngine(ctx, &aiplatformpb.GetReasoningEngineRequest{Name: name})
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := newMqlVertexaiReasoningEngine(runtime, vertexaiProjectFromName(name), engine)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 // customJobSpecFields extracts the security-relevant scalar fields from a
@@ -1472,6 +1760,7 @@ func mqlVertexAICustomJobFromProto(runtime *plugin.Runtime, job *aiplatformpb.Cu
 
 	res, err := CreateResource(runtime, "gcp.project.vertexaiService.customJob", map[string]*llx.RawData{
 		"name":            llx.StringData(job.Name),
+		"location":        llx.StringData(locationFromResourceName(job.Name)),
 		"displayName":     llx.StringData(job.DisplayName),
 		"state":           llx.StringData(job.State.String()),
 		"jobSpec":         llx.DictData(jobSpec),
@@ -1515,9 +1804,13 @@ func (g *mqlGcpProjectVertexaiService) customJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("customJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1583,9 +1876,13 @@ func (g *mqlGcpProjectVertexaiService) indexes() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("indexes", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewIndexClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1687,9 +1984,13 @@ func (g *mqlGcpProjectVertexaiService) indexEndpoints() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("indexEndpoints", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewIndexEndpointClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1716,52 +2017,64 @@ func (g *mqlGcpProjectVertexaiService) indexEndpoints() ([]any, error) {
 				return nil, false, err
 			}
 
-			encryptionSpec, err := protoToDict(ep.EncryptionSpec)
+			mqlEP, err := newMqlVertexaiIndexEndpoint(g.MqlRuntime, ep)
 			if err != nil {
 				return nil, false, err
 			}
-
-			pscProjectAllowlist := []any{}
-			for _, p := range ep.GetPrivateServiceConnectConfig().GetProjectAllowlist() {
-				pscProjectAllowlist = append(pscProjectAllowlist, p)
-			}
-			pscEnabled := vertexaiPscEnabled(ep.EnablePrivateServiceConnect, ep.PrivateServiceConnectConfig) //nolint:staticcheck // still set on index endpoints created before the config message
-
-			deployedIndexes := make([]any, 0, len(ep.DeployedIndexes))
-			for _, di := range ep.DeployedIndexes {
-				d, err := protoToDict(di)
-				if err != nil {
-					return nil, false, err
-				}
-				deployedIndexes = append(deployedIndexes, d)
-			}
-
-			mqlEP, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.indexEndpoint", map[string]*llx.RawData{
-				"name":                        llx.StringData(ep.Name),
-				"displayName":                 llx.StringData(ep.DisplayName),
-				"description":                 llx.StringData(ep.Description),
-				"deployedIndexes":             llx.ArrayData(deployedIndexes, types.Dict),
-				"publicEndpointEnabled":       llx.BoolData(ep.PublicEndpointEnabled),
-				"publicEndpointDomainName":    llx.StringData(ep.PublicEndpointDomainName),
-				"enablePrivateServiceConnect": llx.BoolData(pscEnabled),
-				"pscProjectAllowlist":         llx.ArrayData(pscProjectAllowlist, types.String),
-				"satisfiesPzs":                llx.BoolData(ep.SatisfiesPzs),
-				"satisfiesPzi":                llx.BoolData(ep.SatisfiesPzi),
-				"labels":                      llx.MapData(convert.MapToInterfaceMap(ep.Labels), types.String),
-				"encryptionSpec":              llx.DictData(encryptionSpec),
-				"created":                     llx.TimeDataPtr(timestampAsTimePtr(ep.CreateTime)),
-				"updated":                     llx.TimeDataPtr(timestampAsTimePtr(ep.UpdateTime)),
-			})
-			if err != nil {
-				return nil, false, err
-			}
-			mqlRef := mqlEP.(*mqlGcpProjectVertexaiServiceIndexEndpoint)
-			mqlRef.cacheNetwork = ep.Network
-			mqlEP.(*mqlGcpProjectVertexaiServiceIndexEndpoint).cacheKmsKeyName = ep.GetEncryptionSpec().GetKmsKeyName()
 			items = append(items, mqlEP)
 		}
 		return items, false, nil
 	})
+}
+
+// newMqlVertexaiIndexEndpoint maps a Vertex AI index endpoint into an MQL
+// resource. Shared by the indexEndpoints lister and the init that resolves a
+// discovered index endpoint asset.
+func newMqlVertexaiIndexEndpoint(runtime *plugin.Runtime, ep *aiplatformpb.IndexEndpoint) (*mqlGcpProjectVertexaiServiceIndexEndpoint, error) {
+	encryptionSpec, err := protoToDict(ep.EncryptionSpec)
+	if err != nil {
+		return nil, err
+	}
+
+	pscProjectAllowlist := []any{}
+	for _, p := range ep.GetPrivateServiceConnectConfig().GetProjectAllowlist() {
+		pscProjectAllowlist = append(pscProjectAllowlist, p)
+	}
+	pscEnabled := vertexaiPscEnabled(ep.EnablePrivateServiceConnect, ep.PrivateServiceConnectConfig) //nolint:staticcheck // still set on index endpoints created before the config message
+
+	deployedIndexes := make([]any, 0, len(ep.DeployedIndexes))
+	for _, di := range ep.DeployedIndexes {
+		d, err := protoToDict(di)
+		if err != nil {
+			return nil, err
+		}
+		deployedIndexes = append(deployedIndexes, d)
+	}
+
+	mqlEP, err := CreateResource(runtime, "gcp.project.vertexaiService.indexEndpoint", map[string]*llx.RawData{
+		"name":                        llx.StringData(ep.Name),
+		"location":                    llx.StringData(locationFromResourceName(ep.Name)),
+		"displayName":                 llx.StringData(ep.DisplayName),
+		"description":                 llx.StringData(ep.Description),
+		"deployedIndexes":             llx.ArrayData(deployedIndexes, types.Dict),
+		"publicEndpointEnabled":       llx.BoolData(ep.PublicEndpointEnabled),
+		"publicEndpointDomainName":    llx.StringData(ep.PublicEndpointDomainName),
+		"enablePrivateServiceConnect": llx.BoolData(pscEnabled),
+		"pscProjectAllowlist":         llx.ArrayData(pscProjectAllowlist, types.String),
+		"satisfiesPzs":                llx.BoolData(ep.SatisfiesPzs),
+		"satisfiesPzi":                llx.BoolData(ep.SatisfiesPzi),
+		"labels":                      llx.MapData(convert.MapToInterfaceMap(ep.Labels), types.String),
+		"encryptionSpec":              llx.DictData(encryptionSpec),
+		"created":                     llx.TimeDataPtr(timestampAsTimePtr(ep.CreateTime)),
+		"updated":                     llx.TimeDataPtr(timestampAsTimePtr(ep.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlRef := mqlEP.(*mqlGcpProjectVertexaiServiceIndexEndpoint)
+	mqlRef.cacheNetwork = ep.Network
+	mqlRef.cacheKmsKeyName = ep.GetEncryptionSpec().GetKmsKeyName()
+	return mqlRef, nil
 }
 
 // ---------------------------------------------------------------
@@ -1793,9 +2106,13 @@ func (g *mqlGcpProjectVertexaiService) metadataStores() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("metadataStores", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewMetadataClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1875,9 +2192,13 @@ func (g *mqlGcpProjectVertexaiService) notebookRuntimes() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("notebookRuntimes", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1904,76 +2225,88 @@ func (g *mqlGcpProjectVertexaiService) notebookRuntimes() ([]any, error) {
 				return nil, false, err
 			}
 
-			machineSpec, err := protoToDict(rt.MachineSpec)
+			mqlRt, err := newMqlVertexaiNotebookRuntime(g.MqlRuntime, projectId, rt)
 			if err != nil {
 				return nil, false, err
 			}
-			networkSpec, err := protoToDict(rt.NetworkSpec)
-			if err != nil {
-				return nil, false, err
-			}
-			idleShutdownConfig, err := protoToDict(rt.IdleShutdownConfig)
-			if err != nil {
-				return nil, false, err
-			}
-			eucConfig, err := protoToDict(rt.EucConfig)
-			if err != nil {
-				return nil, false, err
-			}
-			shieldedVmConfig, err := protoToDict(rt.ShieldedVmConfig)
-			if err != nil {
-				return nil, false, err
-			}
-			softwareConfig, err := protoToDict(rt.SoftwareConfig)
-			if err != nil {
-				return nil, false, err
-			}
-			encryptionSpec, err := protoToDict(rt.EncryptionSpec)
-			if err != nil {
-				return nil, false, err
-			}
-
-			mqlRt, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.notebookRuntime", map[string]*llx.RawData{
-				"name":                 llx.StringData(rt.Name),
-				"displayName":          llx.StringData(rt.DisplayName),
-				"description":          llx.StringData(rt.Description),
-				"runtimeUser":          llx.StringData(rt.RuntimeUser),
-				"proxyUri":             llx.StringData(rt.ProxyUri),
-				"healthState":          llx.StringData(rt.HealthState.String()),
-				"runtimeState":         llx.StringData(rt.RuntimeState.String()),
-				"notebookRuntimeType":  llx.StringData(rt.NotebookRuntimeType.String()),
-				"isUpgradable":         llx.BoolData(rt.IsUpgradable),
-				"version":              llx.StringData(rt.Version),
-				"networkTags":          llx.ArrayData(convert.SliceAnyToInterface(rt.NetworkTags), types.String),
-				"machineSpec":          llx.DictData(machineSpec),
-				"networkSpec":          llx.DictData(networkSpec),
-				"enableInternetAccess": llx.BoolData(rt.GetNetworkSpec().GetEnableInternetAccess()),
-				"idleShutdownConfig":   llx.DictData(idleShutdownConfig),
-				"eucConfig":            llx.DictData(eucConfig),
-				"eucDisabled":          llx.BoolData(rt.GetEucConfig().GetEucDisabled()),
-				"bypassActasCheck":     llx.BoolData(rt.GetEucConfig().GetBypassActasCheck()),
-				"shieldedVmConfig":     llx.DictData(shieldedVmConfig),
-				"enableSecureBoot":     llx.BoolData(rt.GetShieldedVmConfig().GetEnableSecureBoot()),
-				"softwareConfig":       llx.DictData(softwareConfig),
-				"labels":               llx.MapData(convert.MapToInterfaceMap(rt.Labels), types.String),
-				"encryptionSpec":       llx.DictData(encryptionSpec),
-				"createdAt":            llx.TimeDataPtr(timestampAsTimePtr(rt.CreateTime)),
-				"updatedAt":            llx.TimeDataPtr(timestampAsTimePtr(rt.UpdateTime)),
-				"expirationTime":       llx.TimeDataPtr(timestampAsTimePtr(rt.ExpirationTime)),
-			})
-			if err != nil {
-				return nil, false, err
-			}
-			mqlRtTyped := mqlRt.(*mqlGcpProjectVertexaiServiceNotebookRuntime)
-			mqlRtTyped.cacheKmsKeyName = rt.GetEncryptionSpec().GetKmsKeyName()
-			mqlRtTyped.cacheServiceAccountEmail = rt.ServiceAccount
-			mqlRtTyped.cacheProjectId = projectId
-			mqlRtTyped.cacheNetwork = rt.GetNetworkSpec().GetNetwork()
-			mqlRtTyped.cacheSubnetwork = rt.GetNetworkSpec().GetSubnetwork()
 			items = append(items, mqlRt)
 		}
 		return items, false, nil
 	})
+}
+
+// newMqlVertexaiNotebookRuntime maps a Vertex AI notebook runtime into an MQL
+// resource. Shared by the notebookRuntimes lister and the init that resolves a
+// discovered runtime asset.
+func newMqlVertexaiNotebookRuntime(runtime *plugin.Runtime, projectId string, rt *aiplatformpb.NotebookRuntime) (*mqlGcpProjectVertexaiServiceNotebookRuntime, error) {
+	machineSpec, err := protoToDict(rt.MachineSpec)
+	if err != nil {
+		return nil, err
+	}
+	networkSpec, err := protoToDict(rt.NetworkSpec)
+	if err != nil {
+		return nil, err
+	}
+	idleShutdownConfig, err := protoToDict(rt.IdleShutdownConfig)
+	if err != nil {
+		return nil, err
+	}
+	eucConfig, err := protoToDict(rt.EucConfig)
+	if err != nil {
+		return nil, err
+	}
+	shieldedVmConfig, err := protoToDict(rt.ShieldedVmConfig)
+	if err != nil {
+		return nil, err
+	}
+	softwareConfig, err := protoToDict(rt.SoftwareConfig)
+	if err != nil {
+		return nil, err
+	}
+	encryptionSpec, err := protoToDict(rt.EncryptionSpec)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := CreateResource(runtime, "gcp.project.vertexaiService.notebookRuntime", map[string]*llx.RawData{
+		"name":                 llx.StringData(rt.Name),
+		"location":             llx.StringData(locationFromResourceName(rt.Name)),
+		"displayName":          llx.StringData(rt.DisplayName),
+		"description":          llx.StringData(rt.Description),
+		"runtimeUser":          llx.StringData(rt.RuntimeUser),
+		"proxyUri":             llx.StringData(rt.ProxyUri),
+		"healthState":          llx.StringData(rt.HealthState.String()),
+		"runtimeState":         llx.StringData(rt.RuntimeState.String()),
+		"notebookRuntimeType":  llx.StringData(rt.NotebookRuntimeType.String()),
+		"isUpgradable":         llx.BoolData(rt.IsUpgradable),
+		"version":              llx.StringData(rt.Version),
+		"networkTags":          llx.ArrayData(convert.SliceAnyToInterface(rt.NetworkTags), types.String),
+		"machineSpec":          llx.DictData(machineSpec),
+		"networkSpec":          llx.DictData(networkSpec),
+		"enableInternetAccess": llx.BoolData(rt.GetNetworkSpec().GetEnableInternetAccess()),
+		"idleShutdownConfig":   llx.DictData(idleShutdownConfig),
+		"eucConfig":            llx.DictData(eucConfig),
+		"eucDisabled":          llx.BoolData(rt.GetEucConfig().GetEucDisabled()),
+		"bypassActasCheck":     llx.BoolData(rt.GetEucConfig().GetBypassActasCheck()),
+		"shieldedVmConfig":     llx.DictData(shieldedVmConfig),
+		"enableSecureBoot":     llx.BoolData(rt.GetShieldedVmConfig().GetEnableSecureBoot()),
+		"softwareConfig":       llx.DictData(softwareConfig),
+		"labels":               llx.MapData(convert.MapToInterfaceMap(rt.Labels), types.String),
+		"encryptionSpec":       llx.DictData(encryptionSpec),
+		"createdAt":            llx.TimeDataPtr(timestampAsTimePtr(rt.CreateTime)),
+		"updatedAt":            llx.TimeDataPtr(timestampAsTimePtr(rt.UpdateTime)),
+		"expirationTime":       llx.TimeDataPtr(timestampAsTimePtr(rt.ExpirationTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlRtTyped := res.(*mqlGcpProjectVertexaiServiceNotebookRuntime)
+	mqlRtTyped.cacheKmsKeyName = rt.GetEncryptionSpec().GetKmsKeyName()
+	mqlRtTyped.cacheServiceAccountEmail = rt.ServiceAccount
+	mqlRtTyped.cacheProjectId = projectId
+	mqlRtTyped.cacheNetwork = rt.GetNetworkSpec().GetNetwork()
+	mqlRtTyped.cacheSubnetwork = rt.GetNetworkSpec().GetSubnetwork()
+	return mqlRtTyped, nil
 }
 
 func (g *mqlGcpProjectVertexaiServiceNotebookRuntime) id() (string, error) {
@@ -2001,9 +2334,13 @@ func (g *mqlGcpProjectVertexaiService) notebookRuntimeTemplates() ([]any, error)
 	}
 
 	return g.listAcrossRegions("notebookRuntimeTemplates", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2076,6 +2413,7 @@ func newMqlVertexaiNotebookRuntimeTemplate(runtime *plugin.Runtime, tmpl *aiplat
 
 	mqlTmpl, err := CreateResource(runtime, "gcp.project.vertexaiService.notebookRuntimeTemplate", map[string]*llx.RawData{
 		"name":                 llx.StringData(tmpl.Name),
+		"location":             llx.StringData(locationFromResourceName(tmpl.Name)),
 		"displayName":          llx.StringData(tmpl.DisplayName),
 		"description":          llx.StringData(tmpl.Description),
 		"isDefault":            llx.BoolData(tmpl.IsDefault),
@@ -2134,9 +2472,13 @@ func (g *mqlGcpProjectVertexaiService) notebookExecutionJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("notebookExecutionJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2226,9 +2568,13 @@ func (g *mqlGcpProjectVertexaiService) reasoningEngines() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("reasoningEngines", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewReasoningEngineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2255,38 +2601,60 @@ func (g *mqlGcpProjectVertexaiService) reasoningEngines() ([]any, error) {
 				return nil, false, err
 			}
 
-			spec, err := protoToDict(engine.Spec)
+			mqlEngine, err := newMqlVertexaiReasoningEngine(g.MqlRuntime, projectId, engine)
 			if err != nil {
 				return nil, false, err
 			}
-			encryptionSpec, err := protoToDict(engine.EncryptionSpec)
-			if err != nil {
-				return nil, false, err
-			}
-
-			mqlEngine, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.reasoningEngine", map[string]*llx.RawData{
-				"name":                llx.StringData(engine.Name),
-				"displayName":         llx.StringData(engine.DisplayName),
-				"description":         llx.StringData(engine.Description),
-				"serviceAccountEmail": llx.StringData(engine.GetSpec().GetServiceAccount()),
-				"agentFramework":      llx.StringData(engine.GetSpec().GetAgentFramework()),
-				"spec":                llx.DictData(spec),
-				"encryptionSpec":      llx.DictData(encryptionSpec),
-				"labels":              llx.MapData(convert.MapToInterfaceMap(engine.Labels), types.String),
-				"etag":                llx.StringData(engine.Etag),
-				"createdAt":           llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
-				"updatedAt":           llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
-			})
-			if err != nil {
-				return nil, false, err
-			}
-			mqlEngineRes := mqlEngine.(*mqlGcpProjectVertexaiServiceReasoningEngine)
-			mqlEngineRes.cacheKmsKeyName = engine.GetEncryptionSpec().GetKmsKeyName()
-			mqlEngineRes.cacheProjectId = projectId
 			items = append(items, mqlEngine)
 		}
 		return items, false, nil
 	})
+}
+
+// newMqlVertexaiReasoningEngine maps a Vertex AI reasoning engine (Agent
+// Engine) into an MQL resource. Shared by the reasoningEngines lister and the
+// init that resolves a discovered reasoning engine asset.
+func newMqlVertexaiReasoningEngine(runtime *plugin.Runtime, projectId string, engine *aiplatformpb.ReasoningEngine) (*mqlGcpProjectVertexaiServiceReasoningEngine, error) {
+	spec, err := protoToDict(engine.Spec)
+	if err != nil {
+		return nil, err
+	}
+	encryptionSpec, err := protoToDict(engine.EncryptionSpec)
+	if err != nil {
+		return nil, err
+	}
+
+	deployment := reasoningEngineDeploymentOf(engine.Spec, projectId)
+	mqlEngine, err := CreateResource(runtime, "gcp.project.vertexaiService.reasoningEngine", map[string]*llx.RawData{
+		"name":                llx.StringData(engine.Name),
+		"location":            llx.StringData(locationFromResourceName(engine.Name)),
+		"displayName":         llx.StringData(engine.DisplayName),
+		"description":         llx.StringData(engine.Description),
+		"serviceAccountEmail": llx.StringData(engine.GetSpec().GetServiceAccount()),
+		"agentFramework":      llx.StringData(engine.GetSpec().GetAgentFramework()),
+		"envVarNames":         llx.ArrayData(convert.SliceAnyToInterface(deployment.envVarNames), types.String),
+		"networkAttachment":   llx.StringData(deployment.networkAttachment),
+		"minInstances":        llx.IntDataPtr(deployment.minInstances),
+		"maxInstances":        llx.IntDataPtr(deployment.maxInstances),
+		"sourceRepository":    llx.StringData(deployment.sourceRepository),
+		"revision":            llx.StringData(deployment.revision),
+		"containerImage":      llx.StringData(deployment.containerImage),
+		"pythonVersion":       llx.StringData(deployment.pythonVersion),
+		"spec":                llx.DictData(spec),
+		"encryptionSpec":      llx.DictData(encryptionSpec),
+		"labels":              llx.MapData(convert.MapToInterfaceMap(engine.Labels), types.String),
+		"etag":                llx.StringData(engine.Etag),
+		"createdAt":           llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
+		"updatedAt":           llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlEngineRes := mqlEngine.(*mqlGcpProjectVertexaiServiceReasoningEngine)
+	mqlEngineRes.cacheKmsKeyName = engine.GetEncryptionSpec().GetKmsKeyName()
+	mqlEngineRes.cacheProjectId = projectId
+	mqlEngineRes.cacheSecrets = deployment.secrets
+	return mqlEngineRes, nil
 }
 
 func (g *mqlGcpProjectVertexaiServiceReasoningEngine) id() (string, error) {
@@ -2313,6 +2681,79 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) serviceAccount() (*mqlGcpP
 	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
 }
 
+// reasoningEngineIdentity is the identity a reasoning engine runs as.
+type reasoningEngineIdentity struct {
+	identityType      string
+	effectiveIdentity string
+}
+
+// reasoningEngineIdentityOf reads the identity settings of a reasoning engine
+// spec. The gRPC ReasoningEngineSpec does not carry them; the REST v1 one does.
+func reasoningEngineIdentityOf(engine *aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine) reasoningEngineIdentity {
+	if engine == nil || engine.Spec == nil {
+		return reasoningEngineIdentity{}
+	}
+	return reasoningEngineIdentity{
+		identityType:      engine.Spec.IdentityType,
+		effectiveIdentity: engine.Spec.EffectiveIdentity,
+	}
+}
+
+// fetchIdentity reads the engine through the Vertex AI REST v1 API once and
+// caches the answer for identityType and effectiveIdentity.
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) fetchIdentity() (reasoningEngineIdentity, error) {
+	a.identityLock.Lock()
+	defer a.identityLock.Unlock()
+	if a.identityFetched {
+		return a.identity, a.identityErr
+	}
+	a.identity, a.identityErr = a.readIdentity()
+	a.identityFetched = true
+	return a.identity, a.identityErr
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningEngineIdentity, error) {
+	if a.Name.Error != nil {
+		return reasoningEngineIdentity{}, a.Name.Error
+	}
+	name := a.Name.Data
+	endpoint, err := vertexaiRESTEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(aiplatformrest.CloudPlatformScope)
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
+	ctx := context.Background()
+	svc, err := aiplatformrest.NewService(ctx,
+		option.WithHTTPClient(client),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
+	engine, err := svc.Projects.Locations.ReasoningEngines.Get(name).Context(ctx).Do()
+	if err != nil {
+		if rerr := classifyRefusal(err, "aiplatform.reasoningEngines.get"); rerr != nil {
+			return reasoningEngineIdentity{}, rerr
+		}
+		return reasoningEngineIdentity{}, err
+	}
+	return reasoningEngineIdentityOf(engine), nil
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) identityType() (string, error) {
+	id, err := a.fetchIdentity()
+	return id.identityType, err
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) effectiveIdentity() (string, error) {
+	id, err := a.fetchIdentity()
+	return id.effectiveIdentity, err
+}
+
 func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
 	enabled, err := g.isEnabled()
 	if err != nil {
@@ -2334,9 +2775,13 @@ func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("ragCorpora", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewVertexRagDataClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2392,6 +2837,8 @@ func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
 			}
 			mqlCorpus.(*mqlGcpProjectVertexaiServiceRagCorpus).cacheKmsKeyName = corpus.GetEncryptionSpec().GetKmsKeyName()
 			mqlCorpus.(*mqlGcpProjectVertexaiServiceRagCorpus).cacheApiKeySecret = backend.apiKeySecret
+			mqlCorpus.(*mqlGcpProjectVertexaiServiceRagCorpus).cacheVectorSearchIndex = backend.vectorSearchIndex
+			mqlCorpus.(*mqlGcpProjectVertexaiServiceRagCorpus).cacheVectorSearchIndexEndpoint = backend.vectorSearchIndexEndpoint
 			items = append(items, mqlCorpus)
 		}
 		return items, false, nil
@@ -2423,9 +2870,13 @@ func (g *mqlGcpProjectVertexaiService) featureGroups() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("featureGroups", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewFeatureRegistryClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2500,9 +2951,13 @@ func (g *mqlGcpProjectVertexaiService) persistentResources() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("persistentResources", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPersistentResourceClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2596,9 +3051,13 @@ func (g *mqlGcpProjectVertexaiService) schedules() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("schedules", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewScheduleClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2708,9 +3167,13 @@ func initGcpProjectVertexaiServiceSchedule(runtime *plugin.Runtime, args map[str
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewScheduleClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -2750,9 +3213,13 @@ func (g *mqlGcpProjectVertexaiService) deploymentResourcePools() ([]any, error) 
 	}
 
 	return g.listAcrossRegions("deploymentResourcePools", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewDeploymentResourcePoolClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2833,9 +3300,13 @@ func (g *mqlGcpProjectVertexaiService) cachedContents() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("cachedContents", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewGenAiCacheClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2916,9 +3387,13 @@ func (g *mqlGcpProjectVertexaiService) batchPredictionJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("batchPredictionJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3013,9 +3488,13 @@ func (g *mqlGcpProjectVertexaiService) tuningJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("tuningJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewGenAiTuningClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3110,9 +3589,13 @@ func (g *mqlGcpProjectVertexaiService) trainingPipelines() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("trainingPipelines", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPipelineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3201,9 +3684,13 @@ func (g *mqlGcpProjectVertexaiService) hyperparameterTuningJobs() ([]any, error)
 	}
 
 	return g.listAcrossRegions("hyperparameterTuningJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3300,9 +3787,13 @@ func (g *mqlGcpProjectVertexaiService) modelDeploymentMonitoringJobs() ([]any, e
 	}
 
 	return g.listAcrossRegions("modelDeploymentMonitoringJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3388,9 +3879,13 @@ func (a *mqlGcpProjectVertexaiServiceModel) iamPolicy() ([]any, error) {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewModelClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3405,11 +3900,7 @@ func (a *mqlGcpProjectVertexaiServiceModel) iamPolicy() ([]any, error) {
 }
 
 func (a *mqlGcpProjectVertexaiServiceModel) public() (bool, error) {
-	bindings := a.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
 }
 
 func (a *mqlGcpProjectVertexaiServiceModel) originalModel() (*mqlGcpProjectVertexaiServiceModel, error) {
@@ -3478,6 +3969,7 @@ func (a *mqlGcpProjectVertexaiServiceDataset) kmsKey() (*mqlGcpProjectKmsService
 
 type mqlGcpProjectVertexaiServiceFeatureOnlineStoreInternal struct {
 	cacheKmsKeyName string
+	cacheProjectId  string
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -3597,9 +4089,13 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) iamPolicy() ([]any
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewNotebookClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3614,11 +4110,7 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) iamPolicy() ([]any
 }
 
 func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, error) {
-	bindings := a.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
 }
 
 // vertexaiIamPolicyBindings maps a fetched resource-level IAM policy to
@@ -3626,14 +4118,159 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, er
 // (the Model and Notebook clients share the google.iam.v1 mixin), returning nil
 // on access-denied so a scan without getIamPolicy permission degrades
 // gracefully rather than erroring.
-func vertexaiIamPolicyBindings(runtime *plugin.Runtime, name string, policy *iampb.Policy, err error) ([]any, error) {
+// vertexaiIamPolicyBindings maps a GetIamPolicy answer to bindings. A refused
+// call is Forbidden, and a resource type that has no IAM policy
+// (Unimplemented) is NotApplicable; through v14 both read as null, as a
+// refusal did in v13.
+func vertexaiIamPolicyBindings(runtime *plugin.Runtime, name string, policy *iampb.Policy, err error, permissions ...string) ([]any, error) {
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
+		s, isStatus := status.FromError(err)
+		unimplemented := isStatus && s.Code() == codes.Unimplemented
+		if !plugin.StructuredErrors() && isStatus && (s.Code() == codes.PermissionDenied || unimplemented) {
 			return nil, nil
+		}
+		if rerr := classifyRefusal(err, permissions...); rerr != nil {
+			return nil, rerr
+		}
+		if unimplemented {
+			return nil, llx.NotApplicable(err)
 		}
 		return nil, err
 	}
-	return iampbBindingsToMql(runtime, name, policy.Bindings)
+	return iampbBindingsToMql(runtime, name, policy.GetBindings())
+}
+
+// vertexaiIamPolicyRequest asks for policy version 3 so conditional bindings
+// come back with their conditions.
+func vertexaiIamPolicyRequest(name string) *iampb.GetIamPolicyRequest {
+	return &iampb.GetIamPolicyRequest{
+		Resource: name,
+		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
+	}
+}
+
+func (a *mqlGcpProjectVertexaiServiceEndpoint) iamPolicy() ([]any, error) {
+	if a.Name.Error != nil {
+		return nil, a.Name.Error
+	}
+	name := a.Name.Data
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
+	client, err := aiplatform.NewEndpointClient(ctx,
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
+	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.endpoints.getIamPolicy")
+}
+
+func (a *mqlGcpProjectVertexaiServiceEndpoint) public() (bool, error) {
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) iamPolicy() ([]any, error) {
+	if a.Name.Error != nil {
+		return nil, a.Name.Error
+	}
+	name := a.Name.Data
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
+	client, err := aiplatform.NewReasoningEngineClient(ctx,
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
+	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.reasoningEngines.getIamPolicy")
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) public() (bool, error) {
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
+}
+
+func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) iamPolicy() ([]any, error) {
+	if a.Name.Error != nil {
+		return nil, a.Name.Error
+	}
+	name := a.Name.Data
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
+	client, err := aiplatform.NewFeatureOnlineStoreAdminClient(ctx,
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
+	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureOnlineStores.getIamPolicy")
+}
+
+func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) public() (bool, error) {
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
+}
+
+func (a *mqlGcpProjectVertexaiServiceFeatureGroup) iamPolicy() ([]any, error) {
+	if a.Name.Error != nil {
+		return nil, a.Name.Error
+	}
+	name := a.Name.Data
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(aiplatform.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
+	client, err := aiplatform.NewFeatureRegistryClient(ctx,
+		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
+		option.WithEndpoint(endpoint),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
+	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureGroups.getIamPolicy")
+}
+
+func (a *mqlGcpProjectVertexaiServiceFeatureGroup) public() (bool, error) {
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
 }
 
 func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) serviceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {
@@ -3734,6 +4371,123 @@ func (a *mqlGcpProjectVertexaiServiceNotebookExecutionJob) managedBy() (string, 
 type mqlGcpProjectVertexaiServiceReasoningEngineInternal struct {
 	cacheKmsKeyName string
 	cacheProjectId  string
+	cacheSecrets    []reasoningEngineSecretRef
+
+	identityLock    sync.Mutex
+	identityFetched bool
+	identity        reasoningEngineIdentity
+	identityErr     error
+}
+
+// reasoningEngineSecretRef is a Secret Manager secret a reasoning engine
+// deployment exposes as an environment variable.
+type reasoningEngineSecretRef struct {
+	project string
+	secret  string
+}
+
+// reasoningEngineDeployment is the typed view of a reasoning engine spec.
+type reasoningEngineDeployment struct {
+	envVarNames       []string
+	secrets           []reasoningEngineSecretRef
+	networkAttachment string
+	minInstances      *int64
+	maxInstances      *int64
+	sourceRepository  string
+	revision          string
+	containerImage    string
+	pythonVersion     string
+}
+
+// reasoningEngineDeploymentOf reads the deployment settings of a reasoning
+// engine spec. Secret references name a secret in the engine's own project
+// unless they carry a full projects/{p}/secrets/{s} name; each secret is
+// listed once.
+func reasoningEngineDeploymentOf(spec *aiplatformpb.ReasoningEngineSpec, projectId string) reasoningEngineDeployment {
+	var d reasoningEngineDeployment
+	dep := spec.GetDeploymentSpec()
+	d.envVarNames = make([]string, 0, len(dep.GetEnv()))
+	for _, e := range dep.GetEnv() {
+		d.envVarNames = append(d.envVarNames, e.GetName())
+	}
+	seen := map[reasoningEngineSecretRef]bool{}
+	for _, se := range dep.GetSecretEnv() {
+		ref := parseReasoningEngineSecret(se.GetSecretRef().GetSecret(), projectId)
+		if ref.secret == "" || seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		d.secrets = append(d.secrets, ref)
+	}
+	d.networkAttachment = dep.GetPscInterfaceConfig().GetNetworkAttachment()
+	if dep != nil && dep.MinInstances != nil {
+		v := int64(*dep.MinInstances)
+		d.minInstances = &v
+	}
+	if dep != nil && dep.MaxInstances != nil {
+		v := int64(*dep.MaxInstances)
+		d.maxInstances = &v
+	}
+	src := spec.GetSourceCodeSpec()
+	if cfg := src.GetDeveloperConnectSource().GetConfig(); cfg != nil {
+		d.sourceRepository = cfg.GetGitRepositoryLink()
+		d.revision = cfg.GetRevision()
+	}
+	d.containerImage = spec.GetContainerSpec().GetImageUri()
+	d.pythonVersion = src.GetPythonSpec().GetVersion()
+	if d.pythonVersion == "" {
+		d.pythonVersion = spec.GetPackageSpec().GetPythonVersion()
+	}
+	return d
+}
+
+// parseReasoningEngineSecret reads a SecretRef.secret value: a bare secret
+// name in the engine's project, or a full projects/{p}/secrets/{s} name.
+func parseReasoningEngineSecret(secret, projectId string) reasoningEngineSecretRef {
+	parts := strings.Split(secret, "/")
+	if len(parts) == 4 && parts[0] == "projects" && parts[2] == "secrets" {
+		return reasoningEngineSecretRef{project: parts[1], secret: parts[3]}
+	}
+	if secret == "" || strings.Contains(secret, "/") {
+		return reasoningEngineSecretRef{}
+	}
+	return reasoningEngineSecretRef{project: projectId, secret: secret}
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) secrets() ([]any, error) {
+	res := []any{}
+	byProject := map[string][]any{}
+	for _, ref := range a.cacheSecrets {
+		list, ok := byProject[ref.project]
+		if !ok {
+			svc, err := NewResource(a.MqlRuntime, "gcp.project.secretmanagerService", map[string]*llx.RawData{
+				"projectId": llx.StringData(ref.project),
+			})
+			if err != nil {
+				return nil, err
+			}
+			secrets := svc.(*mqlGcpProjectSecretmanagerService).GetSecrets()
+			if secrets.Error != nil {
+				return nil, secrets.Error
+			}
+			list = secrets.Data
+			byProject[ref.project] = list
+		}
+		found := false
+		for _, s := range list {
+			secret := s.(*mqlGcpProjectSecretmanagerServiceSecret)
+			if secret.Name.Data == ref.secret && secret.Location.Data == "" {
+				res = append(res, secret)
+				found = true
+				break
+			}
+		}
+		if !found {
+			log.Debug().Str("secret", ref.secret).Str("project", ref.project).
+				Msg("vertexai: reasoning engine references a secret that is not listed, skipping")
+		}
+	}
+	return res, nil
 }
 
 func (a *mqlGcpProjectVertexaiServiceReasoningEngine) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -3741,8 +4495,78 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) kmsKey() (*mqlGcpProjectKm
 }
 
 type mqlGcpProjectVertexaiServiceRagCorpusInternal struct {
-	cacheKmsKeyName   string
-	cacheApiKeySecret secretVersionRef
+	cacheKmsKeyName                string
+	cacheApiKeySecret              secretVersionRef
+	cacheVectorSearchIndex         string
+	cacheVectorSearchIndexEndpoint string
+}
+
+func (a *mqlGcpProjectVertexaiServiceRagCorpus) vectorSearchIndex() (*mqlGcpProjectVertexaiServiceIndex, error) {
+	match, err := findVertexaiResource(a.MqlRuntime, a.cacheVectorSearchIndex, func(svc *mqlGcpProjectVertexaiService) ([]any, error) {
+		l := svc.GetIndexes()
+		return l.Data, l.Error
+	}, func(r any) string { return r.(*mqlGcpProjectVertexaiServiceIndex).Name.Data })
+	if err != nil {
+		return nil, err
+	}
+	if match == nil {
+		a.VectorSearchIndex.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return match.(*mqlGcpProjectVertexaiServiceIndex), nil
+}
+
+func (a *mqlGcpProjectVertexaiServiceRagCorpus) vectorSearchIndexEndpoint() (*mqlGcpProjectVertexaiServiceIndexEndpoint, error) {
+	match, err := findVertexaiResource(a.MqlRuntime, a.cacheVectorSearchIndexEndpoint, func(svc *mqlGcpProjectVertexaiService) ([]any, error) {
+		l := svc.GetIndexEndpoints()
+		return l.Data, l.Error
+	}, func(r any) string { return r.(*mqlGcpProjectVertexaiServiceIndexEndpoint).Name.Data })
+	if err != nil {
+		return nil, err
+	}
+	if match == nil {
+		a.VectorSearchIndexEndpoint.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return match.(*mqlGcpProjectVertexaiServiceIndexEndpoint), nil
+}
+
+// findVertexaiResource finds the Vertex AI resource named name in its
+// project's already-listed collection. Names are compared without the project
+// segment, since the API lists resources under the project number while a
+// reference may carry the project ID. An empty or unmatched name yields nil.
+func findVertexaiResource(runtime *plugin.Runtime, name string, list func(*mqlGcpProjectVertexaiService) ([]any, error), nameOf func(any) string) (any, error) {
+	project := vertexaiProjectFromName(name)
+	if project == "" {
+		return nil, nil
+	}
+	svc, err := NewResource(runtime, "gcp.project.vertexaiService", map[string]*llx.RawData{
+		"projectId": llx.StringData(project),
+	})
+	if err != nil {
+		return nil, err
+	}
+	items, err := list(svc.(*mqlGcpProjectVertexaiService))
+	if err != nil {
+		return nil, err
+	}
+	want := vertexaiNameWithoutProject(name)
+	for _, item := range items {
+		if vertexaiNameWithoutProject(nameOf(item)) == want {
+			return item, nil
+		}
+	}
+	return nil, nil
+}
+
+// vertexaiNameWithoutProject drops the projects/{project}/ prefix of a
+// Vertex AI resource name, leaving locations/{l}/{collection}/{id}.
+func vertexaiNameWithoutProject(name string) string {
+	parts := strings.SplitN(name, "/", 3)
+	if len(parts) == 3 && parts[0] == "projects" {
+		return parts[2]
+	}
+	return name
 }
 
 func (a *mqlGcpProjectVertexaiServiceRagCorpus) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -3794,6 +4618,9 @@ type ragCorpusBackend struct {
 	pineconeIndexName string
 	apiKeySecret      secretVersionRef
 	servingConfig     string
+	// Vector Search index and index endpoint resource names
+	vectorSearchIndex         string
+	vectorSearchIndexEndpoint string
 }
 
 // ragCorpusBackendOf reads which backend stores a RAG corpus: one of the
@@ -3818,6 +4645,8 @@ func ragCorpusBackendOf(corpus *aiplatformpb.RagCorpus) ragCorpusBackend {
 		b.pineconeIndexName = db.GetPinecone().GetIndexName()
 	case db.GetVertexVectorSearch() != nil:
 		b.backendType = "vertexVectorSearch"
+		b.vectorSearchIndex = db.GetVertexVectorSearch().GetIndex()
+		b.vectorSearchIndexEndpoint = db.GetVertexVectorSearch().GetIndexEndpoint()
 	}
 	b.apiKeySecret = parseSecretVersionName(db.GetApiAuth().GetApiKeyConfig().GetApiKeySecretVersion())
 	return b
@@ -4010,4 +4839,12 @@ func (a *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) managedBy() (
 
 func (a *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) endpoint() (*mqlGcpProjectVertexaiServiceEndpoint, error) {
 	return resolveVertexaiEndpointRef(a.MqlRuntime, &a.Endpoint, a.cacheEndpointName)
+}
+
+func (g *mqlGcpProjectVertexaiServiceEndpoint) managedBy() (string, error) {
+	return managedByFromLabels(g.GetLabels())
+}
+
+func (g *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) managedBy() (string, error) {
+	return managedByFromLabels(g.GetLabels())
 }

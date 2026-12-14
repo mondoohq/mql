@@ -41,10 +41,17 @@ func TestMatcherMatch(t *testing.T) {
 		{"Dockerfile suffixed", "Dockerfile.*", "Dockerfile.dev", "", true},
 		{"Dockerfile prefix is not enough", "Dockerfile.*", "DockerfileLint.md", "", false},
 		{"prefixed Dockerfile", "*.Dockerfile", "api.Dockerfile", "", true},
-		// path.Match is case-sensitive, which is why the lowercase arm of the
-		// forges' isDockerfile needs a glob of its own.
-		{"prefixed dockerfile is a different glob", "*.Dockerfile", "api.dockerfile", "", false},
 		{"lowercase arm", "*.dockerfile", "api.dockerfile", "", true},
+
+		// Synthetic: names and extensions are matched without regard to case,
+		// since nothing stops a file being saved as stack.YAML; no target
+		// showed this.
+		{"prefixed dockerfile matches regardless of case", "*.Dockerfile", "api.dockerfile", "", true},
+		{"upper-case extension", "*.yaml", "infra/stack.YAML", "infra", true},
+		{"mixed-case extension", "*.json", "x.Json", "", true},
+		{"upper-case name", "Chart.yaml", "charts/api/CHART.YAML", "charts/api", true},
+		{"slashed glob, upper-case leaf", "roles/*/tasks/main.yml", "Roles/web/Tasks/Main.YML", "", true},
+		{"case does not make a different extension match", "*.yaml", "stack.YAMLX", "", false},
 
 		// Windows paths must not match: the walk works in slash paths, and
 		// filepath.Match would treat these as a single segment.

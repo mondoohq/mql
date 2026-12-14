@@ -179,6 +179,13 @@ func (g *mqlGcpOrganizationWorkforcePoolProvider) id() (string, error) {
 	return g.Name.Data, g.Name.Error
 }
 
+func (g *mqlGcpOrganizationWorkforcePoolProvider) samlSigningCertificates() ([]any, error) {
+	if g.SamlIdpMetadataXml.Error != nil {
+		return nil, g.SamlIdpMetadataXml.Error
+	}
+	return samlSigningCertificates(g.MqlRuntime, g.Name.Data, g.SamlIdpMetadataXml.Data)
+}
+
 // workforceProviderConfig is the flattened per-protocol trust configuration of
 // a workforce pool provider.
 type workforceProviderConfig struct {

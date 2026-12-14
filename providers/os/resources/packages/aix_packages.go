@@ -119,6 +119,11 @@ func (a *AixPkgManager) Available() (map[string]PackageUpdate, error) {
 	return map[string]PackageUpdate{}, nil
 }
 
+// UpdatesUnknown: installp filesets get their updates from IBM Fix Central,
+// SUMA or a NIM server, none of which a check on the host can ask, so
+// available and outdated are unknown (null), not "no newer version".
+func (a *AixPkgManager) UpdatesUnknown() bool { return true }
+
 func (a *AixPkgManager) Files(name string, version string, arch string) ([]FileRecord, error) {
 	// not yet implemented
 	return nil, nil

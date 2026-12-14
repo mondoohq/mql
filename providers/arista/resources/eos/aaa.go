@@ -28,8 +28,8 @@ import (
 // device.
 type TacacsServer struct {
 	Host string
-	// VRF is the routing instance used to reach the server. Empty means the
-	// default VRF.
+	// VRF is the routing instance used to reach the server, DefaultVrf when
+	// the line names none.
 	VRF string
 	// Port is the TACACS+ port (49 when unset).
 	Port int
@@ -56,8 +56,8 @@ type TacacsServer struct {
 // The same effective-value and secret-handling rules as TacacsServer apply.
 type RadiusServer struct {
 	Host string
-	// VRF is the routing instance used to reach the server. Empty means the
-	// default VRF.
+	// VRF is the routing instance used to reach the server, DefaultVrf when
+	// the line names none.
 	VRF string
 	// AuthPort is the authentication port (1812 when unset).
 	AuthPort int
@@ -155,6 +155,7 @@ func ParseTacacsServers(runningConfig string) []TacacsServer {
 func parseTacacsHostLine(fields []string) TacacsServer {
 	s := TacacsServer{
 		Host: fields[0],
+		VRF:  DefaultVrf,
 		// EOS falls back to the well-known TACACS+ port when the line omits it.
 		Port: 49,
 	}
@@ -236,6 +237,7 @@ func ParseRadiusServers(runningConfig string) []RadiusServer {
 func parseRadiusHostLine(fields []string) RadiusServer {
 	s := RadiusServer{
 		Host: fields[0],
+		VRF:  DefaultVrf,
 		// EOS falls back to the well-known RADIUS ports when the line omits them.
 		AuthPort: 1812,
 		AcctPort: 1813,

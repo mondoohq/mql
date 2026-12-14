@@ -5,13 +5,17 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -545,10 +549,12 @@ func TestWithAuthCacheOnlyServers(t *testing.T) {
 }
 
 func TestClaudeMcpServerID(t *testing.T) {
-	assert.Equal(t, "claude.code.mcpServer/memory", claudeMcpServerID("", "memory"),
-		"user-scope ids must not change")
-	assert.Equal(t, "claude.code.mcpServer//home/alice/src/api/memory", claudeMcpServerID("/home/alice/src/api", "memory"))
-	assert.NotEqual(t, claudeMcpServerID("/a", "memory"), claudeMcpServerID("/b", "memory"))
+	assert.Equal(t, "claude.code.mcpServer//home/alice/.claude//memory", claudeMcpServerID("/home/alice/.claude", "", "memory"))
+	assert.Equal(t, "claude.code.mcpServer//home/alice/.claude//home/alice/src/api/memory",
+		claudeMcpServerID("/home/alice/.claude", "/home/alice/src/api", "memory"))
+	assert.NotEqual(t, claudeMcpServerID("/c", "/a", "memory"), claudeMcpServerID("/c", "/b", "memory"))
+	// Two users' Claude Code instances with a same-named user-scope server.
+	assert.NotEqual(t, claudeMcpServerID("/home/ubuntu/.claude", "", "memory"), claudeMcpServerID("/home/alice/.claude", "", "memory"))
 }
 
 func TestClaudeMcpServersMalformedProjectFile(t *testing.T) {
@@ -653,4 +659,116 @@ func TestClaudeCodeSettingsRedactsSecrets(t *testing.T) {
 	env := settings["env"].(map[string]any)
 	assert.Equal(t, redactedValue, env["ANTHROPIC_API_KEY"])
 	assert.Equal(t, "1", env["DISABLE_TELEMETRY"])
+}
+
+// claudeCodeDeniedStateRuntime is alice's Claude Code config as a user who is
+// not alice sees it: ~/.claude readable, ~/.claude.json (mode 0600) refused.
+func claudeCodeDeniedStateRuntime(t *testing.T) *mqlClaudeCode {
+	t.Helper()
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/alice/.claude/mcp-needs-auth-cache.json", []byte(`{"remote-docs": {"timestamp": 1764900000000}}`))
+	writeMemFSFile(t, mem, "/home/alice/.claude.json", []byte(`{"mcpServers": {"github": {"command": "npx", "env": {"GITHUB_TOKEN": "x"}}}}`))
+	runtime := memFSRuntime(t, &denyFs{Fs: mem, deny: "/home/alice/.claude.json"})
+	res, err := NewResource(runtime, "claude.code", map[string]*llx.RawData{
+		"configPath": llx.StringData("/home/alice/.claude"),
+	})
+	require.NoError(t, err)
+	return res.(*mqlClaudeCode)
+}
+
+func TestClaudeCodeMcpServersUnreadableState(t *testing.T) {
+	// Synthetic: the file modes are those of a default Claude Code install
+	// scanned as another user; the server definitions are invented.
+	t.Run("structured errors report the refusal", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		servers, err := claudeCodeDeniedStateRuntime(t).mcpServers()
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "got %v", err)
+		assert.Nil(t, servers)
+	})
+
+	t.Run("v13 lists what it can read", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		servers, err := claudeCodeDeniedStateRuntime(t).mcpServers()
+		require.NoError(t, err)
+		require.Len(t, servers, 1)
+		assert.Equal(t, "remote-docs", servers[0].(*mqlClaudeCodeMcpServer).Name.Data)
+	})
+
+	t.Run("a missing state file is no error", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/home/alice/.claude/mcp-needs-auth-cache.json", []byte(`{"remote-docs": {"timestamp": 1764900000000}}`))
+		res, err := NewResource(memFSRuntime(t, mem), "claude.code", map[string]*llx.RawData{
+			"configPath": llx.StringData("/home/alice/.claude"),
+		})
+		require.NoError(t, err)
+		servers, err := res.(*mqlClaudeCode).mcpServers()
+		require.NoError(t, err)
+		require.Len(t, servers, 1)
+	})
+
+	t.Run("a malformed state file is an error", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/home/alice/.claude.json", []byte(`{"mcpServers": {`))
+		res, err := NewResource(memFSRuntime(t, mem), "claude.code", map[string]*llx.RawData{
+			"configPath": llx.StringData("/home/alice/.claude"),
+		})
+		require.NoError(t, err)
+		_, err = res.(*mqlClaudeCode).mcpServers()
+		require.Error(t, err)
+	})
+}
+
+func TestClaudeCodeChildrenPerUser(t *testing.T) {
+	files := perUserFiles(map[string]string{
+		"/home/{u}/.claude/plugins/installed_plugins.json": `{"version":2,"plugins":{"gopls-lsp@claude-plugins-official":[{"scope":"user","version":"1.0.{u}"}]}}`,
+		"/home/{u}/.claude/backups/.claude.json.backup.1759000000000": `{"mcpServers":{"fs":{"command":"{u}-cmd"}},
+"projects":{"/srv/shared":{"lastModelUsage":{"claude-opus-4":{"inputTokens":{tokens}}}}}}`,
+	})
+	// Both users worked in the same project path, with different usage.
+	for u, tokens := range map[string]string{"ubuntu": "100", "alice": "7"} {
+		p := "/home/" + u + "/.claude/backups/.claude.json.backup.1759000000000"
+		files[p] = strings.ReplaceAll(files[p], "{tokens}", tokens)
+	}
+	rt := newAIToolsTestRuntime(t, files)
+	assertPerUser(t, childValues(t, rt, "claude.code", ".claude", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlClaudeCode).GetPlugins()
+		s, err := only[*mqlClaudeCodePlugin](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Version.Data, nil
+	}), "1.0.%s")
+	assertPerUser(t, childValues(t, rt, "claude.code", ".claude", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlClaudeCode).GetMcpServers()
+		s, err := only[*mqlClaudeCodeMcpServer](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Command.Data, nil
+	}), "%s-cmd")
+
+	tokens := map[string]string{}
+	aggregate := map[string]string{}
+	for _, u := range aiTestUsers {
+		parent, err := NewResource(rt, "claude.code", map[string]*llx.RawData{"configPath": llx.StringData("/home/" + u + "/.claude")})
+		require.NoError(t, err)
+		cc := parent.(*mqlClaudeCode)
+		projects := cc.GetProjects()
+		proj, err := only[*mqlClaudeCodeProject](t, projects.Data, projects.Error)
+		require.NoError(t, err)
+		models := proj.GetModels()
+		m, err := only[*mqlClaudeCodeModelUsage](t, models.Data, models.Error)
+		require.NoError(t, err)
+		tokens[u] = fmt.Sprint(m.InputTokens.Data)
+
+		all := cc.GetModels()
+		m, err = only[*mqlClaudeCodeModelUsage](t, all.Data, all.Error)
+		require.NoError(t, err)
+		aggregate[u] = fmt.Sprint(m.InputTokens.Data)
+	}
+	assert.Equal(t, map[string]string{"ubuntu": "100", "alice": "7"}, tokens, "per-project usage")
+	assert.Equal(t, map[string]string{"ubuntu": "100", "alice": "7"}, aggregate, "instance-wide usage")
 }

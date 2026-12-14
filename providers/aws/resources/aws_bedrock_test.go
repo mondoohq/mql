@@ -5,9 +5,12 @@ package resources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
+	bedrockagenttypes "github.com/aws/aws-sdk-go-v2/service/bedrockagent/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -50,9 +53,15 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 		aws.String("tuned-claude"),
 		"us-east-1",
 		bedrocktypes.CustomizationTypeFineTuning,
+		aws.Time(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)),
+		bedrocktypes.ModelStatusActive,
 	)
 
 	require.NotEmpty(t, args)
+	// Synthetic: creation time and status from the ListCustomModels summary
+	// reach the resource as its createdAt and status fields.
+	assert.Equal(t, time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, "Active", args["status"].Value)
 	for key := range args {
 		if key == "__id" {
 			continue
@@ -64,6 +73,44 @@ func TestBedrockCustomModelArgsAreSettableFields(t *testing.T) {
 	// The base model reaches the resource through the typed baseModel
 	// accessor, never as a raw ARN argument.
 	assert.NotContains(t, args, "baseModelArn")
+}
+
+// TestBedrockGuardrailArgsAreSettableFields pins every argument the guardrail
+// lister and init pass to a field the schema can set, and the timestamps and
+// description to the values the API returned.
+func TestBedrockGuardrailArgsAreSettableFields(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	updated := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	// Synthetic: a READY guardrail as ListGuardrails summarizes it.
+	args := bedrockGuardrailArgs(
+		aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/abc123"),
+		aws.String("abc123"),
+		aws.String("pii-filter"),
+		"us-east-1",
+		bedrocktypes.GuardrailStatusReady,
+		aws.String("DRAFT"),
+		aws.String("Blocks PII in prompts"),
+		&created,
+		&updated,
+	)
+	for key := range args {
+		if key == "__id" {
+			continue
+		}
+		_, ok := setDataFields["aws.bedrock.guardrail."+key]
+		assert.True(t, ok, "aws.bedrock.guardrail has no settable field %q", key)
+	}
+	assert.Equal(t, created, *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, updated, *args["updatedAt"].Value.(*time.Time))
+	assert.Equal(t, "Blocks PII in prompts", args["description"].Value)
+	assert.Equal(t, "READY", args["status"].Value)
+
+	// Synthetic: a guardrail with no description and no update time reads
+	// both as null rather than an empty string or the zero time.
+	args = bedrockGuardrailArgs(aws.String("arn:aws:bedrock:us-east-1:123456789012:guardrail/def456"),
+		aws.String("def456"), aws.String("g"), "us-east-1", bedrocktypes.GuardrailStatusCreating, aws.String("DRAFT"), nil, &created, nil)
+	assert.Nil(t, args["description"].Value)
+	assert.Nil(t, args["updatedAt"].Value)
 }
 
 func TestBedrockLoggingDestinationsFrom(t *testing.T) {
@@ -196,4 +243,58 @@ func TestBedrockGuardrailPolicyDictKeys(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{"arn:aws:bedrock:us-east-1:123456789012:automated-reasoning-policy/abc"}, reasoning["Policies"])
 	assert.Equal(t, 0.9, reasoning["ConfidenceThreshold"])
+}
+
+func TestBedrockKnowledgeBaseMetadataConfigurations(t *testing.T) {
+	// Synthetic: one searchable and one non-searchable custom metadata field.
+	got := bedrockKnowledgeBaseMetadataConfigurations([]bedrockagenttypes.MetadataConfiguration{
+		{Name: aws.String("department"), Type: bedrockagenttypes.FieldTypeString, Searchability: bedrockagenttypes.SearchableStatusEnabled},
+		{Name: aws.String("tags"), Type: bedrockagenttypes.FieldTypeStringList, Searchability: bedrockagenttypes.SearchableStatusDisabled},
+	})
+	assert.Equal(t, []any{
+		map[string]any{"name": "department", "type": "STRING", "searchable": true},
+		map[string]any{"name": "tags", "type": "STRING_LIST", "searchable": false},
+	}, got)
+
+	// A knowledge base without custom metadata fields reports an empty list.
+	assert.Equal(t, []any{}, bedrockKnowledgeBaseMetadataConfigurations(nil))
+}
+
+func TestModelImportJobVpcIds(t *testing.T) {
+	// Synthetic: a job created with a vpcConfig; no import job was run because
+	// it needs real model weights in S3.
+	subnets, sgs := modelImportJobVpcIds(&bedrock.GetModelImportJobOutput{
+		VpcConfig: &bedrocktypes.VpcConfig{
+			SubnetIds:        []string{"subnet-0a1b2c3d4e5f60718", "subnet-0f1e2d3c4b5a69788"},
+			SecurityGroupIds: []string{"sg-0123456789abcdef0"},
+		},
+	})
+	assert.Equal(t, []string{"subnet-0a1b2c3d4e5f60718", "subnet-0f1e2d3c4b5a69788"}, subnets)
+	assert.Equal(t, []string{"sg-0123456789abcdef0"}, sgs)
+
+	// Synthetic: a job without a vpcConfig runs outside a VPC.
+	subnets, sgs = modelImportJobVpcIds(&bedrock.GetModelImportJobOutput{})
+	assert.Nil(t, subnets)
+	assert.Nil(t, sgs)
+
+	// Synthetic: no detail response.
+	subnets, sgs = modelImportJobVpcIds(nil)
+	assert.Nil(t, subnets)
+	assert.Nil(t, sgs)
+}
+
+func TestBedrockTrustedIdentitySourceArns(t *testing.T) {
+	// Synthetic: one identity provider and one identity store trusted; no target showed this.
+	providers, stores := bedrockTrustedIdentitySourceArns([]bedrockagenttypes.TrustedIdentitySource{
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: "arn:aws:iam::111122223333:saml-provider/corp"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn{Value: "arn:aws:identitystore::111122223333:identitystore/d-1234567890"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: ""},
+	})
+	assert.Equal(t, []any{"arn:aws:iam::111122223333:saml-provider/corp"}, providers)
+	assert.Equal(t, []any{"arn:aws:identitystore::111122223333:identitystore/d-1234567890"}, stores)
+
+	// Synthetic: no trusted identity sources gives empty lists, not null.
+	providers, stores = bedrockTrustedIdentitySourceArns(nil)
+	assert.Equal(t, []any{}, providers)
+	assert.Equal(t, []any{}, stores)
 }

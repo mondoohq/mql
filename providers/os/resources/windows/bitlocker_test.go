@@ -5,12 +5,14 @@ package windows
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestBitlockerStatusPowershell(t *testing.T) {
@@ -205,8 +207,9 @@ func TestBitlockerMissingNamespaceIsNotAnEmptyList(t *testing.T) {
 
 	// The script now exits non-zero, and that has to reach the caller as an
 	// error even though stdout still parses as a valid empty list.
+	// Measured: Windows Server 2016 en-US, 2026-12-05, no BitLocker feature.
 	volumes, err := bitlockerResult(stdout, 1,
-		[]byte("could not read Win32_EncryptableVolume; the BitLocker feature is not installed on this host: Invalid namespace\n"))
+		[]byte("HRESULT 0x8004100E: could not read Win32_EncryptableVolume: Invalid namespace \r\n"))
 	require.Error(t, err)
 	assert.Nil(t, volumes)
 	assert.Contains(t, err.Error(), "BitLocker feature is not installed")
@@ -215,6 +218,18 @@ func TestBitlockerMissingNamespaceIsNotAnEmptyList(t *testing.T) {
 	volumes, err = bitlockerResult(stdout, 0, nil)
 	require.NoError(t, err)
 	assert.Empty(t, volumes)
+}
+
+// A standard user's access denied is a refusal, not a missing feature.
+func TestBitlockerAccessDeniedIsForbidden(t *testing.T) {
+	// Measured: Windows 10 ja-JP, 2026-12-05, a batch-logon standard user on a
+	// host where an administrator lists one volume.
+	volumes, err := bitlockerResult([]byte(""), 1,
+		[]byte("HRESULT 0x80041003: could not read Win32_EncryptableVolume: アクセスは拒否されました\r\n"))
+	assert.Nil(t, volumes)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+	assert.NotContains(t, err.Error(), "not installed")
 }
 
 // A failure that produced no stderr must still be an error rather than an

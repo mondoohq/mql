@@ -40,24 +40,42 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
-	// token: --token flag or GRAFANA_TOKEN env
-	token := ""
-	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
-		token = string(x.Value)
+	flagString := func(name string) string {
+		if x, ok := flags[name]; ok && len(x.Value) != 0 {
+			return string(x.Value)
+		}
+		return ""
 	}
-	if token == "" {
-		token = os.Getenv("GRAFANA_TOKEN")
+
+	// user and password: --user/--password flags or GRAFANA_USER/GRAFANA_PASSWORD
+	// env authenticate with basic auth instead of a token.
+	user := flagString("user")
+	if user == "" {
+		user = os.Getenv("GRAFANA_USER")
 	}
-	if token == "" {
-		return nil, errors.New("a Grafana service account token is required; use --token or set GRAFANA_TOKEN")
+	if user != "" {
+		password := flagString("password")
+		if password == "" {
+			password = os.Getenv("GRAFANA_PASSWORD")
+		}
+		if password == "" {
+			return nil, errors.New("a password is required for the Grafana user; use --password or set GRAFANA_PASSWORD")
+		}
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(user, password))
+	} else {
+		// token: --token flag or GRAFANA_TOKEN env
+		token := flagString("token")
+		if token == "" {
+			token = os.Getenv("GRAFANA_TOKEN")
+		}
+		if token == "" {
+			return nil, errors.New("a Grafana service account token is required; use --token or set GRAFANA_TOKEN (or --user and --password)")
+		}
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 	}
-	conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 
 	// url: --url flag or GRAFANA_URL env
-	url := ""
-	if x, ok := flags["url"]; ok && len(x.Value) != 0 {
-		url = string(x.Value)
-	}
+	url := flagString("url")
 	if url == "" {
 		url = os.Getenv("GRAFANA_URL")
 	}

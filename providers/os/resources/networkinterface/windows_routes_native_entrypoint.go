@@ -178,6 +178,7 @@ func (w *windowsRouteDetector) detectWindowsRoutesViaGetIpForwardTable() ([]Rout
 
 	rows := unsafe.Slice(&table.Table[0], table.NumEntries)
 	var routes []Route
+	ifMetrics := map[interfaceMetricKey]uint32{}
 
 	for i := range rows {
 		row := &rows[i]
@@ -219,10 +220,36 @@ func (w *windowsRouteDetector) detectWindowsRoutesViaGetIpForwardTable() ([]Rout
 			Gateway:     gateway,
 			Flags:       []string{},
 			Interface:   iface,
+			Metric:      int64(row.Metric) + int64(interfaceMetric(ifMetrics, row.InterfaceLuid, actualFamily)),
 		})
 	}
 
 	return routes, nil
+}
+
+type interfaceMetricKey struct {
+	luid   uint64
+	family uint16
+}
+
+// interfaceMetric returns the metric of an interface for one address family,
+// which Windows adds to the route metric to choose between routes. It reads
+// each interface once into cache, and returns 0 when the interface can't be
+// read, so the route keeps its own metric.
+func interfaceMetric(cache map[interfaceMetricKey]uint32, luid uint64, family uint16) uint32 {
+	key := interfaceMetricKey{luid: luid, family: family}
+	if m, ok := cache[key]; ok {
+		return m
+	}
+	row := windows.MibIpInterfaceRow{Family: family, InterfaceLuid: luid}
+	var m uint32
+	if err := windows.GetIpInterfaceEntry(&row); err != nil {
+		log.Debug().Err(err).Uint64("luid", luid).Msg("could not read the interface metric")
+	} else {
+		m = row.Metric
+	}
+	cache[key] = m
+	return m
 }
 
 // formatDestination formats a destination IP address with prefix length

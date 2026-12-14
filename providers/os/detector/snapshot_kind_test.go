@@ -49,9 +49,9 @@ func TestStoppedContainerIsAContainer(t *testing.T) {
 	assert.Equal(t, "docker-container", pf.Runtime)
 }
 
-// A stopped container reports the architecture it reports while it runs, the
-// one of its image (arm64), not the one detection reads off its files
-// (aarch64). Without one from the container, detection still decides.
+// A stopped container reports the architecture it reports while it runs, and
+// the one a local scan inside it reports: the image config's arm64, spelled
+// the way uname does (aarch64).
 func TestStoppedContainerArchitecture(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "export.tar")
 	f, err := os.Create(path)
@@ -69,5 +69,44 @@ func TestStoppedContainerArchitecture(t *testing.T) {
 
 	pf, ok := DetectOS(&docker.SnapshotConnection{Connection: tc})
 	require.True(t, ok)
-	assert.Equal(t, "arm64", pf.Arch)
+	assert.Equal(t, "aarch64", pf.Arch)
+}
+
+// Measured: alpine:3.25 on arm64, 2026-12-05. A local scan inside the
+// container reported aarch64 (uname -m), a scan of the image arm64 (its
+// config), so one image had two platform purls.
+func TestContainerImageArchitecture(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "image.tar")
+	f, err := os.Create(path)
+	require.NoError(t, err)
+	tw := archivetar.NewWriter(f)
+	require.NoError(t, tw.WriteHeader(&archivetar.Header{Name: "etc/os-release", Typeflag: archivetar.TypeReg, Mode: 0o644, Size: int64(len(debian12OsRelease))}))
+	_, err = tw.Write([]byte(debian12OsRelease))
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, f.Close())
+
+	for config, want := range map[string]string{"arm64": "aarch64", "amd64": "x86_64"} {
+		tc, err := tar.NewConnection(0, &inventory.Config{Type: "tar", Options: map[string]string{tar.OPTION_FILE: path}}, &inventory.Asset{})
+		require.NoError(t, err)
+		tc.PlatformArchitecture = config
+
+		pf, ok := DetectOS(tc)
+		require.True(t, ok)
+		assert.Equal(t, "container-image", pf.Kind)
+		assert.Equal(t, want, pf.Arch, config)
+	}
+}
+
+func TestImageArch(t *testing.T) {
+	linux := &inventory.Platform{Family: []string{"debian", "linux", "unix", "os"}}
+	assert.Equal(t, "aarch64", imageArch(linux, "arm64"))
+	assert.Equal(t, "x86_64", imageArch(linux, "amd64"))
+	// Synthetic: uname spells 32-bit arm by ISA revision, which the config's
+	// arm does not carry, and an empty config stays empty.
+	assert.Equal(t, "arm", imageArch(linux, "arm"))
+	assert.Equal(t, "", imageArch(linux, ""))
+	// Synthetic: Windows images keep the config's value.
+	windows := &inventory.Platform{Family: []string{"windows", "os"}}
+	assert.Equal(t, "amd64", imageArch(windows, "amd64"))
 }

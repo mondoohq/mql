@@ -10,7 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // userSecurity reads the project's external authentication configuration. A
@@ -25,17 +25,25 @@ func (r *mqlMongodbatlas) userSecurity() (*mqlMongodbatlasUserSecurityConfig, er
 	sec, httpResp, err := atlasClient(r.MqlRuntime).LDAPConfigurationAPI.
 		GetUserSecurity(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.UserSecurity.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	res, err := newMqlMongodbatlasUserSecurityConfig(r.MqlRuntime, pid, sec)
 	if err != nil {
 		return nil, err
 	}
 	return res, nil
+}
+
+// mqlMongodbatlasUserSecurityConfigInternal carries the PEM text of the LDAP
+// and customer X.509 certificate authorities, parsed on demand.
+type mqlMongodbatlasUserSecurityConfigInternal struct {
+	cacheHasLdap    bool
+	cacheLdapCaPEM  string
+	cacheX509CasPEM string
 }
 
 func newMqlMongodbatlasUserSecurityConfig(runtime *plugin.Runtime, pid string, sec *admin.UserSecurity) (*mqlMongodbatlasUserSecurityConfig, error) {
@@ -86,7 +94,37 @@ func newMqlMongodbatlasUserSecurityConfig(runtime *plugin.Runtime, pid string, s
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlMongodbatlasUserSecurityConfig), nil
+	cfg := res.(*mqlMongodbatlasUserSecurityConfig)
+	cfg.mqlMongodbatlasUserSecurityConfigInternal = userSecurityCaPEMs(sec)
+	return cfg, nil
+}
+
+// userSecurityCaPEMs reads the PEM text of the LDAP and customer X.509
+// certificate authorities out of the user security settings.
+func userSecurityCaPEMs(sec *admin.UserSecurity) mqlMongodbatlasUserSecurityConfigInternal {
+	var out mqlMongodbatlasUserSecurityConfigInternal
+	if ldap, ok := sec.GetLdapOk(); ok {
+		out.cacheHasLdap = true
+		out.cacheLdapCaPEM = ldap.GetCaCertificate()
+	}
+	if x509, ok := sec.GetCustomerX509Ok(); ok {
+		out.cacheX509CasPEM = x509.GetCas()
+	}
+	return out
+}
+
+func (r *mqlMongodbatlasUserSecurityConfig) ldapCaCertificates() ([]any, error) {
+	// No LDAP block means no LDAP configuration at all, the same null that
+	// the other LDAP fields report.
+	if !r.cacheHasLdap {
+		r.LdapCaCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pemCertificates(r.MqlRuntime, r.cacheLdapCaPEM)
+}
+
+func (r *mqlMongodbatlasUserSecurityConfig) customerX509CaCertificates() ([]any, error) {
+	return pemCertificates(r.MqlRuntime, r.cacheX509CasPEM)
 }
 
 // certificates lists the managed X.509 certificates issued to the database
@@ -118,12 +156,12 @@ func (r *mqlMongodbatlasDatabaseUser) certificates() ([]any, error) {
 			// A denied read leaves the certificate state unknown. Reporting no
 			// certificates would read as "this user cannot authenticate", which
 			// is a different and unverified claim.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -162,11 +200,11 @@ func (r *mqlMongodbatlas) maintenanceWindow() (*mqlMongodbatlasMaintenanceWindow
 	w, httpResp, err := atlasClient(r.MqlRuntime).MaintenanceWindowsAPI.
 		GetMaintenanceWindow(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.MaintenanceWindow.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	var protectedStart, protectedEnd *int

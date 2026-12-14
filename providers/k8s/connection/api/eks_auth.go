@@ -19,6 +19,7 @@ import (
 	"github.com/aws/smithy-go/middleware"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/oauth2"
 	"k8s.io/client-go/rest"
 )
 
@@ -32,6 +33,11 @@ const (
 	// eksTokenExpiry is the presigned URL expiry, matching aws eks get-token (60 seconds).
 	// EKS requires the X-Amz-Expires parameter in the presigned URL.
 	eksTokenExpiry = 60 * time.Second
+
+	// eksTokenLifetime is how long the EKS API server accepts a token: 15
+	// minutes from signing, whatever X-Amz-Expires says. aws eks get-token
+	// reports the same 14 minutes as the token's expiration.
+	eksTokenLifetime = 14 * time.Minute
 )
 
 // attemptEKSAuthFlow detects EKS clusters and obtains a bearer token using AWS credentials.
@@ -79,7 +85,14 @@ func attemptEKSAuthFlow(config *rest.Config) error {
 	log.Debug().Str("cluster", clusterName).Str("region", region).
 		Msg("detected EKS cluster, attempting to get bearer token using AWS credentials")
 
-	token, err := getEKSToken(context.Background(), clusterName, region)
+	mint := func() (*oauth2.Token, error) {
+		token, err := getEKSToken(context.Background(), clusterName, region)
+		if err != nil {
+			return nil, err
+		}
+		return &oauth2.Token{AccessToken: token, Expiry: time.Now().Add(eksTokenLifetime)}, nil
+	}
+	first, err := mint()
 	if err != nil {
 		// Fall through and let the exec provider attempt to run (e.g. aws CLI).
 		// This mirrors the GKE auth flow behavior of not blocking when credentials
@@ -89,11 +102,10 @@ func attemptEKSAuthFlow(config *rest.Config) error {
 		return nil
 	}
 
-	config.BearerToken = token
-
-	// Clear the exec provider since we've obtained the token directly,
-	// bypassing the need for the aws CLI
-	config.ExecProvider = nil
+	// Replace the exec provider with a token minted from the AWS credentials,
+	// bypassing the need for the aws CLI. The token is minted again before
+	// it expires.
+	useMintedToken(config, newMintedToken(first, mint))
 
 	log.Debug().Str("cluster", clusterName).Msg("successfully obtained EKS bearer token using AWS credentials")
 

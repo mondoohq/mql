@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -211,7 +212,18 @@ func newMqlMicrosoftApplication(runtime *plugin.Runtime, app models.Applicationa
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlMicrosoftApplication), nil
+	res := mqlResource.(*mqlMicrosoftApplication)
+	if res.certKeys == nil {
+		res.certKeys = applicationKeyCredentials(runtime, res.Id.Data)
+	}
+	attachKeyCredentialKeys(res.certKeys, certificates)
+	return res, nil
+}
+
+type mqlMicrosoftApplicationInternal struct {
+	// certKeys holds the certificate data of the key credentials, read on
+	// first use and shared by all of them
+	certKeys *keyCredentialKeys
 }
 
 func initMicrosoftApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -598,4 +610,47 @@ func newMqlMicrosoftApplicationRoles(runtime *plugin.Runtime, parentID string, a
 		list = append(list, mqlAppRoleResource)
 	}
 	return list, nil
+}
+
+func (a *mqlMicrosoftApplication) ownerServicePrincipals() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	resp, err := graphClient.Applications().ByApplicationId(a.GetId().Data).Owners().GraphServicePrincipal().Get(ctx,
+		&applications.ItemOwnersGraphServicePrincipalRequestBuilderGetRequestConfiguration{
+			QueryParameters: &applications.ItemOwnersGraphServicePrincipalRequestBuilderGetQueryParameters{Select: []string{"id"}},
+		})
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All")
+	}
+	return servicePrincipalsFromCollection(ctx, a.MqlRuntime, graphClient, resp)
+}
+
+// tokenEncryptionKey resolves the token encryption key ID to the application's
+// key credential with that key ID.
+func (a *mqlMicrosoftApplication) tokenEncryptionKey() (*mqlMicrosoftKeyCredential, error) {
+	cred := keyCredentialByKeyID(a.Certificates.Data, a.TokenEncryptionKeyId.Data)
+	if cred == nil {
+		a.TokenEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cred, nil
+}
+
+// keyCredentialByKeyID returns the key credential with this key ID, compared
+// case-insensitively, or nil when the ID is empty or none matches.
+func keyCredentialByKeyID(creds []any, keyID string) *mqlMicrosoftKeyCredential {
+	if keyID == "" {
+		return nil
+	}
+	for _, c := range creds {
+		cred, ok := c.(*mqlMicrosoftKeyCredential)
+		if ok && strings.EqualFold(cred.KeyId.Data, keyID) {
+			return cred
+		}
+	}
+	return nil
 }

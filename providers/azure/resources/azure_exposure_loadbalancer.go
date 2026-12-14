@@ -186,36 +186,52 @@ func vmNicIPConfigIDs(nics []any) []string {
 //
 // The load balancers are read through the network service resource, so the listing
 // is fetched once for the whole scan rather than once per machine.
-func (a *mqlAzureSubscriptionComputeServiceVm) behindPublicLoadBalancer(nics []any) (bool, error) {
+func (a *mqlAzureSubscriptionComputeServiceVm) behindPublicLoadBalancer(nics []any) (bool, []string, error) {
+	skus, err := a.publicLoadBalancerSkus(nics)
+	return len(skus) > 0, skus, err
+}
+
+// publicLoadBalancerSkus returns the SKU name of every load balancer whose
+// public frontend forwards to one of these network interfaces, with an empty
+// string for a SKU that could not be read.
+func (a *mqlAzureSubscriptionComputeServiceVm) publicLoadBalancerSkus(nics []any) ([]string, error) {
 	ipConfigIDs := vmNicIPConfigIDs(nics)
 	if len(ipConfigIDs) == 0 {
-		return false, nil
+		return nil, nil
 	}
 
 	resourceID, err := ParseResourceID(a.Id.Data)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	svc, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkService, map[string]*llx.RawData{
 		"subscriptionId": llx.StringData(resourceID.SubscriptionID),
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	loadBalancers := svc.(*mqlAzureSubscriptionNetworkService).GetLoadBalancers()
 	if loadBalancers.Error != nil {
-		return false, loadBalancers.Error
+		return nil, loadBalancers.Error
 	}
 
-	props := make([]*network.LoadBalancerPropertiesFormat, 0, len(loadBalancers.Data))
+	skus := []string{}
 	for _, lb := range loadBalancers.Data {
 		mqlLB, ok := lb.(*mqlAzureSubscriptionNetworkServiceLoadBalancer)
 		if !ok {
 			continue
 		}
-		props = append(props, mqlLB.cacheProperties)
+		if !anyIPConfigForwarded([]*network.LoadBalancerPropertiesFormat{mqlLB.cacheProperties}, ipConfigIDs) {
+			continue
+		}
+		sku := mqlLB.GetSku()
+		if sku.Error != nil {
+			skus = append(skus, "")
+			continue
+		}
+		skus = append(skus, sku.Data)
 	}
-	return anyIPConfigForwarded(props, ipConfigIDs), nil
+	return skus, nil
 }
 
 // logLoadBalancerLookupFailure records why the load balancer signal is missing.

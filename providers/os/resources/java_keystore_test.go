@@ -13,12 +13,15 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func selfSignedDER(t *testing.T, serial *big.Int) []byte {
@@ -194,24 +197,63 @@ func TestDedupeTruststoresByRealPath(t *testing.T) {
 		"/etc/pki/java/cacerts":                             store,
 		"/usr/lib/jvm/java-25-openjdk/lib/security/cacerts": store,
 		// /opt/java/openjdk is unresolved: kept under its own name.
-	})
+	}, nil)
 	assert.Equal(t, []string{
 		"/etc/pki/java/cacerts",
 		"/opt/java/openjdk/lib/security/cacerts",
 	}, got)
 }
 
-// The SSH path resolves every candidate in one shell loop. Fails if a line
-// whose readlink printed nothing (a dangling link) is taken as a resolution,
-// or if lines are matched up by position rather than by the path they name.
-func TestParseReadlinkOutput(t *testing.T) {
-	got := parseReadlinkOutput("/etc/pki/java/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n" +
-		"/usr/lib/jvm/broken/lib/security/cacerts\t\n" +
-		"/usr/lib/jvm/java/lib/security/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n")
+// The SSH path resolves every candidate in one shell loop that prints one
+// line per path. Fails if an empty line (a dangling link) is taken as a
+// resolution, or if lines are not matched to paths by position.
+func TestParsePathLoopOutput(t *testing.T) {
+	got, err := parsePathLoopOutput([]string{
+		"/etc/pki/java/cacerts",
+		"/usr/lib/jvm/broken/lib/security/cacerts",
+		"/usr/lib/jvm/java/lib/security/cacerts",
+	}, "/etc/pki/ca-trust/extracted/java/cacerts\n\n/etc/pki/ca-trust/extracted/java/cacerts\n")
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"/etc/pki/java/cacerts":                  "/etc/pki/ca-trust/extracted/java/cacerts",
 		"/usr/lib/jvm/java/lib/security/cacerts": "/etc/pki/ca-trust/extracted/java/cacerts",
 	}, got)
+
+	// Measured: SLES 16.1, 2026-12-05, the plain readlink loop over SSH on the
+	// links pam-config writes. Fails if a relative target is dropped: the
+	// PAM views then cannot tell common-session is common-session-pc and
+	// report its lines twice.
+	got, err = parsePathLoopOutput([]string{
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/sshd",
+	}, "common-session-pc\ncommon-auth-pc\n\n")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"/etc/pam.d/common-session": "common-session-pc",
+		"/etc/pam.d/common-auth":    "common-auth-pc",
+	}, got)
+
+	// Synthetic: no path resolves.
+	got, err = parsePathLoopOutput([]string{"/a", "/b"}, "\n\n")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Synthetic: a user names a directory "x\n/usr/lib/python3/dist-packages"
+	// under a path a glob reaches; resolving it prints a second line that,
+	// read by name, would claim the system directory resolves to the user's.
+	// The line count no longer matches, so nothing is taken from the output.
+	_, err = parsePathLoopOutput([]string{
+		"/usr/lib/python3/dist-packages",
+		"/home/eve/x\n/usr/lib/python3/dist-packages",
+	}, "/usr/lib/python3/dist-packages\n/home/eve/x\n/usr/lib/python3/dist-packages\n")
+	assert.Error(t, err)
+
+	// Synthetic: the loop printed nothing (output lost).
+	_, err = parsePathLoopOutput([]string{"/a"}, "")
+	require.NoError(t, err, "one empty line is the one path unresolved")
+	_, err = parsePathLoopOutput([]string{"/a", "/b"}, "")
+	assert.Error(t, err)
 }
 
 // suse15Links is the link layout of a SLES 15 SP7 host with OpenJDK 21 and 25,
@@ -251,7 +293,7 @@ func TestDedupeTruststoresSUSE(t *testing.T) {
 		require.NoError(t, err, p)
 		real[p] = r
 	}
-	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real))
+	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real, nil))
 }
 
 // A JDK or JRE tarball extracts to a directory named for its version, which
@@ -271,7 +313,7 @@ func TestJavaTruststoreCandidatesFindTarballJVMs(t *testing.T) {
 	} {
 		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
 	}
-	got := javaTruststoreCandidates(&afero.Afero{Fs: fs})
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
 	assert.ElementsMatch(t, []string{
 		"/etc/ssl/certs/java/cacerts",
 		"/opt/jdk-21.0.12.1+1/lib/security/cacerts",
@@ -279,4 +321,138 @@ func TestJavaTruststoreCandidatesFindTarballJVMs(t *testing.T) {
 		"/opt/zulu8-jre/jre/lib/security/cacerts",
 		"/usr/local/jdk-25/lib/security/cacerts",
 	}, got)
+}
+
+// java.truststores was empty on AIX with IBM Java installed: AIX JVM homes
+// are /usr/java<version>[_64], not directories under /usr/java.
+func TestJavaTruststoreCandidatesFindAIXJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: AIX 7.1 TL5 SP9, 7.2 TL5 SP13 and 7.3 TL4 SP2, 2026-12-05,
+		// fileset Java8_64.jre.
+		"/usr/java8_64/jre/lib/security/cacerts",
+		// Synthetic: IBM Semeru 17 keeps it in lib/security (JDK 9 and later);
+		// no target had Semeru installed.
+		"/usr/java17_64/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
+	assert.ElementsMatch(t, []string{
+		"/usr/java8_64/jre/lib/security/cacerts",
+		"/usr/java17_64/lib/security/cacerts",
+	}, got)
+}
+
+// java.truststores.paths was empty on a Mac whose only JDK came from Homebrew,
+// or was downloaded per user by an IDE: neither is under
+// /Library/Java/JavaVirtualMachines.
+func TestJavaTruststoreCandidatesFindMacOSJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: macOS 26.6.2 VM, `brew install openjdk`, 2026-12-05.
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a versioned formula on an Intel Mac; no target showed this.
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a JDK an IDE downloaded into the user's home.
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+		// Synthetic: another user's home that is not passed in is not read.
+		"/Users/bob/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, []string{"/Users/alice"})
+	assert.ElementsMatch(t, []string{
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+	}, got)
+}
+
+// windowsFs serves Windows paths from an in-memory filesystem: it maps `\`
+// to `/` on the way in, so a directory listing returns bare names the way the
+// filesystem of a Windows connection (local or SFTP) does.
+type windowsFs struct{ afero.Fs }
+
+func (w windowsFs) conv(name string) string { return strings.ReplaceAll(name, `\`, "/") }
+
+func (w windowsFs) Open(name string) (afero.File, error) { return w.Fs.Open(w.conv(name)) }
+
+func (w windowsFs) Stat(name string) (os.FileInfo, error) { return w.Fs.Stat(w.conv(name)) }
+
+func newWindowsFs(t *testing.T, files ...string) *afero.Afero {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for _, p := range files {
+		require.NoError(t, afero.WriteFile(fs, strings.ReplaceAll(p, `\`, "/"), []byte("x"), 0o644))
+	}
+	return &afero.Afero{Fs: windowsFs{fs}}
+}
+
+func windowsConn(t *testing.T) *mock.Connection {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{
+		Name:    "windows",
+		Version: "20348",
+		Family:  []string{"windows", "os"},
+	}})
+	require.NoError(t, err)
+	return conn
+}
+
+// java.truststores.paths was empty on Windows: discovery knew only Linux and
+// macOS locations, so a check over every JVM's trust store read none.
+//
+// Measured: Windows Server 2022 Datacenter (build 20348), 2026-11-22, Eclipse
+// Temurin JRE 21 MSI install; the one cacerts on the host.
+func TestJavaTruststoresWindowsTemurin(t *testing.T) {
+	afs := newWindowsFs(t,
+		`C:\Program Files\Eclipse Adoptium\jre-21.0.13.10002-hotspot\lib\security\cacerts`,
+	)
+	assert.Equal(t, []string{
+		`C:\Program Files\Eclipse Adoptium\jre-21.0.13.10002-hotspot\lib\security\cacerts`,
+	}, findJavaTruststores(windowsConn(t), afs, nil))
+}
+
+// Synthetic: several vendors side by side, a JDK 8 with its store under jre,
+// a 32-bit install, SapMachine's deeper layout, and things that are not JVM
+// homes; no target showed this. The directory names follow the vendors' MSIs.
+// Every JVM is reported once, sorted. Not reported: a cacerts outside a vendor
+// directory, a file directly in a vendor directory, and Oracle's Java\latest
+// junction, which only repeats a home already listed.
+func TestJavaTruststoresWindowsLayouts(t *testing.T) {
+	afs := newWindowsFs(t,
+		`C:\Program Files\Java\jdk1.8.0_202\jre\lib\security\cacerts`,
+		`C:\Program Files\Java\jdk-21\lib\security\cacerts`,
+		`C:\Program Files (x86)\Java\jre1.8.0_202\lib\security\cacerts`,
+		`C:\Program Files\Microsoft\jdk-17.0.12.7-hotspot\lib\security\cacerts`,
+		`C:\Program Files\Amazon Corretto\jdk21.0.4_7\lib\security\cacerts`,
+		`C:\Program Files\Zulu\zulu-21\lib\security\cacerts`,
+		`C:\Program Files\BellSoft\LibericaJDK-21\lib\security\cacerts`,
+		`C:\Program Files\Semeru\jdk-21.0.4.7-openj9\lib\security\cacerts`,
+		`C:\Program Files\AdoptOpenJDK\jdk-11.0.11.9-hotspot\lib\security\cacerts`,
+		`C:\Program Files\SapMachine\JDK\21\lib\security\cacerts`,
+		`C:\Program Files\Java\latest\jdk-21\lib\security\cacerts`,
+		`C:\Program Files\SomeApp\lib\security\cacerts`,
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files\Java\readme.txt`,
+	)
+	assert.Equal(t, []string{
+		`C:\Program Files (x86)\Java\jre1.8.0_202\lib\security\cacerts`,
+		`C:\Program Files\AdoptOpenJDK\jdk-11.0.11.9-hotspot\lib\security\cacerts`,
+		`C:\Program Files\Amazon Corretto\jdk21.0.4_7\lib\security\cacerts`,
+		`C:\Program Files\BellSoft\LibericaJDK-21\lib\security\cacerts`,
+		`C:\Program Files\Java\jdk-21\lib\security\cacerts`,
+		`C:\Program Files\Java\jdk1.8.0_202\jre\lib\security\cacerts`,
+		`C:\Program Files\Microsoft\jdk-17.0.12.7-hotspot\lib\security\cacerts`,
+		`C:\Program Files\SapMachine\JDK\21\lib\security\cacerts`,
+		`C:\Program Files\Semeru\jdk-21.0.4.7-openj9\lib\security\cacerts`,
+		`C:\Program Files\Zulu\zulu-21\lib\security\cacerts`,
+	}, findJavaTruststores(windowsConn(t), afs, nil))
+}
+
+// Synthetic: no JVM installed; no target showed this. An empty list, not an
+// error.
+func TestJavaTruststoresWindowsNone(t *testing.T) {
+	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t), nil))
 }

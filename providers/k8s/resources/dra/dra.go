@@ -7,7 +7,8 @@
 // and v1). The k8s provider's client scheme does not register any of them, so
 // the objects arrive as unstructured maps. Decoding through JSON keeps the
 // reader independent of the served version, because the field names that carry
-// the allocation state are identical across those versions.
+// the allocation state are identical across those versions. The one difference
+// is a ResourceSlice device, which v1beta1 nests under "basic" (see Device).
 package dra
 
 import (
@@ -49,6 +50,27 @@ type Device struct {
 	AllNodes                 bool                      `json:"allNodes"`
 	Taints                   []map[string]any          `json:"taints"`
 	BindingConditions        []string                  `json:"bindingConditions"`
+}
+
+// UnmarshalJSON reads a device in either shape the API server serves.
+// resource.k8s.io/v1 and v1beta2 put the device fields next to the name;
+// v1beta1 (the version Kubernetes 1.32 serves) nests them under "basic".
+func (d *Device) UnmarshalJSON(data []byte) error {
+	type flatDevice Device
+	var v struct {
+		flatDevice
+		Basic *flatDevice `json:"basic"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*d = Device(v.flatDevice)
+	if v.Basic != nil {
+		name := d.Name
+		*d = Device(*v.Basic)
+		d.Name = name
+	}
+	return nil
 }
 
 // DeviceAttr is a device attribute. Exactly one member carries the value.

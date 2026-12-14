@@ -161,3 +161,48 @@ func TestProjectIaasDetails(t *testing.T) {
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(ia.Error))
 	})
 }
+
+const resourceManagerProjectPath = "GET /v2/projects/" + fakeProjectID
+
+func TestOwningProject(t *testing.T) {
+	// Synthetic: a resource-manager project record after the SDK's
+	// GetProjectResponse model; no live account was checked.
+	runtime, api := fakeRuntime(t, map[string]fakeAnswer{
+		resourceManagerProjectPath: json200(`{"projectId":"` + fakeProjectID + `","containerId":"my-project-x1","name":"prod",` +
+			`"lifecycleState":"ACTIVE","creationTime":"2025-03-01T10:00:00Z","updateTime":"2025-04-01T10:00:00Z",` +
+			`"parent":{"id":"org-uuid","containerId":"organization-x1","type":"ORGANIZATION"}}`),
+	})
+	zone, err := CreateResource(runtime, "stackit.dns.zone", map[string]*llx.RawData{"id": llx.StringData("z-1")})
+	require.NoError(t, err)
+	bucket, err := CreateResource(runtime, "stackit.objectStorage.bucket", map[string]*llx.RawData{"name": llx.StringData("b-1")})
+	require.NoError(t, err)
+
+	p1, err := zone.(*mqlStackitDnsZone).project()
+	require.NoError(t, err)
+	require.NotNil(t, p1)
+	assert.Equal(t, fakeProjectID, p1.Id.Data)
+	assert.Equal(t, "my-project-x1", p1.ContainerId.Data)
+
+	p2, err := bucket.(*mqlStackitObjectStorageBucket).project()
+	require.NoError(t, err)
+	assert.Same(t, p1, p2, "every resource must share the connection's project")
+	assert.Equal(t, 1, api.count(resourceManagerProjectPath), "the project record is read once")
+}
+
+func TestOwningProjectRefused(t *testing.T) {
+	// Synthetic: the credential may not read the project record.
+	runtime, _ := fakeRuntime(t, map[string]fakeAnswer{
+		resourceManagerProjectPath: jsonStatus(http.StatusForbidden),
+	})
+	zone, err := CreateResource(runtime, "stackit.dns.zone", map[string]*llx.RawData{"id": llx.StringData("z-1")})
+	require.NoError(t, err)
+	z := zone.(*mqlStackitDnsZone)
+	p, err := z.project()
+	if plugin.StructuredErrors() {
+		require.Error(t, err)
+		return
+	}
+	require.NoError(t, err)
+	assert.Nil(t, p)
+	assert.NotZero(t, z.Project.State&plugin.StateIsNull, "a refused project read must mark the field null")
+}

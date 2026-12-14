@@ -52,6 +52,12 @@ func TestSystemdFSSocketManagerGet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "implicit-socket", socket.Name)
 	assert.Equal(t, "Implicit Socket", socket.Description)
+
+	// systemctl show resolves the unit name with its suffix too; off disk
+	// that name read as a missing socket
+	socket, err = mgr.Get("implicit-socket.socket")
+	require.NoError(t, err)
+	assert.Equal(t, "implicit-socket", socket.Name)
 }
 
 func TestSystemdFSSocketManagerGetNotFound(t *testing.T) {

@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -319,7 +320,7 @@ func (g *mqlGithubRepository) copilotCloudAgent() (*mqlGithubRepositoryCopilotCl
 		"isFirewallRecommendedAllowlistEnabled": llx.BoolData(cfg.IsFirewallRecommendedAllowlistEnabled),
 		"customAllowlist":                       llx.ArrayData(convert.SliceAnyToInterface[string](cfg.CustomAllowlist), types.String),
 		"requireActionsWorkflowApproval":        llx.BoolData(cfg.RequireActionsWorkflowApproval),
-		"mcpConfiguration":                      llx.DictData(cfg.MCPConfiguration),
+		"mcpConfiguration":                      llx.DictData(redactCopilotMcpConfig(cfg.MCPConfiguration)),
 	}
 	if t := cfg.EnabledTools; t != nil {
 		args["codeqlEnabled"] = llx.BoolData(t.Codeql)
@@ -338,4 +339,135 @@ func (g *mqlGithubRepository) copilotCloudAgent() (*mqlGithubRepositoryCopilotCl
 		return nil, err
 	}
 	return res.(*mqlGithubRepositoryCopilotCloudAgent), nil
+}
+
+// redactedMcpValue replaces a secret value in the coding agent's MCP
+// configuration. The key it belonged to is kept.
+const redactedMcpValue = "<redacted>"
+
+// mcpURLPlaceholder stands in for redactedMcpValue while a URL is re-encoded,
+// since url.URL would percent-encode the angle brackets.
+const mcpURLPlaceholder = "MQLREDACTEDVALUE"
+
+// copilotSecretRefPattern matches a value that only names a Copilot
+// environment secret or variable, as the coding agent's MCP configuration
+// expects: COPILOT_MCP_TOKEN, $COPILOT_MCP_TOKEN, ${COPILOT_MCP_TOKEN} or
+// ${{ secrets.COPILOT_MCP_TOKEN }}, optionally after an HTTP auth scheme.
+var copilotSecretRefPattern = regexp.MustCompile(
+	`^(?:(?i:bearer|basic|token)\s+)?` +
+		`(?:\$?COPILOT_MCP_[A-Za-z0-9_]+` +
+		`|\$\{COPILOT_MCP_[A-Za-z0-9_]+\}` +
+		`|\$\{\{\s*(?:secrets|vars)\.COPILOT_MCP_[A-Za-z0-9_]+\s*\}\})$`)
+
+// mcpSecretMapKeys are keys whose value maps names to secret values: the env
+// variables and HTTP headers of an MCP server.
+var mcpSecretMapKeys = map[string]bool{
+	"env":     true,
+	"headers": true,
+}
+
+// mcpSecretQueryWords mark a URL query parameter whose value is a credential
+// when they appear anywhere in its name.
+var mcpSecretQueryWords = []string{"token", "key", "secret", "password", "auth", "sig"}
+
+// isMcpSecretQueryKey reports whether a URL query parameter carries a
+// credential. "code" counts only as the whole name (an OAuth authorization
+// code), since zip_code or country_code are not secrets.
+func isMcpSecretQueryKey(name string) bool {
+	lower := strings.ToLower(name)
+	if lower == "code" {
+		return true
+	}
+	for _, w := range mcpSecretQueryWords {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// redactCopilotMcpConfig returns a copy of the coding agent's MCP
+// configuration with the values of every env and headers map replaced by
+// redactedMcpValue, unless a value only names a COPILOT_MCP_ secret or
+// variable. Credentials in a url are removed. Everything else is kept.
+func redactCopilotMcpConfig(cfg any) any {
+	return redactMcpValue("", cfg, false)
+}
+
+func redactMcpValue(key string, v any, secret bool) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = redactMcpValue(k, e, secret || mcpSecretMapKeys[strings.ToLower(k)])
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = redactMcpValue(key, e, secret)
+		}
+		return out
+	case string:
+		if secret {
+			if copilotSecretRefPattern.MatchString(strings.TrimSpace(t)) {
+				return t
+			}
+			return redactedMcpValue
+		}
+		if strings.EqualFold(key, "url") {
+			return redactMcpURL(t)
+		}
+		return t
+	case nil:
+		return nil
+	default:
+		if secret {
+			return redactedMcpValue
+		}
+		return v
+	}
+}
+
+// redactMcpURL removes the userinfo of a URL and the values of query
+// parameters whose name marks a credential.
+func redactMcpURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" {
+		return raw
+	}
+	changed := false
+	if u.User != nil {
+		u.User = url.User(mcpURLPlaceholder)
+		changed = true
+	}
+	if u.RawQuery != "" {
+		// Rebuild the query pair by pair, so parameters that are kept retain
+		// their original encoding.
+		pairs := strings.Split(u.RawQuery, "&")
+		queryChanged := false
+		for i, pair := range pairs {
+			rawKey, rawVal, ok := strings.Cut(pair, "=")
+			if !ok || rawVal == "" {
+				continue
+			}
+			key, err := url.QueryUnescape(rawKey)
+			if err != nil || !isMcpSecretQueryKey(key) {
+				continue
+			}
+			if val, err := url.QueryUnescape(rawVal); err == nil && copilotSecretRefPattern.MatchString(val) {
+				continue
+			}
+			pairs[i] = rawKey + "=" + mcpURLPlaceholder
+			queryChanged = true
+		}
+		if queryChanged {
+			u.RawQuery = strings.Join(pairs, "&")
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	return strings.ReplaceAll(u.String(), mcpURLPlaceholder, redactedMcpValue)
 }

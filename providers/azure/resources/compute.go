@@ -136,7 +136,7 @@ func (a *mqlAzureSubscriptionComputeService) vms() ([]any, error) {
 		}
 	}
 
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
 }
 
 func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubscriptionComputeServiceVm, error) {
@@ -319,11 +319,18 @@ func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubsc
 		return nil, err
 	}
 
+	placement := vmPlacementFields(vm.Properties)
+	vmArgs["vmSize"] = llx.StringDataPtr(placement.vmSize)
+	vmArgs["priority"] = llx.StringDataPtr(placement.priority)
+	vmArgs["evictionPolicy"] = llx.StringDataPtr(placement.evictionPolicy)
+
 	res, err := CreateResource(runtime, "azure.subscription.computeService.vm", vmArgs)
 	if err != nil {
 		return nil, err
 	}
 	mqlVm := res.(*mqlAzureSubscriptionComputeServiceVm)
+	mqlVm.cacheDedicatedHostId = placement.dedicatedHostID
+	mqlVm.cacheDedicatedHostGroupId = placement.dedicatedHostGroupID
 	mqlVm.cacheSystemData = systemDataDict
 	mqlVm.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 	mqlVm.cacheCertificateSourceVaultIds = guestAccess.certificateSourceVaultIDs
@@ -417,6 +424,8 @@ type mqlAzureSubscriptionComputeServiceVmInternal struct {
 
 	cacheCertificateSourceVaultIds []string
 	cacheEncryptionIdentityId      string
+	cacheDedicatedHostId           string
+	cacheDedicatedHostGroupId      string
 }
 
 func (a *mqlAzureSubscriptionComputeServiceVm) fetchExtensions() ([]*compute.VirtualMachineExtension, error) {
@@ -1281,6 +1290,19 @@ type mqlAzureSubscriptionComputeServiceDiskEncryptionSetInternal struct {
 
 func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.ActiveKeyUrl.Data, &a.ActiveKey)
+}
+
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKeyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	if a.ActiveKeySourceVaultId.Data != "" {
+		return newKeyVaultVaultResource(a.MqlRuntime, a.ActiveKeySourceVaultId.Data, &a.ActiveKeyVault)
+	}
+	// ARM leaves activeKey.sourceVault out when the vault is in the same
+	// subscription; the vault is then the one the key URL points at.
+	return keyVaultByName(a.MqlRuntime, keyVaultNameFromKeyURL(a.ActiveKeyUrl.Data), &a.ActiveKeyVault)
 }
 
 type mqlAzureSubscriptionComputeServiceDiskAccessInternal struct {

@@ -156,7 +156,7 @@ func (a *mqlAzureSubscriptionEventGridService) topics() ([]any, error) {
 				endpoint                 string
 				metricResourceId         string
 				disableLocalAuth         bool
-				publicNetworkAccess      string
+				publicNetworkAccess      *string
 				inputSchema              string
 				minimumTlsVersionAllowed string
 				dataResidencyBoundary    string
@@ -178,7 +178,7 @@ func (a *mqlAzureSubscriptionEventGridService) topics() ([]any, error) {
 					disableLocalAuth = *p.DisableLocalAuth
 				}
 				if p.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*p.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 				}
 				if p.InputSchema != nil {
 					inputSchema = string(*p.InputSchema)
@@ -207,7 +207,7 @@ func (a *mqlAzureSubscriptionEventGridService) topics() ([]any, error) {
 					"endpoint":                       llx.StringData(endpoint),
 					"metricResourceId":               llx.StringData(metricResourceId),
 					"disableLocalAuth":               llx.BoolData(disableLocalAuth),
-					"publicNetworkAccess":            llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":            llx.StringDataPtr(publicNetworkAccess),
 					"inputSchema":                    llx.StringData(inputSchema),
 					"minimumTlsVersionAllowed":       llx.StringData(minimumTlsVersionAllowed),
 					"dataResidencyBoundary":          llx.StringData(dataResidencyBoundary),
@@ -324,7 +324,7 @@ func (a *mqlAzureSubscriptionEventGridService) domains() ([]any, error) {
 				endpoint                             string
 				metricResourceId                     string
 				disableLocalAuth                     bool
-				publicNetworkAccess                  string
+				publicNetworkAccess                  *string
 				inputSchema                          string
 				minimumTlsVersionAllowed             string
 				dataResidencyBoundary                string
@@ -348,7 +348,7 @@ func (a *mqlAzureSubscriptionEventGridService) domains() ([]any, error) {
 					disableLocalAuth = *p.DisableLocalAuth
 				}
 				if p.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*p.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 				}
 				if p.InputSchema != nil {
 					inputSchema = string(*p.InputSchema)
@@ -383,7 +383,7 @@ func (a *mqlAzureSubscriptionEventGridService) domains() ([]any, error) {
 					"endpoint":                             llx.StringData(endpoint),
 					"metricResourceId":                     llx.StringData(metricResourceId),
 					"disableLocalAuth":                     llx.BoolData(disableLocalAuth),
-					"publicNetworkAccess":                  llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":                  llx.StringDataPtr(publicNetworkAccess),
 					"inputSchema":                          llx.StringData(inputSchema),
 					"minimumTlsVersionAllowed":             llx.StringData(minimumTlsVersionAllowed),
 					"dataResidencyBoundary":                llx.StringData(dataResidencyBoundary),

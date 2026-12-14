@@ -2,3 +2,19 @@ namespace: example
 name: webstack
 version: 1.0.0
 readme: README.md
+authors:
+  - Example Maintainers <maintainers@example.com>
+description: Roles and playbooks for an nginx web tier.
+license:
+  - GPL-3.0-or-later
+tags: [web, nginx]
+dependencies:
+  community.general: '>=8.0.0'
+  ansible.posix: '*'
+repository: https://git.example.com/example/webstack
+homepage: https://git.example.com/example/webstack
+issues: https://git.example.com/example/webstack/issues
+documentation: https://docs.example.com/webstack
+build_ignore:
+  - molecule
+  - '*.tar.gz'

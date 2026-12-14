@@ -110,6 +110,31 @@ func TestTunnelVirtualNetworks(t *testing.T) {
 	assert.Equal(t, "Default virtual network", vnet.Comment.Data)
 }
 
+// Synthetic: the virtual network list is page-numbered, so the walk follows
+// ?page= until an empty page, and stops when a page repeats.
+func TestTunnelVirtualNetworksPagination(t *testing.T) {
+	env := setupTestEnv(t)
+	acc := createTestAccount(t, env)
+
+	pages := map[string]string{
+		"":  `[{"id": "vnet-a", "name": "a"}]`,
+		"1": `[{"id": "vnet-a", "name": "a"}]`,
+		"2": `[{"id": "vnet-b", "name": "b"}]`,
+		"3": `[]`,
+	}
+	calls := 0
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/teamnet/virtual_networks", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		jsonResponse(w, `{"success": true, "errors": [], "messages": [], "result": `+pages[r.URL.Query().Get("page")]+`}`)
+	})
+
+	result, err := acc.tunnelVirtualNetworks()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+	assert.Equal(t, "vnet-b", result[1].(*mqlCloudflareTunnelVirtualNetwork).Id.Data)
+	assert.Equal(t, 3, calls)
+}
+
 // TestTunnelRoutesVnetIDInCacheKey verifies that two routes advertising the
 // same network through the same tunnel from two different virtual networks
 // produce two distinct rows (rather than collapsing into one cached entry).

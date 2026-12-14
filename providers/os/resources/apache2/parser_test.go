@@ -677,3 +677,36 @@ func TestParseIfVersionIfFile(t *testing.T) {
 	assert.NotContains(t, cfg.Params, "TraceEnable")
 	assert.Equal(t, "On", cfg.Params["ServerSignature"])
 }
+
+// Fails if SSLOpenSSLConfCmd lines are not collected in order at server level
+// (including inside <IfModule> and after a <VirtualHost>) and per virtual
+// host, or if a quoted name or value keeps its quotes.
+func TestParseSSLOpenSSLConfCmd(t *testing.T) {
+	// Synthetic: quoting, case and <IfModule> variants; no target showed
+	// these. A server-level command written after a <VirtualHost> still
+	// applies to it (measured: httpd:latest 2.4.71, 2026-12-03).
+	cfg := Parse(`
+LoadModule ssl_module modules/mod_ssl.so
+<IfModule ssl_module>
+  SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519
+</IfModule>
+<VirtualHost *:443>
+  ServerName a.test
+  SSLOpenSSLConfCmd "Options" "ServerPreference"
+  sslopensslconfcmd   curves	secp384r1
+  SSLOpenSSLConfCmd MissingValue
+</VirtualHost>
+SSLOpenSSLConfCmd MinProtocol TLSv1.3
+`)
+	assert.Equal(t, []SSLConfCmd{
+		{Name: "Groups", Value: "X25519MLKEM768:X25519"},
+		{Name: "MinProtocol", Value: "TLSv1.3"},
+	}, cfg.SSLOpenSSLConfCmds)
+	assert.Equal(t, "Groups X25519MLKEM768:X25519,MinProtocol TLSv1.3", cfg.Params["SSLOpenSSLConfCmd"])
+
+	require.Len(t, cfg.VHosts, 1)
+	assert.Equal(t, []SSLConfCmd{
+		{Name: "Options", Value: "ServerPreference"},
+		{Name: "curves", Value: "secp384r1"},
+	}, cfg.VHosts[0].SSLOpenSSLConfCmds)
+}

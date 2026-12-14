@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -116,6 +116,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		"description":          llx.NilData,
 		"parameters":           llx.NilData,
 		"deferLoading":         llx.NilData,
+		"async":                llx.NilData,
 		"enabled":              llx.NilData,
 		"serverLabel":          llx.NilData,
 		"connectionOrigin":     llx.NilData,
@@ -131,6 +132,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		"allowedDomains":       llx.NilData,
 		"mode":                 llx.NilData,
 		"contextSize":          llx.NilData,
+		"instructions":         llx.NilData,
 	}
 
 	credentialID := ""
@@ -142,6 +144,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		args["description"] = llx.StringData(fn.Description)
 		args["parameters"] = llx.DictData(fn.Parameters)
 		args["deferLoading"] = llx.BoolData(fn.DeferLoading)
+		args["async"] = llx.BoolData(fn.Async)
 
 	case "programmatic_tool_calling":
 		ptc := t.AsProgrammaticToolCalling()
@@ -181,9 +184,26 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		args["allowedDomains"] = llx.ArrayData(convertStringSlice(ws.AllowedDomains), types.String)
 		args["mode"] = llx.StringDataPtr(emptyToNil(ws.Mode))
 		args["contextSize"] = llx.StringDataPtr(emptyToNil(ws.ContextSize))
+
+	case "memory":
+		args["instructions"] = llx.StringData(t.AsMemory().Instructions)
 	}
 
 	return args, credentialID
+}
+
+// agentToolStoreIDs returns the memory or history store a tool names. Only
+// the memory and history variants carry a store, and a memory tool without
+// one creates a fresh store for every session, so both ids are empty for
+// every other tool. The deprecated memory_store_id alias is not read.
+func agentToolStoreIDs(t openai.PersistedAgentToolUnion) (memoryStoreID, historyStoreID string) {
+	switch t.Type {
+	case "memory":
+		return t.AsMemory().StoreID, ""
+	case "history":
+		return "", t.AsHistory().StoreID
+	}
+	return "", ""
 }
 
 // newAgent builds an openai.agent along with the tools hanging off it.
@@ -195,7 +215,9 @@ func newAgent(runtime *plugin.Runtime, a openai.Agent) (plugin.Resource, error) 
 		if err != nil {
 			return nil, err
 		}
-		mqlTool.(*mqlOpenaiAgentTool).cacheCredentialID = credentialID
+		tool := mqlTool.(*mqlOpenaiAgentTool)
+		tool.cacheCredentialID = credentialID
+		tool.cacheMemoryStoreID, tool.cacheHistoryStoreID = agentToolStoreIDs(a.Tools[i])
 		tools = append(tools, mqlTool)
 	}
 
@@ -228,10 +250,10 @@ func (r *mqlOpenai) agents() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list agents: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list agents: %w", err))
 	}
 	return res, nil
 }
@@ -306,10 +328,10 @@ func (r *mqlOpenai) vaults() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list vaults: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list vaults: %w", err))
 	}
 	return res, nil
 }
@@ -364,7 +386,7 @@ func credentialVaultID(c openai.Credential, parentVaultID string) string {
 // a raw response body into a dict, so no key the API may add later can reach a
 // scan result without someone naming it first.
 func mapCredential(c openai.Credential, parentVaultID string) map[string]*llx.RawData {
-	return map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		// a credential id is unique to its vault, and the credential is only
 		// reachable through one, so the vault is part of the key
 		"__id":                         llx.StringData(credentialVaultID(c, parentVaultID) + "/" + c.ID),
@@ -378,9 +400,25 @@ func mapCredential(c openai.Credential, parentVaultID string) map[string]*llx.Ra
 		"refreshScope":                 llx.StringDataPtr(emptyToNil(c.Auth.Refresh.Scope)),
 		"refreshResource":              llx.StringDataPtr(emptyToNil(c.Auth.Refresh.Resource)),
 		"refreshTokenEndpointAuthType": llx.StringDataPtr(emptyToNil(c.Auth.Refresh.TokenEndpointAuth.Type)),
+		"secretName":                   llx.NilData,
+		"networkingType":               llx.NilData,
+		"networkingAllowedHosts":       llx.NilData,
+		"metadata":                     stringMapData(c.Metadata),
 		"createdAt":                    llx.TimeDataPtr(unixToNullableTime(c.CreatedAt)),
 		"updatedAt":                    llx.TimeDataPtr(unixToNullableTime(c.UpdatedAt)),
 	}
+
+	// an environment_variable credential names the sandbox variable that
+	// receives a placeholder and the hosts the proxy substitutes the secret
+	// for; the secret itself is never in the response
+	if c.Auth.Type == "environment_variable" {
+		args["secretName"] = llx.StringDataPtr(emptyToNil(c.Auth.SecretName))
+		args["networkingType"] = llx.StringDataPtr(emptyToNil(c.Auth.Networking.Type))
+		if c.Auth.Networking.Type == "limited" {
+			args["networkingAllowedHosts"] = llx.ArrayData(convertStringSlice(c.Auth.Networking.AllowedHosts), types.String)
+		}
+	}
+	return args
 }
 
 func (r *mqlOpenaiVault) credentials() ([]any, error) {
@@ -409,10 +447,10 @@ func (r *mqlOpenaiVault) credentials() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err)
+		return nil, classifyError(fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err))
 	}
 	return res, nil
 }
@@ -432,11 +470,11 @@ func (r *mqlOpenaiVaultCredential) vault() (*mqlOpenaiVault, error) {
 // openaiVaultList returns the project vault collection through the openai
 // resource so the underlying list call is made once per scan.
 func openaiVaultList(runtime *plugin.Runtime) ([]any, error) {
-	obj, err := CreateResource(runtime, "openai", map[string]*llx.RawData{})
+	root, err := openaiRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
-	vaults := obj.(*mqlOpenai).GetVaults()
+	vaults := root.GetVaults()
 	if vaults.Error != nil {
 		return nil, vaults.Error
 	}
@@ -498,7 +536,33 @@ func resolveVaultCredential(runtime *plugin.Runtime, credentialID string) (*mqlO
 // openai.agent.tool
 
 type mqlOpenaiAgentToolInternal struct {
-	cacheCredentialID string
+	cacheCredentialID   string
+	cacheMemoryStoreID  string
+	cacheHistoryStoreID string
+}
+
+func (r *mqlOpenaiAgentTool) memoryStore() (*mqlOpenaiMemoryStore, error) {
+	s, err := resolveMemoryStore(r.MqlRuntime, r.cacheMemoryStoreID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.MemoryStore.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return s, nil
+}
+
+func (r *mqlOpenaiAgentTool) historyStore() (*mqlOpenaiHistoryStore, error) {
+	s, err := resolveHistoryStore(r.MqlRuntime, r.cacheHistoryStoreID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.HistoryStore.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return s, nil
 }
 
 func (r *mqlOpenaiAgentTool) credential() (*mqlOpenaiVaultCredential, error) {
@@ -551,52 +615,86 @@ func environmentTemplateArgs(t openai.EnvironmentTemplate) map[string]*llx.RawDa
 
 // environmentTemplateSkillArgs builds the resource args for one entry of a
 // template's skill list, together with the skill id a skill_reference entry
-// names. An inline skill carries a name and description of its own and names
-// no project skill.
+// names.
 func environmentTemplateSkillArgs(templateID string, index int, s openai.EnvironmentTemplateSkillUnion) (map[string]*llx.RawData, string) {
+	return sandboxSkillArgs(templateID, index, s.Type, s.SkillID, s.Version, s.Name, s.Description)
+}
+
+// sandboxSkillArgs builds the resource args for one skill placed in an agent
+// sandbox, together with the skill id a skill_reference entry names. Templates
+// and automations both carry this list, as differently named SDK types with
+// the same fields, so each passes the flat union fields in. An inline skill
+// carries a name and description of its own and names no project skill.
+func sandboxSkillArgs(ownerID string, index int, typ, skillID, version, name, description string) (map[string]*llx.RawData, string) {
 	args := map[string]*llx.RawData{
-		"__id":        llx.StringData(templateID + "/skill/" + strconv.Itoa(index)),
-		"type":        llx.StringDataPtr(emptyToNil(s.Type)),
+		"__id":        llx.StringData(ownerID + "/skill/" + strconv.Itoa(index)),
+		"type":        llx.StringDataPtr(emptyToNil(typ)),
 		"version":     llx.NilData,
 		"name":        llx.NilData,
 		"description": llx.NilData,
 	}
 
-	skillID := ""
-	switch s.Type {
+	refID := ""
+	switch typ {
 	case "skill_reference":
-		ref := s.AsSkillReference()
-		skillID = ref.SkillID
-		args["version"] = llx.StringDataPtr(emptyToNil(ref.Version))
+		refID = skillID
+		args["version"] = llx.StringDataPtr(emptyToNil(version))
 	case "inline":
-		inline := s.AsInline()
-		args["name"] = llx.StringData(inline.Name)
-		args["description"] = llx.StringData(inline.Description)
+		args["name"] = llx.StringData(name)
+		args["description"] = llx.StringData(description)
 	}
-	return args, skillID
+	return args, refID
 }
 
 // environmentTemplateFileArgs builds the resource args for one entry of a
 // template's file list, together with the uploaded file id a file_id entry
-// names. An inline file carries its contents with the template and reports
-// only a size.
+// names.
 func environmentTemplateFileArgs(templateID string, index int, f openai.EnvironmentTemplateFileUnion) (map[string]*llx.RawData, string) {
+	return sandboxFileArgs(templateID, index, f.Type, f.Path, f.FileID, f.SizeBytes)
+}
+
+// sandboxFileArgs builds the resource args for one file placed in an agent
+// sandbox, together with the uploaded file id a file_id entry names. An inline
+// file carries its contents with the template or automation and reports only
+// a size.
+func sandboxFileArgs(ownerID string, index int, typ, path, fileID string, sizeBytes int64) (map[string]*llx.RawData, string) {
 	args := map[string]*llx.RawData{
-		"__id":      llx.StringData(templateID + "/file/" + strconv.Itoa(index)),
-		"path":      llx.StringData(f.Path),
-		"type":      llx.StringDataPtr(emptyToNil(f.Type)),
+		"__id":      llx.StringData(ownerID + "/file/" + strconv.Itoa(index)),
+		"path":      llx.StringData(path),
+		"type":      llx.StringDataPtr(emptyToNil(typ)),
 		"sizeBytes": llx.NilData,
 	}
 
-	fileID := ""
-	switch f.Type {
+	refID := ""
+	switch typ {
 	case "file_id":
-		fileID = f.AsFileID().FileID
+		refID = fileID
 	case "inline":
-		inline := f.AsInline()
-		args["sizeBytes"] = llx.IntData(inline.SizeBytes)
+		args["sizeBytes"] = llx.IntData(sizeBytes)
 	}
-	return args, fileID
+	return args, refID
+}
+
+// newSandboxSkill creates one openai.environmentTemplate.skill and remembers
+// the project skill it names for the skill accessor.
+func newSandboxSkill(runtime *plugin.Runtime, args map[string]*llx.RawData, skillID string) (plugin.Resource, error) {
+	res, err := CreateResource(runtime, "openai.environmentTemplate.skill", args)
+	if err != nil {
+		return nil, err
+	}
+	res.(*mqlOpenaiEnvironmentTemplateSkill).cacheSkillID = skillID
+	return res, nil
+}
+
+// newSandboxFile creates one openai.environmentTemplate.file and remembers the
+// uploaded file it names for the file accessor.
+func newSandboxFile(runtime *plugin.Runtime, args map[string]*llx.RawData, fileID string) (plugin.Resource, error) {
+	res, err := CreateResource(runtime, "openai.environmentTemplate.file", args)
+	if err != nil {
+		return nil, err
+	}
+	res.(*mqlOpenaiEnvironmentTemplateFile).cacheFileID = fileID
+	return res, nil
 }
 
 // newEnvironmentTemplate builds an openai.environmentTemplate along with the
@@ -605,22 +703,20 @@ func newEnvironmentTemplate(runtime *plugin.Runtime, t openai.EnvironmentTemplat
 	skills := make([]any, 0, len(t.Skills))
 	for i := range t.Skills {
 		skillArgs, skillID := environmentTemplateSkillArgs(t.ID, i, t.Skills[i])
-		mqlSkill, err := CreateResource(runtime, "openai.environmentTemplate.skill", skillArgs)
+		mqlSkill, err := newSandboxSkill(runtime, skillArgs, skillID)
 		if err != nil {
 			return nil, err
 		}
-		mqlSkill.(*mqlOpenaiEnvironmentTemplateSkill).cacheSkillID = skillID
 		skills = append(skills, mqlSkill)
 	}
 
 	files := make([]any, 0, len(t.Files))
 	for i := range t.Files {
 		fileArgs, fileID := environmentTemplateFileArgs(t.ID, i, t.Files[i])
-		mqlFile, err := CreateResource(runtime, "openai.environmentTemplate.file", fileArgs)
+		mqlFile, err := newSandboxFile(runtime, fileArgs, fileID)
 		if err != nil {
 			return nil, err
 		}
-		mqlFile.(*mqlOpenaiEnvironmentTemplateFile).cacheFileID = fileID
 		files = append(files, mqlFile)
 	}
 
@@ -654,10 +750,10 @@ func (r *mqlOpenai) environmentTemplates() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list environment templates: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list environment templates: %w", err))
 	}
 	return res, nil
 }
@@ -712,11 +808,11 @@ func (r *mqlOpenaiEnvironmentTemplateSkill) skill() (*mqlOpenaiSkill, error) {
 // openaiSkillList returns the project skill collection through the openai
 // resource so the underlying list call is made once per scan.
 func openaiSkillList(runtime *plugin.Runtime) ([]any, error) {
-	obj, err := CreateResource(runtime, "openai", map[string]*llx.RawData{})
+	root, err := openaiRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
-	skills := obj.(*mqlOpenai).GetSkills()
+	skills := root.GetSkills()
 	if skills.Error != nil {
 		return nil, skills.Error
 	}

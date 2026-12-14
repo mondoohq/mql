@@ -1,0 +1,48 @@
+{
+  "request_id": "c273e4aa-5bc1-7e59-ea46-ef6e87b767e0",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": false,
+    "auto_rotate_period": 0,
+    "deletion_allowed": false,
+    "derived": false,
+    "exportable": false,
+    "imported_key": false,
+    "key_usages": [
+      "digital-signature"
+    ],
+    "keys": {
+      "1": {
+        "certificate_chain": "",
+        "creation_time": "2026-12-09T23:07:50.434686259Z",
+        "hybrid_public_key": "",
+        "name": "P-256",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE5WTFLD2/XXrZo61oAlaD2E2LUQrF\nC4yjl8qN8dR88NMVt9ensySNM+AaeFhMcPRAu4xWYdZKghPvR7M+tjGBxw==\n-----END PUBLIC KEY-----\n"
+      },
+      "2": {
+        "certificate_chain": "-----BEGIN CERTIFICATE-----\nMIIBcTCCARegAwIBAgIUDwBBjv79PE9wO3eXfkdBIvLHjZUwCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMB4XDTI2MTIwOTIzMDcyNloX\nDTI3MDEwODIzMDc1NlowADBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABHC8YAM9\n9LZQ79HKb2aOQMHWl6pdUo2sTgM90xOms0enLLyOtDy4vNkBkxYt470ntF5veJKr\nx/HoyJdu1bkn8pKjUjBQMA4GA1UdDwEB/wQEAwIDqDAdBgNVHQ4EFgQUlt51/IZc\nde3Fb3JoDi63XT0/ilswHwYDVR0jBBgwFoAU6OCngKnTbIuKQVsRcoQK2z37rh4w\nCgYIKoZIzj0EAwIDSAAwRQIgDp75lIcjOKzLh0GOaXgutTq3FZfZ8h/OGLsXy9J9\nMA8CIQDSPlVrB9gY43gzbX4FAU/prX+atlSwk+ObQmsDwUNh4g==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBnzCCAUWgAwIBAgIUNJPWhn/Js63ofLMqfXhzBVs3eJ8wCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMB4XDTI2MTIwOTIzMDcxOFoX\nDTI3MTIwOTIzMDc0OFowHTEbMBkGA1UEAxMSRXhhbXBsZSBFQyBSb290IENBMFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnQi8cNbUZtqIqUaRTgZxpkaA/+u8a98k\nkEN1PILdNQKdqFpUBdUJU+D9GoSzELogPA2de4bUh+gfqilJ6XaVRqNjMGEwDgYD\nVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFOjgp4Cp02yL\nikFbEXKECts9+64eMB8GA1UdIwQYMBaAFOjgp4Cp02yLikFbEXKECts9+64eMAoG\nCCqGSM49BAMCA0gAMEUCIQDT9HxIwDrwu7tizCBNh/cBbQ+ch+qZzHjAYi/3ENKp\n/gIgbVSuwGHOh52djkx9Ur7swNl2+7XBRRbrHvuXzMQN+3I=\n-----END CERTIFICATE-----",
+        "creation_time": "2026-12-09T23:07:50.621156509Z",
+        "hybrid_public_key": "",
+        "name": "P-256",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcLxgAz30tlDv0cpvZo5AwdaXql1S\njaxOAz3TE6azR6csvI60PLi82QGTFi3jvSe0Xm94kqvH8ejIl27VuSfykg==\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    "latest_version": 2,
+    "latest_version_type": "ecdsa-p256",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "signer",
+    "supports_decryption": false,
+    "supports_derivation": false,
+    "supports_encryption": false,
+    "supports_signing": true,
+    "type": "ecdsa-p256"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

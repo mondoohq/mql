@@ -32,6 +32,8 @@ func TestParsePoolsText_Ubuntu1604PercentSign(t *testing.T) {
 	require.NotNil(t, p.Fragmentation)
 	assert.Equal(t, int64(1), *p.Fragmentation)
 	assert.Equal(t, 1.0, p.Dedupratio)
+	// autotrim arrived in ZFS on Linux 0.8
+	assert.Nil(t, p.Autotrim)
 
 	assert.Equal(t, "tank", pools[1].Name)
 	assert.Equal(t, "5719591405464364946", pools[1].GUID)

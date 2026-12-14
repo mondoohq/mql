@@ -216,17 +216,26 @@ func (c *coordinator) unsafeGetAssetRuntime(asset *inventory.Asset) *Runtime {
 	return nil
 }
 
-// Returns true if we were able to set the runtime index for this asset,
-// i.e. if either the MRN and/or its platform IDs were identified.
+// unsafeSetAssetRuntime registers a runtime under its asset's MRN and
+// platform ids. An id another open runtime is registered under stays that
+// runtime's: a second runtime for the same asset does not take the first
+// one's place. It reports whether the runtime is registered under any id; one
+// that is not stays among the unprocessed runtimes, where the providers it
+// uses still count as used.
 func (c *coordinator) unsafeSetAssetRuntime(asset *inventory.Asset, runtime *Runtime) bool {
 	found := false
-	if asset.Mrn != "" {
-		c.runtimes[asset.Mrn] = runtime
+	set := func(key string) {
+		if other := c.runtimes[key]; other != nil && other != runtime && !other.isClosed {
+			return
+		}
+		c.runtimes[key] = runtime
 		found = true
 	}
+	if asset.Mrn != "" {
+		set(asset.Mrn)
+	}
 	for _, id := range asset.PlatformIds {
-		c.runtimes[id] = runtime
-		found = true
+		set(id)
 	}
 	return found
 }
@@ -238,10 +247,19 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 	defer c.mutex.Unlock()
 	c.unsafeRefreshRuntimes()
 
-	if runtime.asset() != nil {
-		delete(c.runtimes, runtime.asset().Mrn)
-		for _, id := range runtime.asset().PlatformIds {
-			delete(c.runtimes, id)
+	// Only what is registered as this runtime is removed: another runtime
+	// for the same asset keeps its place.
+	if asset := runtime.asset(); asset != nil {
+		unset := func(key string) {
+			if c.runtimes[key] == runtime {
+				delete(c.runtimes, key)
+			}
+		}
+		if asset.Mrn != "" {
+			unset(asset.Mrn)
+		}
+		for _, id := range asset.PlatformIds {
+			unset(id)
 		}
 	}
 
@@ -282,11 +300,54 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 }
 
 func (c *coordinator) GetRunningProvider(id string, update UpdateProvidersConfig) (*RunningProvider, error) {
+	return c.getRunningProvider(id, update, nil)
+}
+
+// addProviderTo starts the provider, or reuses its running instance, and
+// connects it to the runtime before the coordinator lock is released.
+//
+// Done in two steps, GetRunningProvider and then AddConnectedProvider, a
+// RemoveRuntime of another runtime could run in between. It shuts down every
+// provider that no runtime has connected, so it would kill the provider this
+// runtime had just started, and the scan would fail with a provider crash
+// (`uptime=1ms trigger=local-kill`).
+//
+// Lock order: RemoveRuntime already takes the runtime's lock while holding the
+// coordinator's, and the runtime's lock never wraps a coordinator call.
+func (c *coordinator) addProviderTo(r *Runtime, id string) (*ConnectedProvider, error) {
+	var res *ConnectedProvider
+	_, err := c.getRunningProvider(id, r.AutoUpdate, func(running *RunningProvider) {
+		res = &ConnectedProvider{Instance: running}
+		r.AddConnectedProvider(res)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// testHookProviderPicked, when set by a test, runs right after
+// getRunningProvider has picked the provider instance, still under the
+// coordinator lock.
+var testHookProviderPicked func()
+
+// getRunningProvider returns the running instance of a provider, starting it
+// if needed. When connect is set, it is called with the instance while the
+// coordinator lock is still held.
+func (c *coordinator) getRunningProvider(id string, update UpdateProvidersConfig, connect func(*RunningProvider)) (*RunningProvider, error) {
 	c.mutex.Lock()
 	running := c.runningByID[id]
 	var err error
 	if running == nil {
 		running, err = c.unsafeStartProvider(id, update)
+	}
+	if err == nil {
+		if testHookProviderPicked != nil {
+			testHookProviderPicked()
+		}
+		if connect != nil {
+			connect(running)
+		}
 	}
 
 	// Decide under the lock whether this is the provider's first start
@@ -716,10 +777,11 @@ func (c *coordinator) Shutdown() {
 }
 
 func (c *coordinator) DeactivateProviderDiscovery() {
-	// Setting this to the max int means this value will always be larger than
-	// any real timestamp for the last installation time of a provider.
+	// Setting these to the max int means they are never behind the
+	// LastProviderInstall generation, so the schema never reloads from disk.
 	c.schema.sync.Lock()
 	c.schema.lastRefreshed = math.MaxInt64
+	c.schema.checkedInstall = math.MaxInt64
 	c.schema.sync.Unlock()
 }
 

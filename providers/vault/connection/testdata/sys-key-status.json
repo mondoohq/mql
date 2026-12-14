@@ -1,0 +1,18 @@
+{
+  "term": 1,
+  "install_time": "2026-12-01T14:12:47.359047002Z",
+  "encryptions": 58,
+  "request_id": "57a53c30-ef16-55e3-4c5e-2e8745191b09",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "encryptions": 58,
+    "install_time": "2026-12-01T14:12:47.359047002Z",
+    "term": 1
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "system"
+}

@@ -128,6 +128,8 @@ func createBackupVaultResource(runtime *plugin.Runtime, vault *armdataprotection
 	userAssignedIdentityIds := sortedUserAssignedIdentityIDs(vaultIdentity.UserAssignedIdentities)
 
 	var softDeleteState, immutabilityState string
+	var immutabilityType *string
+	var immutabilityDurationDays *int32
 	var softDeleteRetentionDays float64
 	var encryptionState, infrastructureEncryption, encryptionKeyUri string
 	var encryptionKeyIdentityType, encryptionKeyIdentityId string
@@ -138,6 +140,7 @@ func createBackupVaultResource(runtime *plugin.Runtime, vault *armdataprotection
 		}
 		if im := sec.ImmutabilitySettings; im != nil {
 			immutabilityState = enumString(im.State)
+			immutabilityType, immutabilityDurationDays = backupVaultImmutabilityConfig(im.Configuration)
 		}
 		if enc := sec.EncryptionSettings; enc != nil {
 			encryptionState = enumString(enc.State)
@@ -187,6 +190,8 @@ func createBackupVaultResource(runtime *plugin.Runtime, vault *armdataprotection
 			"softDeleteState":                 llx.StringData(softDeleteState),
 			"softDeleteRetentionPeriodInDays": llx.FloatData(softDeleteRetentionDays),
 			"immutabilityState":               llx.StringData(immutabilityState),
+			"immutabilityType":                llx.StringDataPtr(immutabilityType),
+			"immutabilityDurationDays":        llx.IntDataPtr(immutabilityDurationDays),
 			"encryptionState":                 llx.StringData(encryptionState),
 			"infrastructureEncryption":        llx.StringData(infrastructureEncryption),
 			"encryptionKeyUri":                llx.StringData(encryptionKeyUri),
@@ -237,4 +242,18 @@ func (a *mqlAzureSubscriptionDataProtectionServiceBackupVault) encryptionKeyIden
 		return nil, err
 	}
 	return res.(*mqlAzureSubscriptionManagedIdentity), nil
+}
+
+// backupVaultImmutabilityConfig returns the vault's immutability type and,
+// for time-based immutability only, its duration in days. Both are nil when
+// the vault reports no configuration, so neither reads as a zero-day window.
+func backupVaultImmutabilityConfig(cfg *armdataprotection.ImmutabilityConfiguration) (*string, *int32) {
+	if cfg == nil {
+		return nil, nil
+	}
+	typ := stringEnumPtr(cfg.Type)
+	if cfg.Type == nil || *cfg.Type != armdataprotection.ImmutabilityTypeTimeBased {
+		return typ, nil
+	}
+	return typ, cfg.DurationInDays
 }

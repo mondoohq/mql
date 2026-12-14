@@ -41,18 +41,11 @@ func initAssetEol(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 	}
 
 	log.Debug().Str("name", eolPlatform.Name).Str("release", eolPlatform.Release).Str("title", eolPlatform.Title).Msg("search for eol information")
-	if eolInfo == nil {
-		return nil, nil, errors.New("no platform eol information available")
+	eolDate, err := eolInfo.EolTime()
+	if err != nil {
+		return nil, nil, err
 	}
-
-	var eolDate *time.Time
-	if eolInfo.EolDate != "" {
-		parsedEolDate, err := time.Parse(time.RFC3339, eolInfo.EolDate)
-		if err != nil {
-			return nil, nil, errors.New("could not parse eol date: " + eolInfo.EolDate)
-		}
-		eolDate = &parsedEolDate
-	} else {
+	if eolDate == nil {
 		eolDate = &llx.NeverFutureTime
 	}
 
@@ -77,9 +70,7 @@ func (s *mqlMondooEol) date() (*time.Time, error) {
 	name := s.Product.Data
 	version := s.Version.Data
 
-	// The platform answers a lookup it cannot place with no EOL date, which
-	// reads as "Never". Without a product and release there is nothing to
-	// look up, so say so instead of reporting a supported product.
+	// Without a product and release there is nothing to look up.
 	if name == "" {
 		return nil, errors.New("mondoo.eol needs a product, for example mondoo.eol(product: \"debian\", version: \"12\")")
 	}
@@ -106,19 +97,11 @@ func (s *mqlMondooEol) date() (*time.Time, error) {
 		return nil, err
 	}
 
-	if platformEolInfo == nil {
-		return nil, errors.New("no platform eol information available")
+	eolDate, err := platformEolInfo.EolTime()
+	if err != nil {
+		return nil, err
 	}
-
-	var eolDate *time.Time
-
-	if platformEolInfo.EolDate != "" {
-		parsedEolDate, err := time.Parse(time.RFC3339, platformEolInfo.EolDate)
-		if err != nil {
-			return nil, errors.New("could not parse eol date: " + platformEolInfo.EolDate)
-		}
-		eolDate = &parsedEolDate
-	} else {
+	if eolDate == nil {
 		eolDate = &llx.NeverFutureTime
 	}
 

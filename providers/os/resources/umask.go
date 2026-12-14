@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/aix"
 	"go.mondoo.com/mql/providers/os/resources/logindefs"
 	"go.mondoo.com/mql/providers/os/resources/umask"
 	"go.mondoo.com/mql/types"
@@ -30,6 +31,17 @@ const (
 	umaskSourcePam          = "pam"
 	umaskSourceShell        = "shell"
 	umaskSourceUser         = "user"
+	umaskSourceAixUser      = "aix-security-user"
+	umaskSourceLoginConf    = "login.conf"
+	umaskSourceCsh          = "csh"
+)
+
+// formats of the files that may set the umask, for the sources whose files
+// differ in format
+const (
+	umaskFormatSh = iota
+	umaskFormatCsh
+	umaskFormatLoginConf
 )
 
 const (
@@ -40,11 +52,24 @@ const (
 	profileDropInDir = "/etc/profile.d"
 	// vendorProfileDropInDir is SUSE's packaged /etc/profile.d
 	vendorProfileDropInDir = "/usr/etc/profile.d"
+	// loginConfFile is the login class capability database of the BSDs
+	loginConfFile = "/etc/login.conf"
+	// userLoginConfFile is a user's own login class capabilities, in the home
+	// directory
+	userLoginConfFile = ".login_conf"
 )
 
 // umaskUserFiles are the startup files in a user's home directory that the
 // shell reads, as the CIS benchmarks list them for the root user.
 var umaskUserFiles = []string{".bash_profile", ".bash_login", ".profile", ".bashrc"}
+
+// umaskCshFiles are the system-wide startup files of csh and tcsh, and
+// umaskUserCshFiles those in a user's home directory. tcsh reads ~/.tcshrc,
+// or ~/.cshrc when there is no ~/.tcshrc.
+var (
+	umaskCshFiles     = []string{"/etc/csh.cshrc", "/etc/csh.login"}
+	umaskUserCshFiles = []string{".tcshrc", ".cshrc", ".login"}
+)
 
 type mqlUmaskInternal struct {
 	lock           sync.Mutex
@@ -55,12 +80,21 @@ type mqlUmaskInternal struct {
 	// pamSettings are the settings of pam_umask umask= arguments, keyed by
 	// service and line number
 	pamSettings map[string]*mqlUmaskSetting
+	// loginDefsPath is the login.defs file, shadowDropIns the drop-ins the
+	// shadow tools apply after it and pamDropIns those pam_umask applies
+	loginDefsPath string
+	shadowDropIns []string
+	pamDropIns    []string
+	// pamProbe says how pam_umask reads login.defs, probed once
+	pamProbe *logindefs.PamUmask
 }
 
 // umaskSourceFile is a file that may set the umask.
 type umaskSourceFile struct {
 	path   string
 	source string
+	// format is one of the umaskFormat constants
+	format int
 }
 
 func initUmask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -108,7 +142,10 @@ func (u *mqlUmask) settings(files []any) ([]any, error) {
 }
 
 func (u *mqlUmask) loginDefs(settings []any) (*mqlUmaskSetting, error) {
-	if s := u.lastSetting(umaskSourceLoginDefs); s != nil {
+	if err := u.load(); err != nil {
+		return nil, err
+	}
+	if s := u.loginDefsSetting(u.loginDefsPath, u.shadowDropIns); s != nil {
 		return s, nil
 	}
 	u.LoginDefs.State = plugin.StateIsSet | plugin.StateIsNull
@@ -129,6 +166,112 @@ func (u *mqlUmask) lastSetting(source string) *mqlUmaskSetting {
 	return nil
 }
 
+// loginDefsSetting returns the UMASK a reader of the login.defs at mainPath
+// and of dropIns, applied in order, ends up with: the last one of the last
+// drop-in that sets it, else the last one of mainPath.
+func (u *mqlUmask) loginDefsSetting(mainPath string, dropIns []string) *mqlUmaskSetting {
+	for _, p := range slices.Backward(append([]string{mainPath}, dropIns...)) {
+		if p == "" {
+			continue
+		}
+		for _, v := range slices.Backward(u.cachedSettings) {
+			if v.Source.Data == umaskSourceLoginDefs && umaskSettingPath(v) == p {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+// pamUmaskProbe says how pam_umask reads login.defs (see
+// logindefs.ProbePamUmask).
+func (u *mqlUmask) pamUmaskProbe(fs afero.Fs) logindefs.PamUmask {
+	if u.pamProbe == nil {
+		p := logindefs.ProbePamUmask(fs)
+		u.pamProbe = &p
+	}
+	return *u.pamProbe
+}
+
+// pamLoginDefsSetting returns the login.defs UMASK that pam_umask falls back
+// to without a umask= argument.
+func (u *mqlUmask) pamLoginDefsSetting() *mqlUmaskSetting {
+	mainPath, dropIns := u.pamLoginDefsFiles()
+	return u.loginDefsSetting(mainPath, dropIns)
+}
+
+// pamLoginDefsFiles returns the login.defs pam_umask reads and the drop-ins
+// it applies after it. A Linux-PAM built with libeconf reads login.defs, and
+// the drop-ins listed in pamDropIns, through libeconf. Otherwise (Linux-PAM
+// 1.1.8 on SLES 12, 1.3.0 on SLES 15, 1.3.1 on RHEL 8) it reads
+// /etc/login.defs alone, which is also assumed when pam_umask.so cannot be
+// found.
+func (u *mqlUmask) pamLoginDefsFiles() (string, []string) {
+	if !u.pamUmaskProbe(u.connFs()).Econf {
+		return defaultLoginDefsConfig, nil
+	}
+	return u.loginDefsPath, u.pamDropIns
+}
+
+// connFs returns the file system of the connection, nil without one.
+func (u *mqlUmask) connFs() afero.Fs {
+	if conn, ok := u.MqlRuntime.Connection.(shared.Connection); ok {
+		return conn.FileSystem()
+	}
+	return nil
+}
+
+// pamUsergroupsEnab returns the USERGROUPS_ENAB of the login.defs files
+// pam_umask reads: the last one of the last file that sets it. ok is false
+// when none sets it.
+func (u *mqlUmask) pamUsergroupsEnab() (value string, ok bool, err error) {
+	existing := map[string]bool{}
+	for _, src := range u.cachedSources {
+		if src.source == umaskSourceLoginDefs {
+			existing[src.path] = true
+		}
+	}
+	mainPath, dropIns := u.pamLoginDefsFiles()
+	for _, p := range append([]string{mainPath}, dropIns...) {
+		if !existing[p] {
+			continue
+		}
+		content, err := umaskReadFile(u.MqlRuntime, p)
+		if err != nil {
+			return "", false, err
+		}
+		for _, e := range logindefs.Entries(strings.NewReader(content)) {
+			if e.Key == "USERGROUPS_ENAB" {
+				value, ok = e.Value, true
+			}
+		}
+	}
+	return value, ok, nil
+}
+
+// pamLoginDefsDropIns lists the login.defs drop-ins pam_umask applies after
+// the login.defs at mainPath, in order. They are independent of the shadow
+// tools': RHEL 9's pam_umask reads /etc/login.defs.d and its useradd does
+// not, RHEL 10's useradd reads it and its pam_umask does not. The vendor
+// drop-ins are read when libpam's vendor directory is /usr/etc (SUSE).
+func (u *mqlUmask) pamLoginDefsDropIns(fs afero.Fs, mainPath string) ([]string, error) {
+	if fs == nil || !isSystemLoginDefs(mainPath) || !loginDefsHasDropInDir(fs, true) {
+		return nil, nil
+	}
+	probe := u.pamUmaskProbe(fs)
+	if !probe.DropIns {
+		return nil, nil
+	}
+	return loginDefsDropInPaths(fs, probe.VendorDir == vendorConfigRoot)
+}
+
+func umaskSettingPath(s *mqlUmaskSetting) string {
+	if s.File.Data == nil {
+		return ""
+	}
+	return s.File.Data.Path.Data
+}
+
 func (u *mqlUmask) pam() ([]any, error) {
 	if err := u.load(); err != nil {
 		return nil, err
@@ -138,6 +281,16 @@ func (u *mqlUmask) pam() ([]any, error) {
 		return nil, err
 	}
 
+	var loginDefs *mqlUmaskSetting
+	var probe logindefs.PamUmask
+	if len(entries) > 0 {
+		loginDefs = u.pamLoginDefsSetting()
+		probe = u.pamUmaskProbe(u.connFs())
+	}
+	// USERGROUPS_ENAB is read once, for the first line that needs it
+	var enabRead, enabSet bool
+	var enab string
+
 	res := []any{}
 	for _, entry := range entries {
 		args := make([]string, 0, len(entry.Options.Data))
@@ -146,13 +299,27 @@ func (u *mqlUmask) pam() ([]any, error) {
 				args = append(args, str)
 			}
 		}
-		_, usergroups := umaskPamOptions(args)
+		value, usergroups := umaskPamOptions(args, probe.UsergroupsDefault)
+		// Ubuntu's pam_umask: without umask= and with UMASK from login.defs,
+		// USERGROUPS_ENAB of login.defs decides, over the arguments
+		if value == "" && loginDefs != nil && probe.UsergroupsEnab {
+			if !enabRead {
+				enab, enabSet, err = u.pamUsergroupsEnab()
+				if err != nil {
+					return nil, err
+				}
+				enabRead = true
+			}
+			if enabSet {
+				usergroups = strings.EqualFold(enab, "yes")
+			}
+		}
 
 		// the umask= argument, else UMASK of login.defs, else UMASK of
 		// /etc/default/login, as pam_umask looks them up
 		setting := u.pamSettings[umaskPamKey(entry.Service.Data, entry.LineNumber.Data)]
 		if setting == nil {
-			setting = u.lastSetting(umaskSourceLoginDefs)
+			setting = loginDefs
 		}
 		if setting == nil {
 			setting = u.lastSetting(umaskSourceDefaultLogin)
@@ -184,9 +351,10 @@ func umaskPamKey(service string, line int64) string {
 }
 
 // umaskPamOptions reads the umask= argument and the usergroups switch of a
-// pam_umask line. A later argument replaces an earlier one, as pam_umask
-// parses them in order.
-func umaskPamOptions(args []string) (value string, usergroups bool) {
+// pam_umask line, starting from usergroups, the default pam_umask was built
+// with. A later argument replaces an earlier one, as pam_umask parses them in
+// order.
+func umaskPamOptions(args []string, usergroups bool) (value string, _ bool) {
 	for _, a := range args {
 		if v, ok := strings.CutPrefix(a, "umask="); ok {
 			value = v
@@ -224,8 +392,13 @@ func umaskPamEntries(runtime *plugin.Runtime) ([]*mqlPamConfServiceEntry, error)
 		return nil, entries.Error
 	}
 
+	// a file another one links to is read once, under the link's name
+	aliases := obj.(*mqlPamConf).pamAliasTargets()
 	services := make([]string, 0, len(entries.Data))
 	for service := range entries.Data {
+		if aliases[service] {
+			continue
+		}
 		services = append(services, service)
 	}
 	sort.Strings(services)
@@ -270,11 +443,28 @@ func (u *mqlUmask) read() error {
 
 	var settings []*mqlUmaskSetting
 	add := func(src umaskSourceFile, line int, ordinal int, value string, mask umask.Mask, maskErr error, conditional bool) error {
-		s, err := newUmaskSetting(u.MqlRuntime, src, line, ordinal, value, mask, maskErr, conditional)
+		s, err := newUmaskSetting(u.MqlRuntime, src, line, ordinal, value, mask, maskErr, conditional, "")
 		if err != nil {
 			return err
 		}
 		settings = append(settings, s)
+		return nil
+	}
+	addLoginConf := func(src umaskSourceFile) error {
+		content, err := umaskReadFile(u.MqlRuntime, src.path)
+		if err != nil {
+			return err
+		}
+		ordinals := map[int]int{}
+		for _, c := range umask.ParseLoginConf(strings.NewReader(content)) {
+			mask, maskErr := umask.ParseLoginConfNumber(c.Value)
+			s, err := newUmaskSetting(u.MqlRuntime, src, c.Line, ordinals[c.Line], c.Value, mask, maskErr, false, c.Class)
+			if err != nil {
+				return err
+			}
+			settings = append(settings, s)
+			ordinals[c.Line]++
+		}
 		return nil
 	}
 
@@ -302,6 +492,25 @@ func (u *mqlUmask) read() error {
 					return err
 				}
 			}
+		case umaskSourceAixUser:
+			content, err := umaskReadFile(u.MqlRuntime, src.path)
+			if err != nil {
+				return err
+			}
+			values, err := aixUmaskAssignments(content, u.User.Data)
+			if err != nil {
+				return fmt.Errorf("failed to parse %s: %w", src.path, err)
+			}
+			for _, v := range values {
+				mask, maskErr := umask.ParseOctal(v.Value)
+				if err := add(src, v.Line, 0, v.Value, mask, maskErr, false); err != nil {
+					return err
+				}
+			}
+		case umaskSourceLoginConf:
+			if err := addLoginConf(src); err != nil {
+				return err
+			}
 		default:
 			shell = append(shell, src)
 		}
@@ -320,7 +529,7 @@ func (u *mqlUmask) read() error {
 				args = append(args, str)
 			}
 		}
-		value, _ := umaskPamOptions(args)
+		value, _ := umaskPamOptions(args, false)
 		if value == "" {
 			continue
 		}
@@ -331,7 +540,7 @@ func (u *mqlUmask) read() error {
 		}
 		mask, maskErr := umask.ParseOctal(value)
 		src := umaskSourceFile{path: file, source: umaskSourcePam}
-		s, err := newUmaskSetting(u.MqlRuntime, src, int(entry.LineNumber.Data)+1, 0, value, mask, maskErr, false)
+		s, err := newUmaskSetting(u.MqlRuntime, src, int(entry.LineNumber.Data)+1, 0, value, mask, maskErr, false, "")
 		if err != nil {
 			return err
 		}
@@ -340,13 +549,25 @@ func (u *mqlUmask) read() error {
 	}
 
 	for _, src := range shell {
+		if src.format == umaskFormatLoginConf {
+			if err := addLoginConf(src); err != nil {
+				return err
+			}
+			continue
+		}
 		content, err := umaskReadFile(u.MqlRuntime, src.path)
 		if err != nil {
 			return err
 		}
+		statements := umask.ParseShell
+		parseMask := umask.Parse
+		if src.format == umaskFormatCsh {
+			// the csh umask builtin takes only an octal mask
+			statements, parseMask = umask.ParseCsh, umask.ParseOctal
+		}
 		ordinals := map[int]int{}
-		for _, st := range umask.ParseShell(strings.NewReader(content)) {
-			mask, maskErr := umask.Parse(st.Value)
+		for _, st := range statements(strings.NewReader(content)) {
+			mask, maskErr := parseMask(st.Value)
 			if err := add(src, st.Line, ordinals[st.Line], st.Value, mask, maskErr, st.Conditional); err != nil {
 				return err
 			}
@@ -373,23 +594,62 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	if f := ld.GetFile(); f.Error != nil {
 		return nil, f.Error
 	} else if f.Data != nil {
-		candidates = append(candidates, umaskSourceFile{path: f.Data.Path.Data, source: umaskSourceLoginDefs})
+		u.loginDefsPath = f.Data.Path.Data
+		candidates = append(candidates, umaskSourceFile{path: u.loginDefsPath, source: umaskSourceLoginDefs})
 	}
-	dropIns, err := ld.dropIns()
+	shadowDropIns, err := ld.dropIns()
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range dropIns {
+	// and the drop-ins pam_umask reads, when it has session lines
+	var pamDropIns []string
+	if entries, err := umaskPamEntries(u.MqlRuntime); err != nil {
+		return nil, err
+	} else if len(entries) > 0 {
+		if pamDropIns, err = u.pamLoginDefsDropIns(fs, u.loginDefsPath); err != nil {
+			return nil, err
+		}
+	}
+	u.shadowDropIns, u.pamDropIns = shadowDropIns, pamDropIns
+	for _, p := range append(shadowDropIns, pamDropIns...) {
 		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceLoginDefs})
 	}
 
 	candidates = append(candidates, umaskSourceFile{path: defaultLoginFile, source: umaskSourceDefaultLogin})
 
+	// AIX login sets the umask from /etc/security/user before the shell
+	// reads its startup files
+	if pf := u.MqlRuntime.Connection.(shared.Connection).Asset().GetPlatform(); pf != nil && pf.Name == "aix" {
+		candidates = append(candidates, umaskSourceFile{path: aixSecurityUserFile, source: umaskSourceAixUser})
+	}
+
+	// login and the other programs that call setusercontext apply the umask
+	// of the user's login class on the BSDs
+	candidates = append(candidates, umaskSourceFile{path: loginConfFile, source: umaskSourceLoginConf, format: umaskFormatLoginConf})
+
 	shell := func(p string) {
 		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceShell})
 	}
-	shell(resolveVendorConfigPath(fs, "/etc/profile"))
-	shell("/etc/profile.local")
+	// SUSE's /etc/profile and /etc/bash.bashrc source the *.local files;
+	// nothing reads them on other distributions
+	sourced := func(parent string, p string) error {
+		// A missing parent reads as empty content with no error, so it
+		// sources nothing. A parent that exists but cannot be read is an
+		// error: it may source the file, so the answer is unknown.
+		content, err := umaskReadFile(u.MqlRuntime, parent)
+		if err != nil {
+			return err
+		}
+		if shellSourcesFile(content, p) {
+			shell(p)
+		}
+		return nil
+	}
+	profile := resolveVendorConfigPath(fs, "/etc/profile")
+	shell(profile)
+	if err := sourced(profile, "/etc/profile.local"); err != nil {
+		return nil, err
+	}
 	profileD, err := umaskProfileDropIns(fs)
 	if err != nil {
 		return nil, err
@@ -399,8 +659,14 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	}
 	shell("/etc/profile.d/sh.local")
 	shell("/etc/bashrc")
-	shell(resolveVendorConfigPath(fs, "/etc/bash.bashrc"))
-	shell("/etc/bash.bashrc.local")
+	bashrc := resolveVendorConfigPath(fs, "/etc/bash.bashrc")
+	shell(bashrc)
+	if err := sourced(bashrc, "/etc/bash.bashrc.local"); err != nil {
+		return nil, err
+	}
+	for _, p := range umaskCshFiles {
+		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceCsh, format: umaskFormatCsh})
+	}
 
 	if name := u.User.Data; name != "" {
 		home, err := umaskUserHome(u.MqlRuntime, name)
@@ -408,8 +674,12 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 			return nil, err
 		}
 		if home != "" {
+			candidates = append(candidates, umaskSourceFile{path: path.Join(home, userLoginConfFile), source: umaskSourceUser, format: umaskFormatLoginConf})
 			for _, f := range umaskUserFiles {
 				candidates = append(candidates, umaskSourceFile{path: path.Join(home, f), source: umaskSourceUser})
+			}
+			for _, f := range umaskUserCshFiles {
+				candidates = append(candidates, umaskSourceFile{path: path.Join(home, f), source: umaskSourceUser, format: umaskFormatCsh})
 			}
 		}
 	}
@@ -427,6 +697,31 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 		}
 		if ok {
 			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+
+// aixUmaskAssignments returns the umask attributes of /etc/security/user
+// that apply at login: the default stanza's, then the stanza of user, which
+// overrides it, when user is set.
+func aixUmaskAssignments(content string, user string) ([]umask.Assignment, error) {
+	stanzas, err := aix.ParseStanzas(strings.NewReader(content))
+	if err != nil {
+		return nil, err
+	}
+	var res []umask.Assignment
+	names := []string{"default"}
+	if user != "" && user != "default" {
+		names = append(names, user)
+	}
+	for _, name := range names {
+		st := stanzas.Get(name)
+		if st == nil {
+			continue
+		}
+		if v, ok := st.Get("umask"); ok {
+			res = append(res, umask.Assignment{Line: st.Lines["umask"], Value: v})
 		}
 	}
 	return res, nil
@@ -493,6 +788,27 @@ func umaskFileExists(fs afero.Fs, p string) (bool, error) {
 	return isRegularTarget(st), nil
 }
 
+// shellSourcesFile reports whether a line of a shell script that is not a
+// comment runs `. p` or `source p`, the way SUSE's /etc/profile runs
+// `test -s /etc/profile.local && . /etc/profile.local`.
+func shellSourcesFile(content string, p string) bool {
+	for line := range strings.Lines(content) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		words := strings.FieldsFunc(line, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == ';' || r == '&' || r == '|' || r == '(' || r == ')'
+		})
+		for i := 1; i < len(words); i++ {
+			if strings.Trim(words[i], `"'`) == p && (words[i-1] == "." || words[i-1] == "source") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func umaskReadFile(runtime *plugin.Runtime, p string) (string, error) {
 	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{"path": llx.StringData(p)})
 	if err != nil {
@@ -520,8 +836,8 @@ func umaskUserHome(runtime *plugin.Runtime, name string) (string, error) {
 
 // newUmaskSetting creates the umask.setting for one setting. maskErr is set
 // when value is not a mode, such as $UMASK; every field that describes the
-// mask is then null.
-func newUmaskSetting(runtime *plugin.Runtime, src umaskSourceFile, line int, ordinal int, value string, mask umask.Mask, maskErr error, conditional bool) (*mqlUmaskSetting, error) {
+// mask is then null. loginClass is the login class of a login.conf setting.
+func newUmaskSetting(runtime *plugin.Runtime, src umaskSourceFile, line int, ordinal int, value string, mask umask.Mask, maskErr error, conditional bool, loginClass string) (*mqlUmaskSetting, error) {
 	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{"path": llx.StringData(src.path)})
 	if err != nil {
 		return nil, err
@@ -538,6 +854,7 @@ func newUmaskSetting(runtime *plugin.Runtime, src umaskSourceFile, line int, ord
 		"line":        llx.IntData(line),
 		"value":       llx.StringData(value),
 		"conditional": llx.BoolData(conditional),
+		"loginClass":  llx.StringData(loginClass),
 	}
 	perms := map[string]uint32{
 		"userReadable":    0o400,

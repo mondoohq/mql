@@ -50,6 +50,9 @@ type OllamaConnection struct {
 	// way an ordinary call would be reuses it, and every request through it goes
 	// to the configured host exactly as the client's own calls do.
 	authTransport http.RoundTripper
+	// tlsRecorder is the bottom of both transports and keeps the TLS state of
+	// the first HTTPS handshake.
+	tlsRecorder *tlsRecorder
 
 	versionOnce sync.Once
 	version     string
@@ -75,12 +78,13 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		return nil, err
 	}
 
-	var baseTransport http.RoundTripper
+	recorder := &tlsRecorder{}
 	if conf.Insecure {
-		baseTransport = &http.Transport{
+		recorder.base = &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
 		}
 	}
+	var baseTransport http.RoundTripper = recorder
 
 	httpClient := &http.Client{Transport: baseTransport}
 	if token != "" {
@@ -100,6 +104,7 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		baseURL:       baseURL,
 		baseTransport: baseTransport,
 		authTransport: httpClient.Transport,
+		tlsRecorder:   recorder,
 	}
 
 	return conn, nil

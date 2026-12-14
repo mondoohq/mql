@@ -293,6 +293,14 @@ type CompilerConfig struct {
 	// exactly: nothing is marked and the runtime keeps propagating null.
 	Strict bool
 
+	// FieldValues limits the values of a field, by the label of the field as
+	// the compiler writes it for a result, for example "asset.platform". The compile fails when the MQL uses such a
+	// field with a raw value that is not one of them: in an operator, in
+	// contains, in, notIn, and in the contains functions of a list. Empty by
+	// default: the compiler then accepts each value, as it always did. A lint
+	// uses it to find a name that no provider sets.
+	FieldValues map[string]FieldValues
+
 	// Translations is the downgrade catalog of the loaded providers, and
 	// DowngradeFloor the oldest version of each provider this compile should
 	// still serve (ADR 040 part 6). Both are supplied by the caller: mqlc has no
@@ -332,6 +340,13 @@ type CompilerConfig struct {
 	// reachable only through resources marked `@global`, and a compile without a
 	// root is an error rather than a silent fall back to global resolution.
 	RootedNamespace bool
+
+	// Cache lets this compile use the compile cache (see cache.go). It is for
+	// a caller that knows it compiles the same queries many times against one
+	// schema, such as a scan of many assets; a caller that compiles a query
+	// once leaves it off and keeps nothing it will not use again.
+	// MQL_COMPILE_CACHE turns the cache on for every compile of the process.
+	Cache bool
 }
 
 func (c *CompilerConfig) EnableStats() {
@@ -1300,8 +1315,17 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	res := make([]*llx.Primitive, len(args)*2)
 	for idx := range args {
 		arg := args[idx]
-		field, ok := resource.Fields[arg.Name]
-		if !ok {
+		// A named argument is either a field or one of the resource's init
+		// parameters, e.g. sudoers(path: "/etc/sudoers"), where path is not a
+		// field but the init signature takes it.
+		var ft types.Type
+		isInitArg := false
+		if field, ok := resource.Fields[arg.Name]; ok {
+			ft = types.Type(field.Type)
+		} else if initArg := findInitArg(resource.Init, arg.Name); initArg != nil {
+			ft = types.Type(initArg.Type)
+			isInitArg = true
+		} else {
 			return nil, errors.New("resource " + resource.Name + " does not have a field named " + arg.Name)
 		}
 
@@ -1315,8 +1339,14 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 			return nil, err
 		}
 
-		ft := types.Type(field.Type)
-		if vt != ft {
+		// Init parameters follow the same type rules as positional arguments
+		// (see unnamedArgs): any type is accepted for an `any` parameter, and
+		// a dict is accepted for a string, which LLX casts.
+		typeOK := vt == ft
+		if !typeOK && isInitArg {
+			typeOK = ft == types.Any || (vt == types.Dict && ft == types.String)
+		}
+		if !typeOK {
 			return nil, errors.New("Wrong type for field " + arg.Name + " in resource " + resource.Name + ": expected " + ft.Label() + ", got " + vt.Label())
 		}
 
@@ -1325,6 +1355,20 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	}
 
 	return res, nil
+}
+
+// findInitArg returns the init parameter with the given name, or nil if the
+// resource has no init signature or no such parameter.
+func findInitArg(init *resources.Init, name string) *resources.TypedArg {
+	if init == nil {
+		return nil
+	}
+	for _, arg := range init.Args {
+		if arg != nil && arg.Name == name {
+			return arg
+		}
+	}
+	return nil
 }
 
 func (c *compiler) compileBuiltinFunction(h *compileHandler, id string, binding *variable, call *parser.Call) (types.Type, error) {
@@ -2332,6 +2376,16 @@ func (c *compiler) compileOperand(operand *parser.Operand) (*llx.Primitive, erro
 		// special case for empty: there's no ref for an empty value
 		// since we're not really referencing anything
 		res = llx.EmptyPrimitive
+		// So there is nothing to call anything on either. `empty.length`
+		// gets here, and so does `x == empty` with a next line that starts
+		// with `[`, which goes on with this one.
+		if len(calls) > 0 {
+			what := "a field"
+			if calls[0].Accessor != nil {
+				what = "an element"
+			}
+			return nil, errors.New("cannot ask for " + what + " of `empty`")
+		}
 	} else {
 		id := *operand.Value.Ident
 		orgcalls := calls
@@ -2911,9 +2965,18 @@ func (c *compiler) addValueFieldChunks(ref uint64, autoExpandRef uint64) {
 		return true
 	})
 
+	leafFieldsOnly := c.Features.IsActive(mql.AssessmentLeafFields)
 	visitTreeNodes(&assessmentBlockTree, assessmentBlockTree.nodes[0], make([]string, 0, 16), func(tree *fieldTree, node *fieldTreeNode, path []string) {
 		// add the node to the assessment block tree
 		chunkAdded := addToTree(&defaultFieldsBlockTree, path, defaultFieldsRef, defaultFieldsBlock, node.chunk)
+		// A resource the predicate only passes through (authMethods in
+		// authMethods.registrationDetails) stays in the block as the binding of
+		// its children but is not an entrypoint: postCompile expands every
+		// resource entrypoint with its @defaults, which would run fields the
+		// check never asked for, for every failing item.
+		if leafFieldsOnly && len(node.children) != 0 && types.Type(node.chunk.Function.GetType()).IsResource() {
+			return
+		}
 		if chunkAdded && node.chunk.Function != nil {
 			defaultFieldsBlock.Entrypoints = append(defaultFieldsBlock.Entrypoints, (defaultFieldsRef&0xFFFFFFFF00000000)|uint64(len(defaultFieldsBlock.Chunks)))
 		}
@@ -3231,6 +3294,13 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		}
 	}()
 
+	key, cacheable := compileCacheKey(input, conf)
+	if cacheable {
+		if res := cachedCompile(key, props); res != nil {
+			return res, nil
+		}
+	}
+
 	res, err := compile(input, props, conf)
 	if err != nil {
 		return res, err
@@ -3240,5 +3310,8 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		return res, errors.New("failed to compile: received an unspecified empty code structure")
 	}
 
+	if cacheable {
+		storeCompile(key, res)
+	}
 	return res, nil
 }

@@ -108,6 +108,11 @@ type VllmConnection struct {
 	storedResponsesOnce sync.Once
 	storedResponses     StoredResponseObservation
 	storedResponsesErr  error
+
+	tlsMu        sync.Mutex
+	tlsState     *tls.ConnectionState
+	tlsProbeOnce sync.Once
+	tlsProbeErr  error
 }
 
 type CORSObservation struct {
@@ -210,7 +215,12 @@ func (c *VllmConnection) Request(ctx context.Context, method string, path string
 	if authenticated && c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
-	return c.client.Do(req)
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	c.recordTLSState(resp.TLS)
+	return resp, nil
 }
 
 func (c *VllmConnection) Reachable(ctx context.Context) bool {

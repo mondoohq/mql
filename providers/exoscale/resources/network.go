@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	v3 "github.com/exoscale/egoscale/v3"
@@ -144,6 +145,38 @@ func (r *mqlExoscaleSecurityGroup) rules() ([]any, error) {
 
 type mqlExoscaleSecurityGroupRuleInternal struct {
 	cachePeerSecurityGroupID string
+}
+
+func (r *mqlExoscaleSecurityGroup) organization() (*mqlExoscaleOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+// instances scans the listed instances for the ones this group is attached
+// to. The instance list already carries each instance's groups.
+func (r *mqlExoscaleSecurityGroup) instances() ([]any, error) {
+	ns, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := ns.GetInstances()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := []any{}
+	for _, e := range list.Data {
+		if i, ok := e.(*mqlExoscaleComputeInstance); ok && slices.Contains(i.cacheSecurityGroupIDs, r.Id.Data) {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlExoscaleSecurityGroup) openToInternet() (bool, error) {
+	open, err := openIngressRules([]any{r})
+	if err != nil {
+		return false, err
+	}
+	return len(open) > 0, nil
 }
 
 func (r *mqlExoscaleSecurityGroupRule) securityGroup() (*mqlExoscaleSecurityGroup, error) {

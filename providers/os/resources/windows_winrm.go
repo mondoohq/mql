@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -150,9 +152,21 @@ func (r *mqlWindowsWinrm) serviceStartMode() (int64, error) {
 // service reach the same instance and a query touching both costs a single
 // remote command rather than one per resource.
 type mqlWindowsWinrmInternal struct {
-	lock    sync.Mutex
-	fetched bool
-	config  *windows.WinRMConfig
+	lock     sync.Mutex
+	fetched  bool
+	config   *windows.WinRMConfig
+	fetchErr error
+}
+
+// classifyWinRMError marks a refused WS-Management read as forbidden: a user
+// who isn't an administrator may not read the WinRM configuration. Any other
+// error is returned as is.
+func classifyWinRMError(err error, what string) error {
+	var refused *windows.WinRMRefusedError
+	if errors.As(err, &refused) {
+		return llx.Forbidden(fmt.Errorf("failed to %s: %w", what, err))
+	}
+	return err
 }
 
 // wsmanConfig reads the live WS-Management configuration once and caches it.
@@ -164,7 +178,7 @@ func (r *mqlWindowsWinrm) wsmanConfig() (*windows.WinRMConfig, error) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if r.fetched {
-		return r.config, nil
+		return r.config, r.fetchErr
 	}
 
 	stdout, err := runWindowsPowerShell(r.MqlRuntime, windows.PSGetWinRMConfig, "read the WinRM configuration")
@@ -173,6 +187,14 @@ func (r *mqlWindowsWinrm) wsmanConfig() (*windows.WinRMConfig, error) {
 	}
 	config, err := windows.ParseWinRMConfig(stdout)
 	if err != nil {
+		err = classifyWinRMError(err, "read the WinRM configuration")
+		// a refusal holds for every field of this scan, so it's cached like
+		// the configuration rather than asked again by each field
+		var refused *windows.WinRMRefusedError
+		if errors.As(err, &refused) {
+			r.fetchErr = err
+			r.fetched = true
+		}
 		return nil, err
 	}
 
@@ -278,7 +300,7 @@ func (r *mqlWindowsWinrm) listeners() ([]any, error) {
 
 	list, err := windows.ParseWinRMListeners(stdout)
 	if err != nil {
-		return nil, err
+		return nil, classifyWinRMError(err, "enumerate the WinRM listeners")
 	}
 
 	res := make([]any, 0, len(list))
@@ -343,4 +365,38 @@ func initWindowsWinrmClient(runtime *plugin.Runtime, args map[string]*llx.RawDat
 
 func initWindowsWinrmService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	return initWindowsWinrmChild(runtime, args, (*mqlWindowsWinrm).GetService)
+}
+
+// certificate resolves the HTTPS listener's certificate out of the machine's
+// personal store, where WinRM looks up certificateThumbprint. The store list
+// is read once and shared with every other reader of it.
+func (l *mqlWindowsWinrmListener) certificate() (plugin.Resource, error) {
+	if l.CertificateThumbprint.Data == "" {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	o, err := CreateResource(l.MqlRuntime, "windows.certificates", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := o.(*mqlWindowsCertificates).GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+
+	entry := iisBindingStoreCertificate(list.Data, "My", l.CertificateThumbprint.Data)
+	if entry == nil {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cert := entry.GetCertificate()
+	if cert.Error != nil {
+		return nil, cert.Error
+	}
+	if cert.Data == nil {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert.Data, nil
 }

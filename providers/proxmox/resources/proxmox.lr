@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/proxmox"
 option go_package = "go.mondoo.com/mql/providers/proxmox/resources"
@@ -395,7 +396,10 @@ proxmox.acme.plugin @defaults("plugin type api") {
 // vote count and ring addresses, so a cluster whose members all reach
 // each other over a single link has no redundancy against that link
 // failing. The `qdevice` field reports an external tie-breaker when one
-// is configured, and `totem` holds the raw transport settings.
+// is configured, and `totem` holds the raw transport settings. The
+// `transport`, `cryptoCipher`, `cryptoHash`, `cryptoModel`, and
+// `secureAuthentication` fields report how traffic between nodes is
+// encrypted and authenticated, as written in corosync.conf.
 //
 // A standalone node has no corosync configuration; `nodes` is empty
 // there.
@@ -410,6 +414,37 @@ proxmox.corosync @defaults("preferredNode") {
   // `config_version`, `transport`, `secauth`, `crypto_cipher`, and
   // `crypto_hash`.
   totem() dict
+  // Corosync transport
+  //
+  // The `transport` totem option: `knet`, `udp`, or `udpu`. Only `knet`
+  // encrypts and authenticates cluster traffic; `udp` and `udpu` carry it
+  // in the clear whatever the crypto settings say. Null when the option is
+  // unset, in which case corosync 3 uses `knet`.
+  transport() string
+  // Whether the deprecated `secauth` totem option is set to `on`
+  //
+  // Null when the option is unset. On corosync 3, `secauth: on` without
+  // `cryptoCipher` and `cryptoHash` selects `aes256` and `sha256`, and
+  // `secauth: off` selects no encryption and no authentication.
+  secureAuthentication() bool
+  // Cipher that encrypts corosync traffic between nodes
+  //
+  // The `crypto_cipher` totem option: `none`, `aes128`, `aes192`, or
+  // `aes256`. Null when the option is unset, in which case corosync
+  // derives the cipher from `secureAuthentication` or its build default.
+  cryptoCipher() string
+  // Hash that authenticates corosync traffic between nodes
+  //
+  // The `crypto_hash` totem option: `none`, `md5`, `sha1`, `sha256`,
+  // `sha384`, or `sha512`. Null when the option is unset, in which case
+  // corosync derives the hash from `secureAuthentication` or its build
+  // default.
+  cryptoHash() string
+  // Cryptographic library corosync uses for traffic protection
+  //
+  // The `crypto_model` totem option, `nss` or `openssl`. Null when the
+  // option is unset, in which case corosync uses `nss`.
+  cryptoModel() string
   // Digest of the corosync configuration
   configDigest() string
   // External quorum device configuration
@@ -1446,12 +1481,26 @@ proxmox.certificate @defaults("subject notAfter") {
   notBefore time
   // Public key size in bits
   publicKeyBits int
-  // Public key type (rsa, ec)
+  // Public key algorithm
+  //
+  // OpenSSL short name of the key algorithm, for example `rsaEncryption`,
+  // `id-ecPublicKey`, `ED25519` or `ED448`. Null when the node cannot load
+  // the public key.
   publicKeyType string
   // Subject Alternative Names
   san []string
   // Certificate subject
   subject string
+  // Certificate in PEM format
+  //
+  // The certificate as the node reports it, without its private key.
+  pem string
+  // Parsed X.509 certificate
+  //
+  // The certificate in the pem field, with its signature algorithm, public
+  // key algorithm, curve and size, issuer and validity. Null when the node
+  // reports no certificate, an error when the pem value holds none that parses.
+  x509Certificate() network.certificate
   // Days remaining until `notAfter`
   //
   // Computed as `notAfter` minus the time the value is read. Negative
@@ -1566,8 +1615,9 @@ proxmox.firewall.rule @defaults("pos action") {
   //
   // True when the rule is enabled, an inbound (`type == "in"`) ACCEPT
   // rule, and its `source` is unrestricted: empty (Proxmox treats an
-  // empty source as "any"), `0.0.0.0/0`, `::/0`, or an equivalent
-  // all-addresses match. Such a rule opens the guarded VM, container,
+  // empty source as "any"), or addresses, networks and ranges that together
+  // hold every IPv4 or every IPv6 address, such as `0.0.0.0/0`, `::/0`, or
+  // `0.0.0.0/1,128.0.0.0/1`. Such a rule opens the guarded VM, container,
   // node, or cluster to every network the host can reach, including the
   // internet when the bridge is routed publicly. False for outbound
   // rules, DROP/REJECT rules, disabled rules, and rules restricted to a

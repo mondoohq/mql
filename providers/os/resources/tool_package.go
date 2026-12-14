@@ -4,10 +4,15 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/afero"
 
@@ -15,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/purl"
 )
@@ -106,14 +112,25 @@ type toolPackageSpec struct {
 	// is never executed: any user can write a file there, and a scan running as
 	// root would run it with root's privileges.
 	homeBinaries []string
+	// npmPackage is the tool's npm package name ("@google/gemini-cli"). When the
+	// tool is installed with `npm install -g`, its package.json under a global
+	// npm prefix carries the version. It is read before inferVersion runs the
+	// binary, so the version is known even when `--version` fails or the scan's
+	// PATH misses the binary.
+	npmPackage string
+	// acceptCandidate, when set, must approve a package that managerCandidates
+	// found by name. It tells the tool apart from an unrelated application of
+	// the same name: "Orca" is also Orca's own mobile app on Apple Silicon Macs
+	// and the Windows SDK's MSI table editor.
+	acceptCandidate func(pkg *mqlPackage) bool
 }
 
 // toolPackageSpecs is keyed by MQL resource name.
 var toolPackageSpecs = map[string]toolPackageSpec{
-	"claude.code":    {packageName: "claude-code", binaryNames: []string{"claude"}, managerCandidates: []string{"claude-code", "claude-code@latest", "Claude Code", "Claude CLI"}, vendor: "Anthropic", inferVersion: inferClaudeCodeVersion},
-	"openai.codex":   {packageName: "openai-codex", binaryNames: []string{"codex"}, managerCandidates: []string{"codex", "OpenAI.Codex"}, vendor: "OpenAI", inferVersion: inferCodexVersion},
+	"claude.code":    {packageName: "claude-code", binaryNames: []string{"claude"}, managerCandidates: []string{"claude-code", "claude-code@latest", "Claude Code", "Claude CLI"}, vendor: "Anthropic", npmPackage: "@anthropic-ai/claude-code", inferVersion: inferClaudeCodeVersion},
+	"openai.codex":   {packageName: "openai-codex", binaryNames: []string{"codex"}, managerCandidates: []string{"codex", "OpenAI.Codex"}, vendor: "OpenAI", npmPackage: "@openai/codex", inferVersion: inferCodexVersion},
 	"cursor":         {packageName: "cursor", binaryNames: []string{"cursor"}, managerCandidates: []string{"cursor", "Cursor", "Cursor (User)"}, vendor: "Anysphere"},
-	"github.copilot": {packageName: "github-copilot", vendor: "GitHub", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates},
+	"github.copilot": {packageName: "github-copilot", vendor: "GitHub", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"GitHub.copilot", "GitHub.copilot-chat"}},
 	// Bare "goose"/"gemini" are intentionally NOT used as binaryNames: "goose"
 	// collides with the widely-packaged pressly/goose DB-migration tool, and
 	// "gemini" is ambiguous — attributing either by binary name risks pointing
@@ -128,17 +145,17 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// package GNOME Warp (file transfer) under that name, and package(name)
 	// cannot tell it from the terminal's Homebrew cask.
 	"goose":            {packageName: "goose", managerCandidates: []string{"block-goose-cli", "block-goose"}, vendor: "Block"},
-	"gemini":           {packageName: "gemini", managerCandidates: []string{"gemini-cli"}, vendor: "Google"},
+	"gemini":           {packageName: "gemini", managerCandidates: []string{"gemini-cli"}, vendor: "Google", npmPackage: "@google/gemini-cli"},
 	"windsurf":         {packageName: "windsurf", binaryNames: []string{"windsurf"}, managerCandidates: []string{"windsurf", "Windsurf", "Windsurf (User)"}},
 	"breezell":         {packageName: "breezell", binaryNames: []string{"breezell"}, managerCandidates: []string{"breezell", "Breezell", "Breezell (User)"}},
 	"zed":              {packageName: "zed", managerCandidates: []string{"zed", "Zed", "ZedIndustries.Zed"}, vendor: "Zed Industries"},
 	"roo":              {packageName: "roo", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"RooVeterinaryInc.roo-cline"}},
-	"cline":            {packageName: "cline", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"saoudrizwan.claude-dev"}},
+	"cline":            {packageName: "cline", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"saoudrizwan.claude-dev"}, npmPackage: "cline"},
 	"kiro":             {packageName: "kiro", binaryNames: []string{"kiro"}, managerCandidates: []string{"kiro", "Kiro"}},
-	"continuedev":      {packageName: "continuedev", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"Continue.continue"}},
+	"continuedev":      {packageName: "continuedev", runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"Continue.continue"}, npmPackage: "@continuedev/cli"},
 	"trae":             {packageName: "trae", managerCandidates: []string{"trae"}},
-	"opencode":         {packageName: "opencode", binaryNames: []string{"opencode"}, managerCandidates: []string{"opencode", "opencode-desktop", "OpenCode"}},
-	"pi":               {packageName: "pi"},
+	"opencode":         {packageName: "opencode", binaryNames: []string{"opencode"}, managerCandidates: []string{"opencode", "opencode-desktop", "OpenCode"}, npmPackage: "opencode-ai"},
+	"pi":               {packageName: "pi", npmPackage: "@mariozechner/pi-coding-agent"},
 	"mistral.vibe":     {packageName: "mistral-vibe", vendor: "Mistral AI"},
 	"antigravity":      {packageName: "antigravity", managerCandidates: []string{"antigravity", "Antigravity", "Antigravity (User)", "Antigravity IDE", "Antigravity IDE (User)"}, vendor: "Google", homeBinaries: []string{".local/bin/agy", "AppData/Local/agy/bin/agy.exe"}},
 	"ibm.bob":          {packageName: "ibm-bob", vendor: "IBM"},
@@ -149,7 +166,7 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	"warp":             {packageName: "warp", managerCandidates: []string{"Warp"}, vendor: "Warp"},
 	"kilocode":         {packageName: "kilocode", managerCandidates: []string{"kilocode"}, runtime: runtimeIDE, runtimeHostName: "Visual Studio Code", runtimeHostCandidates: vscodeHostCandidates, vscodeExtensionIDs: []string{"kilocode.Kilo-Code"}},
 	"openhands":        {packageName: "openhands", binaryNames: []string{"openhands"}, managerCandidates: []string{"openhands"}},
-	"qwen.code":        {packageName: "qwen-code", binaryNames: []string{"qwen"}, vendor: "Alibaba"},
+	"qwen.code":        {packageName: "qwen-code", binaryNames: []string{"qwen"}, vendor: "Alibaba", npmPackage: "@qwen-code/qwen-code"},
 	// The desktop app installs per user (Windows, macOS), so no package manager
 	// owns it; its app name ("Claude", macOS and Windows) carries the version.
 	// The Homebrew cask "claude" is left out: a macOS Claude Code install also
@@ -167,6 +184,12 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// "zcode" is the deb, rpm and Homebrew cask name, "ZCode" the macOS app; the
 	// Windows installer registers "ZCode <version>".
 	"zcode": {packageName: "zcode", binaryNames: []string{"zcode"}, managerCandidates: []string{"zcode", "ZCode"}, versionedCandidates: []string{"ZCode"}, vendor: "Zhipu AI"},
+	// T3 Code's macOS app and Windows program carry the release channel in
+	// their name ("T3 Code (Beta)", earlier "T3 Code (Alpha)", "T3 Code
+	// (Nightly)"); a stable release drops it. The NSIS installer registers the
+	// name with the version appended. "t3code" is the Linux binary, and
+	// t3code-bin and t3code-nightly-bin the AUR packages.
+	"t3code": {packageName: "t3code", binaryNames: []string{"t3code"}, managerCandidates: []string{"T3 Code", "T3 Code (Beta)", "T3 Code (Alpha)", "T3 Code (Nightly)", "t3code-bin", "t3code-nightly-bin"}, versionedCandidates: []string{"T3 Code", "T3 Code (Beta)", "T3 Code (Alpha)", "T3 Code (Nightly)"}, vendor: "T3 Tools"},
 	// "qualia" is the deb, "Qualia" the macOS app; the per-user Windows
 	// installer registers "Qualia <version>".
 	"qualia": {packageName: "qualia", binaryNames: []string{"qualia"}, managerCandidates: []string{"qualia", "Qualia"}, versionedCandidates: []string{"Qualia"}, vendor: "Quadrillion Labs"},
@@ -184,6 +207,20 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// copies to %LOCALAPPDATA%\devin\cli\bin), or a release under the install
 	// script's versions directory, which inferVersion reads.
 	"devin.cli": {packageName: "devin-cli", managerCandidates: []string{"devin-cli"}, vendor: "Cognition", configShared: true, homeBinaries: []string{".local/bin/devin", "AppData/Local/devin/cli/bin/devin.exe"}, inferVersion: inferDevinCLIVersion},
+	// Grok Build: $GROK_HOME (~/.grok) is also written by unrelated
+	// community CLIs named grok, hence configShared. Bare "grok" is never a
+	// candidate or binary name: it is also jordansissel's regex tool, as a
+	// Homebrew formula and a Debian package. Bare "agent", which the install
+	// script also links, is the Cursor CLI's too. Presence is the grok-build
+	// cask, the portable WinGet package (id xAI.GrokBuild, listed as Grok
+	// Build), the npm package, or the bin/grok its installers write.
+	"grok.build": {packageName: "grok-build", managerCandidates: []string{"grok-build", "xAI.GrokBuild", "Grok Build"}, vendor: "xAI", configShared: true, npmPackage: "@xai-official/grok", homeBinaries: []string{".grok/bin/grok", ".grok/bin/grok.exe"}, inferVersion: inferGrokBuildVersion},
+	// Orca (Stably AI). Linux ships deb, rpm and AUR packages as "orca-ide"
+	// (bare "orca" is the GNOME screen reader) with the binary orca-ide. The
+	// macOS app and the Windows installer register as plain "Orca", a name
+	// other applications use too, so those must be Stably AI's (see
+	// isOrcaDesktopPackage). Bare "orca" as a Homebrew cask is Plotly's.
+	"orca": {packageName: "orca", binaryNames: []string{"orca-ide"}, managerCandidates: []string{"orca-ide", "stably-orca-bin", "stably-orca-git", "Orca"}, vendor: "Stably AI", acceptCandidate: isOrcaDesktopPackage},
 	// The Cursor CLI's configPath is its own cli-config.json, which the editor
 	// never writes; the rest of ~/.cursor is the editor's too. "cursor-cli" is
 	// the Homebrew cask. Bare "agent", the script's second link name, is too
@@ -212,7 +249,9 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 	// the `packages` collection. This works regardless of the package's name.
 	if conn, ok := runtime.Connection.(shared.Connection); ok {
 		for _, bin := range spec.binaryNames {
-			ownerName, err := packages.FindPackageOwningBinary(conn, bin)
+			ownerName, err := packages.FindPackageOwningBinary(conn, bin, func() ([]packages.OperatingSystemPkgManager, error) {
+				return systemPkgManagers(runtime)
+			})
 			if err != nil {
 				return nil, err
 			}
@@ -236,7 +275,7 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		if err != nil {
 			return nil, err
 		}
-		if pkg != nil {
+		if pkg != nil && (spec.acceptCandidate == nil || spec.acceptCandidate(pkg)) {
 			return pkg, nil
 		}
 	}
@@ -254,7 +293,7 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 	// (c) Not attributable to any manager — detect presence and, where
 	// possible, a version, then synthesize an abstract package. An installed
 	// editor extension is both a presence signal and the version source.
-	configFound := configPresent(runtime, configPath, spec.configIsFile)
+	configFound, configErr := configPresent(runtime, configPath, spec.configIsFile)
 	installed := configFound && !spec.configShared
 	version := ""
 	if len(spec.vscodeExtensionIDs) > 0 {
@@ -286,6 +325,17 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		}
 		installed = findHomeBinary(connectionAfs(runtime), dirs, spec.homeBinaries) != ""
 	}
+	if (installed || configFound) && version == "" && spec.npmPackage != "" {
+		if v := npmGlobalVersion(connectionAfs(runtime), isWindowsAsset(runtime.Connection.(shared.Connection)), spec.npmPackage); v != "" {
+			version = v
+			installed = true
+		}
+	}
+	if !installed && configErr != nil {
+		// Nothing else showed the tool installed, and the config path could
+		// not be read: "not installed" would be a guess.
+		return nil, configErr
+	}
 	if (installed || configFound) && version == "" && spec.inferVersion != nil {
 		v, err := spec.inferVersion(runtime, configPath)
 		if err != nil {
@@ -297,9 +347,16 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		}
 	}
 
-	// synthetic id; distinct from the real "format://name/version/arch" scheme
-	// and hidden (no `id` field on package).
-	return newSyntheticPackage(runtime, "tool://"+spec.packageName, spec.packageName, version, spec.vendor, "", installed)
+	return newSyntheticPackage(runtime, syntheticToolPackageID(spec, configPath), spec.packageName, version, spec.vendor, "", installed)
+}
+
+// syntheticToolPackageID is the id of a tool's abstract package: distinct from
+// the real "format://name/version/arch" scheme and hidden (no `id` field on
+// package). installed and version come from configPath, so the id carries it:
+// one query can hold one instance per user, and a shared id would report the
+// first user's answer for all of them.
+func syntheticToolPackageID(spec toolPackageSpec, configPath string) string {
+	return "tool://" + spec.packageName + "/" + configPath
 }
 
 // newSyntheticPackage creates an abstract package resource (origin "unknown", no
@@ -377,6 +434,9 @@ func resolveOSRuntimePackage(runtime *plugin.Runtime) (*mqlPackage, error) {
 		return nil, nil // host undeterminable; runtime is optional
 	}
 	pf := conn.Asset().Platform
+	if pf.Name == "" {
+		return nil, errPlatformUnknown
+	}
 	purlStr, err := purl.NewPlatformPurl(pf)
 	if err != nil {
 		purlStr = ""
@@ -483,6 +543,39 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 	return nil
 }
 
+// npmGlobalVersion returns the highest version of the npm package pkgName
+// installed under any of the asset's global npm locations (npmSearchPaths),
+// read from its package.json without running anything. Empty when none is
+// found.
+//
+// ponytail: the highest across every user's npm prefix, not only the one in
+// the home that owns the tool's configPath; scope it per home if users on one
+// machine running different versions turns out to matter.
+func npmGlobalVersion(afs *afero.Afero, windows bool, pkgName string) string {
+	version := ""
+	for _, prefix := range npmSearchPaths(windows) {
+		modules := prefix + "/node_modules"
+		if isNodeModuleRootPath(prefix) {
+			modules = prefix
+		}
+		// fsutil.Glob splits a Windows pattern on / as well as \
+		matches, err := fsutil.Glob(afs.Fs, modules+"/"+pkgName+"/package.json")
+		if err != nil {
+			continue
+		}
+		for _, m := range matches {
+			pkg, err := readVSCodePackageJSON(afs, m)
+			if err != nil || pkg.Name != pkgName || !isSemverVersion(pkg.Version) {
+				continue
+			}
+			if version == "" || semverLess(version, pkg.Version) {
+				version = pkg.Version
+			}
+		}
+	}
+	return version
+}
+
 // findHomeBinary returns the first of rels, joined onto each home in turn, that
 // is a regular file on the target. Empty when none is.
 func findHomeBinary(afs *afero.Afero, homes []string, rels []string) string {
@@ -525,20 +618,45 @@ func firstSemverToken(out string) string {
 	return ""
 }
 
+// errPlatformUnknown is returned for an OS runtime when the asset's platform
+// was not detected: a package named "" with the purl "pkg:platform/" would
+// identify no operating system.
+var errPlatformUnknown = errors.New("cannot report the operating system as the runtime: the asset's platform is not known")
+
 // configPresent reports whether configPath exists on the target as a directory,
-// or as a regular file when isFile is set.
-func configPresent(runtime *plugin.Runtime, configPath string, isFile bool) bool {
+// or as a regular file when isFile is set. Only an absent path is an absent
+// config; a stat that failed otherwise is returned (see configStatError).
+func configPresent(runtime *plugin.Runtime, configPath string, isFile bool) (bool, error) {
 	if configPath == "" {
-		return false
+		return false, nil
 	}
 	info, err := connectionAfs(runtime).Stat(configPath)
 	if err != nil {
-		return false
+		return false, configStatError(err)
 	}
 	if isFile {
-		return info.Mode().IsRegular()
+		return info.Mode().IsRegular(), nil
 	}
-	return info.IsDir()
+	return info.IsDir(), nil
+}
+
+// configStatError turns the error of a stat on a tool's config path into the
+// error the package lookup returns: nil when the path is absent (or sits
+// under a file), so the tool reads as not installed. A refused stat is a
+// refusal (ADR 046), returned only with structured errors on, since v13 read
+// it as absent. Anything else, such as a transport that stalled, is returned
+// as is: "not installed" would be a confident answer nobody measured.
+func configStatError(err error) error {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		if !plugin.StructuredErrors() {
+			return nil
+		}
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 // findVSCodeExtension looks for an installed VS Code-family extension with one
@@ -546,8 +664,10 @@ func configPresent(runtime *plugin.Runtime, configPath string, isFile bool) bool
 // of each home (vsCodeEditors), and returns the highest installed version.
 // Matching reads each candidate's package.json, since the directory name is
 // only "<id>-<version>" by convention and its case differs between editors.
-// Ids compare case-insensitively, as the marketplace does. ok is true when an
-// extension is found, even if its package.json carries no version.
+// Ids compare case-insensitively, as the marketplace does. Directories VS Code
+// lists as obsolete are versions it has uninstalled or replaced, so they are
+// skipped: a downgrade leaves the newer version behind until VS Code restarts.
+// ok is true when an extension is found, even if its package.json carries no version.
 func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (version string, ok bool, err error) {
 	want := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
@@ -563,8 +683,9 @@ func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (versio
 				}
 				return "", false, fmt.Errorf("cannot inspect VS Code extension directory %s: %w", extensionsDir, err)
 			}
+			obsolete := readVSCodeObsolete(afs, filepath.Join(extensionsDir, vscodeObsoleteFile))
 			for _, entry := range entries {
-				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) {
+				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) || skipVSCodeExtensionDir(entry.Name(), obsolete) {
 					continue
 				}
 				pkg, err := readVSCodePackageJSON(afs, filepath.Join(extensionsDir, entry.Name(), "package.json"))
@@ -644,8 +765,34 @@ func versionCommand(binary string) string {
 // version), so we probe the binary. The output is e.g. "codex-cli 0.44.0"; we
 // keep the first token MQL's semver parser recognizes. Best-effort: unknown when
 // the binary is absent or the output carries no recognizable version.
+//
+// The ChatGPT macOS app ships its own Codex, which is not on the PATH. When the
+// probe finds nothing, the version is read from that copy's codex-package.json.
 func inferCodexVersion(runtime *plugin.Runtime, configPath string) (string, error) {
-	return commandSemver(runtime, toolVersionCommand(runtime, "codex")), nil
+	if v := commandSemver(runtime, toolVersionCommand(runtime, "codex")); v != "" {
+		return v, nil
+	}
+	return chatGPTCodexVersion(connectionAfs(runtime)), nil
+}
+
+// chatGPTCodexPackageFile describes the Codex bundled in the ChatGPT macOS app.
+const chatGPTCodexPackageFile = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-package.json"
+
+// chatGPTCodexVersion returns the "version" of the Codex bundled in the ChatGPT
+// macOS app, or "" when the app or the file is absent or the value is not a
+// version. The file is read, never executed.
+func chatGPTCodexVersion(afs *afero.Afero) string {
+	data, err := afs.ReadFile(chatGPTCodexPackageFile)
+	if err != nil {
+		return ""
+	}
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(data, &pkg) != nil || !isSemverVersion(pkg.Version) {
+		return ""
+	}
+	return pkg.Version
 }
 
 // inferClaudeVersion runs `claude --version` through the command resource
@@ -821,8 +968,16 @@ func (r *mqlQwenCode) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["qwen.code"])
 }
 
+func (r *mqlOrca) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["orca"])
+}
+
 func (r *mqlDevinDesktop) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["devin.desktop"])
+}
+
+func (r *mqlT3code) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["t3code"])
 }
 
 func (r *mqlZcode) compute_package() (*mqlPackage, error) {
@@ -962,8 +1117,16 @@ func (r *mqlQwenCode) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["qwen.code"])
 }
 
+func (r *mqlOrca) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["orca"])
+}
+
 func (r *mqlDevinDesktop) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["devin.desktop"])
+}
+
+func (r *mqlT3code) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["t3code"])
 }
 
 func (r *mqlZcode) runtime() (*mqlExtensionRuntime, error) {
@@ -1115,6 +1278,14 @@ func (r *mqlDevinCli) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["devin.cli"])
 }
 
+func (r *mqlGrokBuild) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["grok.build"])
+}
+
+func (r *mqlGrokBuild) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["grok.build"])
+}
+
 func (r *mqlCursorCli) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["cursor.cli"])
 }
@@ -1137,4 +1308,23 @@ func (r *mqlDeepseekHarness) compute_package() (*mqlPackage, error) {
 
 func (r *mqlDeepseekHarness) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["deepseek.harness"])
+}
+
+// orcaDesktopBundleIDs are the macOS bundle identifiers of the Orca desktop
+// app (stable and release candidate builds share one). Orca's iPhone app,
+// which Apple Silicon Macs can install, is "com.stably.orca.mobile".
+var orcaDesktopBundleIDs = []string{"com.stablyai.orca"}
+
+// isOrcaDesktopPackage accepts a package found under one of Orca's names when
+// it is the desktop IDE: on macOS the app's bundle identifier, on Windows the
+// installer's publisher, which electron-builder takes from the app's author,
+// "stablyai". Linux package names are Orca's own and need no check.
+func isOrcaDesktopPackage(pkg *mqlPackage) bool {
+	if pkg.macosApp != nil {
+		return slices.Contains(orcaDesktopBundleIDs, pkg.macosApp.BundleID)
+	}
+	if pkg.Name.Data == "Orca" {
+		return strings.Contains(strings.ToLower(pkg.Vendor.Data), "stably")
+	}
+	return true
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -17,7 +18,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/connection"
+	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -149,6 +153,22 @@ func TestParseStsDirectives(t *testing.T) {
 		assert.False(t, includeSubDomains)
 		require.Error(t, maxAge.Error)
 		assert.Contains(t, maxAge.Error.Error(), "oops")
+	})
+
+	t.Run("accepts a quoted max-age value", func(t *testing.T) {
+		// RFC 6797 section 6.1.1: the max-age value may be a quoted-string
+		_, includeSubDomains, maxAge := parseStsDirectives([]any{`max-age="31536000"; includeSubDomains`})
+		assert.True(t, includeSubDomains)
+		require.NoError(t, maxAge.Error)
+		assert.Equal(t, llx.TimeData(llx.DurationToTime(31536000)), maxAge)
+	})
+
+	t.Run("allows whitespace around the equals sign", func(t *testing.T) {
+		// RFC 6797 section 6.1.1: maxAge = "max-age" *LWS "=" *LWS delta-seconds
+		preload, _, maxAge := parseStsDirectives([]any{"max-age = 31536000 ;preload"})
+		assert.True(t, preload)
+		require.NoError(t, maxAge.Error)
+		assert.Equal(t, llx.TimeData(llx.DurationToTime(31536000)), maxAge)
 	})
 
 	t.Run("leaves absent directives unset", func(t *testing.T) {
@@ -396,4 +416,145 @@ func TestHttpBodyReadOnceForConcurrentCalls(t *testing.T) {
 	}
 	workers.Wait()
 	require.Equal(t, 1, body.closes)
+}
+
+// newTestHttpGet builds an http.get resource the way a query does, through
+// its init, against a connection that has no target of its own.
+func newTestHttpGet(t *testing.T, rawURL string, followRedirects bool, headers map[string]any) *mqlHttpGet {
+	t.Helper()
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = connection.NewHostConnection(1, &inventory.Asset{}, &inventory.Config{})
+	args := map[string]*llx.RawData{
+		"rawUrl":          llx.StringData(rawURL),
+		"followRedirects": llx.BoolData(followRedirects),
+	}
+	if headers != nil {
+		args["requestHeaders"] = llx.MapData(headers, types.String)
+	}
+	res, err := NewResource(runtime, "http.get", args)
+	require.NoError(t, err)
+	return res.(*mqlHttpGet)
+}
+
+// echoHeaders answers every request with the values it received for the
+// named headers and for the Host line, one "name=value" per line.
+func echoHeaders(names ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		for _, name := range names {
+			_, _ = io.WriteString(w, name+"="+r.Header.Get(name)+"\n")
+		}
+		_, _ = io.WriteString(w, "host="+r.Host+"\n")
+	}
+}
+
+// Synthetic: all cases use a local httptest server; no target was involved.
+func TestHttpGetSendsRequestHeaders(t *testing.T) {
+	srv := httptest.NewServer(echoHeaders("X-Vault-Token", "Accept"))
+	defer srv.Close()
+
+	t.Run("headers reach the server", func(t *testing.T) {
+		get := newTestHttpGet(t, srv.URL, false, map[string]any{
+			"X-Vault-Token": "s.test",
+			"accept":        "application/json",
+		})
+		body, err := get.body()
+		require.NoError(t, err)
+		assert.Contains(t, body, "X-Vault-Token=s.test\n")
+		assert.Contains(t, body, "Accept=application/json\n")
+		assert.Equal(t, int64(200), get.StatusCode.Data)
+	})
+
+	t.Run("no headers by default", func(t *testing.T) {
+		get := newTestHttpGet(t, srv.URL, false, nil)
+		assert.Empty(t, get.RequestHeaders.Data)
+		body, err := get.body()
+		require.NoError(t, err)
+		assert.Contains(t, body, "X-Vault-Token=\n")
+	})
+
+	t.Run("Host header sets the request host", func(t *testing.T) {
+		get := newTestHttpGet(t, srv.URL, false, map[string]any{"Host": "vault.internal"})
+		body, err := get.body()
+		require.NoError(t, err)
+		assert.Contains(t, body, "host=vault.internal\n")
+	})
+}
+
+// Synthetic: two local httptest servers stand in for the target and for the
+// host it redirects to. They differ in port, so they are different hosts.
+func TestHttpGetRedirectsKeepHeadersOnOrigin(t *testing.T) {
+	other := httptest.NewServer(echoHeaders("X-Vault-Token"))
+	defer other.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/landed", echoHeaders("X-Vault-Token"))
+	mux.HandleFunc("/same-host", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/landed", http.StatusFound)
+	})
+	mux.HandleFunc("/other-host", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusFound)
+	})
+	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/loop", http.StatusFound)
+	})
+	origin := httptest.NewServer(mux)
+	defer origin.Close()
+
+	headers := map[string]any{"X-Vault-Token": "s.test"}
+
+	t.Run("redirect on the same host keeps the headers", func(t *testing.T) {
+		body, err := newTestHttpGet(t, origin.URL+"/same-host", true, headers).body()
+		require.NoError(t, err)
+		assert.Contains(t, body, "X-Vault-Token=s.test\n")
+	})
+
+	t.Run("redirect to another host drops the headers", func(t *testing.T) {
+		body, err := newTestHttpGet(t, origin.URL+"/other-host", true, headers).body()
+		require.NoError(t, err)
+		assert.Contains(t, body, "X-Vault-Token=\n")
+	})
+
+	t.Run("redirects are not followed unless asked", func(t *testing.T) {
+		get := newTestHttpGet(t, origin.URL+"/other-host", false, headers)
+		_, err := get.body()
+		require.NoError(t, err)
+		assert.Equal(t, int64(http.StatusFound), get.StatusCode.Data)
+	})
+
+	t.Run("a redirect loop ends with an error", func(t *testing.T) {
+		_, err := newTestHttpGet(t, origin.URL+"/loop", true, headers).body()
+		require.ErrorContains(t, err, "stopped after 10 redirects")
+	})
+}
+
+// Synthetic: ids are computed from the arguments alone, no request is made.
+func TestHttpGetIDCoversRequestHeaders(t *testing.T) {
+	const target = "https://vault.example.com/v1/sys/health"
+	plain := newTestHttpGet(t, target, false, nil).__id
+	tokenA := newTestHttpGet(t, target, false, map[string]any{"X-Vault-Token": "s.secret-a"}).__id
+	tokenB := newTestHttpGet(t, target, false, map[string]any{"X-Vault-Token": "s.secret-b"}).__id
+
+	assert.Equal(t, "https://vault.example.com/v1/sys/health;false", plain, "an id without headers must stay what it was before headers existed")
+	assert.NotEqual(t, plain, tokenA)
+	assert.NotEqual(t, tokenA, tokenB, "requests with different header values must not share a cache entry")
+	assert.NotContains(t, tokenA, "s.secret-a", "the id is logged and stored, it must not carry a header value")
+}
+
+// Synthetic: covers the properties of the checksum the id relies on.
+func TestRequestHeadersChecksum(t *testing.T) {
+	assert.Empty(t, requestHeadersChecksum(nil))
+	assert.Empty(t, requestHeadersChecksum(map[string]string{}))
+
+	sum := requestHeadersChecksum(map[string]string{"X-Vault-Token": "a", "Accept": "b"})
+	assert.Equal(t, sum, requestHeadersChecksum(map[string]string{"accept": "b", "x-vault-token": "a"}),
+		"header names are case-insensitive")
+	assert.NotEqual(t, sum, requestHeadersChecksum(map[string]string{"X-Vault-Token": "b", "Accept": "a"}),
+		"swapping the values of two headers is another request")
+	assert.NotEqual(t, sum, requestHeadersChecksum(map[string]string{"X-Vault-Token": "a"}))
+}
+
+// Synthetic: a value that is not a string cannot come from a query.
+func TestRequestHeadersDropsNonStrings(t *testing.T) {
+	got := requestHeaders(map[string]any{"Accept": "text/plain", "X-Count": int64(3), "X-Nil": nil})
+	assert.Equal(t, map[string]string{"Accept": "text/plain"}, got)
 }

@@ -57,3 +57,19 @@ func TestRateLimitRules(t *testing.T) {
 	assert.Equal(t, "application/json", resp["contentType"])
 	assert.Contains(t, resp["body"].(string), "rate_limited")
 }
+
+func TestZoneRateLimitRulesRetiredAPI(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Measured: 2026-12-10, every zone. The legacy endpoint answers 410 with
+	// "This API has been deprecated. Please use the Rulesets API instead."
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/rate_limits", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusGone)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"This API has been deprecated. Please use the Rulesets API instead."}],"result":null}`)
+	})
+
+	result, err := zone.rateLimitRules()
+	require.NoError(t, err)
+	assert.Empty(t, result)
+}

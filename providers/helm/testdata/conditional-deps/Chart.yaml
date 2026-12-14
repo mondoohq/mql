@@ -1,0 +1,23 @@
+apiVersion: v2
+name: conditional-deps
+version: 1.0.0
+description: A chart with a condition-disabled, a tag-disabled and a twice-aliased dependency
+type: application
+dependencies:
+  - name: postgresql
+    version: 1.0.0
+    repository: file://./charts/postgresql
+    condition: postgresql.enabled
+  - name: redis
+    version: 1.0.0
+    repository: file://./charts/redis
+    alias: primary
+  - name: redis
+    version: 1.0.0
+    repository: file://./charts/redis
+    alias: replica
+  - name: metrics
+    version: 1.0.0
+    repository: file://./charts/metrics
+    tags:
+      - monitoring

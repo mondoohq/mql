@@ -125,3 +125,29 @@ func TestLoadBalancerSecurityGroupIds(t *testing.T) {
 		t.Fatalf("balancer with no target group reported one: %#v", sg)
 	}
 }
+
+func TestLbNetworkIDs(t *testing.T) {
+	// Synthetic: network lists after the SDKs' Network models; no live account was checked.
+	var lb loadbalancer.LoadBalancer
+	if err := json.Unmarshal([]byte(`{"name":"lb","networks":[`+
+		`{"networkId":"net-a","role":"ROLE_LISTENERS"},{"networkId":"net-b","role":"ROLE_TARGETS"},`+
+		`{"networkId":"net-a","role":"ROLE_TARGETS"},{"role":"ROLE_TARGETS"}]}`), &lb); err != nil {
+		t.Fatal(err)
+	}
+	if got := lbNetworkIDs(lb.GetNetworks()); !reflect.DeepEqual(got, []string{"net-a", "net-b"}) {
+		t.Fatalf("lbNetworkIDs = %v, want [net-a net-b]", got)
+	}
+
+	var a alb.LoadBalancer
+	if err := json.Unmarshal([]byte(`{"name":"alb","networks":[{"networkId":"net-c","role":"ROLE_LISTENERS_AND_TARGETS"}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if got := lbNetworkIDs(a.GetNetworks()); !reflect.DeepEqual(got, []string{"net-c"}) {
+		t.Fatalf("alb lbNetworkIDs = %v, want [net-c]", got)
+	}
+
+	var none loadbalancer.LoadBalancer
+	if got := lbNetworkIDs(none.GetNetworks()); len(got) != 0 {
+		t.Fatalf("no networks: got %v", got)
+	}
+}

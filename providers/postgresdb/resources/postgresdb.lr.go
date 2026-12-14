@@ -22,6 +22,7 @@ const (
 	ResourcePostgresdbDatabase        string = "postgresdb.database"
 	ResourcePostgresdbSchema          string = "postgresdb.schema"
 	ResourcePostgresdbTable           string = "postgresdb.table"
+	ResourcePostgresdbTableColumn     string = "postgresdb.table.column"
 	ResourcePostgresdbRlsPolicy       string = "postgresdb.rlsPolicy"
 	ResourcePostgresdbFunction        string = "postgresdb.function"
 	ResourcePostgresdbPrivilege       string = "postgresdb.privilege"
@@ -31,6 +32,7 @@ const (
 	ResourcePostgresdbTablespace      string = "postgresdb.tablespace"
 	ResourcePostgresdbForeignServer   string = "postgresdb.foreignServer"
 	ResourcePostgresdbUserMapping     string = "postgresdb.userMapping"
+	ResourcePostgresdbSslConnection   string = "postgresdb.sslConnection"
 	ResourcePostgresdbReplicationSlot string = "postgresdb.replicationSlot"
 	ResourcePostgresdbPublication     string = "postgresdb.publication"
 	ResourcePostgresdbSubscription    string = "postgresdb.subscription"
@@ -63,6 +65,10 @@ func init() {
 		"postgresdb.table": {
 			// to override args, implement: initPostgresdbTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createPostgresdbTable,
+		},
+		"postgresdb.table.column": {
+			// to override args, implement: initPostgresdbTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPostgresdbTableColumn,
 		},
 		"postgresdb.rlsPolicy": {
 			// to override args, implement: initPostgresdbRlsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -99,6 +105,10 @@ func init() {
 		"postgresdb.userMapping": {
 			// to override args, implement: initPostgresdbUserMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createPostgresdbUserMapping,
+		},
+		"postgresdb.sslConnection": {
+			// to override args, implement: initPostgresdbSslConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPostgresdbSslConnection,
 		},
 		"postgresdb.replicationSlot": {
 			// to override args, implement: initPostgresdbReplicationSlot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -206,6 +216,84 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetListenAddresses()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslMinProtocolVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslMaxProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslMaxProtocolVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslCiphers()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslTls13Ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslTls13Ciphers()).ToDataRes(types.Array(types.String))
+	},
+	"postgresdb.instance.sslGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslGroups()).ToDataRes(types.Array(types.String))
+	},
+	"postgresdb.instance.sslPreferServerCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslPreferServerCiphers()).ToDataRes(types.Bool)
+	},
+	"postgresdb.instance.sslLibrary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslLibrary()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"postgresdb.instance.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslConnections()).ToDataRes(types.Array(types.Resource("postgresdb.sslConnection")))
+	},
+	"postgresdb.instance.pgConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetPgConfig()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"postgresdb.instance.shareDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetShareDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.pkgLibDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetPkgLibDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.binDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetBinDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.libDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetLibDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sysConfDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSysConfDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.controlVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetControlVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.catalogVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCatalogVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.controlLastModified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetControlLastModified()).ToDataRes(types.Time)
+	},
+	"postgresdb.instance.checkpointLsn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCheckpointLsn()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.checkpointTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCheckpointTime()).ToDataRes(types.Time)
+	},
+	"postgresdb.instance.dataChecksumVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetDataChecksumVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.walSegmentSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetWalSegmentSize()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.blockSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetBlockSize()).ToDataRes(types.Int)
 	},
 	"postgresdb.instance.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetSettings()).ToDataRes(types.Array(types.Resource("postgresdb.setting")))
@@ -362,6 +450,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"postgresdb.table.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbTable).GetPolicies()).ToDataRes(types.Array(types.Resource("postgresdb.rlsPolicy")))
+	},
+	"postgresdb.table.columns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTable).GetColumns()).ToDataRes(types.Array(types.Resource("postgresdb.table.column")))
+	},
+	"postgresdb.table.column.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTableColumn).GetName()).ToDataRes(types.String)
+	},
+	"postgresdb.table.column.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTableColumn).GetPosition()).ToDataRes(types.Int)
+	},
+	"postgresdb.table.column.typeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTableColumn).GetTypeName()).ToDataRes(types.String)
+	},
+	"postgresdb.table.column.nullable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTableColumn).GetNullable()).ToDataRes(types.Bool)
+	},
+	"postgresdb.table.column.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbTableColumn).GetComment()).ToDataRes(types.String)
 	},
 	"postgresdb.rlsPolicy.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbRlsPolicy).GetName()).ToDataRes(types.String)
@@ -525,6 +631,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"postgresdb.userMapping.options": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbUserMapping).GetOptions()).ToDataRes(types.Array(types.String))
 	},
+	"postgresdb.sslConnection.pid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetPid()).ToDataRes(types.Int)
+	},
+	"postgresdb.sslConnection.ssl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetSsl()).ToDataRes(types.Bool)
+	},
+	"postgresdb.sslConnection.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.cipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetCipher()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetBits()).ToDataRes(types.Int)
+	},
+	"postgresdb.sslConnection.clientDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetClientDn()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.clientSerial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetClientSerial()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.issuerDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetIssuerDn()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetUser()).ToDataRes(types.Resource("postgresdb.role"))
+	},
+	"postgresdb.sslConnection.clientAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetClientAddress()).ToDataRes(types.String)
+	},
+	"postgresdb.sslConnection.applicationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbSslConnection).GetApplicationName()).ToDataRes(types.String)
+	},
 	"postgresdb.replicationSlot.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbReplicationSlot).GetName()).ToDataRes(types.String)
 	},
@@ -623,6 +762,110 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbInstance).ListenAddresses, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslMinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslMaxProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslMaxProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslCiphers, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslTls13Ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslTls13Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslPreferServerCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslPreferServerCiphers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslLibrary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslLibrary, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.pgConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).PgConfig, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.shareDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ShareDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.pkgLibDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).PkgLibDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.binDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).BinDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.libDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).LibDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sysConfDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SysConfDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.controlVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ControlVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.catalogVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CatalogVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.controlLastModified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ControlLastModified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.checkpointLsn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CheckpointLsn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.checkpointTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CheckpointTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.dataChecksumVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).DataChecksumVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.walSegmentSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).WalSegmentSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.blockSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).BlockSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"postgresdb.instance.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -847,6 +1090,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresdb.table.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbTable).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.columns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTable).Columns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.column.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).__id, ok = v.Value.(string)
+		return
+	},
+	"postgresdb.table.column.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.column.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.column.typeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).TypeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.column.nullable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).Nullable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"postgresdb.table.column.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbTableColumn).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"postgresdb.rlsPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1101,6 +1372,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlPostgresdbUserMapping).Options, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"postgresdb.sslConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"postgresdb.sslConnection.pid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).Pid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.ssl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).Ssl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.cipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).Cipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.clientDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).ClientDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.clientSerial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).ClientSerial, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.issuerDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).IssuerDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).User, ok = plugin.RawToTValue[*mqlPostgresdbRole](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.clientAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).ClientAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.sslConnection.applicationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbSslConnection).ApplicationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"postgresdb.replicationSlot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbReplicationSlot).__id, ok = v.Value.(string)
 		return
@@ -1249,22 +1568,48 @@ func (c *mqlPostgresdb) MqlID() string {
 type mqlPostgresdbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlPostgresdbInstanceInternal it will be used here
-	Version            plugin.TValue[string]
-	VersionBanner      plugin.TValue[string]
-	SystemIdentifier   plugin.TValue[string]
-	StartTime          plugin.TValue[*time.Time]
-	InRecovery         plugin.TValue[bool]
-	Ssl                plugin.TValue[bool]
-	PasswordEncryption plugin.TValue[string]
-	ListenAddresses    plugin.TValue[string]
-	Settings           plugin.TValue[[]any]
-	Roles              plugin.TValue[[]any]
-	Databases          plugin.TValue[[]any]
-	Tablespaces        plugin.TValue[[]any]
-	HbaRules           plugin.TValue[[]any]
-	ReplicationSlots   plugin.TValue[[]any]
-	Subscriptions      plugin.TValue[[]any]
+	mqlPostgresdbInstanceInternal
+	Version                    plugin.TValue[string]
+	VersionBanner              plugin.TValue[string]
+	SystemIdentifier           plugin.TValue[string]
+	StartTime                  plugin.TValue[*time.Time]
+	InRecovery                 plugin.TValue[bool]
+	Ssl                        plugin.TValue[bool]
+	PasswordEncryption         plugin.TValue[string]
+	ListenAddresses            plugin.TValue[string]
+	SslMinProtocolVersion      plugin.TValue[string]
+	SslMaxProtocolVersion      plugin.TValue[string]
+	SslCiphers                 plugin.TValue[string]
+	SslTls13Ciphers            plugin.TValue[[]any]
+	SslGroups                  plugin.TValue[[]any]
+	SslPreferServerCiphers     plugin.TValue[bool]
+	SslLibrary                 plugin.TValue[string]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	SslConnections             plugin.TValue[[]any]
+	PgConfig                   plugin.TValue[map[string]any]
+	ShareDir                   plugin.TValue[string]
+	PkgLibDir                  plugin.TValue[string]
+	BinDir                     plugin.TValue[string]
+	LibDir                     plugin.TValue[string]
+	SysConfDir                 plugin.TValue[string]
+	ControlVersion             plugin.TValue[int64]
+	CatalogVersion             plugin.TValue[int64]
+	ControlLastModified        plugin.TValue[*time.Time]
+	CheckpointLsn              plugin.TValue[string]
+	CheckpointTime             plugin.TValue[*time.Time]
+	DataChecksumVersion        plugin.TValue[int64]
+	WalSegmentSize             plugin.TValue[int64]
+	BlockSize                  plugin.TValue[int64]
+	Settings                   plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
+	Tablespaces                plugin.TValue[[]any]
+	HbaRules                   plugin.TValue[[]any]
+	ReplicationSlots           plugin.TValue[[]any]
+	Subscriptions              plugin.TValue[[]any]
 }
 
 // createPostgresdbInstance creates a new instance of this resource
@@ -1329,6 +1674,182 @@ func (c *mqlPostgresdbInstance) GetPasswordEncryption() *plugin.TValue[string] {
 
 func (c *mqlPostgresdbInstance) GetListenAddresses() *plugin.TValue[string] {
 	return &c.ListenAddresses
+}
+
+func (c *mqlPostgresdbInstance) GetSslMinProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMinProtocolVersion, func() (string, error) {
+		return c.sslMinProtocolVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslMaxProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMaxProtocolVersion, func() (string, error) {
+		return c.sslMaxProtocolVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslCiphers() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslCiphers, func() (string, error) {
+		return c.sslCiphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslTls13Ciphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslTls13Ciphers, func() ([]any, error) {
+		return c.sslTls13Ciphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslGroups, func() ([]any, error) {
+		return c.sslGroups()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslPreferServerCiphers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslPreferServerCiphers, func() (bool, error) {
+		return c.sslPreferServerCiphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslLibrary() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslLibrary, func() (string, error) {
+		return c.sslLibrary()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresdb.instance", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresdb.instance", c.__id, "sslConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslConnections()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetPgConfig() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.PgConfig, func() (map[string]any, error) {
+		return c.pgConfig()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetShareDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ShareDir, func() (string, error) {
+		return c.shareDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetPkgLibDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PkgLibDir, func() (string, error) {
+		return c.pkgLibDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetBinDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BinDir, func() (string, error) {
+		return c.binDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetLibDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LibDir, func() (string, error) {
+		return c.libDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSysConfDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SysConfDir, func() (string, error) {
+		return c.sysConfDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetControlVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ControlVersion, func() (int64, error) {
+		return c.controlVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCatalogVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CatalogVersion, func() (int64, error) {
+		return c.catalogVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetControlLastModified() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ControlLastModified, func() (*time.Time, error) {
+		return c.controlLastModified()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCheckpointLsn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CheckpointLsn, func() (string, error) {
+		return c.checkpointLsn()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCheckpointTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CheckpointTime, func() (*time.Time, error) {
+		return c.checkpointTime()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetDataChecksumVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DataChecksumVersion, func() (int64, error) {
+		return c.dataChecksumVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetWalSegmentSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.WalSegmentSize, func() (int64, error) {
+		return c.walSegmentSize()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetBlockSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BlockSize, func() (int64, error) {
+		return c.blockSize()
+	})
 }
 
 func (c *mqlPostgresdbInstance) GetSettings() *plugin.TValue[[]any] {
@@ -1900,6 +2421,7 @@ type mqlPostgresdbTable struct {
 	RowSecurityForced  plugin.TValue[bool]
 	Privileges         plugin.TValue[[]any]
 	Policies           plugin.TValue[[]any]
+	Columns            plugin.TValue[[]any]
 }
 
 // createPostgresdbTable creates a new instance of this resource
@@ -2004,6 +2526,86 @@ func (c *mqlPostgresdbTable) GetPolicies() *plugin.TValue[[]any] {
 
 		return c.policies()
 	})
+}
+
+func (c *mqlPostgresdbTable) GetColumns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Columns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresdb.table", c.__id, "columns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.columns()
+	})
+}
+
+// mqlPostgresdbTableColumn for the postgresdb.table.column resource
+type mqlPostgresdbTableColumn struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPostgresdbTableColumnInternal it will be used here
+	Name     plugin.TValue[string]
+	Position plugin.TValue[int64]
+	TypeName plugin.TValue[string]
+	Nullable plugin.TValue[bool]
+	Comment  plugin.TValue[string]
+}
+
+// createPostgresdbTableColumn creates a new instance of this resource
+func createPostgresdbTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPostgresdbTableColumn{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("postgresdb.table.column", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPostgresdbTableColumn) MqlName() string {
+	return "postgresdb.table.column"
+}
+
+func (c *mqlPostgresdbTableColumn) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPostgresdbTableColumn) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlPostgresdbTableColumn) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlPostgresdbTableColumn) GetTypeName() *plugin.TValue[string] {
+	return &c.TypeName
+}
+
+func (c *mqlPostgresdbTableColumn) GetNullable() *plugin.TValue[bool] {
+	return &c.Nullable
+}
+
+func (c *mqlPostgresdbTableColumn) GetComment() *plugin.TValue[string] {
+	return &c.Comment
 }
 
 // mqlPostgresdbRlsPolicy for the postgresdb.rlsPolicy resource
@@ -2709,6 +3311,112 @@ func (c *mqlPostgresdbUserMapping) GetServer() *plugin.TValue[string] {
 
 func (c *mqlPostgresdbUserMapping) GetOptions() *plugin.TValue[[]any] {
 	return &c.Options
+}
+
+// mqlPostgresdbSslConnection for the postgresdb.sslConnection resource
+type mqlPostgresdbSslConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlPostgresdbSslConnectionInternal
+	Pid             plugin.TValue[int64]
+	Ssl             plugin.TValue[bool]
+	Version         plugin.TValue[string]
+	Cipher          plugin.TValue[string]
+	Bits            plugin.TValue[int64]
+	ClientDn        plugin.TValue[string]
+	ClientSerial    plugin.TValue[string]
+	IssuerDn        plugin.TValue[string]
+	User            plugin.TValue[*mqlPostgresdbRole]
+	ClientAddress   plugin.TValue[string]
+	ApplicationName plugin.TValue[string]
+}
+
+// createPostgresdbSslConnection creates a new instance of this resource
+func createPostgresdbSslConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPostgresdbSslConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("postgresdb.sslConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPostgresdbSslConnection) MqlName() string {
+	return "postgresdb.sslConnection"
+}
+
+func (c *mqlPostgresdbSslConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPostgresdbSslConnection) GetPid() *plugin.TValue[int64] {
+	return &c.Pid
+}
+
+func (c *mqlPostgresdbSslConnection) GetSsl() *plugin.TValue[bool] {
+	return &c.Ssl
+}
+
+func (c *mqlPostgresdbSslConnection) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlPostgresdbSslConnection) GetCipher() *plugin.TValue[string] {
+	return &c.Cipher
+}
+
+func (c *mqlPostgresdbSslConnection) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlPostgresdbSslConnection) GetClientDn() *plugin.TValue[string] {
+	return &c.ClientDn
+}
+
+func (c *mqlPostgresdbSslConnection) GetClientSerial() *plugin.TValue[string] {
+	return &c.ClientSerial
+}
+
+func (c *mqlPostgresdbSslConnection) GetIssuerDn() *plugin.TValue[string] {
+	return &c.IssuerDn
+}
+
+func (c *mqlPostgresdbSslConnection) GetUser() *plugin.TValue[*mqlPostgresdbRole] {
+	return plugin.GetOrCompute[*mqlPostgresdbRole](&c.User, func() (*mqlPostgresdbRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresdb.sslConnection", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPostgresdbRole), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlPostgresdbSslConnection) GetClientAddress() *plugin.TValue[string] {
+	return &c.ClientAddress
+}
+
+func (c *mqlPostgresdbSslConnection) GetApplicationName() *plugin.TValue[string] {
+	return &c.ApplicationName
 }
 
 // mqlPostgresdbReplicationSlot for the postgresdb.replicationSlot resource

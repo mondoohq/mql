@@ -101,28 +101,6 @@ func TestInventoryYAMLWithDocumentMarker(t *testing.T) {
 	assert.NotContains(t, groups, "---", "the document marker must not become a group")
 }
 
-// A role whose file fails to decode (e.g. duplicate mapping keys, which yaml.v3
-// rejects but Ansible tolerates) must be skipped rather than aborting the whole
-// project load, matching loadPlaybooks.
-func TestLoadRolesSkipsUnparseableRole(t *testing.T) {
-	root := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "roles", "good"), 0o755))
-	badDefaults := filepath.Join(root, "roles", "bad", "defaults")
-	require.NoError(t, os.MkdirAll(badDefaults, 0o755))
-	// Duplicate mapping key -> yaml.v3 returns a decode error.
-	require.NoError(t, os.WriteFile(filepath.Join(badDefaults, "main.yml"), []byte("foo: 1\nfoo: 2\n"), 0o600))
-
-	roles, err := loadRoles(filepath.Join(root, "roles"))
-	require.NoError(t, err, "one unparseable role must not fail the whole load")
-
-	names := make([]string, 0, len(roles))
-	for _, r := range roles {
-		names = append(names, r.Name)
-	}
-	assert.Contains(t, names, "good")
-	assert.NotContains(t, names, "bad")
-}
-
 // A YAML inventory written with `hosts:` as a list (each element a bare
 // hostname, which Ansible accepts) must be honored, not silently dropped by a
 // map-only type assertion.
@@ -151,4 +129,79 @@ func TestInventoryYAMLListHosts(t *testing.T) {
 	}
 	assert.Contains(t, hosts, "web1")
 	assert.Contains(t, hosts, "web2")
+}
+
+// A playbook mixing the shapes Ansible accepts (scalar notify and tags, a
+// `when:` list, a templated become, `become: yes`) used to fail the decode
+// and be dropped from the project's playbooks. Synthetic.
+func TestLoadPlaybooksKeepsTolerantShapes(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "site.yml"), []byte(`---
+- hosts: web
+  become: "{{ use_sudo }}"
+  tags: deploy
+  vars_files: vars/main.yml
+  tasks:
+    - name: config
+      template: {src: a.j2, dest: /etc/a}
+      notify: restart nginx
+      become: yes
+      when:
+        - ansible_os_family == "Debian"
+        - nginx_enabled
+`), 0o644))
+	// A task file must still not count as a playbook.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tasks.yml"), []byte("- name: t\n  command: x\n  notify: h\n"), 0o644))
+
+	pbs, err := loadPlaybooks(root)
+	require.NoError(t, err)
+	require.Len(t, pbs, 1)
+	assert.Equal(t, filepath.Join(root, "site.yml"), pbs[0].Path)
+	require.Len(t, pbs[0].Plays, 1)
+	require.Len(t, pbs[0].Plays[0].Tasks, 1)
+}
+
+// A scenario is a molecule/ subdirectory with a molecule.yml; a shared
+// directory such as molecule/resources/ used to be listed as a scenario.
+// Synthetic.
+func TestLoadMoleculeScenarios(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"molecule/default/molecule.yml", "molecule/ubuntu/molecule.yaml", "molecule/resources/playbooks/prepare.yml"} {
+		p := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("---\n"), 0o644))
+	}
+	assert.Equal(t, []string{"default", "ubuntu"}, loadMoleculeScenarios(root))
+	assert.Nil(t, loadMoleculeScenarios(t.TempDir()))
+}
+
+// Synthetic: no target showed these. A site.yml written with the fully
+// qualified import keyword is a playbook, and a playbook with a duplicate key
+// stays listed with its parse error instead of vanishing.
+func TestLoadPlaybooksFQCNAndUnparseable(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		require.NoError(t, os.WriteFile(filepath.Join(root, rel), []byte(content), 0o644))
+	}
+	write("site.yml", "- ansible.builtin.import_playbook: web.yml\n")
+	write("web.yml", "- hosts: web\n  hosts: db\n  tasks: []\n")
+	write("vars.yml", "foo: 1\n")
+
+	pbs, err := loadPlaybooks(root)
+	require.NoError(t, err)
+	byName := map[string]*PlaybookFile{}
+	for _, pb := range pbs {
+		byName[filepath.Base(pb.Path)] = pb
+	}
+	require.Len(t, byName, 2)
+
+	require.Contains(t, byName, "site.yml")
+	require.NoError(t, byName["site.yml"].Err)
+	require.Len(t, byName["site.yml"].Plays, 1)
+	assert.Equal(t, "web.yml", byName["site.yml"].Plays[0].ImportPlaybook)
+
+	require.Contains(t, byName, "web.yml")
+	require.Error(t, byName["web.yml"].Err)
+	assert.Contains(t, byName["web.yml"].Err.Error(), "web.yml")
+	assert.Nil(t, byName["web.yml"].Plays)
 }

@@ -93,7 +93,7 @@ func NewPackageURL(pf *inventory.Platform, t Type, name, version string, modifie
 			purlNamespace = "opensuse"
 		case "opensuse-tumbleweed":
 			purlNamespace = "opensuse"
-		case "opensuse-microos":
+		case "opensuse-microos", "opensuse-leap-micro":
 			purlNamespace = "opensuse"
 		case "sles", "suse-microos":
 			purlNamespace = "suse"

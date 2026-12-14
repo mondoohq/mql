@@ -16,14 +16,15 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceIpmi          string = "ipmi"
-	ResourceIpmiChassis   string = "ipmi.chassis"
-	ResourceIpmiChannel   string = "ipmi.channel"
-	ResourceIpmiUser      string = "ipmi.user"
-	ResourceIpmiLanConfig string = "ipmi.lanConfig"
-	ResourceIpmiSolConfig string = "ipmi.solConfig"
-	ResourceIpmiSel       string = "ipmi.sel"
-	ResourceIpmiWatchdog  string = "ipmi.watchdog"
+	ResourceIpmi            string = "ipmi"
+	ResourceIpmiChassis     string = "ipmi.chassis"
+	ResourceIpmiChannel     string = "ipmi.channel"
+	ResourceIpmiUser        string = "ipmi.user"
+	ResourceIpmiLanConfig   string = "ipmi.lanConfig"
+	ResourceIpmiCipherSuite string = "ipmi.cipherSuite"
+	ResourceIpmiSolConfig   string = "ipmi.solConfig"
+	ResourceIpmiSel         string = "ipmi.sel"
+	ResourceIpmiWatchdog    string = "ipmi.watchdog"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -49,6 +50,10 @@ func init() {
 		"ipmi.lanConfig": {
 			// to override args, implement: initIpmiLanConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIpmiLanConfig,
+		},
+		"ipmi.cipherSuite": {
+			// to override args, implement: initIpmiCipherSuite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIpmiCipherSuite,
 		},
 		"ipmi.solConfig": {
 			// to override args, implement: initIpmiSolConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -261,6 +266,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ipmi.lanConfig.vlanId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIpmiLanConfig).GetVlanId()).ToDataRes(types.Int)
+	},
+	"ipmi.lanConfig.cipherSuiteRecords": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiLanConfig).GetCipherSuiteRecords()).ToDataRes(types.Array(types.Resource("ipmi.cipherSuite")))
+	},
+	"ipmi.cipherSuite.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetId()).ToDataRes(types.Int)
+	},
+	"ipmi.cipherSuite.oemEnterpriseNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetOemEnterpriseNumber()).ToDataRes(types.Int)
+	},
+	"ipmi.cipherSuite.authenticationAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetAuthenticationAlgorithm()).ToDataRes(types.String)
+	},
+	"ipmi.cipherSuite.integrityAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetIntegrityAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ipmi.cipherSuite.confidentialityAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetConfidentialityAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ipmi.cipherSuite.privilegeLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIpmiCipherSuite).GetPrivilegeLevel()).ToDataRes(types.String)
 	},
 	"ipmi.solConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIpmiSolConfig).GetEnabled()).ToDataRes(types.Bool)
@@ -539,6 +565,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ipmi.lanConfig.vlanId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIpmiLanConfig).VlanId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ipmi.lanConfig.cipherSuiteRecords": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiLanConfig).CipherSuiteRecords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).__id, ok = v.Value.(string)
+		return
+	},
+	"ipmi.cipherSuite.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.oemEnterpriseNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).OemEnterpriseNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.authenticationAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).AuthenticationAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.integrityAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).IntegrityAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.confidentialityAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).ConfidentialityAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ipmi.cipherSuite.privilegeLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIpmiCipherSuite).PrivilegeLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ipmi.solConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1055,6 +1113,7 @@ type mqlIpmiLanConfig struct {
 	InvalidPasswordEventEnabled      plugin.TValue[bool]
 	VlanEnabled                      plugin.TValue[bool]
 	VlanId                           plugin.TValue[int64]
+	CipherSuiteRecords               plugin.TValue[[]any]
 }
 
 // createIpmiLanConfig creates a new instance of this resource
@@ -1152,6 +1211,91 @@ func (c *mqlIpmiLanConfig) GetVlanId() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.VlanId, func() (int64, error) {
 		return c.vlanId()
 	})
+}
+
+func (c *mqlIpmiLanConfig) GetCipherSuiteRecords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CipherSuiteRecords, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ipmi.lanConfig", c.__id, "cipherSuiteRecords")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cipherSuiteRecords()
+	})
+}
+
+// mqlIpmiCipherSuite for the ipmi.cipherSuite resource
+type mqlIpmiCipherSuite struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIpmiCipherSuiteInternal it will be used here
+	Id                        plugin.TValue[int64]
+	OemEnterpriseNumber       plugin.TValue[int64]
+	AuthenticationAlgorithm   plugin.TValue[string]
+	IntegrityAlgorithms       plugin.TValue[[]any]
+	ConfidentialityAlgorithms plugin.TValue[[]any]
+	PrivilegeLevel            plugin.TValue[string]
+}
+
+// createIpmiCipherSuite creates a new instance of this resource
+func createIpmiCipherSuite(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIpmiCipherSuite{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ipmi.cipherSuite", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIpmiCipherSuite) MqlName() string {
+	return "ipmi.cipherSuite"
+}
+
+func (c *mqlIpmiCipherSuite) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIpmiCipherSuite) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlIpmiCipherSuite) GetOemEnterpriseNumber() *plugin.TValue[int64] {
+	return &c.OemEnterpriseNumber
+}
+
+func (c *mqlIpmiCipherSuite) GetAuthenticationAlgorithm() *plugin.TValue[string] {
+	return &c.AuthenticationAlgorithm
+}
+
+func (c *mqlIpmiCipherSuite) GetIntegrityAlgorithms() *plugin.TValue[[]any] {
+	return &c.IntegrityAlgorithms
+}
+
+func (c *mqlIpmiCipherSuite) GetConfidentialityAlgorithms() *plugin.TValue[[]any] {
+	return &c.ConfidentialityAlgorithms
+}
+
+func (c *mqlIpmiCipherSuite) GetPrivilegeLevel() *plugin.TValue[string] {
+	return &c.PrivilegeLevel
 }
 
 // mqlIpmiSolConfig for the ipmi.solConfig resource

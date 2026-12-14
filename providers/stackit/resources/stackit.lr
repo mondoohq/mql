@@ -91,6 +91,8 @@ stackit @root {
   telemetry() stackit.telemetry
   // Managed AI Model Serving namespace
   modelServing() stackit.modelServing
+  // Managed MLflow (Model Experiments) namespace
+  modelExperiments() stackit.modelExperiments
   // Site-to-site VPN namespace (gateways, connections, tunnels)
   vpn() stackit.vpn
   // Project service accounts
@@ -119,6 +121,82 @@ stackit @root {
   // being enabled, or disabled. Use it to find services switched on in a
   // project that nobody inventories.
   serviceEnablements() []stackit.serviceEnablement
+  // Unified Firewall namespace (firewall rules across products)
+  ufw() stackit.ufw
+}
+
+// STACKIT Unified Firewall namespace
+//
+// Firewall rules in the project and region, gathered across every product
+// the Unified Firewall manages (security groups, database ACLs, and other
+// product access lists). Query `rules` to find any rule that admits traffic
+// from 0.0.0.0/0, whichever product it belongs to.
+stackit.ufw {
+  // Firewall rules across all products in the project and region
+  rules() []stackit.ufw.rule
+}
+
+// STACKIT Unified Firewall rule
+//
+// One firewall rule as the Unified Firewall reports it, for the product
+// instance named by `product` and `instanceId`. `type` tells an ACL entry
+// from a security group rule; `sourceIp`, `ipRange`, and `destination`
+// describe what the rule admits. `securityGroup` and `remoteSecurityGroup`
+// resolve the groups a security group rule belongs to and admits.
+private stackit.ufw.rule @defaults("product instanceName type sourceIp portRange") {
+  // Reference ID of the rule in its product (empty when not reported)
+  refId string
+  // Product the rule belongs to (for example iaas or postgresflex)
+  product string
+  // ID of the product instance the rule protects
+  //
+  // The kind of object this names depends on product, for example a
+  // security group for IaaS or a database instance for a managed database.
+  instanceId string
+  // Name of the product instance the rule protects (empty when not reported)
+  instanceName string
+  // Rule type
+  //
+  // One of ACL, SecurityRule, or SecurityGroup.
+  type string
+  // Traffic direction (ingress or egress; empty when not reported)
+  direction string
+  // Source address the rule admits, as an IP address or CIDR
+  sourceIp string
+  // IP range of the rule (empty when not reported)
+  ipRange string
+  // Destination of the rule
+  destination string
+  // Port range (empty when the rule covers all ports)
+  portRange string
+  // Protocol (empty when the rule covers all protocols)
+  protocol string
+  // Ethertype (IPv4 or IPv6; empty when not reported)
+  etherType string
+  // Whether the rule is stateful (null when not reported)
+  stateful bool
+  // Rule status
+  //
+  // One of Active, Error, Pending, Updating, Deleting, or Creating.
+  status string
+  // Error message for a rule in the Error status (empty when none)
+  errorMessage string
+  // Description
+  description string
+  // Position of the rule in the product's rule list (null when not reported)
+  offset int
+  // Region the rule applies in
+  region string
+  // Security group the rule belongs to (nullable)
+  //
+  // Null when the rule is not a security group rule, or when the group is
+  // not one of this project's.
+  securityGroup() stackit.securityGroup
+  // Security group whose members the rule admits (nullable)
+  //
+  // Null when the rule's source is an address rather than a group, or when
+  // the group is not one of this project's.
+  remoteSecurityGroup() stackit.securityGroup
 }
 
 // STACKIT project metadata
@@ -184,6 +262,27 @@ private stackit.project @defaults("id name lifecycleState") {
   //
   // Empty when the project is not part of a VPC.
   vpcId() string
+  // Compute, storage, and network quotas of the project in the connection's region
+  //
+  // One entry per quota (vcpu, ram, gigabytes, volumes, snapshots, backups,
+  // backupGigabytes, networks, nics, publicIps, securityGroups,
+  // securityGroupRules) with its limit and current usage.
+  quotas() []stackit.project.quota
+  // Public IP ranges STACKIT allocates addresses from, across all regions
+  //
+  // The CIDRs that traffic from STACKIT workloads leaves from, for
+  // allow-listing STACKIT egress on a remote firewall.
+  publicIpRanges() []string
+}
+
+// IaaS quota of a STACKIT project
+private stackit.project.quota @defaults("name usage limit") {
+  // Quota name (for example vcpu or publicIps)
+  name string
+  // Maximum allowed
+  limit int
+  // Current usage
+  usage int
 }
 
 // STACKIT organization
@@ -312,6 +411,12 @@ private stackit.server @defaults("id name status machineType") {
   volumeIds []string
   // Volumes attached to the server
   volumes() []stackit.volume
+  // Volume attachments of the server, with their deletion behavior
+  //
+  // One entry per attached volume, saying whether the volume is deleted
+  // along with the server. Use it to find data volumes that would be
+  // destroyed with the server, or that outlive it.
+  attachedVolumes() []stackit.server.attachedVolume
   // Whether the boot volume is deleted when the server is terminated
   //
   // Decides whether the boot disk and the data on it survive deletion of the
@@ -349,6 +454,13 @@ private stackit.server @defaults("id name status machineType") {
   // the default of the image the server booted from and is not readable from
   // the server itself.
   agentProvisioned bool
+  // Whether VM monitoring through the STACKIT server agent is enabled
+  //
+  // When true, the platform collects metrics, system health and guest-level
+  // performance data from the server through its agent. Monitoring depends
+  // on the agent, so it cannot be active while `agentProvisioned` is false.
+  // Null when the API reports no setting.
+  vmMonitoring bool
   // Point-in-time backups taken from the server by the Server Backup service
   backups() []stackit.server.backup
   // Recurring backup schedules attached to the server
@@ -375,6 +487,22 @@ private stackit.server @defaults("id name status machineType") {
   labels map[string]string
   // Free-form metadata key/value pairs
   metadata map[string]string
+  // Project the server belongs to
+  project() stackit.project
+  // Region the server runs in, such as eu01
+  region string
+  // Affinity group the server is placed in (nullable)
+  //
+  // Null when the server was created outside an affinity group.
+  affinityGroup() stackit.affinityGroup
+}
+
+// Volume attachment of a STACKIT server
+private stackit.server.attachedVolume @defaults("deleteOnTermination") {
+  // Attached volume
+  volume() stackit.volume
+  // Whether the volume is deleted when the server is deleted (null when not reported)
+  deleteOnTermination bool
 }
 
 // STACKIT block storage volume
@@ -409,6 +537,16 @@ private stackit.volume @defaults("id name size status") {
   performanceClass string
   // Whether the volume is bootable
   bootable bool
+  // Whether a server booting from the volume uses Secure Boot
+  //
+  // Read from the volume's image configuration. Null when the volume
+  // carries no image configuration or the setting is not reported.
+  secureBoot bool
+  // Whether a server booting from the volume uses UEFI firmware
+  //
+  // Read from the volume's image configuration. Null when the volume
+  // carries no image configuration or the setting is not reported.
+  uefi bool
   // Source image UUID (empty if not image-based)
   imageId string
   // Image the volume was created from (nullable)
@@ -512,6 +650,10 @@ private stackit.snapshot @defaults("id name status") {
   volumeId string
   // Source volume (nullable)
   volume() stackit.volume
+  // Whether the snapshot is encrypted
+  //
+  // Null when the API reports no encryption state for the snapshot.
+  encrypted bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -623,6 +765,16 @@ private stackit.image @defaults("id name status diskFormat") {
   // `operatingSystemVersion`, `rescueBus`, `rescueDevice`,
   // `secureBoot`, `uefi`, `videoModel`, and `virtioScsi`.
   config dict
+  // Whether servers booted from the image use Secure Boot
+  //
+  // Null when the image carries no configuration or the setting is not
+  // reported.
+  secureBoot bool
+  // Whether servers booted from the image use UEFI firmware
+  //
+  // Null when the image carries no configuration or the setting is not
+  // reported.
+  uefi bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -729,6 +881,47 @@ private stackit.routingTable @defaults("id name isDefault") {
   dynamicRoutes bool
   // Whether automatic system routes connecting projects in the same network area are installed
   systemRoutes bool
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // User-defined labels
+  labels map[string]string
+  // Routes written to the table
+  //
+  // Each route names a destination CIDR and the next hop traffic to it is
+  // forwarded to. A route whose next hop is the internet sends the
+  // destination out of the network area directly. Null when the network
+  // area holding the table cannot be read.
+  routes() []stackit.routingTable.route
+}
+
+// Route in a STACKIT routing table
+private stackit.routingTable.route @defaults("destination nexthopType nexthopValue") {
+  // Route UUID
+  id string
+  // Destination CIDR (IPv4 or IPv6)
+  //
+  // Empty for a route whose destination is a prefix list; that route names
+  // its list in `destinationPrefixListId`.
+  destination string
+  // Destination type
+  //
+  // One of cidrv4, cidrv6, or prefixlist.
+  destinationType string
+  // UUID of the prefix list the route sends traffic for
+  //
+  // Set only when `destinationType` is prefixlist, empty otherwise. The
+  // prefixes in the list are not readable from the route.
+  destinationPrefixListId string
+  // Next hop type
+  //
+  // One of ipv4, ipv6, internet, or blackhole.
+  nexthopType string
+  // Next hop address (empty for internet and blackhole next hops)
+  nexthopValue string
+  // Whether the route forwards its destination to the internet
+  nexthopInternet bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -887,8 +1080,19 @@ private stackit.securityGroup.rule @defaults("id direction protocol") {
   // Null when the rule's remote endpoint is an IP range, or when the named
   // group no longer exists in the project.
   remoteSecurityGroup() stackit.securityGroup
+  // Whether the rule admits inbound traffic from the internet
+  //
+  // True for an ingress rule whose `ipRange` admits the internet: 0.0.0.0/0,
+  // ::/0, or a range as wide, such as 0.0.0.0/1. Judged on this rule alone;
+  // the server's exposure judges the rules on the same protocol and port
+  // together. False for egress rules, for a narrower range, and for a rule
+  // whose remote is a security group. Null for an ingress rule with neither
+  // an `ipRange` nor a remote security group, which the API does not define.
+  openToInternet() bool
   // Creation timestamp
   createdAt time
+  // Last update timestamp
+  updatedAt time
 }
 
 // Server internet-exposure breakdown
@@ -898,13 +1102,21 @@ private stackit.securityGroup.rule @defaults("id direction protocol") {
 // inbound traffic from any address. A server counts as internet-reachable only
 // when both hold, so this surfaces the servers most exposed to external attack.
 private stackit.network.exposure @defaults("internetReachable hasPublicIp") {
-  // Whether the server is reachable from the internet (a public IP and a security group ingress rule that admits any address)
+  // Whether the server is reachable from the internet (a public IP and security group ingress rules that admit the internet on some port)
   internetReachable bool
   // Whether any network interface has a public IP
   hasPublicIp bool
-  // Whether an attached security group permits inbound traffic from any address (0.0.0.0/0 or ::/0)
+  // Whether an attached security group permits inbound traffic from the internet
+  //
+  // The ingress rules of all attached groups are judged together per protocol
+  // and port: a port is open when the ranges of the rules covering it, taken
+  // together, admit the internet (0.0.0.0/0, ::/0, or ranges as wide, such as
+  // 0.0.0.0/1 in one rule plus 128.0.0.0/1 in another).
   securityGroupAllowsIngress bool
-  // Security group ingress rules that admit traffic from any address
+  // Security group ingress rules that open the server to the internet
+  //
+  // Every rule whose range is part of an open port's union, as judged for
+  // `securityGroupAllowsIngress`.
   openIngressRules []stackit.securityGroup.rule
 }
 
@@ -1107,10 +1319,11 @@ private stackit.server.updatePolicy @defaults("name enabled default") {
 // SSH key pair registered in the project and used to grant login
 // access when provisioning servers. The pair is keyed by `name`, for
 // example `stackit.keyPair(name: "admin-key")`, and exposes the public
-// key material, its SHA256 fingerprint, and user-defined labels.
-// Auditing key pairs helps confirm which public keys can be injected
-// into new instances.
-private stackit.keyPair @defaults("name fingerprint") {
+// key material, its MD5 and SHA256 fingerprints, the key algorithm and
+// size, and user-defined labels. Auditing key pairs helps confirm which
+// public keys can be injected into new instances, and finds RSA keys
+// below a minimum size or keys with a quantum-vulnerable algorithm.
+private stackit.keyPair @defaults("name algorithm bits fingerprint") {
   init(name? string)
   // Key pair name (primary identifier)
   name string
@@ -1118,6 +1331,25 @@ private stackit.keyPair @defaults("name fingerprint") {
   fingerprint string
   // Public key content (OpenSSH format)
   publicKey string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Null when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. Null when the public key cannot be parsed or its type
+  // has no known size.
+  bits int
+  // SHA256 fingerprint of the public key
+  //
+  // Formatted as `ssh-keygen -l` prints it, for example
+  // `SHA256:evNtdpEjhkynkxI378ksiJpDPfneBK398RVJGwpCuRw`, so it can be
+  // matched against keys found on hosts. Null when the public key cannot be
+  // parsed.
+  fingerprintSha256 string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1229,6 +1461,13 @@ private stackit.loadBalancer @defaults("name status externalAddress") {
   // From options.observability.metrics.pushUrl. Empty when metrics are
   // not shipped.
   observabilityMetricsPushUrl() string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT load balancer listener
@@ -1447,6 +1686,14 @@ private stackit.ske.cluster @defaults("name kubernetesVersion status") {
   // when the cluster predates the setting. A PUBLIC control plane is only as
   // restricted as apiServerAclEnabled and apiServerAclAllowedCidrs make it.
   controlPlaneAccessScope string
+  // Whether the kube-apiserver accepts connections from the internet
+  //
+  // True when `controlPlaneAccessScope` is PUBLIC or empty (a control plane
+  // is public by default) and either `apiServerAclEnabled` is false or the
+  // `apiServerAclAllowedCidrs` together admit the internet. An enabled ACL
+  // with no CIDRs admits no client. False when the scope is SNA. Null when
+  // the scope is a value this provider does not know.
+  internetReachable() bool
   // End of support for the control-plane Kubernetes version
   //
   // Date after which STACKIT stops supporting the Kubernetes minor version
@@ -1455,6 +1702,41 @@ private stackit.ske.cluster @defaults("name kubernetesVersion status") {
   kubernetesExpirationDate time
   // STACKIT network the cluster is attached to
   networkRef() stackit.network
+  // Whether the cluster is hibernated
+  //
+  // A hibernated cluster has its worker nodes scaled to zero. Null when the
+  // cluster status does not report it.
+  hibernated bool
+  // Errors the cluster status reports
+  //
+  // Empty for a cluster without reported errors.
+  errors() []stackit.ske.cluster.statusError
+  // Start of the maintenance window
+  //
+  // Only the time of day is significant. Null when the cluster carries no
+  // maintenance window.
+  maintenanceWindowStart time
+  // End of the maintenance window
+  //
+  // Only the time of day is significant. Null when the cluster carries no
+  // maintenance window.
+  maintenanceWindowEnd time
+  // Project the cluster belongs to
+  project() stackit.project
+  // Region the cluster runs in, such as eu01
+  region string
+  // Address ranges of the cluster's nodes
+  nodeAddressRanges []string
+  // Address ranges of the cluster's Kubernetes services
+  serviceAddressRanges []string
+}
+
+// Error reported in the status of an SKE cluster
+private stackit.ske.cluster.statusError @defaults("code message") {
+  // Error code (for example SKE_INFRA_SNA_NETWORK_NOT_FOUND)
+  code string
+  // Error message
+  message string
 }
 
 // SKE node pool
@@ -1598,6 +1880,8 @@ private stackit.objectStorage.bucket @defaults("name region urlPathStyle") {
   defaultRetentionDays() int
   // Default-retention mode; COMPLIANCE or GOVERNANCE, empty when unconfigured
   defaultRetentionMode() string
+  // Project the bucket belongs to
+  project() stackit.project
 }
 
 // STACKIT File Storage namespace
@@ -1918,6 +2202,23 @@ private stackit.dns.zone @defaults("id dnsName type state") {
   labels map[string]string
   // Record sets in the zone
   recordSets() []stackit.dns.recordSet
+  // User-given zone name (distinct from dnsName)
+  name string
+  // Whether the zone is active (null when not reported)
+  active bool
+  // Error message for a zone in a failed state (empty when none)
+  errorMessage string
+  // When the most recent zone update started
+  updateStartedAt time
+  // When the most recent zone update finished
+  updateFinishedAt time
+  // Observability instance the zone's DNS metrics are sent to (nullable)
+  //
+  // Null when the zone has no observability extension, or when the instance
+  // is not one of this project's.
+  observabilityInstance() stackit.observability.instance
+  // Project the zone belongs to
+  project() stackit.project
 }
 
 // STACKIT DNS record set
@@ -2017,10 +2318,10 @@ private stackit.postgresFlex.instance @defaults("id name version status") {
   options() map[string]string
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0). An empty ACL is not flagged: the Flex API exposes no
-  // public-endpoint indicator, so an unpopulated ACL cannot be assumed to be
-  // internet-reachable.
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1) and the access scope is PUBLIC or unreported. An
+  // instance scoped to a STACKIT Network Area (SNA) has no public endpoint and
+  // reads false whatever its ACL. An empty ACL is not flagged.
   internetReachable() bool
   // Database users defined on the instance
   users() []stackit.postgresFlex.instance.user
@@ -2067,6 +2368,50 @@ private stackit.postgresFlex.instance @defaults("id name version status") {
   // The service accepts 32 to 90 days. Null when the service reports no
   // retention.
   backupRetentionDays() int
+  // PostgreSQL server parameters of the instance
+  //
+  // One entry per server setting with its current and default value, so
+  // hardening settings such as `log_connections` or `ssl_min_protocol_version`
+  // can be checked directly.
+  parameters() []stackit.postgresFlex.instance.parameter
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
+  // Host name of the read-write endpoint (nullable)
+  connectionHost() string
+  // Port of the read-write endpoint (nullable)
+  connectionPort() int
+}
+
+// PostgreSQL server parameter of a Postgres Flex instance
+private stackit.postgresFlex.instance.parameter @defaults("name value") {
+  // Parameter name (for example log_connections)
+  name string
+  // Current value
+  value string
+  // Default value
+  defaultValue string
+  // Value the parameter returns to on reset
+  resetValue string
+  // Whether a change to the parameter waits for a server restart (null when not reported)
+  pendingRestart bool
+  // Context that decides when a change takes effect (for example sighup or postmaster)
+  context string
+  // Data type of the value (for example bool, integer, or string)
+  dataType string
+  // Unit of the value (empty when it has none)
+  unit string
+  // Whether the parameter can be changed (null when not reported)
+  editable bool
+  // Lowest accepted value (empty when not bounded)
+  minValue string
+  // Highest accepted value (empty when not bounded)
+  maxValue string
+  // Description
+  description string
 }
 
 // STACKIT Postgres Flex database user
@@ -2137,8 +2482,8 @@ stackit.mongoDbFlex {
 // Managed MongoDB instance in a STACKIT project, selected by its UUID
 // id. Covers the engine version, compute flavor, replica count,
 // storage, backup schedule, region, and the connection ACL. The
-// internetReachable predicate flags instances whose ACL admits a
-// default route (0.0.0.0/0 or ::/0).
+// internetReachable predicate flags instances whose ACL admits the
+// internet.
 private stackit.mongoDbFlex.instance @defaults("id name version status") {
   init(id? string)
   // Instance UUID
@@ -2170,8 +2515,8 @@ private stackit.mongoDbFlex.instance @defaults("id name version status") {
   options() map[string]string
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0). An empty ACL is not flagged: the Flex API exposes no
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1). An empty ACL is not flagged: the Flex API exposes no
   // public-endpoint indicator, so an unpopulated ACL cannot be assumed to be
   // internet-reachable.
   internetReachable() bool
@@ -2182,6 +2527,8 @@ private stackit.mongoDbFlex.instance @defaults("id name version status") {
   // Proof that the backup schedule produces backups and how the last ones
   // ended. Empty when none exist or the credential cannot list them.
   backups() []stackit.mongoDbFlex.instance.backup
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // STACKIT MongoDB Flex database user
@@ -2303,10 +2650,10 @@ private stackit.sqlServerFlex.instance @defaults("id name version status") {
   backupRetentionDays() int
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0). An empty ACL is not flagged: the Flex API exposes no
-  // public-endpoint indicator, so an unpopulated ACL cannot be assumed to be
-  // internet-reachable.
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1) and the access scope is PUBLIC or unreported. An
+  // instance scoped to a STACKIT Network Area (SNA) has no public endpoint and
+  // reads false whatever its ACL. An empty ACL is not flagged.
   internetReachable() bool
   // Database users defined on the instance
   users() []stackit.sqlServerFlex.instance.user
@@ -2348,6 +2695,12 @@ private stackit.sqlServerFlex.instance @defaults("id name version status") {
   // False marks an instance protected against deletion. Null when the
   // service does not report it.
   deletable() bool
+  // Project the instance belongs to
+  project() stackit.project
+  // Address the instance answers on (nullable)
+  instanceAddress() string
+  // Address of the router in front of the instance (nullable)
+  routerAddress() string
 }
 
 // STACKIT SQLServer Flex database user
@@ -2544,8 +2897,8 @@ private stackit.openSearch.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -2559,6 +2912,8 @@ private stackit.openSearch.instance @defaults("id name status planName") {
   // Cipher suites the OpenSearch endpoint offers, from the `tls-ciphers`
   // parameter. Empty when the instance uses the service default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT OpenSearch instance
@@ -2760,9 +3115,11 @@ private stackit.mariaDb.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT MariaDB instance
@@ -2985,8 +3342,8 @@ private stackit.redis.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -3006,6 +3363,8 @@ private stackit.redis.instance @defaults("id name status planName") {
   // `tls-ciphersuites` parameter. Empty when the instance uses the engine
   // default.
   tlsCiphersuites() string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Redis instance
@@ -3218,8 +3577,8 @@ private stackit.rabbitMq.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -3233,6 +3592,8 @@ private stackit.rabbitMq.instance @defaults("id name status planName") {
   // Cipher suites the broker offers, from the `tls-ciphers` parameter.
   // Empty when the instance uses the broker default.
   tlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT RabbitMQ instance
@@ -3464,8 +3825,8 @@ private stackit.logMe.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Minimum TLS version for the Fluentd log-ingestion endpoint
   //
@@ -3497,6 +3858,8 @@ private stackit.logMe.instance @defaults("id name status planName") {
   // `opensearch-tls-ciphers` parameter. Empty when the instance uses the
   // service default.
   opensearchTlsCiphers() []string
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT LogMe instance
@@ -3634,6 +3997,18 @@ private stackit.secretsManager.instance @defaults("id name state") {
   // behalf. Null for platform-managed encryption, and null when the account
   // is not one of this project's.
   encryptionKeyServiceAccount() stackit.serviceAccount
+  // Project the instance belongs to
+  project() stackit.project
+  // When the last update of the instance started
+  updateStartedAt time
+  // When the last update of the instance finished
+  updateFinishedAt time
+  // Whether the instance accepts connections from the whole internet (nullable)
+  //
+  // True when the entries in `acls` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acls` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
 }
 
 // STACKIT Secrets Manager user
@@ -3803,6 +4178,38 @@ private stackit.observability.instance @defaults("id name status planName") {
   // administrator rights, so a compromised or loosely scoped provider
   // becomes an admin path into the instance.
   grafanaGenericOauthAllowAssignAdmin() bool
+  // Whether the Grafana admin account is enabled
+  //
+  // The admin account logs in with a local password rather than through
+  // STACKIT SSO or the OAuth provider. The password is not exposed.
+  grafanaAdminEnabled() bool
+  // Whether the generic OAuth provider denies login when no role mapping matches
+  //
+  // False lets a user whose claims map to no Grafana role log in with the
+  // default role. Null when no generic OAuth provider is configured or the
+  // setting is not reported.
+  grafanaGenericOauthRoleAttributeStrict() bool
+  // Whether the generic OAuth login uses PKCE
+  //
+  // Null when no generic OAuth provider is configured or the setting is not
+  // reported.
+  grafanaGenericOauthUsePkce() bool
+  // Alertmanager receivers configured on the instance
+  //
+  // Where alerts are delivered: email recipients and the kinds of webhook
+  // or Opsgenie targets. Webhook URLs and API keys are not exposed.
+  alertReceivers() []stackit.observability.alertReceiver
+  // Number of alert groups configured on the instance
+  alertGroupCount() int
+  // Number of alert rules across all alert groups
+  //
+  // Zero means no alert fires, however the receivers are set up.
+  alertRuleCount() int
+  // Technical credentials issued for the instance
+  //
+  // The inventory of credentials that can push metrics, logs, and traces
+  // into the instance and query them. Secrets are not exposed.
+  credentials() []stackit.observability.credential
   // Prometheus scrape jobs configured on the instance
   //
   // Each job names the targets the instance pulls metrics from, over which
@@ -3829,6 +4236,57 @@ private stackit.observability.instance @defaults("id name status planName") {
   //
   // Null when the traces settings cannot be read.
   tracesRetention() string
+  // Project the instance belongs to
+  project() stackit.project
+  // URL of the instance's Grafana
+  grafanaUrl() string
+  // URL to query metrics from
+  metricsUrl() string
+  // URL metrics are pushed to
+  pushMetricsUrl() string
+  // URL logs are pushed to
+  logsPushUrl() string
+  // URL of the Alertmanager
+  alertingUrl() string
+  // Whether the instance's endpoints accept connections from the whole internet (nullable)
+  //
+  // True when the entries in `acl` together admit every internet address,
+  // such as 0.0.0.0/0. Null when `acl` is empty, because the service does
+  // not document what an empty list admits.
+  internetReachable() bool
+}
+
+// Alertmanager receiver of a STACKIT Observability instance
+//
+// One named alert destination, keyed by `name` within its instance.
+// `types` lists the kinds of notifier the receiver carries, `emailTo` the
+// email recipients, and `webhookSchemes` the URL scheme of each webhook,
+// so a receiver posting alerts over plain http stands out.
+private stackit.observability.alertReceiver @defaults("name types") {
+  // Receiver name
+  name string
+  // Notifier kinds the receiver carries
+  //
+  // Any of email, opsgenie, webhook, msTeams, and googleChat.
+  types []string
+  // Email recipients
+  emailTo []string
+  // URL scheme of each webhook (for example https)
+  webhookSchemes []string
+  // Whether any notifier of the receiver also reports resolved alerts
+  //
+  // Null when none of the notifiers reports the setting.
+  sendResolved bool
+}
+
+// Technical credential of a STACKIT Observability instance
+private stackit.observability.credential @defaults("name") {
+  // Credential ID
+  id string
+  // Credential name
+  name string
+  // Description
+  description string
 }
 
 // Prometheus scrape job on a STACKIT Observability instance
@@ -4019,6 +4477,8 @@ private stackit.telemetry.link @defaults("id displayName enabled status") {
   region string
   // Creation timestamp
   createdAt time
+  // Labels attached to the link
+  labels map[string]string
   // Telemetry router this link forwards data to
   router() stackit.telemetry.router
 }
@@ -4061,6 +4521,8 @@ private stackit.modelServing.token @defaults("id name state validUntil") {
   region string
   // Expiry timestamp
   validUntil time
+  // User-defined labels
+  labels map[string]string
 }
 
 // STACKIT Model Serving model
@@ -4100,6 +4562,81 @@ private stackit.modelServing.model @defaults("name type category") {
   skus []dict
 }
 
+// STACKIT Model Experiments namespace
+//
+// Entry point for STACKIT's managed MLflow service in a project. The
+// `instances` list enumerates the MLflow tracking servers, each with the
+// Object Storage bucket that holds its artifacts and the access tokens
+// issued for it.
+stackit.modelExperiments {
+  // Managed MLflow instances in the project
+  instances() []stackit.modelExperiments.instance
+}
+
+// STACKIT Model Experiments (managed MLflow) instance
+//
+// Managed MLflow tracking server, keyed by its UUID `id`. Audits can check
+// the lifecycle `state`, the public tracking `url`, the artifact `bucket`
+// and how long deleted experiments are kept (`deletedExperimentRetention`),
+// and walk `tokens` to find long-lived or unused access tokens.
+private stackit.modelExperiments.instance @defaults("name state region") {
+  // Instance UUID
+  id string
+  // Instance name
+  name string
+  // Description
+  description string
+  // MLflow tracking server URL
+  url string
+  // Object Storage bucket that stores the experiment artifacts (nullable)
+  //
+  // Null when the instance reports no bucket or the bucket is not readable
+  // from this project and region.
+  bucket() stackit.objectStorage.bucket
+  // Retention period for deleted experiments
+  //
+  // Duration string such as `7d` or `12h` that deleted experiments are kept
+  // before they are purged. The service accepts 1d to 90d.
+  deletedExperimentRetention string
+  // Lifecycle state
+  //
+  // One of pending, creating, updating, active, deleting, impaired, or
+  // reconciling.
+  state string
+  // Error message reported for an impaired instance
+  errorMessage string
+  // Region the instance runs in
+  region string
+  // User-defined labels
+  labels map[string]string
+  // Access tokens issued for the instance
+  tokens() []stackit.modelExperiments.instance.token
+}
+
+// STACKIT Model Experiments instance access token
+//
+// Metadata of a token that authenticates to a managed MLflow instance:
+// `state`, `validUntil` expiry, and `labels`. The secret token value is
+// only returned once at creation and is not exposed here.
+private stackit.modelExperiments.instance.token @defaults("name state validUntil") {
+  // Token UUID
+  id string
+  // Token name
+  name string
+  // Description
+  description string
+  // Lifecycle state
+  //
+  // One of creating, active, deleting, or inactive.
+  state string
+  // Region the token is valid in
+  region string
+  // Expiry timestamp
+  validUntil time
+  // User-defined labels
+  labels map[string]string
+}
+
 // STACKIT project service account
 //
 // Service account within a STACKIT project, the project-scoped
@@ -4134,9 +4671,14 @@ private stackit.serviceAccount @defaults("email projectId") {
   accessTokens() @maturity("deprecated") @replaced_by("stackit.serviceAccount.keys") []dict
   // Long-lived keys associated with this service account
   //
-  // Each entry has `id`, `keyType`, `keyAlgorithm`, `keyOrigin`,
-  // `active`, `createdAt`, and `validUntil`.
-  keys() []dict
+  // Deprecated in favor of accessKeys. Each entry has `id`, `keyType`,
+  // `keyAlgorithm`, `keyOrigin`, `active`, `createdAt`, and `validUntil`.
+  keys() @maturity("deprecated") []dict
+  // Long-lived keys issued for this service account
+  //
+  // One entry per key, with whether it is active, when it was created, and
+  // when it expires. Key material is not exposed.
+  accessKeys() []stackit.serviceAccount.key
   // External identity providers trusted to obtain credentials for this account
   federatedIdentityProviders() []stackit.serviceAccount.federatedIdentityProvider
   // Project role bindings whose subject is this service account
@@ -4154,6 +4696,28 @@ private stackit.serviceAccount @defaults("email projectId") {
   // account holds. Empty when the credential may not read the account's
   // memberships.
   memberships() []stackit.iam.membership
+}
+
+// Key issued for a STACKIT service account
+//
+// One long-lived key of a service account, keyed by its `id`. Exposes
+// whether the key is active, its type, origin, and algorithm, when it was
+// created, and `validUntil`, which is null for a key that never expires.
+private stackit.serviceAccount.key @defaults("id active validUntil") {
+  // Key UUID
+  id string
+  // Whether the key is active
+  active bool
+  // Creation timestamp
+  createdAt time
+  // Expiry timestamp (null for a key without expiry)
+  validUntil time
+  // Key type (for example USER_MANAGED or SYSTEM_MANAGED)
+  keyType string
+  // Key origin (for example USER_PROVIDED or GENERATED)
+  keyOrigin string
+  // Key algorithm (for example RSA_2048)
+  keyAlgorithm string
 }
 
 // Federated identity provider trusted by a STACKIT service account
@@ -4400,6 +4964,13 @@ private stackit.alb.loadBalancer @defaults("name status externalAddress") {
   // service documents as insecure and for testing only. Empty when no pool
   // does.
   insecureTargetPools() []string
+  // Project the load balancer belongs to
+  project() stackit.project
+  // Networks the load balancer is attached to
+  //
+  // The networks named in `networks`, whose `role` says whether each serves
+  // listeners, targets, or both.
+  attachedNetworks() []stackit.network
 }
 
 // STACKIT Application Load Balancer WAF configuration
@@ -4851,6 +5422,57 @@ private stackit.vpn.gateway @defaults("id name status routingType") {
   // exchanged. Empty for a gateway with static routing; null when the
   // status could not be read.
   bgpPeers() []stackit.vpn.gateway.bgpPeer
+  // Network prefix the gateway's internal network is created from (empty when not set)
+  networkPrefix string
+  // Routing table the gateway's network uses (nullable)
+  //
+  // Null when the gateway names no routing table, or when the table is on
+  // a network area this credential cannot read.
+  routingTable() stackit.routingTable
+  // BGP route filters defined on the gateway
+  //
+  // Each filter is an ordered list of rules that permit or deny routes
+  // learned from a peer. A tunnel applies one through inboundFilter.
+  bgpFilters() []stackit.vpn.gateway.bgpFilter
+}
+
+// BGP route filter on a STACKIT VPN gateway
+//
+// Named, ordered set of rules that decides which routes the gateway
+// accepts from a BGP peer, keyed by its `id` within the gateway.
+private stackit.vpn.gateway.bgpFilter @defaults("name") {
+  // Filter UUID
+  id string
+  // Display name
+  name string
+  // Rules of the filter, in evaluation order
+  rules() []stackit.vpn.gateway.bgpFilter.rule
+}
+
+// Rule of a BGP route filter
+private stackit.vpn.gateway.bgpFilter.rule @defaults("sequence action prefixes") {
+  // Rule UUID
+  id string
+  // Position in the filter's evaluation order (null when not reported)
+  sequence int
+  // Action for a matching route (PERMIT or DENY)
+  action string
+  // Route prefixes the rule matches (empty matches any prefix)
+  prefixes []string
+  // Shortest prefix length the rule matches (null when not bounded)
+  minPrefixLength int
+  // Longest prefix length the rule matches (null when not bounded)
+  maxPrefixLength int
+  // BGP communities the rule matches
+  communities []string
+  // AS numbers of which any one in the AS path matches
+  asPathContainsAny []int
+  // First AS number in the AS path the rule matches (null when not set)
+  firstAsn int
+  // Peer address the rule matches (empty matches any peer)
+  peer string
+  // Local preference set on a matching route (null when not set)
+  localPreference int
 }
 
 // BGP session on a STACKIT VPN gateway
@@ -4987,6 +5609,11 @@ private stackit.vpn.tunnel @defaults("remoteAddress") {
   //
   // Null when the status could not be read.
   negotiatedPhase2Encapsulation() string
+  // BGP route filter applied to routes learned over the tunnel (nullable)
+  //
+  // Null when the tunnel applies no filter and accepts every route its
+  // peer advertises, or when the filter no longer exists on the gateway.
+  inboundFilter() stackit.vpn.gateway.bgpFilter
 }
 
 // STACKIT CDN namespace
@@ -5075,6 +5702,15 @@ private stackit.cdn.distribution @defaults("id status backendType wafMode") {
   forwardHostHeader bool
   // Monthly traffic limit in bytes; null when unlimited
   monthlyLimitBytes int
+  // Object served for a request to the root path of the distribution
+  //
+  // The origin path returned when a request targets `/`, for example
+  // index.html. Null when the distribution sets none.
+  defaultRootObject string
+  // Origin path served when the origin answers 404 Not Found
+  //
+  // For example /404.html. Null when the distribution sets none.
+  custom404ErrorResponse string
   // Domains the distribution answers on
   domains() []stackit.cdn.distribution.domain
 }
@@ -5347,8 +5983,8 @@ private stackit.valkey.instance @defaults("id name state planName") {
   sgwAcl() []string
   // Whether the instance accepts connections from any address
   //
-  // True when the sgw_acl allow-list is empty or admits any address
-  // (0.0.0.0/0 or ::/0).
+  // True when the sgw_acl allow-list is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1).
   internetReachable() bool
   // Remote syslog endpoints the instance forwards its logs to
   //
@@ -5408,6 +6044,8 @@ private stackit.valkey.instance @defaults("id name state planName") {
   // Matched by planId against the engine catalog. Null when the catalog
   // does not list the plan or cannot be read.
   plan() stackit.valkey.offering.plan
+  // Project the instance belongs to
+  project() stackit.project
 }
 
 // Backup of a STACKIT Valkey instance

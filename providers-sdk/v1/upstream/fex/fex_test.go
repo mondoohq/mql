@@ -4,11 +4,15 @@
 package fex
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -123,4 +127,177 @@ func TestSourceVersionEvidenceRoundTrip(t *testing.T) {
 	assert.Equal(t, "alice@example.com", sv.GetEmail())
 	assert.True(t, when.Equal(sv.GetDate().AsTime()))
 	assert.Equal(t, "https://github.com/acme/repo/commit/096bccac", sv.GetUrl())
+}
+
+func TestValidReporter(t *testing.T) {
+	// Synthetic: the reporter format; no producer sends these yet.
+	valid := []string{
+		"tool:code",
+		"tool:dspm",
+		"a-b:c1",
+		"0:0",
+		"a:" + strings.Repeat("b", MaxReporterLength-2), // exactly 64 bytes
+	}
+	for _, s := range valid {
+		assert.True(t, ValidReporter(s), "%q should be a valid reporter", s)
+	}
+
+	invalid := []string{
+		"",            // empty is valid on the wire, but not a reporter value
+		"tool",        // no mode
+		"tool:",       // empty mode
+		":code",       // empty producer
+		"Tool:code",   // upper case
+		"tool:code:x", // two separators
+		"tool:co de",  // space
+		"tool_x:code", // underscore
+		"tool:code\n", // trailing newline must not slip past the anchors
+		"tööl:code",   // non-ASCII
+		"a:" + strings.Repeat("b", MaxReporterLength-1), // 65 bytes
+	}
+	for _, s := range invalid {
+		assert.False(t, ValidReporter(s), "%q should not be a valid reporter", s)
+	}
+}
+
+func TestReporterRoundTrip(t *testing.T) {
+	// Synthetic: wire and proto-JSON encoding of field 14.
+	req := &FindingsUploadRequest{Source: "src", Reporter: "tool:dspm"}
+
+	b, err := req.MarshalVT()
+	require.NoError(t, err)
+	// Field 14, wire type 2: tag byte 0x72, then the length and the bytes.
+	assert.Contains(t, string(b), "\x72\x09tool:dspm")
+
+	var got FindingsUploadRequest
+	require.NoError(t, got.UnmarshalVT(b))
+	assert.Equal(t, "tool:dspm", got.GetReporter())
+
+	j, err := protojson.Marshal(req)
+	require.NoError(t, err)
+	assert.Contains(t, string(j), `"reporter":"tool:dspm"`)
+
+	var fromJSON FindingsUploadRequest
+	require.NoError(t, protojson.Unmarshal([]byte(`{"source":"src","reporter":"tool:code"}`), &fromJSON))
+	assert.Equal(t, "tool:code", fromJSON.GetReporter())
+
+	// A request without a reporter carries no field 14, so it encodes exactly
+	// as a request built before the field existed.
+	without, err := (&FindingsUploadRequest{Source: "src"}).MarshalVT()
+	require.NoError(t, err)
+	assert.Equal(t, []byte("\x12\x03src"), without)
+	jw, err := protojson.Marshal(&FindingsUploadRequest{Source: "src"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(jw), "reporter")
+}
+
+// platformEolVex encodes a VulnerabilityExchange as the platform sends it for
+// an end-of-life finding: field 21 holds the end-of-life details (kind = 1
+// varint, product id = 2 string, cycle = 3 string, installed version = 4
+// string, end-of-life date = 5 timestamp), not a timestamp.
+func platformEolVex() []byte {
+	var eolDate []byte
+	eolDate = protowire.AppendTag(eolDate, 1, protowire.VarintType)
+	eolDate = protowire.AppendVarint(eolDate, 1685577600)
+
+	var eol []byte
+	eol = protowire.AppendTag(eol, 1, protowire.VarintType)
+	eol = protowire.AppendVarint(eol, 1)
+	eol = protowire.AppendTag(eol, 2, protowire.BytesType)
+	eol = protowire.AppendString(eol, "ubuntu")
+	eol = protowire.AppendTag(eol, 3, protowire.BytesType)
+	eol = protowire.AppendString(eol, "18.04")
+	eol = protowire.AppendTag(eol, 4, protowire.BytesType)
+	eol = protowire.AppendString(eol, "18.04")
+	eol = protowire.AppendTag(eol, 5, protowire.BytesType)
+	eol = protowire.AppendBytes(eol, eolDate)
+
+	var vex []byte
+	vex = protowire.AppendTag(vex, 2, protowire.BytesType)
+	vex = protowire.AppendString(vex, "MONDOO-EOL-UBUNTU-18-04")
+	vex = protowire.AppendTag(vex, 21, protowire.BytesType)
+	vex = protowire.AppendBytes(vex, eol)
+	return vex
+}
+
+func TestVulnerabilityExchangeIgnoresPlatformEolDetails(t *testing.T) {
+	b := platformEolVex()
+
+	var vt VulnerabilityExchange
+	require.NoError(t, vt.UnmarshalVT(b))
+	assert.Equal(t, "MONDOO-EOL-UBUNTU-18-04", vt.GetId())
+	assert.Nil(t, vt.GetLastSeen())
+
+	var std VulnerabilityExchange
+	require.NoError(t, proto.Unmarshal(b, &std))
+	assert.Equal(t, "MONDOO-EOL-UBUNTU-18-04", std.GetId())
+	assert.Nil(t, std.GetLastSeen())
+}
+
+func TestVulnerabilityExchangeLastSeenRoundTrip(t *testing.T) {
+	in := &VulnerabilityExchange{
+		Id:       "CVE-2026-0001",
+		LastSeen: timestamppb.New(time.Date(2026, 11, 29, 10, 30, 0, 500, time.UTC)),
+	}
+
+	b, err := in.MarshalVT()
+	require.NoError(t, err)
+	assert.True(t, hasWireField(b, 22), "last_seen must be on the wire as field 22")
+	assert.False(t, hasWireField(b, 21), "field 21 is reserved")
+
+	var vt VulnerabilityExchange
+	require.NoError(t, vt.UnmarshalVT(b))
+	assert.True(t, proto.Equal(in, &vt))
+
+	var std VulnerabilityExchange
+	require.NoError(t, proto.Unmarshal(b, &std))
+	assert.True(t, proto.Equal(in, &std))
+}
+
+func hasWireField(msg []byte, want protowire.Number) bool {
+	for len(msg) > 0 {
+		num, typ, n := protowire.ConsumeTag(msg)
+		if n < 0 {
+			return false
+		}
+		msg = msg[n:]
+		if num == want {
+			return true
+		}
+		n = protowire.ConsumeFieldValue(num, typ, msg)
+		if n < 0 {
+			return false
+		}
+		msg = msg[n:]
+	}
+	return false
+}
+
+func TestFindingIdentities(t *testing.T) {
+	// Synthetic: identity lists for a renamed check; no target involved.
+	t.Run("id first then aliases in order", func(t *testing.T) {
+		f := &FindingExchange{Id: "mhunt-dast-m-048", Aliases: []string{"zap-mhunt-dast-m-048", "zap-40019"}}
+		assert.Equal(t, []string{"mhunt-dast-m-048", "zap-mhunt-dast-m-048", "zap-40019"}, FindingIdentities(f))
+	})
+	t.Run("drops empty values, repeats and an alias equal to the id", func(t *testing.T) {
+		f := &FindingExchange{Id: "a", Aliases: []string{"", "a", "b", "b"}}
+		assert.Equal(t, []string{"a", "b"}, FindingIdentities(f))
+	})
+	t.Run("no id still yields the aliases", func(t *testing.T) {
+		f := &FindingExchange{Aliases: []string{"b"}}
+		assert.Equal(t, []string{"b"}, FindingIdentities(f))
+	})
+	t.Run("nil finding", func(t *testing.T) {
+		assert.Nil(t, FindingIdentities(nil))
+	})
+}
+
+func TestFindingAliasesRoundTrip(t *testing.T) {
+	// Synthetic: the aliases field survives the vtproto marshal path the upload uses.
+	f := &FindingExchange{Id: "mhunt-dast-10038-1", Aliases: []string{"zap-10038-1"}}
+	b, err := f.MarshalVT()
+	require.NoError(t, err)
+	var got FindingExchange
+	require.NoError(t, got.UnmarshalVT(b))
+	assert.Equal(t, []string{"zap-10038-1"}, got.GetAliases())
 }

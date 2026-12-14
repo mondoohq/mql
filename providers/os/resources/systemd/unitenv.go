@@ -73,7 +73,13 @@ func ResolveUnitEnv(afs *afero.Afero, unitName string) (*UnitEnv, bool) {
 // ResolveUnitEnvWithDirs resolves a unit's environment from the drop-in
 // directories dirs selects (see findDropIns).
 func ResolveUnitEnvWithDirs(afs *afero.Afero, unitName string, dirs DropInDirs) (*UnitEnv, bool) {
-	return resolveUnitEnv(afs, unitName, func() []string { return findDropIns(afs, unitName, dirs) })
+	var templates []string
+	if template, ok := templateOf(unitName); ok {
+		// An instance also reads the drop-ins of its template,
+		// foo@.service.d for foo@bar.service.
+		templates = append(templates, template)
+	}
+	return resolveUnitEnv(afs, unitName, func() []string { return findDropIns(afs, unitName, dirs, templates...) })
 }
 
 // ResolveUnitEnvWithDropIns resolves a unit's environment from the drop-ins
@@ -97,10 +103,22 @@ func resolveUnitEnv(afs *afero.Afero, unitName string, dropIns func() []string) 
 	env := &UnitEnv{Vars: map[string]string{}, Sources: map[string]string{}}
 
 	fragment, ok := findFragment(afs, unitName)
+	template, isInstance := templateOf(unitName)
+	if !ok && isInstance {
+		// An instance without a unit file of its own is loaded from its
+		// template, which is how `systemctl enable foo@bar` works.
+		fragment, ok = findFragment(afs, template)
+	}
 	if !ok {
 		return env, false
 	}
 	env.FragmentPath = fragment
+	expand := func(v string) string { return v }
+	if isInstance {
+		// Specifiers are expanded for instances only, the case they exist
+		// for. Every other caller keeps reading values verbatim.
+		expand = func(v string) string { return expandSpecifiers(v, unitName) }
+	}
 	env.DropInPaths = dropIns()
 
 	// Environment= assignments and the EnvironmentFile= list accumulate across
@@ -116,6 +134,7 @@ func resolveUnitEnv(afs *afero.Afero, unitName string, dropIns func() []string) 
 			continue
 		}
 		for _, d := range parseServiceDirectives(string(content)) {
+			d.value = expand(d.value)
 			switch d.key {
 			case "User":
 				env.User = unquote(d.value)
@@ -179,6 +198,86 @@ func resolveUnitEnv(afs *afero.Afero, unitName string, dropIns func() []string) 
 	}
 
 	return env, true
+}
+
+// templateOf returns the template of an instance unit, foo@.service for
+// foo@bar.service. It reports false for any other name, a template included.
+func templateOf(unitName string) (string, bool) {
+	dot := strings.LastIndexByte(unitName, '.')
+	if dot < 0 {
+		return "", false
+	}
+	at := strings.IndexByte(unitName[:dot], '@')
+	if at <= 0 || at == dot-1 {
+		return "", false
+	}
+	return unitName[:at+1] + unitName[dot:], true
+}
+
+// expandSpecifiers expands the instance specifiers systemd.unit(5) defines
+// in a setting of unitName: %i and %I (the instance, escaped and unescaped),
+// %n and %N (the full name, with and without its type suffix), %p and %P
+// (the prefix before the "@", escaped and unescaped) and %%. Any other
+// specifier is left as it is.
+func expandSpecifiers(value string, unitName string) string {
+	if !strings.Contains(value, "%") {
+		return value
+	}
+	name := unitName
+	if dot := strings.LastIndexByte(unitName, '.'); dot >= 0 {
+		name = unitName[:dot]
+	}
+	prefix, instance, _ := strings.Cut(name, "@")
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		if value[i] != '%' || i+1 == len(value) {
+			b.WriteByte(value[i])
+			continue
+		}
+		i++
+		switch value[i] {
+		case 'i':
+			b.WriteString(instance)
+		case 'I':
+			b.WriteString(unescapeUnitName(instance))
+		case 'n':
+			b.WriteString(unitName)
+		case 'N':
+			b.WriteString(name)
+		case 'p':
+			b.WriteString(prefix)
+		case 'P':
+			b.WriteString(unescapeUnitName(prefix))
+		case '%':
+			b.WriteByte('%')
+		default:
+			b.WriteByte('%')
+			b.WriteByte(value[i])
+		}
+	}
+	return b.String()
+}
+
+// unescapeUnitName reverses systemd-escape: "-" stands for "/" and \xNN for
+// the byte NN.
+func unescapeUnitName(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '-':
+			b.WriteByte('/')
+		case s[i] == '\\' && i+3 < len(s) && s[i+1] == 'x':
+			if n, err := strconv.ParseUint(s[i+2:i+4], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 3
+				continue
+			}
+			b.WriteByte(s[i])
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
 }
 
 // findFragment returns the unit file from the highest-precedence directory that

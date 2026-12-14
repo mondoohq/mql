@@ -41,6 +41,7 @@ const (
 	ResourceDns                       string = "dns"
 	ResourceDnsRecord                 string = "dns.record"
 	ResourceDnsMxRecord               string = "dns.mxRecord"
+	ResourceDnsEchConfig              string = "dns.echConfig"
 	ResourceDnsDnssecConfig           string = "dns.dnssecConfig"
 	ResourceDnsDnssecKey              string = "dns.dnssecKey"
 	ResourceDnsDsRecord               string = "dns.dsRecord"
@@ -155,6 +156,10 @@ func init() {
 		"dns.mxRecord": {
 			// to override args, implement: initDnsMxRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDnsMxRecord,
+		},
+		"dns.echConfig": {
+			// to override args, implement: initDnsEchConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsEchConfig,
 		},
 		"dns.dnssecConfig": {
 			// to override args, implement: initDnsDnssecConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -277,6 +282,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"http.get.followRedirects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetFollowRedirects()).ToDataRes(types.Bool)
+	},
+	"http.get.requestHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHttpGet).GetRequestHeaders()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"http.get.header": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetHeader()).ToDataRes(types.Resource("http.header"))
@@ -409,6 +417,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tls.negotiatedGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedGroup()).ToDataRes(types.String)
+	},
+	"tls.supportedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetSupportedGroups()).ToDataRes(types.Array(types.String))
+	},
+	"tls.tls12SupportedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetTls12SupportedGroups()).ToDataRes(types.Array(types.String))
+	},
+	"tls.dhParameterBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetDhParameterBits()).ToDataRes(types.Int)
+	},
+	"tls.tls12SignatureScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetTls12SignatureScheme()).ToDataRes(types.String)
+	},
+	"tls.supportedSignatureSchemes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetSupportedSignatureSchemes()).ToDataRes(types.Array(types.String))
 	},
 	"tls.negotiatedVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedVersion()).ToDataRes(types.String)
@@ -550,6 +573,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"certificate.publicKeyBits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetPublicKeyBits()).ToDataRes(types.Int)
+	},
+	"certificate.publicKeyCurve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCertificate).GetPublicKeyCurve()).ToDataRes(types.String)
 	},
 	"certificate.isExpired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetIsExpired()).ToDataRes(types.Bool)
@@ -755,6 +781,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.spf": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetSpf()).ToDataRes(types.Array(types.Resource("dns.spfRecord")))
 	},
+	"dns.echConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDns).GetEchConfigs()).ToDataRes(types.Array(types.Resource("dns.echConfig")))
+	},
 	"dns.dmarc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetDmarc()).ToDataRes(types.Resource("dns.dmarcRecord"))
 	},
@@ -787,6 +816,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsMxRecord).GetDomainName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetVersion()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.configId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetConfigId()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.kemId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetKemId()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.kemName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetKemName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"dns.echConfig.publicName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetPublicName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.maximumNameLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetMaximumNameLength()).ToDataRes(types.Int)
 	},
 	"dns.dnssecConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDnssecConfig).GetEnabled()).ToDataRes(types.Bool)
@@ -1081,6 +1131,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHttpGet).FollowRedirects, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"http.get.requestHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHttpGet).RequestHeaders, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"http.get.header": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHttpGet).Header, ok = plugin.RawToTValue[*mqlHttpHeader](v.Value, v.Error)
 		return
@@ -1285,6 +1339,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTls).NegotiatedGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"tls.supportedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).SupportedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tls.tls12SupportedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).Tls12SupportedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tls.dhParameterBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).DhParameterBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tls.tls12SignatureScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).Tls12SignatureScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tls.supportedSignatureSchemes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).SupportedSignatureSchemes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tls.negotiatedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).NegotiatedVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1483,6 +1557,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"certificate.publicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCertificate).PublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"certificate.publicKeyCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCertificate).PublicKeyCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"certificate.isExpired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1797,6 +1875,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDns).Spf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"dns.echConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDns).EchConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"dns.dmarc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDns).Dmarc, ok = plugin.RawToTValue[*mqlDnsDmarcRecord](v.Value, v.Error)
 		return
@@ -1847,6 +1929,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsMxRecord).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.echConfig.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.configId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).ConfigId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.kemId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).KemId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.kemName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).KemName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.publicName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).PublicName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.maximumNameLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).MaximumNameLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"dns.dnssecConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2346,6 +2460,7 @@ type mqlHttpGet struct {
 	mqlHttpGetInternal
 	Url             plugin.TValue[*mqlUrl]
 	FollowRedirects plugin.TValue[bool]
+	RequestHeaders  plugin.TValue[map[string]any]
 	Header          plugin.TValue[*mqlHttpHeader]
 	StatusCode      plugin.TValue[int64]
 	Version         plugin.TValue[string]
@@ -2395,6 +2510,10 @@ func (c *mqlHttpGet) GetUrl() *plugin.TValue[*mqlUrl] {
 
 func (c *mqlHttpGet) GetFollowRedirects() *plugin.TValue[bool] {
 	return &c.FollowRedirects
+}
+
+func (c *mqlHttpGet) GetRequestHeaders() *plugin.TValue[map[string]any] {
+	return &c.RequestHeaders
 }
 
 func (c *mqlHttpGet) GetHeader() *plugin.TValue[*mqlHttpHeader] {
@@ -2932,19 +3051,24 @@ type mqlTls struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTlsInternal
-	Socket                   plugin.TValue[*mqlSocket]
-	DomainName               plugin.TValue[string]
-	Params                   plugin.TValue[any]
-	Versions                 plugin.TValue[[]any]
-	Ciphers                  plugin.TValue[[]any]
-	CipherSuites             plugin.TValue[[]any]
-	Extensions               plugin.TValue[[]any]
-	NegotiatedGroup          plugin.TValue[string]
-	NegotiatedVersion        plugin.TValue[string]
-	NegotiatedCipher         plugin.TValue[string]
-	Certificates             plugin.TValue[[]any]
-	NonSniCertificates       plugin.TValue[[]any]
-	CertificateMatchesDomain plugin.TValue[bool]
+	Socket                    plugin.TValue[*mqlSocket]
+	DomainName                plugin.TValue[string]
+	Params                    plugin.TValue[any]
+	Versions                  plugin.TValue[[]any]
+	Ciphers                   plugin.TValue[[]any]
+	CipherSuites              plugin.TValue[[]any]
+	Extensions                plugin.TValue[[]any]
+	NegotiatedGroup           plugin.TValue[string]
+	SupportedGroups           plugin.TValue[[]any]
+	Tls12SupportedGroups      plugin.TValue[[]any]
+	DhParameterBits           plugin.TValue[int64]
+	Tls12SignatureScheme      plugin.TValue[string]
+	SupportedSignatureSchemes plugin.TValue[[]any]
+	NegotiatedVersion         plugin.TValue[string]
+	NegotiatedCipher          plugin.TValue[string]
+	Certificates              plugin.TValue[[]any]
+	NonSniCertificates        plugin.TValue[[]any]
+	CertificateMatchesDomain  plugin.TValue[bool]
 }
 
 // createTls creates a new instance of this resource
@@ -3075,6 +3199,61 @@ func (c *mqlTls) GetNegotiatedGroup() *plugin.TValue[string] {
 		}
 
 		return c.negotiatedGroup(vargSocket.Data, vargDomainName.Data)
+	})
+}
+
+func (c *mqlTls) GetSupportedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedGroups, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.supportedGroups(vargParams.Data)
+	})
+}
+
+func (c *mqlTls) GetTls12SupportedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tls12SupportedGroups, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.tls12SupportedGroups(vargParams.Data)
+	})
+}
+
+func (c *mqlTls) GetDhParameterBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DhParameterBits, func() (int64, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return 0, vargParams.Error
+		}
+
+		return c.dhParameterBits(vargParams.Data)
+	})
+}
+
+func (c *mqlTls) GetTls12SignatureScheme() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Tls12SignatureScheme, func() (string, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return "", vargParams.Error
+		}
+
+		return c.tls12SignatureScheme(vargParams.Data)
+	})
+}
+
+func (c *mqlTls) GetSupportedSignatureSchemes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedSignatureSchemes, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.supportedSignatureSchemes(vargParams.Data)
 	})
 }
 
@@ -3368,6 +3547,7 @@ type mqlCertificate struct {
 	SanExtension          plugin.TValue[*mqlPkixSanExtension]
 	PublicKeyAlgorithm    plugin.TValue[string]
 	PublicKeyBits         plugin.TValue[int64]
+	PublicKeyCurve        plugin.TValue[string]
 	IsExpired             plugin.TValue[bool]
 	HasSCTs               plugin.TValue[bool]
 	MaxPathLen            plugin.TValue[int64]
@@ -3613,6 +3793,12 @@ func (c *mqlCertificate) GetPublicKeyAlgorithm() *plugin.TValue[string] {
 func (c *mqlCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.PublicKeyBits, func() (int64, error) {
 		return c.publicKeyBits()
+	})
+}
+
+func (c *mqlCertificate) GetPublicKeyCurve() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PublicKeyCurve, func() (string, error) {
+		return c.publicKeyCurve()
 	})
 }
 
@@ -4352,6 +4538,7 @@ type mqlDns struct {
 	Dnssec               plugin.TValue[*mqlDnsDnssecConfig]
 	DnssecValidation     plugin.TValue[*mqlDnsDnssecValidationResult]
 	Spf                  plugin.TValue[[]any]
+	EchConfigs           plugin.TValue[[]any]
 	Dmarc                plugin.TValue[*mqlDnsDmarcRecord]
 	Reverse              plugin.TValue[[]any]
 	ReverseRecords       plugin.TValue[[]any]
@@ -4579,12 +4766,33 @@ func (c *mqlDns) GetSpf() *plugin.TValue[[]any] {
 			}
 		}
 
+		vargFqdn := c.GetFqdn()
+		if vargFqdn.Error != nil {
+			return nil, vargFqdn.Error
+		}
+
+		return c.spf(vargFqdn.Data)
+	})
+}
+
+func (c *mqlDns) GetEchConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EchConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns", c.__id, "echConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
 		vargParams := c.GetParams()
 		if vargParams.Error != nil {
 			return nil, vargParams.Error
 		}
 
-		return c.spf(vargParams.Data)
+		return c.echConfigs(vargParams.Data)
 	})
 }
 
@@ -4772,6 +4980,80 @@ func (c *mqlDnsMxRecord) GetPreference() *plugin.TValue[int64] {
 
 func (c *mqlDnsMxRecord) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+// mqlDnsEchConfig for the dns.echConfig resource
+type mqlDnsEchConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDnsEchConfigInternal it will be used here
+	Version           plugin.TValue[int64]
+	ConfigId          plugin.TValue[int64]
+	KemId             plugin.TValue[int64]
+	KemName           plugin.TValue[string]
+	CipherSuites      plugin.TValue[[]any]
+	PublicName        plugin.TValue[string]
+	MaximumNameLength plugin.TValue[int64]
+}
+
+// createDnsEchConfig creates a new instance of this resource
+func createDnsEchConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsEchConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.echConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsEchConfig) MqlName() string {
+	return "dns.echConfig"
+}
+
+func (c *mqlDnsEchConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsEchConfig) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlDnsEchConfig) GetConfigId() *plugin.TValue[int64] {
+	return &c.ConfigId
+}
+
+func (c *mqlDnsEchConfig) GetKemId() *plugin.TValue[int64] {
+	return &c.KemId
+}
+
+func (c *mqlDnsEchConfig) GetKemName() *plugin.TValue[string] {
+	return &c.KemName
+}
+
+func (c *mqlDnsEchConfig) GetCipherSuites() *plugin.TValue[[]any] {
+	return &c.CipherSuites
+}
+
+func (c *mqlDnsEchConfig) GetPublicName() *plugin.TValue[string] {
+	return &c.PublicName
+}
+
+func (c *mqlDnsEchConfig) GetMaximumNameLength() *plugin.TValue[int64] {
+	return &c.MaximumNameLength
 }
 
 // mqlDnsDnssecConfig for the dns.dnssecConfig resource

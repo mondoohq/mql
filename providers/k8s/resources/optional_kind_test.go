@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
@@ -18,6 +19,7 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/version"
 )
@@ -86,6 +88,7 @@ func TestOptionalKindDegradesToEmpty(t *testing.T) {
 		},
 	}
 
+	setStructuredErrors(t, false)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			out, err := k8sOptionalResourceToMql(stubRuntime(test.err), "gateways.v1.gateway.networking.k8s.io", nil)
@@ -98,6 +101,29 @@ func TestOptionalKindDegradesToEmpty(t *testing.T) {
 // Anything else is a real failure and has to keep propagating. Swallowing a
 // throttled or half-finished list would report "no such objects" for a cluster
 // that has them.
+func TestOptionalKindRefusalWithStructuredErrors(t *testing.T) {
+	setStructuredErrors(t, true)
+	gatewaysRes := sharedres.ApiResource{
+		Resource:     metav1.APIResource{Name: "gateways", Namespaced: true, Kind: "Gateway"},
+		GroupVersion: schema.GroupVersion{Group: "gateway.networking.k8s.io", Version: "v1"},
+	}
+
+	// The connection classifies the refused list; the optional-kind path must
+	// pass it on instead of reading it as "no Gateways installed".
+	refused := sharedres.ClassifyListRefusal(apierrors.NewForbidden(
+		schema.GroupResource{Group: "gateway.networking.k8s.io", Resource: "gateways"},
+		"", errors.New("denied")), gatewaysRes)
+	out, err := k8sOptionalResourceToMql(stubRuntime(refused), "gateways.v1.gateway.networking.k8s.io", nil)
+	assert.Nil(t, out)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+
+	// A kind the cluster does not serve is still "none here".
+	missing := errors.New(`could not find api kind "gateways.v1.gateway.networking.k8s.io"`)
+	out, err = k8sOptionalResourceToMql(stubRuntime(missing), "gateways.v1.gateway.networking.k8s.io", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, out)
+}
+
 func TestOptionalKindPropagatesRealErrors(t *testing.T) {
 	wanted := errors.New("etcdserver: request timed out")
 	_, err := k8sOptionalResourceToMql(stubRuntime(wanted), "gateways.v1.gateway.networking.k8s.io", nil)

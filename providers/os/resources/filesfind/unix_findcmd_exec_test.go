@@ -6,9 +6,11 @@
 package filesfind
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -33,10 +35,15 @@ func writeSuid(t *testing.T, p string) {
 	require.NoError(t, os.Chmod(p, 0o755|os.ModeSetuid))
 }
 
+// runFind reads the command's stdout, as files.find does. GNU find exits 1
+// after reporting a symlink loop on stderr, with the right output.
 func runFind(t *testing.T, cmd string) []string {
 	t.Helper()
 	out, err := exec.Command("sh", "-c", cmd).Output()
-	require.NoError(t, err, cmd)
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		require.NoError(t, err, cmd)
+	}
 	lines := strings.Fields(string(out))
 	sort.Strings(lines)
 	return lines
@@ -66,10 +73,10 @@ func TestBuildFilesFindCmd_SymlinkStartIsWalked(t *testing.T) {
 	require.NoError(t, os.Symlink("usr/bin", weird))
 
 	bin := filepath.Join(root, "bin")
-	suid := runFind(t, BuildFilesFindCmd(bin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	suid := runFind(t, BuildFilesFindCmd(bin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(bin, "su")}, suid)
 
-	all := runFind(t, BuildFilesFindCmd(bin, false, "", "", 0o777, "", nil, FindFlavor{GNU: true}))
+	all := runFind(t, BuildFilesFindCmd(bin, false, "", "", 0o777, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{
 		bin,
 		filepath.Join(bin, "linkdir"),
@@ -79,10 +86,189 @@ func TestBuildFilesFindCmd_SymlinkStartIsWalked(t *testing.T) {
 		filepath.Join(bin, "sub", "f"),
 	}, all)
 
-	weirdSuid := runFind(t, BuildFilesFindCmd(weird, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	weirdSuid := runFind(t, BuildFilesFindCmd(weird, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(weird, "su")}, weirdSuid)
 
 	// a start path that is a real directory is unchanged
-	real := runFind(t, BuildFilesFindCmd(usrBin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	real := runFind(t, BuildFilesFindCmd(usrBin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(usrBin, "su")}, real)
+}
+
+// A search stays below from: a symlink is tested by its target and listed,
+// but never walked into. Both command flavors must give the same answer.
+//
+// Measured: the tree mirrors the files.find fixture on Alpine 3.25
+// (/srv/g05files/find, 2026-12-05): with BusyBox find, name "*.conf" returned
+// the files of /etc through a/etc-link, and a link to ../.. returned the whole
+// root filesystem. GNU find returned the 11 entries of the tree.
+// Measured: alpine:3.25 with ca-certificates (2026-12-05): BusyBox find
+// listed every certificate twice, once through /etc/ssl1.1/certs, a link to
+// /etc/ssl/certs; the ssl and ssl1.1 directories below are that layout.
+// Synthetic: the suid files, the link inside the linked directory (K15: GNU
+// find with type "link" walked into a/etc-link) and the loop link up.
+func TestBuildFilesFindCmd_NeverLeavesFrom(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(root, "etc")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "doas.conf"), nil, 0o644))
+	require.NoError(t, os.Symlink("doas.conf", filepath.Join(outside, "inner-link")))
+	writeSuid(t, filepath.Join(outside, "hidden-suid"))
+
+	from := filepath.Join(root, "find")
+	require.NoError(t, os.MkdirAll(filepath.Join(from, "a", "b", "c"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "one.conf"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "two.conf"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "a", "three.conf"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "a", "b", "four.txt"), nil, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "a", "b", "c", "five.conf"), nil, 0o644))
+	require.NoError(t, os.Symlink(outside, filepath.Join(from, "a", "etc-link")))
+	require.NoError(t, os.Symlink("../one.conf", filepath.Join(from, "a", "link.conf")))
+	require.NoError(t, os.Symlink("../..", filepath.Join(from, "a", "b", "up")))
+	writeSuid(t, filepath.Join(from, "a", "b", "suid"))
+	require.NoError(t, os.Symlink("b/suid", filepath.Join(from, "a", "suid-link")))
+	require.NoError(t, os.MkdirAll(filepath.Join(from, "ssl", "certs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(from, "ssl", "certs", "ca.pem"), nil, 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(from, "ssl1.1"), 0o755))
+	require.NoError(t, os.Symlink("../ssl/certs", filepath.Join(from, "ssl1.1", "certs")))
+
+	p := func(rel ...string) string { return filepath.Join(append([]string{from}, rel...)...) }
+
+	tests := []struct {
+		name     string
+		fileType string
+		perm     int64
+		search   string
+		want     []string
+	}{
+		{
+			name: "all",
+			perm: 0o777,
+			want: []string{
+				from, p("a"), p("a", "b"), p("a", "b", "c"), p("a", "b", "c", "five.conf"),
+				p("a", "b", "four.txt"), p("a", "b", "suid"), p("a", "b", "up"), p("a", "etc-link"),
+				p("a", "link.conf"), p("a", "suid-link"), p("a", "three.conf"), p("one.conf"),
+				p("ssl"), p("ssl", "certs"), p("ssl", "certs", "ca.pem"), p("ssl1.1"), p("ssl1.1", "certs"), p("two.conf"),
+			},
+		},
+		{
+			name:   "name",
+			perm:   0o777,
+			search: "*.conf",
+			want: []string{
+				p("a", "b", "c", "five.conf"), p("a", "link.conf"), p("a", "three.conf"), p("one.conf"), p("two.conf"),
+			},
+		},
+		{
+			// a link to a file is a file
+			name:     "files",
+			fileType: "file",
+			perm:     0o777,
+			want: []string{
+				p("a", "b", "c", "five.conf"), p("a", "b", "four.txt"), p("a", "b", "suid"),
+				p("a", "link.conf"), p("a", "suid-link"), p("a", "three.conf"), p("one.conf"),
+				p("ssl", "certs", "ca.pem"), p("two.conf"),
+			},
+		},
+		{
+			// each certificate once, not again through ssl1.1/certs
+			name:   "no duplicates",
+			perm:   0o777,
+			search: "*.pem",
+			want:   []string{p("ssl", "certs", "ca.pem")},
+		},
+		{
+			// a link to a directory is a directory
+			name:     "directories",
+			fileType: "directory",
+			perm:     0o777,
+			want: []string{
+				from, p("a"), p("a", "b"), p("a", "b", "c"), p("a", "b", "up"), p("a", "etc-link"),
+				p("ssl"), p("ssl", "certs"), p("ssl1.1"), p("ssl1.1", "certs"),
+			},
+		},
+		{
+			name:     "links",
+			fileType: "link",
+			perm:     0o777,
+			want:     []string{p("a", "b", "up"), p("a", "etc-link"), p("a", "link.conf"), p("a", "suid-link"), p("ssl1.1", "certs")},
+		},
+		{
+			// the permission is tested on the link's target
+			name:     "suid",
+			fileType: "file",
+			perm:     0o4000,
+			want:     []string{p("a", "b", "suid"), p("a", "suid-link")},
+		},
+		{
+			name: "suid of any type",
+			perm: 0o4000,
+			want: []string{p("a", "b", "suid"), p("a", "suid-link")},
+		},
+	}
+
+	flavors := []struct {
+		name   string
+		flavor FindFlavor
+	}{
+		// the POSIX command runs on any find: BSD, BusyBox, GNU
+		{"posix", FindFlavor{}},
+		{"gnu", FindFlavor{GNU: true}},
+	}
+	for _, f := range flavors {
+		for _, tt := range tests {
+			t.Run(f.name+"/"+tt.name, func(t *testing.T) {
+				if f.flavor.GNU {
+					requireGNUFind(t)
+				}
+				want := tt.want
+				if f.flavor.GNU {
+					// GNU find reports a link to an ancestor as a file system
+					// loop on stderr and leaves it out. Neither walk goes
+					// through it.
+					want = slices.DeleteFunc(slices.Clone(want), func(s string) bool { return s == p("a", "b", "up") })
+				}
+				got := runFind(t, BuildFilesFindCmd(from, false, tt.fileType, "", tt.perm, tt.search, nil, f.flavor, nil))
+				assert.Equal(t, want, got)
+			})
+		}
+	}
+}
+
+// The pruned paths of a localOnly search are neither reported nor walked,
+// whichever find runs the command, while everything beside them still is.
+func TestBuildFilesFindCmd_Prune(t *testing.T) {
+	// Synthetic: directories stand in for the mount points; find's -path
+	// prune does not look at the filesystem type.
+	root := t.TempDir()
+	p := func(elem ...string) string { return filepath.Join(append([]string{root}, elem...)...) }
+	for _, d := range []string{"keep", "remote", "proc", "a*b", "proc2"} {
+		require.NoError(t, os.MkdirAll(p(d), 0o755))
+		writeSuid(t, p(d, "suid"))
+	}
+	// a file mount point, as an nsfs mount is
+	writeSuid(t, p("netns"))
+	// a link to a pruned directory is reported by its own path, not walked
+	require.NoError(t, os.Symlink("remote", p("remote-link")))
+
+	prune := []string{p("a*b"), p("netns"), p("proc"), p("remote")}
+	for _, f := range []struct {
+		name   string
+		flavor FindFlavor
+	}{
+		{"posix", FindFlavor{}},
+		{"gnu", FindFlavor{GNU: true}},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			if f.flavor.GNU {
+				requireGNUFind(t)
+			}
+			all := runFind(t, BuildFilesFindCmd(root, true, "", "", 0o777, "", nil, f.flavor, prune))
+			want := []string{root, p("keep"), p("keep", "suid"), p("proc2"), p("proc2", "suid"), p("remote-link")}
+			sort.Strings(want)
+			assert.Equal(t, want, all)
+
+			suid := runFind(t, BuildFilesFindCmd(root, true, "file", "", 0o4000, "", nil, f.flavor, prune))
+			assert.Equal(t, []string{p("keep", "suid"), p("proc2", "suid")}, suid)
+		})
+	}
 }

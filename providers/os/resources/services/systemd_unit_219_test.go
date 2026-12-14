@@ -72,7 +72,7 @@ UnitFileState=enabled
 // from the unit-file fallback and ActiveState is empty.
 func TestSystemdUnitManager_ListRetriesWithAllPropertiesOnSystemd219(t *testing.T) {
 	conn := unitFallbackConn(t, map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {
 			Stdout: "chronyd.service  enabled\nsshd.service     enabled\n",
 		},
 		buildSystemdUnitShowCommand([]string{"chronyd.service", "sshd.service"}): {

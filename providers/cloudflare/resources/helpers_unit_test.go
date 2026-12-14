@@ -87,6 +87,23 @@ func TestIsUnavailable(t *testing.T) {
 		assert.Falsef(t, isUnavailable(e), "credential-scope failure must surface: %+v", e.Errors)
 	}
 
+	// Measured: Free-plan zone, 2026-12-10. Products that are off for the
+	// zone answer 400, and the legacy rate limits endpoint answers 410.
+	notEnabled := []*cloudflare.Error{
+		apiErr(http.StatusBadRequest, 1011, "Plan level does not allow custom certificates with type "),
+		apiErr(http.StatusBadRequest, 11001, "product has not been enabled"),
+		apiErr(http.StatusBadRequest, 0, "File Upload Scan not enabled"),
+		apiErr(http.StatusForbidden, 1404, "No quota has been allocated for this zone or for this account."),
+		{StatusCode: http.StatusGone},
+	}
+	for _, e := range notEnabled {
+		assert.Truef(t, isUnavailable(e), "should degrade: %d %+v", e.StatusCode, e.Errors)
+	}
+
+	// Synthetic: other bad requests are real failures.
+	assert.False(t, isUnavailable(apiErr(http.StatusBadRequest, 8000024, "Invalid list options provided")))
+	assert.False(t, isUnavailable(apiErr(http.StatusBadRequest, 1004, "DNS Validation Error: name is not enabled")))
+
 	for _, code := range []int{http.StatusInternalServerError, http.StatusTooManyRequests, http.StatusBadRequest} {
 		assert.Falsef(t, isUnavailable(&cloudflare.Error{StatusCode: code}), "status %d should NOT be unavailable", code)
 	}
@@ -206,4 +223,28 @@ func TestCfTimeString(t *testing.T) {
 	gotTime, ok := got.Value.(*time.Time)
 	require.True(t, ok, "parsed value must carry a *time.Time")
 	assert.Equal(t, 2033, gotTime.Year())
+}
+
+func TestRawJSONDict(t *testing.T) {
+	// Synthetic: absent, null, malformed, empty and populated raw values; no
+	// live account was checked.
+	assert.Nil(t, rawJSONDict("").Value, "absent is null")
+	assert.Nil(t, rawJSONDict(" null ").Value, "an explicit JSON null is null")
+	assert.Nil(t, rawJSONDict("{not json").Value, "a value that does not parse is null")
+	assert.Equal(t, map[string]any{}, rawJSONDict("{}").Value, "an empty object stays an empty dict")
+	assert.Equal(t, map[string]any{"a": map[string]any{"b": true}}, rawJSONDict(`{"a":{"b":true}}`).Value)
+}
+
+func TestStringSliceOrNil(t *testing.T) {
+	// Synthetic: nil, empty and populated slices; no live account was checked.
+	assert.Nil(t, stringSliceOrNil(nil).Value)
+	assert.Equal(t, []any{}, stringSliceOrNil([]string{}).Value)
+	assert.Equal(t, []any{"a"}, stringSliceOrNil([]string{"a"}).Value)
+}
+
+func TestBoolOrNil(t *testing.T) {
+	// Synthetic: an absent value and an explicit false; no live account was
+	// checked.
+	assert.Nil(t, boolOrNil(false, true).Value)
+	assert.Equal(t, false, boolOrNil(false, false).Value)
 }

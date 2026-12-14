@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -57,7 +58,11 @@ func (u *Unix) Get() (*Result, error) {
 
 	// Get timezone: try filesystem first (works on EBS snapshots, Docker images),
 	// fall back to command if filesystem detection fails
-	tz, err := timezoneFromFS(u.conn.FileSystem())
+	fs := u.conn.FileSystem()
+	if canRunCmd {
+		fs = withCommandReadlink(fs, u.conn)
+	}
+	tz, err := timezoneFromFS(fs)
 	if err != nil && canRunCmd {
 		tz, err = timezoneFromCmd(u.conn)
 	}
@@ -78,6 +83,48 @@ func (u *Unix) Get() (*Result, error) {
 		Timezone:  tz,
 		UTCOffset: offset,
 	}, nil
+}
+
+// commandRunner runs a command on the scanned system.
+type commandRunner interface {
+	RunCommand(command string) (*shared.Command, error)
+}
+
+// commandLinkFs reads links by running readlink on the scanned system, for a
+// filesystem that cannot read them itself: SSH's sftp, scp and sudo cat
+// filesystems.
+type commandLinkFs struct {
+	afero.Fs
+	runner commandRunner
+}
+
+func (c commandLinkFs) ReadlinkIfPossible(name string) (string, error) {
+	cmd, err := c.runner.RunCommand(shellquote.Join("readlink", name))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// withCommandReadlink returns fs as it is when it reads links, and otherwise
+// fs with links read by readlink on the scanned system. Without it, an SSH
+// scan cannot read the /etc/localtime link and names the zone from the file's
+// content, which two zone names can share: Etc/UTC reads as UTC.
+func withCommandReadlink(fs afero.Fs, runner commandRunner) afero.Fs {
+	if fs == nil || runner == nil {
+		return fs
+	}
+	if _, ok := fs.(afero.LinkReader); ok {
+		return fs
+	}
+	return commandLinkFs{Fs: fs, runner: runner}
 }
 
 // fallbackTimezone is the zone name reported when none could be detected:

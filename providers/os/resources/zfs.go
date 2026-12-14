@@ -197,7 +197,7 @@ func (z *mqlZfs) pools() ([]any, error) {
 			"readonly":       llx.BoolData(p.Readonly),
 			"autoexpand":     llx.BoolData(p.Autoexpand),
 			"autoreplace":    llx.BoolData(p.Autoreplace),
-			"autotrim":       llx.BoolData(p.Autotrim),
+			"autotrim":       llx.BoolDataPtr(p.Autotrim),
 		})
 		if err != nil {
 			return nil, err
@@ -208,7 +208,7 @@ func (z *mqlZfs) pools() ([]any, error) {
 }
 
 func (z *mqlZfs) datasets() ([]any, error) {
-	out, err := runZfsJSONOrText(z.MqlRuntime, "zfs datasets", "zfs get -jp all", "zfs get -Hp all")
+	out, err := runZfsJSONOrText(z.MqlRuntime, "zfs datasets", "zfs get -jp "+strings.Join(zfs.DatasetProperties, ","), "zfs get -Hp all")
 	if err != nil {
 		return nil, err
 	}

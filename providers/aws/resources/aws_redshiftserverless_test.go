@@ -46,3 +46,19 @@ func TestRedshiftServerlessConfigParameters(t *testing.T) {
 		"search_path":                  "",
 	}, got)
 }
+
+func TestRedshiftServerlessIdentityConfig(t *testing.T) {
+	// Synthetic: a namespace inheriting the account's federation mode.
+	args := redshiftServerlessIdentityConfig(&rsstypes.IdentityConfiguration{
+		IdentityFederation: &rsstypes.IdentityFederationSetting{
+			Mode:      rsstypes.IdentityFederationModeFederated,
+			Inherited: aws.Bool(true),
+		},
+	}).args()
+	assert.Equal(t, "FEDERATED", args["identityFederationMode"].Value)
+	assert.Equal(t, true, args["identityFederationInherited"].Value)
+	assert.Nil(t, args["systemRolesFederationRoles"].Value, "absent system roles federation is null")
+
+	// Synthetic: no identity configuration.
+	assert.Nil(t, redshiftServerlessIdentityConfig(nil).args()["identityFederationMode"].Value)
+}

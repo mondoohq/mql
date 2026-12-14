@@ -61,11 +61,29 @@ type WindowsLocalGroup struct {
 // an empty entry. A member with an ADsPath but no readable SID is kept with an
 // empty SID, and group.members resolves it by name. ADSI is only the fallback: its first member property read
 // binds the computer by name, which takes seconds.
+//
+// On a domain controller Get-LocalGroup lists only some of the account
+// domain's domain-local groups and none of the BUILTIN ones (Administrators,
+// Users, Remote Desktop Users, ...), and Get-LocalGroupMember cannot find a
+// BUILTIN group at all. There the groups are the local groups (groupType 4)
+// that the WinNT provider lists, the same set NetLocalGroupEnum and
+// `net localgroup` return, and their members are read through ADSI.
 const getLocalGroupsScript = `
-$out = foreach ($g in @(Get-LocalGroup)) {
+$dc = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ProductOptions').ProductType -eq 'LanmanNT'
+$gs = if ($dc) {
+    $c = [ADSI]'WinNT://.'
+    [void]$c.Children.SchemaFilter.Add('group')
+    foreach ($a in $c.Children) {
+        if ($a.groupType.Value -eq 4) {
+            [PSCustomObject]@{ Name = $a.Name.Value; Description = $a.Description.Value; PrincipalSource = 1; ObjectClass = 'Group'; SID = New-Object System.Security.Principal.SecurityIdentifier($a.objectSid.Value, 0) }
+        }
+    }
+} else { Get-LocalGroup }
+$out = foreach ($g in @($gs)) {
     $members = @()
     $failed = $false
     try {
+        if ($dc) { throw }
         foreach ($m in @(Get-LocalGroupMember -Group $g -ErrorAction Stop)) {
             $name = if ($m.Name) { $m.Name } else { $m.SID.Value }
             $members += [PSCustomObject]@{ Sid = $m.SID.Value; Name = $name }

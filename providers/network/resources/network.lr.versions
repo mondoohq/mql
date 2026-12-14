@@ -24,6 +24,7 @@ certificate.pem 9.0.0
 certificate.policyIdentifier 9.0.0
 certificate.publicKeyAlgorithm 13.0.1
 certificate.publicKeyBits 13.0.1
+certificate.publicKeyCurve 14.1.1
 certificate.revocationChecked 13.4.0
 certificate.revokedAt 9.0.0
 certificate.sanExtension 9.1.2
@@ -112,6 +113,15 @@ dns.dsRecord.digest 13.4.0
 dns.dsRecord.digestType 13.4.0
 dns.dsRecord.digestTypeName 13.4.0
 dns.dsRecord.matchesPublishedKey 13.4.0
+dns.echConfig 14.3.3
+dns.echConfig.cipherSuites 14.3.3
+dns.echConfig.configId 14.3.3
+dns.echConfig.kemId 14.3.3
+dns.echConfig.kemName 14.3.3
+dns.echConfig.maximumNameLength 14.3.3
+dns.echConfig.publicName 14.3.3
+dns.echConfig.version 14.3.3
+dns.echConfigs 14.3.3
 dns.fqdn 9.0.1
 dns.mx 9.0.1
 dns.mxRecord 9.0.1
@@ -159,6 +169,7 @@ http.get 9.0.5
 http.get.body 9.0.5
 http.get.followRedirects 9.0.5
 http.get.header 9.0.5
+http.get.requestHeaders 14.0.11
 http.get.statusCode 9.0.5
 http.get.url 9.0.5
 http.get.version 9.0.5
@@ -270,6 +281,7 @@ tls.cipher.name 13.1.1
 tls.cipher.nullCipher 13.1.1
 tls.cipherSuites 13.1.1
 tls.ciphers 9.0.0
+tls.dhParameterBits 14.4.1
 tls.domainName 9.0.0
 tls.extensions 9.0.0
 tls.negotiatedCipher 13.0.1
@@ -278,6 +290,10 @@ tls.negotiatedVersion 13.0.1
 tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
+tls.supportedGroups 14.0.12
+tls.supportedSignatureSchemes 14.4.1
+tls.tls12SignatureScheme 14.4.1
+tls.tls12SupportedGroups 14.4.1
 tls.versions 9.0.0
 url 9.0.5
 url.host 9.0.5

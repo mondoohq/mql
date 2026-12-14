@@ -1,0 +1,62 @@
+[
+    {
+        "Title":  "2026-11 Security Update (KB5132061) (26300.9974)",
+        "Date":  "\/Date(1796508381000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  "https://support.microsoft.com/help/5132061",
+        "UpdateID":  "6a784757-f861-4592-8657-627f630f6d2f",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  "Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.9974.1.23",
+        "CBSReleaseType":  ""
+    },
+    {
+        "Title":  "9NRZT3Q9R3DL-Microsoft.WindowsAppRuntime.2",
+        "Date":  "\/Date(1796506377000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  null,
+        "UpdateID":  "dcfe0e79-869b-4d07-9fcc-d540aaa73229",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    },
+    {
+        "Title":  "9NRZT3Q9R3DL-Microsoft.WindowsAppRuntime.2",
+        "Date":  "\/Date(1796506341000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  null,
+        "UpdateID":  "dcfe0e79-869b-4d07-9fcc-d540aaa73229",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    },
+    {
+        "Title":  "Microsoft Corporation AudioProcessingObject Driver Update (1.0.4.55794)",
+        "Date":  "\/Date(1796506154000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  "http://support.microsoft.com/select/?target=hub",
+        "UpdateID":  "702e6ed7-4f31-4f3b-9f49-de333467baf8",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    }
+]

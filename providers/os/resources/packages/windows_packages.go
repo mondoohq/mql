@@ -113,17 +113,11 @@ const (
 )
 
 // installedAppsScript reads the machine-wide Uninstall keys plus the calling
-// identity's own HKCU, then extends the same read to every other user profile
-// Windows knows about (HKLM\...\ProfileList) whose hive is currently live
-// under HKEY_USERS. A profile with no active logon session has no live hive to
-// read remotely -- reaching NTUSER.DAT would mean `reg load`/`reg unload` on
-// the target for a session this code does not own, so that case is simply
-// skipped rather than attempted. This is why an unattended/SYSTEM scan over a
-// remote connection still only sees software installed while a user was
-// logged in; the local native path (getLocalInstalledApps) additionally loads
-// NTUSER.DAT for logged-off users via a function-scoped userHiveHandler,
-// unloaded again as soon as that profile's two key reads are done (see
-// getProfileInstalledApps).
+// identity's own HKCU, then extends the same read to SYSTEM's hive and to every
+// other user profile Windows knows about (HKLM\...\ProfileList) whose hive is
+// currently live under HKEY_USERS. A profile with no live hive is read from
+// its NTUSER.DAT by getUnloadedProfileInstalledApps, which parses a copy of
+// the file instead of running `reg load` on the target.
 //
 // Each entry carries the InstallScope ("machine" or "user") and InstallUser
 // (SID, "user" entries only) it was read under, computed here rather than
@@ -167,6 +161,10 @@ $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
 $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'machine'; Sid = '' })
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
+if ($callingSid -ne 'S-1-5-18') {
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+}
 
 $plKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
 if ($plKey) {
@@ -225,7 +223,15 @@ $best
 `
 
 var (
-	WINDOWS_QUERY_HOTFIXES      = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	WINDOWS_QUERY_HOTFIXES = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	// windowsQueryHotfixesNoSID reads the same Win32_QuickFixEngineering rows as
+	// Get-HotFix, but skips Get-HotFix's per-row translation of the InstalledBy SID
+	// to an account name, which blocks on a domain-joined host whose domain
+	// controller is slow or unreachable. InstalledOn goes through the same
+	// type-extension ScriptProperty Get-HotFix uses (PowerShell registers it for
+	// both the ManagementObject and the CimInstance type), so the JSON has the
+	// same shape; InstalledBy stays the raw SID. Fallback of the package list only.
+	windowsQueryHotfixesNoSID   = `Get-CimInstance -ClassName Win32_QuickFixEngineering | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
 	WINDOWS_QUERY_APPX_PACKAGES = `Get-AppxPackage -AllUsers | Select Name, PackageFullName, Architecture, Version, Publisher, InstallLocation | ConvertTo-Json`
 )
 
@@ -512,6 +518,13 @@ type WinPkgManager struct {
 	// windows_install_identity.go). Nil when it could not be read; packages
 	// then carry their product_code without an upgrade_code.
 	msiUpgradeCodes map[string]string
+
+	// msiInstallContexts reads Windows Installer's UserData record, each MSI
+	// ProductCode with the SIDs of the contexts it is installed in
+	// (windows_burn_scope.go), set by whichever app-listing path ran. Called
+	// only when the list holds an MSI entry. Nil, or a nil result, leaves
+	// every scope as read.
+	msiInstallContexts func() map[string][]string
 }
 
 // SetHotfixes injects Get-HotFix's already-parsed outcome, so List() reuses
@@ -538,12 +551,26 @@ func (w *WinPkgManager) getLocalInstalledApps() ([]Package, error) {
 			return registry.GetNativeRegistryKeyItems(msiUpgradeCodesKey + `\` + child)
 		},
 	)
+	w.msiInstallContexts = func() map[string][]string {
+		return msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+			if sub == "" {
+				return registry.GetNativeRegistryKeyChildren(msiUserDataKey)
+			}
+			return registry.GetNativeRegistryKeyChildren(msiUserDataKey + `\` + sub)
+		})
+	}
 
 	pkgs := []string{
 		"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKLM\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKCU\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+	}
+	if callingSid != systemSID {
+		pkgs = append(pkgs,
+			`HKEY_USERS\`+systemSID+`\Software\Microsoft\Windows\CurrentVersion\Uninstall`,
+			`HKEY_USERS\`+systemSID+`\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
+		)
 	}
 	packages := []Package{}
 	for _, r := range pkgs {
@@ -629,6 +656,10 @@ func currentUserSID() string {
 	}
 	return u.Uid
 }
+
+// systemSID is LocalSystem. Its hive is always loaded and holds what software
+// installed as SYSTEM registers per user, such as a portable winget package.
+const systemSID = "S-1-5-18"
 
 // wellKnownSystemSIDs are service accounts and the profile template whose
 // registry hives are never a signal for user-installed software: LocalSystem,
@@ -1221,7 +1252,9 @@ func (w *WinPkgManager) getInstalledApps() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
+	packages = append(packages, w.getUnloadedProfileInstalledApps(packages)...)
 	w.msiUpgradeCodes = w.msiUpgradeCodesRemote(packages)
+	w.msiInstallContexts = w.msiInstallContextsRemote
 	// Get-ItemProperty already returns REG_EXPAND_SZ values expanded, so
 	// there is nothing left to expand. File versions for the file-version
 	// rule are read with one more PowerShell run, only when that rule has
@@ -1274,12 +1307,47 @@ func (w *WinPkgManager) getAppxPackages() ([]Package, error) {
 	return []Package{}, nil
 }
 
+// maxAppxStderr bounds how much of a failed command's stderr ends up in an error.
+const maxAppxStderr = 512
+
 func (w *WinPkgManager) getPwshAppxPackages() ([]Package, error) {
 	cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES))
 	if err != nil {
-		return nil, fmt.Errorf("could not read appx package list")
+		return nil, errors.Wrap(err, "could not run appx package query")
 	}
-	return ParseWindowsAppxPackages(w.platform, cmd.Stdout)
+
+	var stdout []byte
+	if cmd.Stdout != nil {
+		stdout, err = io.ReadAll(cmd.Stdout)
+		if err != nil {
+			return nil, errors.Wrap(err, "could not read appx package query output")
+		}
+	}
+
+	pkgs, parseErr := ParseWindowsAppxPackages(w.platform, bytes.NewReader(stdout))
+	if parseErr == nil {
+		if cmd.ExitStatus != 0 {
+			log.Debug().Int("exit_status", cmd.ExitStatus).Msg("appx package query exited non-zero but returned a valid package list")
+		}
+		return pkgs, nil
+	}
+
+	// the query failed: add the exit status and stderr so the cause is visible
+	var stderr []byte
+	if cmd.Stderr != nil {
+		stderr, _ = io.ReadAll(cmd.Stderr)
+	}
+	return nil, errors.Wrapf(parseErr, "appx package query failed (exit status %d, stderr: %q)",
+		cmd.ExitStatus, truncateOneLine(string(stderr), maxAppxStderr))
+}
+
+// truncateOneLine collapses s onto a single trimmed line of at most max bytes.
+func truncateOneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = strings.ToValidUTF8(s[:max], "") + "..."
+	}
+	return s
 }
 
 func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
@@ -1308,6 +1376,13 @@ func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
 			return rh.GetNativeRegistryKeyItems(registry.Software, msiUpgradeCodesHiveKey+`\`+child)
 		},
 	)
+	installContexts := msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+		if sub == "" {
+			return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey)
+		}
+		return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey+`\`+sub)
+	})
+	w.msiInstallContexts = func() map[string][]string { return installContexts }
 	pkgs := []string{
 		"Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
@@ -1369,10 +1444,7 @@ func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
 	// from the NDP keys and the runtime files, as the live paths do.
 	packages = append(packages, w.getFsDotNetFramework(rh)...)
 
-	msSqlHotfixes := findMsSqlHotfixes(packages)
-	if len(msSqlHotfixes) > 0 {
-		packages = updateMsSqlPackages(packages, msSqlHotfixes[len(msSqlHotfixes)-1])
-	}
+	packages = stampMsSqlPackages(packages, append(findMsSqlHotfixes(packages), findMsSqlGdrUpdates(packages)...))
 
 	return packages, nil
 }
@@ -1514,6 +1586,7 @@ func getPackageFromRegistryKeyItems(children []registry.RegistryKeyItem, platfor
 	arch = resolveWindowsAppArch(arch, platform.Arch, displayName, installLocation, uninstallString, displayIcon)
 
 	pkg := createPackage(displayName, displayVersion, "windows/app", arch, publisher, installLocation, platform)
+	classifyChromiumWebApp(pkg, uninstallString, platform)
 	pkg.InstallDate = parseWinInstallDate(installDate)
 
 	return pkg, uninstallString
@@ -1779,11 +1852,15 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	}
 	pkgs = append(pkgs, appPkgs...)
 
+	// Appx packages are one source among several. A failed appx query must
+	// not cost the host its whole package list (MSI and registry apps,
+	// hotfixes), so the list goes on without them and the cause is logged.
 	appxPackages, err := w.getAppxPackages()
 	if err != nil {
-		return nil, errors.Wrap(err, "could not read appx package list")
+		log.Warn().Err(err).Msg("could not read appx package list, continuing without appx packages")
+	} else {
+		pkgs = append(pkgs, appxPackages...)
 	}
-	pkgs = append(pkgs, appxPackages...)
 
 	canRunCmd := w.conn.Capabilities().Has(shared.Capability_RunCommand)
 	if !canRunCmd {
@@ -1824,7 +1901,16 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	} else {
 		cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_HOTFIXES))
 		if err != nil {
-			return nil, errors.Wrap(err, "could not fetch hotfixes")
+			// Get-HotFix can run into the command deadline on a domain-joined
+			// host (SID translation of InstalledBy). Read the same data
+			// without the translation before giving up; a list without
+			// hotfixes must not be returned, so a second failure still fails.
+			log.Warn().Err(err).Msg("Get-HotFix failed, retrying without InstalledBy SID translation")
+			var fbErr error
+			cmd, fbErr = w.conn.RunCommand(powershell.Wrap(windowsQueryHotfixesNoSID))
+			if fbErr != nil {
+				return nil, errors.Wrapf(err, "could not fetch hotfixes (fallback without SID translation also failed: %v)", fbErr)
+			}
 		}
 		hotfixes, err = ParseWindowsHotfixes(cmd.Stdout)
 		if err != nil {
@@ -1833,15 +1919,9 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	}
 	hotfixAsPkgs := HotFixesToPackages(hotfixes)
 
-	msSqlHotfixes := findMsSqlHotfixes(appPkgs)
-	msSqlGdrPackages := findMsSqlGdrUpdates(appPkgs)
-	// MS only allows GDR or Hotfixes/CU, no need to check which one takes precedence
-	if len(msSqlGdrPackages) > 0 {
-		pkgs = updateMsSqlPackages(pkgs, msSqlGdrPackages[len(msSqlGdrPackages)-1])
-	}
-	if len(msSqlHotfixes) > 0 {
-		pkgs = updateMsSqlPackages(pkgs, msSqlHotfixes[len(msSqlHotfixes)-1])
-	}
+	// A release is on either the GDR or the CU track; its newest update of
+	// either kind is its patch level.
+	pkgs = stampMsSqlPackages(pkgs, append(findMsSqlHotfixes(appPkgs), findMsSqlGdrUpdates(appPkgs)...))
 
 	exchangeCU := findExchangeCU(pkgs)
 	if exchangeCU != nil {
@@ -1994,6 +2074,7 @@ func parseWindowsAppPackages(platform *inventory.Platform, input io.Reader) ([]P
 		arch := resolveWindowsAppArch(archForRegistryPath(entry.PSPath, platform.Arch), platform.Arch,
 			entry.DisplayName, entry.InstallLocation, entry.UninstallString, entry.DisplayIcon)
 		pkg := createPackage(entry.DisplayName, entry.DisplayVersion, "windows/app", arch, entry.Publisher, entry.InstallLocation, platform)
+		classifyChromiumWebApp(pkg, entry.UninstallString, platform)
 		pkg.InstallDate = parseWinInstallDate(entry.InstallDate)
 		pkg.InstallScope = entry.InstallScope
 		pkg.InstallUser = entry.InstallUser
@@ -2090,14 +2171,116 @@ func findMsSqlGdrUpdates(packages []Package) []Package {
 	return sqlGdrUpdates
 }
 
-// updateMsSqlPackages updates the version of the SQL Server packages to the latest hotfix version
-func updateMsSqlPackages(pkgs []Package, latestMsSqlUpdate Package) []Package {
-	currentVersion := ""
-	for _, pkg := range pkgs {
-		if msSqlServiceRegexp.MatchString(pkg.Name) {
-			currentVersion = pkg.Version
-			break
+// msSqlReleaseRegexp captures the release year from a SQL Server package or
+// update name: "Hotfix 4500 for SQL Server 2019 (KB5128494) (64-bit)",
+// "GDR 1145 for SQL Server 2025 (KB5128492) (64-bit)",
+// "Hotfix 6500 for Microsoft SQL Server 2016 (KB5102340) (64-bit)".
+var msSqlReleaseRegexp = regexp.MustCompile(`SQL Server (\d{4})\b`)
+
+func msSqlRelease(name string) string {
+	if m := msSqlReleaseRegexp.FindStringSubmatch(name); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// msSqlEngineRowsPerInstance is how many "SQL Server <year> Database Engine
+// Services" uninstall entries one instance registers: the engine MSI and its
+// resource MSI, both at the release's base build. Observed for every release
+// from 2012 to 2025, single instances and side-by-side ones.
+const msSqlEngineRowsPerInstance = 2
+
+// compareMsSqlVersions compares dotted numeric versions; a string compare
+// would put "9.x" above "16.x".
+func compareMsSqlVersions(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) || i < len(bs); i++ {
+		var x, y int
+		if i < len(as) {
+			x, _ = strconv.Atoi(as[i])
 		}
+		if i < len(bs) {
+			y, _ = strconv.Atoi(bs[i])
+		}
+		if x != y {
+			if x < y {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+// stampMsSqlPackages sets the packages of each installed SQL Server release
+// to that release's newest installed update (Hotfix/CU or GDR row).
+//
+// A host can run several releases side by side, each patched on its own, so
+// the update rows are grouped by the release in their name and each group
+// stamps only its own release. Stamping one host-wide newest update onto
+// whichever engine row came first reported a 2022 engine at a 2019 build,
+// dropped the patched 2019 engine back to RTM, and lost a 2025 GDR entirely.
+// An update whose name carries no release is assigned to the host's only
+// release, and ignored when there are several.
+func stampMsSqlPackages(pkgs []Package, updates []Package) []Package {
+	releases := map[string]struct{}{}
+	for _, p := range pkgs {
+		if msSqlServiceRegexp.MatchString(p.Name) {
+			releases[msSqlRelease(p.Name)] = struct{}{}
+		}
+	}
+	newest := map[string]Package{}
+	for _, u := range updates {
+		release := msSqlRelease(u.Name)
+		if release == "" {
+			if len(releases) != 1 {
+				continue
+			}
+			for r := range releases {
+				release = r
+			}
+		}
+		cur, ok := newest[release]
+		if !ok || compareMsSqlVersions(normalizeMsSqlVersion(u.Version), normalizeMsSqlVersion(cur.Version)) > 0 {
+			newest[release] = u
+		}
+	}
+	order := make([]string, 0, len(newest))
+	for r := range newest {
+		order = append(order, r)
+	}
+	slices.Sort(order)
+	for _, r := range order {
+		pkgs = updateMsSqlReleasePackages(pkgs, r, newest[r])
+	}
+	return pkgs
+}
+
+// updateMsSqlReleasePackages stamps the packages of one SQL Server release
+// (release "" = any, for an update whose name carries none) with the update's
+// version.
+//
+// With more than one instance of the release the update rows cannot say which
+// instance they patched: one "Hotfix" row is registered whether one instance
+// or all of them took the update, and every engine row keeps the base build.
+// Stamping would then report a second instance left at RTM as patched, so the
+// release keeps its base build and every instance stays in scope of its
+// advisories.
+func updateMsSqlReleasePackages(pkgs []Package, release string, latestMsSqlUpdate Package) []Package {
+	currentVersion := ""
+	engineRows := 0
+	for _, pkg := range pkgs {
+		if !msSqlServiceRegexp.MatchString(pkg.Name) || (release != "" && msSqlRelease(pkg.Name) != release) {
+			continue
+		}
+		engineRows++
+		if currentVersion == "" {
+			currentVersion = pkg.Version
+		}
+	}
+	if release != "" && engineRows > msSqlEngineRowsPerInstance {
+		log.Debug().Str("release", release).Int("engineRows", engineRows).Msg("several SQL Server instances of one release; not stamping")
+		return pkgs
 	}
 	// Without the Database Engine Services package there is no anchor version to
 	// match the other SQL Server packages against, so there is nothing to stamp.
@@ -2118,8 +2301,15 @@ func updateMsSqlPackages(pkgs []Package, latestMsSqlUpdate Package) []Package {
 	log.Debug().Str("currentVersion", currentVersion).Str("normalizedVersion", normalizedVersion).Msg("Updating SQL Server packages")
 
 	// Find other SQL Server packages and update them to the latest hotfix version
+	scope := "SQL Server"
+	if release != "" {
+		scope = "SQL Server " + release
+	}
 	for i, pkg := range pkgs {
-		if strings.Contains(pkg.Name, "SQL Server") && pkg.Version == currentVersion {
+		if sqlHotfixRegExp.MatchString(pkg.Name) || sqlGDRUpdateRegExp.MatchString(pkg.Name) {
+			continue
+		}
+		if strings.Contains(pkg.Name, scope) && pkg.Version == currentVersion {
 			pkgs[i].Version = normalizedVersion
 			log.Debug().Str("package", pkg.Name).Str("version", normalizedVersion).Msg("Updated SQL Server package")
 			// Replace only the version component (`@<version>`) so we never

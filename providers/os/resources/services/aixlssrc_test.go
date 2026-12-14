@@ -41,8 +41,8 @@ Subsystem         Group            PID          Status
 }
 
 // testdata/aix73 holds the entries of /etc/inittab, the start lines of
-// /etc/rc.tcpip and /etc/rc.nfs, and the startsrc lines of rc2.d/Ssshd of
-// AIX 7.3 TL4 SP2.
+// /etc/rc.tcpip and /etc/rc.nfs, and the startsrc lines of rc2.d/Ssshd and
+// /etc/rc.vnet of AIX 7.3 TL4 SP2.
 func aix73Fs() afero.Fs {
 	return afero.NewReadOnlyFs(afero.NewBasePathFs(afero.NewOsFs(), "testdata/aix73"))
 }
@@ -60,6 +60,8 @@ func TestAixBootStarts(t *testing.T) {
 		"biod", "nfsd", "rpc.mountd", "rpc.statd", "rpc.lockd",
 		// startsrc in inittab
 		"aso", "qdaemon", "writesrv", "pfcdaemon", "clcomd", "ctrmc",
+		// rc.vnet, which inittab runs as `/etc/rc.vnet> /dev/console`
+		"lldpd", "ecpvdpd",
 	} {
 		assert.True(t, boot.subsystems[name], name)
 	}
@@ -74,6 +76,36 @@ func TestAixBootStarts(t *testing.T) {
 	} {
 		assert.False(t, boot.subsystems[name], name)
 	}
+}
+
+// Synthetic: boot scripts other than rc.tcpip and rc.nfs; no target showed a
+// commented startsrc, a powerfail script that starts a subsystem, or a script
+// run at another run level.
+func TestAixBootStartsOtherScripts(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/etc/rc.vnet", []byte("startsrc -s lldpd\n# startsrc -s ecpvdpd\n"), 0o700))
+	require.NoError(t, afero.WriteFile(fs, "/etc/rc.powerfail", []byte("startsrc -s pfd\n"), 0o700))
+	require.NoError(t, afero.WriteFile(fs, "/etc/rc.other", []byte("startsrc -g othergrp\n"), 0o700))
+	inittab := []aixInittabEntry{
+		{ID: "init", RunLevels: "2", Action: "initdefault"},
+		{ID: "rcvnet", RunLevels: "23456789", Action: "wait", Command: "/etc/rc.vnet> /dev/console 2>&1"},
+		{ID: "powerfail", Action: "powerfail", Command: "/etc/rc.powerfail 2>&1 | /usr/bin/alog -tboot > /dev/console"},
+		{ID: "other", RunLevels: "3", Action: "wait", Command: "/etc/rc.other"},
+	}
+	boot := aixBootStarts(fs, inittab)
+	assert.True(t, boot.subsystems["lldpd"])
+	assert.False(t, boot.subsystems["ecpvdpd"], "commented out")
+	assert.False(t, boot.subsystems["pfd"], "powerfail does not run at boot")
+	assert.False(t, boot.groups["othergrp"], "run level 3 is not the default")
+}
+
+func TestAixInittabProgram(t *testing.T) {
+	// Measured: AIX 7.3 TL4 SP2 inittab, 2026-12-05
+	assert.Equal(t, "/etc/rc.vnet", aixInittabProgram("/etc/rc.vnet> /dev/console 2>&1 # Start lldp/ecpvdp daemons"))
+	assert.Equal(t, "/etc/rc.tcpip", aixInittabProgram("/etc/rc.tcpip > /dev/console 2>&1 # Start TCP/IP daemons"))
+	// Synthetic
+	assert.Equal(t, "/etc/rc", aixInittabProgram("/etc/rc|/usr/bin/alog"))
+	assert.Equal(t, "/usr/sbin/srcmstr", aixInittabProgram("/usr/sbin/srcmstr"))
 }
 
 func TestAixInittabDaemons(t *testing.T) {

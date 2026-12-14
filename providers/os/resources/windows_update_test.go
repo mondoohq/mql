@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/windows"
 )
@@ -246,4 +247,17 @@ func TestWUDetectionError(t *testing.T) {
 	t.Run("query failed, registry fallback", func(t *testing.T) {
 		assert.Equal(t, "0x80244022", wuDetectionError(nil, "0x80244022"))
 	})
+}
+
+func TestUpdateHistoryError(t *testing.T) {
+	// Measured: Windows 11 26H2 de-DE, standard user, 2026-12-05. The stderr of
+	// the history query when the agent refuses the caller.
+	refused := "Zugriff verweigert (Ausnahme von HRESULT: 0x80070005 (E_ACCESSDENIED))\r\nIn Zeile:6 Zeichen:1\r\n+ $count = $searcher.GetTotalHistoryCount()"
+	err := updateHistoryError(refused)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.ErrorContains(t, err, "0x80070005")
+
+	// Synthetic: any other failure stays unclassified.
+	err = updateHistoryError("Exception from HRESULT: 0x8024402C")
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 }

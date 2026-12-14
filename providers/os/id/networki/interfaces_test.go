@@ -58,7 +58,9 @@ func TestInterfacesDarwin(t *testing.T) {
 		if assert.NotNil(t, en0.Active) {
 			assert.True(t, *en0.Active)
 		}
-		assert.Nil(t, en0.Virtual)
+		if assert.NotNil(t, en0.Virtual) {
+			assert.False(t, *en0.Virtual)
+		}
 		assert.ElementsMatch(t, []string{"UP", "BROADCAST", "SMART", "RUNNING", "SIMPLEX", "MULTICAST"}, en0.Flags)
 		if assert.NotEmpty(t, en0.IPAddresses) {
 			i4 := en0.FindIP(net.ParseIP("192.168.86.36"))
@@ -79,6 +81,44 @@ func TestInterfacesDarwin(t *testing.T) {
 				assert.Equal(t, "", ipv6.Broadcast)
 				assert.Equal(t, "", ipv6.Gateway)
 			}
+		}
+	}
+}
+
+// Interfaces macOS creates in software are virtual, and ones without an
+// ifconfig status line are active when RUNNING.
+func TestInterfacesDarwinVirtualAndActive(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/macos.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		virtual bool
+		active  bool
+	}{
+		{"lo0", true, true},
+		{"gif0", true, false},
+		{"utun0", true, true},
+		{"ipsec0", true, true},
+		{"bridge0", true, false},
+		{"awdl0", true, true},
+		{"en0", false, true},
+		{"en1", false, false},
+	} {
+		index := subject.FindInterface(interfaces, subject.Interface{Name: tc.name})
+		if !assert.NotEqual(t, -1, index, tc.name) {
+			continue
+		}
+		iface := interfaces[index]
+		if assert.NotNil(t, iface.Virtual, tc.name) {
+			assert.Equal(t, tc.virtual, *iface.Virtual, tc.name)
+		}
+		if assert.NotNil(t, iface.Active, tc.name) {
+			assert.Equal(t, tc.active, *iface.Active, tc.name)
 		}
 	}
 }
@@ -666,6 +706,8 @@ func TestInterfacesDarwinPlistDoesNotAddAbsentHardware(t *testing.T) {
 	index := subject.FindInterface(interfaces, subject.Interface{Name: "en0"})
 	if assert.NotEqual(t, -1, index) {
 		en0 := interfaces[index]
+		// The plist names the interface ifconfig found; it adds nothing else.
+		assert.Equal(t, "Wi-Fi", en0.DisplayName)
 		assert.Equal(t, "80:a9:97:40:12:53", en0.MACAddress)
 		assert.Equal(t, 1500, en0.MTU)
 		if assert.NotNil(t, en0.Active) {
@@ -697,10 +739,31 @@ func TestInterfacesDarwinPlistIsTheFallbackWithoutIfconfig(t *testing.T) {
 	// With no ifconfig to describe what is attached, the plist is all there
 	// is, so both of its interfaces are reported rather than none.
 	require.Len(t, interfaces, 2)
-	for _, name := range []string{"en0", "en7"} {
-		assert.NotEqual(t, -1,
-			subject.FindInterface(interfaces, subject.Interface{Name: name}),
-			"%s should come from the plist when ifconfig cannot run", name)
+	for name, displayName := range map[string]string{
+		"en0": "Wi-Fi",
+		"en7": "USB 10/100/1000 LAN",
+	} {
+		index := subject.FindInterface(interfaces, subject.Interface{Name: name})
+		if assert.NotEqual(t, -1, index,
+			"%s should come from the plist when ifconfig cannot run", name) {
+			assert.Equal(t, displayName, interfaces[index].DisplayName)
+		}
+	}
+}
+
+// Without NetworkInterfaces.plist the interfaces have no display name, and
+// detection does not fail.
+func TestInterfacesDarwinWithoutPlistHasNoDisplayName(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/macos.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	interfaces, err := subject.Interfaces(conn, platform)
+	require.NoError(t, err)
+	require.NotEmpty(t, interfaces)
+	for _, iface := range interfaces {
+		assert.Empty(t, iface.DisplayName, iface.Name)
 	}
 }
 

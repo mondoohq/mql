@@ -184,6 +184,7 @@ func (r *mqlDatadog) workflows() ([]any, error) {
 		}
 		mqlWorkflow := res.(*mqlDatadogWorkflow)
 		mqlWorkflow.cacheOwnerId, mqlWorkflow.cacheCreatorId, mqlWorkflow.cacheRunAsId = workflowUserRefs(w)
+		mqlWorkflow.cacheSpec = w.Attributes.Spec
 		all = append(all, mqlWorkflow)
 	}
 	return all, nil
@@ -193,6 +194,7 @@ type mqlDatadogWorkflowInternal struct {
 	cacheOwnerId   string
 	cacheCreatorId string
 	cacheRunAsId   string
+	cacheSpec      *datadogV2.Spec
 }
 
 func (r *mqlDatadogWorkflow) id() (string, error) {

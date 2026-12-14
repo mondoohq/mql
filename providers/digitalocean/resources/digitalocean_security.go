@@ -5,9 +5,11 @@ package resources
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
@@ -29,6 +31,13 @@ type mqlDigitaloceanInternal struct {
 	projectIndexOnce sync.Once
 	projectIndex     map[string]*mqlDigitaloceanProject
 	projectIndexErr  error
+
+	// projectByURN maps the URN of every resource assigned to a project
+	// (do:<type>:<id>) to that project, for resources whose own API does
+	// not report the project they belong to.
+	projectByURNOnce sync.Once
+	projectByURN     map[string]*mqlDigitaloceanProject
+	projectByURNErr  error
 
 	databaseIndexOnce sync.Once
 	databaseIndex     map[string]*mqlDigitaloceanDatabase
@@ -100,6 +109,156 @@ type mqlDigitaloceanInternal struct {
 	databaseByNameIndexOnce sync.Once
 	databaseByNameIndex     map[string]*mqlDigitaloceanDatabase
 	databaseByNameIndexErr  error
+
+	// subnetIndex maps subnet id to subnet across every VPC, so a droplet,
+	// load balancer, or cluster resolves its subnet from the VPCs' subnet
+	// lists instead of one lookup per resource.
+	subnetIndexOnce sync.Once
+	subnetIndex     map[string]*mqlDigitaloceanVpcSubnet
+	subnetIndexErr  error
+
+	// signalsConsents is the team's Signals consent listing, read once and
+	// shared by every hosted agent config and the team-level inference
+	// consent.
+	signalsConsentsOnce sync.Once
+	signalsConsents     *godo.SignalsListConsentsResponse
+	signalsConsentsErr  error
+
+	// actionGatewayCredentialIndex maps provider credential id to credential,
+	// so a connection resolves its credential from the listing.
+	actionGatewayCredentialIndexOnce sync.Once
+	actionGatewayCredentialIndex     map[string]*mqlDigitaloceanActionGatewayProviderCredential
+	actionGatewayCredentialIndexErr  error
+
+	// insightsChannelIndex maps notification channel id to channel, so an
+	// alert rule resolves its channels from the listing.
+	insightsChannelIndexOnce sync.Once
+	insightsChannelIndex     map[string]*mqlDigitaloceanInsightsNotificationChannel
+	insightsChannelIndexErr  error
+
+	// logExportDestinationIndex maps log export destination id to
+	// destination, so a policy resolves its destination from the listing.
+	logExportDestinationIndexOnce sync.Once
+	logExportDestinationIndex     map[string]*mqlDigitaloceanInsightsLogExportDestination
+	logExportDestinationIndexErr  error
+
+	// agentDataRegions is the set of regions Agent Data Services is offered
+	// in, read once and shared by the workspace and token listings.
+	agentDataRegionsOnce sync.Once
+	agentDataRegions     []string
+	agentDataRegionsErr  error
+
+	// agentDataWorkspaceIndex maps workspace uuid to workspace, so a token
+	// resolves the workspaces it is bound to from the listing.
+	agentDataWorkspaceIndexOnce sync.Once
+	agentDataWorkspaceIndex     map[string]*mqlDigitaloceanAgentDataWorkspace
+	agentDataWorkspaceIndexErr  error
+
+	// appIndex maps App Platform app id to app, so a database trusted source
+	// resolves the app it admits from the listing.
+	appIndexOnce sync.Once
+	appIndex     map[string]*mqlDigitaloceanApp
+	appIndexErr  error
+
+	// tagIndex maps tag name to tag, so a database trusted source resolves
+	// the tag it admits from the listing.
+	tagIndexOnce sync.Once
+	tagIndex     map[string]*mqlDigitaloceanTag
+	tagIndexErr  error
+
+	// sshKeyIndex maps both the id and the fingerprint of each SSH key to
+	// the key, because an autoscale template may name a key either way.
+	sshKeyIndexOnce sync.Once
+	sshKeyIndex     map[string]*mqlDigitaloceanSshKey
+	sshKeyIndexErr  error
+}
+
+// appByID resolves an App Platform app by id from the account's app list.
+func (r *mqlDigitalocean) appByID(id string) (*mqlDigitaloceanApp, error) {
+	r.appIndexOnce.Do(func() {
+		apps := r.GetApps()
+		if apps.Error != nil {
+			r.appIndexErr = apps.Error
+			return
+		}
+		idx := make(map[string]*mqlDigitaloceanApp, len(apps.Data))
+		for _, a := range apps.Data {
+			if ma, ok := a.(*mqlDigitaloceanApp); ok {
+				idx[ma.Id.Data] = ma
+			}
+		}
+		r.appIndex = idx
+	})
+	if r.appIndexErr != nil {
+		return nil, r.appIndexErr
+	}
+	return r.appIndex[id], nil
+}
+
+// tagByName resolves a tag by name from the account's tag list.
+func (r *mqlDigitalocean) tagByName(name string) (*mqlDigitaloceanTag, error) {
+	r.tagIndexOnce.Do(func() {
+		tags := r.GetTags()
+		if tags.Error != nil {
+			r.tagIndexErr = tags.Error
+			return
+		}
+		idx := make(map[string]*mqlDigitaloceanTag, len(tags.Data))
+		for _, t := range tags.Data {
+			if mt, ok := t.(*mqlDigitaloceanTag); ok {
+				idx[mt.Name.Data] = mt
+			}
+		}
+		r.tagIndex = idx
+	})
+	if r.tagIndexErr != nil {
+		return nil, r.tagIndexErr
+	}
+	return r.tagIndex[name], nil
+}
+
+// sshKeysByRef resolves SSH keys named by id or fingerprint from the
+// account's key list, skipping any that are not found.
+func (r *mqlDigitalocean) sshKeysByRef(refs []string) ([]any, error) {
+	if len(refs) == 0 {
+		return []any{}, nil
+	}
+	r.sshKeyIndexOnce.Do(func() {
+		keys := r.GetSshKeys()
+		if keys.Error != nil {
+			r.sshKeyIndexErr = keys.Error
+			return
+		}
+		idx := make(map[string]*mqlDigitaloceanSshKey, len(keys.Data))
+		for _, k := range keys.Data {
+			mk, ok := k.(*mqlDigitaloceanSshKey)
+			if !ok {
+				continue
+			}
+			idx[strconv.FormatInt(mk.Id.Data, 10)] = mk
+			if mk.Fingerprint.Data != "" {
+				idx[mk.Fingerprint.Data] = mk
+			}
+		}
+		r.sshKeyIndex = idx
+	})
+	if r.sshKeyIndexErr != nil {
+		return nil, r.sshKeyIndexErr
+	}
+	out := make([]any, 0, len(refs))
+	seen := map[*mqlDigitaloceanSshKey]struct{}{}
+	for _, ref := range refs {
+		k, ok := r.sshKeyIndex[strings.TrimSpace(ref)]
+		if !ok {
+			continue
+		}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	return out, nil
 }
 
 // partnerAttachmentByID resolves a partner attachment by its ID from the

@@ -950,7 +950,7 @@ func newTomcatServer(runtime *plugin.Runtime, srv *tomcat.Server, f *mqlFile, id
 		service := srv.Services[i]
 		serviceID := id + "/service/" + strconv.Itoa(i) + "/" + service.Name
 
-		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID)
+		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID, paths)
 		if err != nil {
 			return nil, err
 		}
@@ -1002,7 +1002,7 @@ func newTomcatListeners(runtime *plugin.Runtime, listeners []tomcat.Listener, ow
 	return res, nil
 }
 
-func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string) ([]any, error) {
+func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string, paths tomcat.Paths) ([]any, error) {
 	res := make([]any, 0, len(connectors))
 	for i := range connectors {
 		c := connectors[i]
@@ -1035,6 +1035,7 @@ func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector,
 		if err != nil {
 			return nil, err
 		}
+		obj.(*mqlTomcatConnector).tlsFiles = tomcat.ConnectorTLSFiles(c, paths)
 		res = append(res, obj)
 	}
 	return res, nil
@@ -1361,4 +1362,41 @@ func (w *mqlTomcatWebapp) exists(filePath string) bool {
 		return false
 	}
 	return fileExistsOn(&afero.Afero{Fs: conn.FileSystem()}, filePath)
+}
+
+// --- connector key material --------------------------------------------------
+
+type mqlTomcatConnectorInternal struct {
+	tlsFiles tomcat.TLSFiles
+}
+
+func (c *mqlTomcatConnector) certificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.Certificates)
+}
+
+func (c *mqlTomcatConnector) caCertificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.CACertificates)
+}
+
+func (c *mqlTomcatConnector) keystores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Keystores)
+}
+
+func (c *mqlTomcatConnector) truststores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Truststores)
+}
+
+// javaKeystores returns a java.keystore for each path.
+func javaKeystores(runtime *plugin.Runtime, paths []string) ([]any, error) {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		ks, err := NewResource(runtime, "java.keystore", map[string]*llx.RawData{
+			"path": llx.StringData(p),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, ks)
+	}
+	return res, nil
 }

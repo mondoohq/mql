@@ -15,8 +15,9 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.6.2",
+	Version: "14.28.0",
 	Requires: []plugin.ProviderDep{
+		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType, string(awsec2ebsconn.EBSConnectionType)},
@@ -53,7 +54,8 @@ Examples:
 	cnspec shell aws --role <role-arn>
 	cnspec scan aws ec2 instance-connect <user@host>
 	cnspec scan aws ec2 instance-connect <user@host> --identity-file <path>
-	cnspec scan aws ec2 ebs <snapshot-id>
+	cnspec scan aws ec2 ebs <instance-id>
+	cnspec scan aws ec2 ebs snapshot <snapshot-id>
 	cnspec scan aws --filters regions=ap-south-1,us-east-1
 
 Notes:
@@ -80,6 +82,7 @@ Notes:
 				resources.DiscoveryEcrRepositories,
 				resources.DiscoveryECS,
 				resources.DiscoveryECSContainersAPI,
+				resources.DiscoveryEcsClusters,
 				resources.DiscoveryEcsTaskDefinitions,
 				resources.DiscoveryEFSFilesystems,
 				resources.DiscoveryEKSClusters,
@@ -123,6 +126,14 @@ Notes:
 				resources.DiscoveryDocumentDBInstances,
 				resources.DiscoverySnsTopics,
 				resources.DiscoverySqsQueues,
+				resources.DiscoveryBedrockAgents,
+				resources.DiscoveryBedrockAgentCoreGateways,
+				resources.DiscoveryBedrockAgentCoreRuntimes,
+				resources.DiscoveryBedrockGuardrails,
+				resources.DiscoveryBedrockKnowledgeBases,
+				resources.DiscoveryBedrockCustomModels,
+				resources.DiscoveryBedrockImportedModels,
+				resources.DiscoverySagemakerEndpoints,
 				resources.DiscoveryVPCs,
 			},
 			Flags: []plugin.Flag{
@@ -161,6 +172,12 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Set the scope for the AWS WAFV2 to either CLOUDFRONT or REGIONAL",
+				},
+				{
+					Long:    "ssh-agent",
+					Type:    plugin.FlagType_Bool,
+					Default: "false",
+					Desc:    "For discovered EC2 instances, also try the keys in the local ssh agent after EC2 Instance Connect. Use it for instances without the Instance Connect agent, such as SUSE. Host keys of discovered instances are not verified.",
 				},
 				{
 					Long:    "filters",

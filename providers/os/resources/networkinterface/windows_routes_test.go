@@ -554,3 +554,76 @@ func Test_parsePowerShellGetNetRouteOutput(t *testing.T) {
 		}
 	}
 }
+
+// Windows chooses between routes by the route metric plus the interface
+// metric, and route print and netstat -rn show that sum, so both command
+// paths must report it.
+func TestWindowsRouteMetric(t *testing.T) {
+	// Measured: Windows Server 2016 (14393), en-US, EC2, 2026-12-05, with the
+	// host's addresses replaced by example ones. Rows of
+	// getNetRouteScript; the metrics agree with netstat -rn on the same host.
+	getNetRoute := `[
+		{"DestinationPrefix": "0.0.0.0/0", "NextHop": "192.168.0.1", "InterfaceIndex": 4, "InterfaceAlias": "Ethernet 3", "RouteMetric": 0, "AddressFamily": 2, "InterfaceIP": "192.168.0.10", "InterfaceMetric": 20},
+		{"DestinationPrefix": "169.254.169.254/32", "NextHop": "192.168.0.1", "InterfaceIndex": 4, "InterfaceAlias": "Ethernet 3", "RouteMetric": 20, "AddressFamily": 2, "InterfaceIP": "192.168.0.10", "InterfaceMetric": 20},
+		{"DestinationPrefix": "192.168.0.0/24", "NextHop": "0.0.0.0", "InterfaceIndex": 4, "InterfaceAlias": "Ethernet 3", "RouteMetric": 256, "AddressFamily": 2, "InterfaceIP": "192.168.0.10", "InterfaceMetric": 20},
+		{"DestinationPrefix": "127.0.0.0/8", "NextHop": "0.0.0.0", "InterfaceIndex": 1, "InterfaceAlias": "Loopback Pseudo-Interface 1", "RouteMetric": 256, "AddressFamily": 2, "InterfaceIP": "127.0.0.1", "InterfaceMetric": 75},
+		{"DestinationPrefix": "fe80::/64", "NextHop": "::", "InterfaceIndex": 4, "InterfaceAlias": "Ethernet 3", "RouteMetric": 256, "AddressFamily": 23, "InterfaceIP": "fe80::a:b:c:d%4", "InterfaceMetric": 20},
+		{"DestinationPrefix": "::1/128", "NextHop": "::", "InterfaceIndex": 1, "InterfaceAlias": "Loopback Pseudo-Interface 1", "RouteMetric": 256, "AddressFamily": 23, "InterfaceIP": "::1", "InterfaceMetric": 75}
+	]`
+	// Measured: netstat -rn through ConvertFrom-String, same host and date.
+	netstat := `[
+		{"P1": "Active", "P2": "Routes:", "p3": null, "p4": null, "p5": null, "p6": null},
+		{"P1": "Network", "P2": "Destination", "P3": "Netmask", "P4": "Gateway", "P5": "Interface", "P6": "Metric"},
+		{"P1": "", "P2": "0.0.0.0", "P3": "0.0.0.0", "P4": "192.168.0.1", "P5": "192.168.0.10", "P6": 20},
+		{"P1": "", "P2": "127.0.0.0", "P3": "255.0.0.0", "P4": "On-link", "P5": "127.0.0.1", "P6": 331},
+		{"P1": "", "P2": "169.254.169.254", "P3": "255.255.255.255", "P4": "192.168.0.1", "P5": "192.168.0.10", "P6": 40},
+		{"P1": "", "P2": "192.168.0.0", "P3": "255.255.255.0", "P4": "On-link", "P5": "192.168.0.10", "P6": 276},
+		{"P1": "IPv6", "P2": "Route", "P3": "Table", "P4": null, "P5": null, "P6": null},
+		{"P1": "", "P2": "If", "P3": "Metric", "P4": "Network", "P5": "Destination", "P6": "Gateway"},
+		{"P1": "", "P2": 1, "P3": 331, "P4": "::1/128", "P5": "On-link", "P6": null},
+		{"P1": "", "P2": 4, "P3": 276, "P4": "fe80::/64", "P5": "On-link", "P6": null}
+	]`
+
+	want := map[string]int64{
+		"0.0.0.0/0":          20,
+		"169.254.169.254/32": 40,
+		"192.168.0.0/24":     276,
+		"127.0.0.0/8":        331,
+		"fe80::/64":          276,
+		"::1/128":            331,
+	}
+	metrics := func(routes []Route) map[string]int64 {
+		out := map[string]int64{}
+		for _, r := range routes {
+			dest := r.Destination
+			if dest == "0.0.0.0" { // netstat's default route
+				dest = "0.0.0.0/0"
+			}
+			out[dest] = r.Metric
+		}
+		return out
+	}
+
+	w := &windowsRouteDetector{}
+	routes, err := w.parsePowerShellGetNetRouteOutput(getNetRoute)
+	require.NoError(t, err)
+	assert.Equal(t, want, metrics(routes), "Get-NetRoute")
+
+	routes, err = w.parseNetstatPowerShellOutput(netstat, map[string]string{})
+	require.NoError(t, err)
+	assert.Equal(t, want, metrics(routes), "netstat")
+}
+
+func TestEffectiveRouteMetric(t *testing.T) {
+	twenty := 20
+	// Synthetic: Get-NetIPInterface did not report the interface; no target showed this.
+	assert.Equal(t, int64(256), effectiveRouteMetric(256, nil))
+	assert.Equal(t, int64(276), effectiveRouteMetric(256, &twenty))
+}
+
+func TestParseNetstatMetric(t *testing.T) {
+	assert.Equal(t, int64(331), parseNetstatMetric(" 331 "))
+	// Synthetic: the Metric column of netstat's persistent routes can read "Default"; no target here showed this.
+	assert.Equal(t, int64(0), parseNetstatMetric("Default"))
+	assert.Equal(t, int64(0), parseNetstatMetric(""))
+}

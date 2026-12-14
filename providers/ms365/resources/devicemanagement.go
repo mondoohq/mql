@@ -20,6 +20,9 @@ type mqlMicrosoftDevicemanagementInternal struct {
 	// per-device properties the managedDevices list never returns, fetched
 	// for every listed device in one batched call on first access
 	managedDeviceDetails batchFieldCache
+	// configuration policy template publishers, keyed by template id, for
+	// every template the configuration policy list references
+	configTemplatePublishers batchFieldCache
 }
 
 // managedDeviceDetailFields are the managedDevice properties Graph only

@@ -55,7 +55,7 @@ jobs:
         run: cat ".github/env" >> $GITHUB_ENV
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
           check-latest: true
@@ -102,7 +102,9 @@ jobs:
           # .lr.json, .resources.json to validate against the committed copies.
           if [ "$ALL_PROVIDERS" = "true" ] || [ -z "$CHANGED_PROVIDERS" ]; then
             echo "--> regenerating all providers"
-            SKIP_COMPILE=yes make providers/build
+            # -k: regenerate every provider before failing, so one run names
+            # every provider whose generation breaks.
+            SKIP_COMPILE=yes make -k providers/build
           else
             echo "--> regenerating changed providers: $CHANGED_PROVIDERS"
             targets="providers/build/mock providers/build/core"

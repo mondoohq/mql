@@ -100,15 +100,18 @@ func rbacHasWildcardRule(rules []rbacv1.PolicyRule) bool {
 }
 
 // rbacGrantsClusterAdmin reports whether any rule grants unrestricted access:
-// the verb, API group, and resource dimensions all include the wildcard "*".
-// This is the rule shape of the built-in cluster-admin ClusterRole and of any
-// equivalent custom role.
+// the verb, API group, and resource dimensions all include the wildcard "*",
+// and the rule is not limited to named objects. This is the rule shape of the
+// built-in cluster-admin ClusterRole and of any equivalent custom role. A rule
+// with resourceNames applies only to requests for objects with those names, so
+// it is not cluster-admin.
 func rbacGrantsClusterAdmin(rules []rbacv1.PolicyRule) bool {
 	for i := range rules {
 		rule := rules[i]
 		if stringx.Contains(rule.Verbs, "*") &&
 			stringx.Contains(rule.APIGroups, "*") &&
-			stringx.Contains(rule.Resources, "*") {
+			stringx.Contains(rule.Resources, "*") &&
+			len(rule.ResourceNames) == 0 {
 			return true
 		}
 	}

@@ -1,0 +1,646 @@
+{
+ "format_version": "1.2",
+ "terraform_version": "1.13.11",
+ "variables": {
+  "env": {
+   "value": "prod"
+  },
+  "secret": {
+   "value": "do-not-show-me"
+  }
+ },
+ "planned_values": {
+  "outputs": {
+   "checked": {
+    "sensitive": false,
+    "type": "string",
+    "value": "prod"
+   },
+   "hidden": {
+    "sensitive": true,
+    "type": "string",
+    "value": "do-not-show-me"
+   },
+   "new_out": {
+    "sensitive": false,
+    "type": "string",
+    "value": "hello"
+   },
+   "plain": {
+    "sensitive": false
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "terraform_data.a",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "a",
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "id": "735f07a4-8537-cbec-a385-23798831ca02",
+      "input": "v2",
+      "triggers_replace": null
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "terraform_data.b",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "b",
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "id": "7950d65e-1c2a-f961-9907-743ac5a9c338",
+      "input": "do-not-show-me",
+      "output": "do-not-show-me",
+      "triggers_replace": null
+     },
+     "sensitive_values": {
+      "input": true
+     }
+    },
+    {
+     "address": "terraform_data.c[0]",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "c",
+     "index": 0,
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "input": "c0",
+      "triggers_replace": null
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "terraform_data.c[1]",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "c",
+     "index": 1,
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "input": "c1",
+      "triggers_replace": null
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "terraform_data.generated",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "generated",
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "id": "gen-id-456",
+      "input": null,
+      "output": null,
+      "triggers_replace": null
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "terraform_data.imported",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "imported",
+     "provider_name": "terraform.io/builtin/terraform",
+     "schema_version": 0,
+     "values": {
+      "id": "import-id-123",
+      "input": null,
+      "output": null,
+      "triggers_replace": null
+     },
+     "sensitive_values": {}
+    }
+   ]
+  }
+ },
+ "resource_changes": [
+  {
+   "address": "terraform_data.a",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "a",
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "update"
+    ],
+    "before": {
+     "id": "735f07a4-8537-cbec-a385-23798831ca02",
+     "input": "v1",
+     "output": "v1",
+     "triggers_replace": null
+    },
+    "after": {
+     "id": "735f07a4-8537-cbec-a385-23798831ca02",
+     "input": "v2",
+     "triggers_replace": null
+    },
+    "after_unknown": {
+     "output": true
+    },
+    "before_sensitive": {},
+    "after_sensitive": {}
+   }
+  },
+  {
+   "address": "terraform_data.b",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "b",
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "no-op"
+    ],
+    "before": {
+     "id": "7950d65e-1c2a-f961-9907-743ac5a9c338",
+     "input": "do-not-show-me",
+     "output": "do-not-show-me",
+     "triggers_replace": null
+    },
+    "after": {
+     "id": "7950d65e-1c2a-f961-9907-743ac5a9c338",
+     "input": "do-not-show-me",
+     "output": "do-not-show-me",
+     "triggers_replace": null
+    },
+    "after_unknown": {},
+    "before_sensitive": {
+     "input": true
+    },
+    "after_sensitive": {
+     "input": true
+    }
+   }
+  },
+  {
+   "address": "terraform_data.c[0]",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "c",
+   "index": 0,
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "input": "c0",
+     "triggers_replace": null
+    },
+    "after_unknown": {
+     "id": true,
+     "output": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {}
+   }
+  },
+  {
+   "address": "terraform_data.c[1]",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "c",
+   "index": 1,
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "input": "c1",
+     "triggers_replace": null
+    },
+    "after_unknown": {
+     "id": true,
+     "output": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {}
+   }
+  },
+  {
+   "address": "terraform_data.generated",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "generated",
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "no-op"
+    ],
+    "before": {
+     "id": "gen-id-456",
+     "input": null,
+     "output": null,
+     "triggers_replace": null
+    },
+    "after": {
+     "id": "gen-id-456",
+     "input": null,
+     "output": null,
+     "triggers_replace": null
+    },
+    "after_unknown": {},
+    "before_sensitive": {},
+    "after_sensitive": {},
+    "importing": {
+     "id": "gen-id-456"
+    },
+    "generated_config": "resource \"terraform_data\" \"generated\" {\n  input            = null\n  triggers_replace = null\n}"
+   }
+  },
+  {
+   "address": "terraform_data.imported",
+   "mode": "managed",
+   "type": "terraform_data",
+   "name": "imported",
+   "provider_name": "terraform.io/builtin/terraform",
+   "change": {
+    "actions": [
+     "no-op"
+    ],
+    "before": {
+     "id": "import-id-123",
+     "input": null,
+     "output": null,
+     "triggers_replace": null
+    },
+    "after": {
+     "id": "import-id-123",
+     "input": null,
+     "output": null,
+     "triggers_replace": null
+    },
+    "after_unknown": {},
+    "before_sensitive": {},
+    "after_sensitive": {},
+    "importing": {
+     "id": "import-id-123"
+    }
+   }
+  }
+ ],
+ "output_changes": {
+  "checked": {
+   "actions": [
+    "create"
+   ],
+   "before": null,
+   "after": "prod",
+   "after_unknown": false,
+   "before_sensitive": false,
+   "after_sensitive": false
+  },
+  "hidden": {
+   "actions": [
+    "no-op"
+   ],
+   "before": "do-not-show-me",
+   "after": "do-not-show-me",
+   "after_unknown": false,
+   "before_sensitive": true,
+   "after_sensitive": true
+  },
+  "new_out": {
+   "actions": [
+    "create"
+   ],
+   "before": null,
+   "after": "hello",
+   "after_unknown": false,
+   "before_sensitive": false,
+   "after_sensitive": false
+  },
+  "plain": {
+   "actions": [
+    "update"
+   ],
+   "before": "v1",
+   "after_unknown": true,
+   "before_sensitive": false,
+   "after_sensitive": false
+  }
+ },
+ "prior_state": {
+  "format_version": "1.0",
+  "terraform_version": "1.13.11",
+  "values": {
+   "outputs": {
+    "checked": {
+     "sensitive": false,
+     "value": "prod",
+     "type": "string"
+    },
+    "hidden": {
+     "sensitive": true,
+     "value": "do-not-show-me",
+     "type": "string"
+    },
+    "new_out": {
+     "sensitive": false,
+     "value": "hello",
+     "type": "string"
+    },
+    "plain": {
+     "sensitive": false,
+     "value": "v1",
+     "type": "string"
+    }
+   },
+   "root_module": {
+    "resources": [
+     {
+      "address": "terraform_data.a",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "a",
+      "provider_name": "terraform.io/builtin/terraform",
+      "schema_version": 0,
+      "values": {
+       "id": "735f07a4-8537-cbec-a385-23798831ca02",
+       "input": "v1",
+       "output": "v1",
+       "triggers_replace": null
+      },
+      "sensitive_values": {}
+     },
+     {
+      "address": "terraform_data.b",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "b",
+      "provider_name": "terraform.io/builtin/terraform",
+      "schema_version": 0,
+      "values": {
+       "id": "7950d65e-1c2a-f961-9907-743ac5a9c338",
+       "input": "do-not-show-me",
+       "output": "do-not-show-me",
+       "triggers_replace": null
+      },
+      "sensitive_values": {
+       "input": true
+      }
+     },
+     {
+      "address": "terraform_data.generated",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "generated",
+      "provider_name": "terraform.io/builtin/terraform",
+      "schema_version": 0,
+      "values": {
+       "id": "gen-id-456",
+       "input": null,
+       "output": null,
+       "triggers_replace": null
+      },
+      "sensitive_values": {}
+     },
+     {
+      "address": "terraform_data.imported",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "imported",
+      "provider_name": "terraform.io/builtin/terraform",
+      "schema_version": 0,
+      "values": {
+       "id": "import-id-123",
+       "input": null,
+       "output": null,
+       "triggers_replace": null
+      },
+      "sensitive_values": {}
+     }
+    ]
+   }
+  }
+ },
+ "configuration": {
+  "provider_config": {
+   "terraform": {
+    "name": "terraform",
+    "full_name": "terraform.io/builtin/terraform"
+   }
+  },
+  "root_module": {
+   "outputs": {
+    "checked": {
+     "expression": {
+      "references": [
+       "var.env"
+      ]
+     }
+    },
+    "hidden": {
+     "sensitive": true,
+     "expression": {
+      "references": [
+       "var.secret"
+      ]
+     }
+    },
+    "new_out": {
+     "expression": {
+      "constant_value": "hello"
+     }
+    },
+    "plain": {
+     "expression": {
+      "references": [
+       "terraform_data.a.output",
+       "terraform_data.a"
+      ]
+     }
+    }
+   },
+   "resources": [
+    {
+     "address": "terraform_data.a",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "a",
+     "provider_config_key": "terraform",
+     "expressions": {
+      "input": {
+       "constant_value": "v2"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "terraform_data.b",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "b",
+     "provider_config_key": "terraform",
+     "expressions": {
+      "input": {
+       "references": [
+        "var.secret"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "terraform_data.c",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "c",
+     "provider_config_key": "terraform",
+     "expressions": {
+      "input": {
+       "references": [
+        "count.index"
+       ]
+      }
+     },
+     "schema_version": 0,
+     "count_expression": {
+      "constant_value": 2
+     }
+    },
+    {
+     "address": "terraform_data.imported",
+     "mode": "managed",
+     "type": "terraform_data",
+     "name": "imported",
+     "provider_config_key": "terraform",
+     "schema_version": 0
+    }
+   ],
+   "variables": {
+    "env": {
+     "type": "string",
+     "default": "prod"
+    },
+    "secret": {
+     "type": "string",
+     "default": "do-not-show-me",
+     "sensitive": true
+    }
+   }
+  }
+ },
+ "relevant_attributes": [
+  {
+   "resource": "terraform_data.a",
+   "attribute": [
+    "output"
+   ]
+  }
+ ],
+ "checks": [
+  {
+   "address": {
+    "kind": "check",
+    "name": "a_is_v2",
+    "to_display": "check.a_is_v2"
+   },
+   "status": "unknown",
+   "instances": [
+    {
+     "address": {
+      "to_display": "check.a_is_v2"
+     },
+     "status": "unknown"
+    }
+   ]
+  },
+  {
+   "address": {
+    "kind": "check",
+    "name": "always_fails",
+    "to_display": "check.always_fails"
+   },
+   "status": "fail",
+   "instances": [
+    {
+     "address": {
+      "to_display": "check.always_fails"
+     },
+     "status": "fail",
+     "problems": [
+      {
+       "message": "expected three c resources"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "address": {
+    "kind": "output_value",
+    "name": "checked",
+    "to_display": "output.checked"
+   },
+   "status": "pass",
+   "instances": [
+    {
+     "address": {
+      "to_display": "output.checked"
+     },
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "address": {
+    "kind": "resource",
+    "mode": "managed",
+    "name": "c",
+    "to_display": "terraform_data.c",
+    "type": "terraform_data"
+   },
+   "status": "unknown",
+   "instances": [
+    {
+     "address": {
+      "instance_key": 0,
+      "to_display": "terraform_data.c[0]"
+     },
+     "status": "unknown"
+    },
+    {
+     "address": {
+      "instance_key": 1,
+      "to_display": "terraform_data.c[1]"
+     },
+     "status": "unknown"
+    }
+   ]
+  },
+  {
+   "address": {
+    "kind": "var",
+    "name": "env",
+    "to_display": "var.env"
+   },
+   "status": "pass",
+   "instances": [
+    {
+     "address": {
+      "to_display": "var.env"
+     },
+     "status": "pass"
+    }
+   ]
+  }
+ ],
+ "timestamp": "2026-12-11T05:34:06Z",
+ "errored": false
+}

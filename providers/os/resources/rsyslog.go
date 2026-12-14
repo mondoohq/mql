@@ -712,8 +712,13 @@ func (s *mqlRsyslogConf) modules(files []any) ([]any, error) {
 	return out, nil
 }
 
-// collectRsyslog builds a resource for every entry that matches.
+// collectRsyslog builds a resource for every entry that matches. A resource
+// queried on its own (`rsyslog.ruleset.inputs`) has no parsed configuration
+// behind it; its lists are null.
 func collectRsyslog[T any](parsed *rsyslogParsed, match func(int, rsyslogEntry) bool, build func(int) (T, error)) ([]any, error) {
+	if parsed == nil {
+		return nil, nil
+	}
 	out := []any{}
 	for i, e := range parsed.entries {
 		if !match(i, e) {
@@ -865,6 +870,10 @@ func newRsyslogRule(runtime *plugin.Runtime, parsed *rsyslogParsed, idx int) (*m
 // legacy target or the `action(...)` statement that follows the selector.
 // A target that could not be parsed into an action yields null.
 func (r *mqlRsyslogRule) action() (*mqlRsyslogAction, error) {
+	if r.parsed == nil {
+		r.Action.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	j := r.parsed.ruleAction(r.idx)
 	if j < 0 {
 		r.Action.State = plugin.StateIsSet | plugin.StateIsNull
@@ -897,6 +906,10 @@ func newRsyslogInput(runtime *plugin.Runtime, parsed *rsyslogParsed, idx int) (*
 
 // boundRuleset returns the ruleset that processes this input's messages.
 func (i *mqlRsyslogInput) boundRuleset() (*mqlRsyslogRuleset, error) {
+	if i.parsed == nil {
+		i.BoundRuleset.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	name := i.parsed.inputRuleset(i.parsed.entries[i.idx])
 	for _, decl := range i.parsed.rulesets {
 		if decl.ruleset == name {

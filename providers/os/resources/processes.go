@@ -16,11 +16,17 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/processes"
 )
 
+// resolveProcessManager is processes.ResolveManager, a variable so that tests
+// can count the lookups a query makes.
+var resolveProcessManager = processes.ResolveManager
+
 type mqlProcessInternal struct {
-	SocketInodesError error
-	SocketInodes      plugin.TValue[[]int64]
-	processInfoError  error
-	lock              sync.Mutex
+	processInfoError error
+	lock             sync.Mutex
+	// fromListing marks a process created from its pid alone as part of a
+	// list (runningBinaries). Its details come from the processes listing,
+	// one read for all of them, instead of one lookup per process.
+	fromListing bool
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -39,7 +45,7 @@ func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 
 		// lets do minimal IO in initialize
 		conn := runtime.Connection.(shared.Connection)
-		opm, err := processes.ResolveManager(conn)
+		opm, err := resolveProcessManager(conn)
 		if err != nil {
 			return nil, nil, errors.New("cannot find process manager")
 		}
@@ -109,14 +115,25 @@ type ProcessCallbackTrigger func()
 
 func (p *mqlProcess) gatherProcessInfo() error {
 	p.lock.Lock()
+	fromListing := p.fromListing
+	p.lock.Unlock()
+	if fromListing {
+		// processes.list fills in this process if the pid is still running
+		p.readListing()
+	}
+
+	p.lock.Lock()
 	defer p.lock.Unlock()
 
 	if p.processInfoError != nil {
 		return p.processInfoError
 	}
+	if p.State.IsSet() && p.Executable.IsSet() && p.Command.IsSet() {
+		return nil
+	}
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if err != nil {
 		p.processInfoError = fmt.Errorf("cannot find process manager: %w", err)
 		return p.processInfoError
@@ -138,19 +155,55 @@ func (p *mqlProcess) gatherProcessInfo() error {
 	p.State = plugin.TValue[string]{Data: process.State, State: plugin.StateIsSet}
 	p.Executable = plugin.TValue[string]{Data: process.Executable, State: plugin.StateIsSet}
 	p.Command = plugin.TValue[string]{Data: process.Command, State: plugin.StateIsSet}
-	p.SocketInodes = plugin.TValue[[]int64]{Data: process.SocketInodes, State: plugin.StateIsSet}
 
 	return nil
 }
 
+// readListing reads the processes listing, which fills in every process
+// created before it. A listing that fails leaves the process to be looked up
+// on its own.
+func (p *mqlProcess) readListing() {
+	raw, err := CreateResource(p.MqlRuntime, "processes", map[string]*llx.RawData{})
+	if err != nil {
+		log.Debug().Err(err).Msg("mql[processes]> could not create processes")
+		return
+	}
+	if list := raw.(*mqlProcesses).GetList(); list.Error != nil {
+		log.Debug().Err(list.Error).Msg("mql[processes]> could not list processes, looking up the process on its own")
+	}
+}
+
+// setListed sets the fields the listing read, unless they are already set.
+// A process created from its pid before the listing ran is the cached
+// resource the listing gets back from CreateResource.
+func (p *mqlProcess) setListed(proc *processes.OSProcess) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if !p.State.IsSet() {
+		p.State = plugin.TValue[string]{Data: proc.State, State: plugin.StateIsSet}
+	}
+	if !p.Executable.IsSet() {
+		p.Executable = plugin.TValue[string]{Data: proc.Executable, State: plugin.StateIsSet}
+	}
+	if !p.Command.IsSet() {
+		p.Command = plugin.TValue[string]{Data: proc.Command, State: plugin.StateIsSet}
+	}
+}
+
 type mqlProcessesInternal struct {
-	ByPID      map[int64]*mqlProcess
-	BySocketID map[int64]*mqlProcess
+	ByPID map[int64]*mqlProcess
+
+	// bySocketID maps a socket inode to the process holding it, see bySocket.
+	socketsLock sync.Mutex
+	bySocketID  plugin.TValue[map[int64]*mqlProcess]
 }
 
 func (p *mqlProcesses) list() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	if hasNoRunningSystem(conn) {
+		return nil, llx.NotApplicable(errors.New("processes need a running system, and this asset is a filesystem without one"))
+	}
+	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
 		return nil, errors.New("cannot find process manager")
@@ -163,12 +216,6 @@ func (p *mqlProcesses) list() ([]any, error) {
 		return nil, fmt.Errorf("could not retrieve process list")
 	}
 	log.Debug().Int("processes", len(procs)).Msg("mql[processes]> running processes")
-
-	processesInodesByPid, err := opm.ListSocketInodesByProcess()
-	if err != nil {
-		log.Warn().Err(err).Msg("mql[processes]> could not retrieve processes socket inodes")
-		return nil, fmt.Errorf("could not retrieve processes socket inodes")
-	}
 
 	result := make([]any, len(procs))
 
@@ -184,24 +231,7 @@ func (p *mqlProcesses) list() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-
-		socketInodes := []int64{}
-		var socketInodesErr error
-		if _, ok := processesInodesByPid[proc.Pid]; ok {
-			socketInodes = processesInodesByPid[proc.Pid].Data
-			socketInodesErr = processesInodesByPid[proc.Pid].Error
-		} else {
-			if len(proc.SocketInodes) > 0 {
-				socketInodes = proc.SocketInodes
-				socketInodesErr = proc.SocketInodesError
-			}
-		}
-		process := o.(*mqlProcess)
-		process.SocketInodes = plugin.TValue[[]int64]{
-			Data:  socketInodes,
-			Error: socketInodesErr,
-			State: plugin.StateIsSet,
-		}
+		o.(*mqlProcess).setListed(proc)
 
 		result[i] = o
 	}
@@ -219,17 +249,64 @@ func (p *mqlProcesses) refreshCache(all []any) error {
 	}
 
 	processesMap := make(map[int64]*mqlProcess, len(all))
-	socketsMap := map[int64]*mqlProcess{}
-
 	for i := range all {
 		process := all[i].(*mqlProcess)
 		processesMap[process.Pid.Data] = process
-		for i := range process.SocketInodes.Data {
-			socketsMap[process.SocketInodes.Data[i]] = process
-		}
 	}
 
 	p.ByPID = processesMap
-	p.BySocketID = socketsMap
 	return nil
+}
+
+// bySocket maps every socket inode to the process that holds it open.
+//
+// Finding the sockets means resolving every open file descriptor of every
+// process, more work than the listing itself and over docker exec a command
+// per descriptor. Only ports needs them, so they are read here, the first
+// time ports asks, and not by list(): policies list processes by executable
+// on every Linux asset (the Kubernetes filters do) and never use them.
+func (p *mqlProcesses) bySocket() (map[int64]*mqlProcess, error) {
+	p.socketsLock.Lock()
+	defer p.socketsLock.Unlock()
+
+	if p.bySocketID.State&plugin.StateIsSet != 0 {
+		return p.bySocketID.Data, p.bySocketID.Error
+	}
+	res, err := p.readSockets()
+	p.bySocketID = plugin.TValue[map[int64]*mqlProcess]{Data: res, Error: err, State: plugin.StateIsSet}
+	return res, err
+}
+
+func (p *mqlProcesses) readSockets() (map[int64]*mqlProcess, error) {
+	list := p.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	opm, err := resolveProcessManager(conn)
+	if opm == nil || err != nil {
+		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
+		return nil, errors.New("cannot find process manager")
+	}
+	inodesByPid, err := opm.ListSocketInodesByProcess()
+	if err != nil {
+		log.Warn().Err(err).Msg("mql[processes]> could not retrieve processes socket inodes")
+		return nil, fmt.Errorf("could not retrieve processes socket inodes")
+	}
+	return indexSockets(list.Data, inodesByPid), nil
+}
+
+// indexSockets maps each socket inode in inodesByPid to the listed process
+// with that pid. Inodes of a pid that is not in the list (a process started
+// after the listing) have no process to point at and are left out.
+func indexSockets(list []any, inodesByPid map[int64]plugin.TValue[[]int64]) map[int64]*mqlProcess {
+	res := map[int64]*mqlProcess{}
+	for i := range list {
+		process := list[i].(*mqlProcess)
+		for _, inode := range inodesByPid[process.Pid.Data].Data {
+			res[inode] = process
+		}
+	}
+	return res
 }

@@ -4,7 +4,16 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"math/big"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,7 +42,7 @@ spec:
   replicas: 3`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/deployment.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/deployment.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -42,7 +51,7 @@ spec:
 		assert.Equal(t, "Deployment", res.Kind.Data)
 		assert.Equal(t, "my-app", res.Name.Data)
 		assert.Equal(t, "production", res.Namespace.Data)
-		assert.Equal(t, "mychart:templates/deployment.yaml", res.cacheTemplateKey)
+		assert.Equal(t, "mychart/templates/deployment.yaml", res.cacheTemplateKey)
 	})
 
 	t.Run("multi-document YAML", func(t *testing.T) {
@@ -62,7 +71,7 @@ metadata:
   name: config-a`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/all.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/all.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 3)
 
@@ -86,7 +95,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/sparse.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/sparse.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 	})
@@ -97,7 +106,7 @@ key: value
 another: thing`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/notes.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/notes.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Empty(t, resources)
 	})
@@ -116,7 +125,7 @@ metadata:
   name: valid-cm`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/mixed.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/mixed.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Len(t, resources, 2, "should skip invalid YAML but parse valid docs")
 	})
@@ -126,7 +135,7 @@ metadata:
 kind: Namespace`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ns.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ns.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -136,25 +145,24 @@ kind: Namespace`
 		assert.Equal(t, "", res.Namespace.Data)
 	})
 
-	t.Run("template key separator conversion", func(t *testing.T) {
+	t.Run("template key is the render key", func(t *testing.T) {
 		yaml := `apiVersion: v1
 kind: ConfigMap
 metadata:
   name: test`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "my-chart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "my-chart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
 		res := resources[0].(*mqlHelmResource)
-		// The "/" between chart name and template path should be converted to ":"
-		assert.Equal(t, "my-chart:templates/cm.yaml", res.cacheTemplateKey)
+		assert.Equal(t, "my-chart/templates/cm.yaml", res.cacheTemplateKey)
 	})
 
 	t.Run("empty content", func(t *testing.T) {
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/empty.yaml", "", false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/empty.yaml", "", false)
 		require.NoError(t, err)
 		assert.Empty(t, resources)
 	})
@@ -169,7 +177,7 @@ metadata:
   namespace: default`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/svc.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/svc.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -190,7 +198,7 @@ kind: Namespace
 metadata: {}`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ns.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ns.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -213,7 +221,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/comments.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/comments.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -235,7 +243,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ws.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ws.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -276,7 +284,7 @@ metadata:
     commit: abc123`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/large.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/large.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Len(t, resources, 4, "should parse 4 valid K8s resources, skipping invalid YAML and non-K8s docs")
 
@@ -308,7 +316,7 @@ metadata:
     bool_val: true`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/labels.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/labels.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -323,7 +331,7 @@ metadata:
   name: no-kind`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/nokind.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/nokind.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Empty(t, resources, "should skip docs without a kind field")
 	})
@@ -335,9 +343,9 @@ metadata:
   name: shared-name`
 
 		runtime := newTestRuntime()
-		res1, err := parseK8sResources(runtime, "chartA/templates/cm.yaml", yaml, false)
+		res1, err := parseK8sResources(runtime, "", "chartA/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
-		res2, err := parseK8sResources(runtime, "chartB/templates/cm.yaml", yaml, false)
+		res2, err := parseK8sResources(runtime, "", "chartB/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 
 		id1 := res1[0].(*mqlHelmResource).__id
@@ -361,7 +369,7 @@ metadata:
   namespace: production`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 
@@ -382,7 +390,7 @@ metadata:
   name: duplicate`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/dup.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/dup.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 
@@ -400,7 +408,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 		yaml := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: inline-sep\ndata:\n  note: \"a --- b\"\n"
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1, "a `---` inside a quoted value must not split (or drop) the document")
 		assert.Equal(t, "inline-sep", resources[0].(*mqlHelmResource).Name.Data)
@@ -412,7 +420,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 		yaml := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: block-sep\ndata:\n  readme: |\n    intro\n    ---\n    outro\n"
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 		assert.Equal(t, "block-sep", resources[0].(*mqlHelmResource).Name.Data)
@@ -421,7 +429,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 	t.Run("genuine separators still split", func(t *testing.T) {
 		yaml := "kind: ConfigMap\nmetadata:\n  name: a\n---\nkind: ConfigMap\nmetadata:\n  name: b\n"
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 	})
@@ -443,7 +451,7 @@ kind: Service
 metadata:
   name: also-good`
 
-	resources, err := parseK8sResources(newTestRuntime(), "mychart/templates/mixed.yaml", yaml, false)
+	resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/mixed.yaml", yaml, false)
 	require.NoError(t, err)
 	require.Len(t, resources, 2, "the malformed document is skipped; the two valid resources remain")
 
@@ -452,4 +460,191 @@ metadata:
 		names[r.(*mqlHelmResource).Name.Data] = true
 	}
 	assert.True(t, names["good"] && names["also-good"])
+}
+
+// testCertificate builds a self-signed certificate for the certificate
+// extraction tests.
+func testCertificate(t *testing.T, cn string) *x509.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Now(),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return cert
+}
+
+func testPEM(certs ...*x509.Certificate) string {
+	var out []byte
+	for _, c := range certs {
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
+	}
+	return string(out)
+}
+
+func commonNames(certs []*x509.Certificate) []string {
+	out := []string{}
+	for _, c := range certs {
+		out = append(out, c.Subject.CommonName)
+	}
+	return out
+}
+
+func TestManifestCertificates(t *testing.T) {
+	ca := testCertificate(t, "ca")
+	leaf := testCertificate(t, "leaf")
+	other := testCertificate(t, "other")
+	b64 := base64.StdEncoding.EncodeToString
+
+	t.Run("TLS secret data, base64 PEM", func(t *testing.T) {
+		// Synthetic: the shape genCA/genSignedCert output takes once piped through b64enc.
+		manifest := map[string]any{
+			"kind": "Secret",
+			"type": "kubernetes.io/tls",
+			"data": map[string]any{
+				"tls.crt": b64([]byte(testPEM(leaf))),
+				"tls.key": b64([]byte("-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----\n")),
+				"ca.crt":  b64([]byte(testPEM(ca))),
+			},
+		}
+		// Keys are walked in order: ca.crt before tls.crt.
+		assert.Equal(t, []string{"ca", "leaf"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("webhook caBundle in a list", func(t *testing.T) {
+		// Synthetic: two webhooks share one CA bundle, listed once.
+		bundle := b64([]byte(testPEM(ca)))
+		manifest := map[string]any{
+			"kind": "ValidatingWebhookConfiguration",
+			"webhooks": []any{
+				map[string]any{"clientConfig": map[string]any{"caBundle": bundle}},
+				map[string]any{"clientConfig": map[string]any{"caBundle": bundle}},
+			},
+		}
+		assert.Equal(t, []string{"ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("plain PEM chain in ConfigMap data", func(t *testing.T) {
+		// Synthetic: a bundle with a private key block between two certificates.
+		content := testPEM(leaf) + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n" + testPEM(ca)
+		manifest := map[string]any{"data": map[string]any{"bundle.pem": content}}
+		assert.Equal(t, []string{"leaf", "ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("base64 DER, single and concatenated", func(t *testing.T) {
+		// Synthetic: DER in a Secret's data, wrapped across lines.
+		wrapped := b64(append(append([]byte{}, leaf.Raw...), other.Raw...))
+		wrapped = wrapped[:40] + "\n" + wrapped[40:]
+		manifest := map[string]any{"data": map[string]any{
+			"a.der": b64(ca.Raw),
+			"b.der": wrapped,
+		}}
+		assert.Equal(t, []string{"ca", "leaf", "other"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("bad block does not hide the good one", func(t *testing.T) {
+		// Synthetic: a truncated certificate block before a valid one.
+		bad := "-----BEGIN CERTIFICATE-----\nMIIBAAAA\n-----END CERTIFICATE-----\n"
+		manifest := map[string]any{"data": map[string]any{"ca.crt": bad + testPEM(ca)}}
+		assert.Equal(t, []string{"ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("no certificates", func(t *testing.T) {
+		// Synthetic: base64 values that are not certificates, numbers, booleans.
+		manifest := map[string]any{
+			"kind": "Deployment",
+			"spec": map[string]any{"replicas": float64(3), "paused": false},
+			"data": map[string]any{
+				"password": b64([]byte("hunter2")),
+				"seq":      b64([]byte{0x30, 0x03, 0x02, 0x01, 0x01}),
+			},
+		}
+		assert.Empty(t, manifestCertificates(manifest))
+		assert.Empty(t, manifestCertificates(nil))
+	})
+}
+
+// Synthetic: document separators, mapping keys and list objects as a
+// rendered template can emit them; no target showed this.
+func TestParseK8sResourcesStreamShapes(t *testing.T) {
+	names := func(t *testing.T, content string) []string {
+		t.Helper()
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/x.yaml", content, false)
+		require.NoError(t, err)
+		var out []string
+		for _, r := range resources {
+			out = append(out, r.(*mqlHelmResource).Name.Data)
+		}
+		return out
+	}
+
+	t.Run("CRLF separators split", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\r\nmetadata:\r\n  name: a\r\n---\r\nkind: ConfigMap\r\nmetadata:\r\n  name: b\r\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("separator with a comment splits", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\nmetadata:\n  name: a\n--- # Source: mychart/templates/x.yaml\nkind: ConfigMap\nmetadata:\n  name: b\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("separator with a document start marker in content", func(t *testing.T) {
+		got := names(t, "kind: ConfigMap\nmetadata:\n  name: a\n--- !!map\nkind: ConfigMap\nmetadata:\n  name: b\n")
+		assert.Equal(t, []string{"a", "b"}, got)
+	})
+
+	t.Run("numeric mapping key keeps the resource", func(t *testing.T) {
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/x.yaml", "kind: ConfigMap\nmetadata:\n  name: tcp\ndata:\n  8080: default/web:80\n  true: yes-key\n", false)
+		require.NoError(t, err)
+		require.Len(t, resources, 1)
+		data := resources[0].(*mqlHelmResource).Manifest.Data.(map[string]any)["data"]
+		assert.Equal(t, map[string]any{"8080": "default/web:80", "true": "yes-key"}, data)
+	})
+
+	t.Run("list items become resources", func(t *testing.T) {
+		content := `apiVersion: v1
+kind: List
+items:
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: one
+    spec:
+      template:
+        spec:
+          containers:
+            - name: c
+              image: one:1
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: two
+    spec:
+      template:
+        spec:
+          containers:
+            - name: c
+              image: two:2
+`
+		resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/list.yaml", content, false)
+		require.NoError(t, err)
+		require.Len(t, resources, 2)
+		var images []any
+		for _, r := range resources {
+			hr := r.(*mqlHelmResource)
+			assert.Equal(t, "Deployment", hr.Kind.Data)
+			got, err := hr.images()
+			require.NoError(t, err)
+			images = append(images, got...)
+		}
+		assert.Equal(t, []any{"one:1", "two:2"}, images)
+		assert.NotEqual(t, resources[0].(*mqlHelmResource).__id, resources[1].(*mqlHelmResource).__id)
+	})
 }

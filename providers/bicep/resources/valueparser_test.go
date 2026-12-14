@@ -110,3 +110,33 @@ func TestParseBicepValueTripleQuoted(t *testing.T) {
 	assert.Equal(t, "\n  echo hi\n", s)
 	assert.NotContains(t, s, "''")
 }
+
+func TestParseBicepValuePropertyLoop(t *testing.T) {
+	// Synthetic: property-level loops; no target showed this.
+	got := parseBicepObject(`subnets: [for s in items: {
+  name: s.name
+  enabled: true
+}]
+filtered: [for (s, i) in items: if (s.enabled) {
+  name: '${s.name}-${i}'
+}]
+names: [for n in range(0, 3): 'n-${n}']`)
+
+	assert.Equal(t, []any{map[string]any{
+		"for":  "s",
+		"in":   "items",
+		"body": map[string]any{"name": "s.name", "enabled": true},
+	}}, got["subnets"])
+	assert.Equal(t, []any{map[string]any{
+		"for":   "s",
+		"index": "i",
+		"in":    "items",
+		"if":    "s.enabled",
+		"body":  map[string]any{"name": "${s.name}-${i}"},
+	}}, got["filtered"])
+	assert.Equal(t, []any{map[string]any{
+		"for":  "n",
+		"in":   "range(0, 3)",
+		"body": "n-${n}",
+	}}, got["names"])
+}

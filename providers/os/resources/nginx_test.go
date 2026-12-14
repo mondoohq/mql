@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -687,18 +688,25 @@ func TestParseUpstreamServer(t *testing.T) {
 		args []string
 		want nginxUpstreamServer
 	}{
-		{"address only", []string{"127.0.0.1:8080"}, nginxUpstreamServer{Address: "127.0.0.1:8080"}},
+		// Synthetic: unset weight, max_fails and fail_timeout take nginx's
+		// documented defaults (ngx_http_upstream_module, ngx_stream_upstream_module).
+		{"address only", []string{"127.0.0.1:8080"}, nginxUpstreamServer{Address: "127.0.0.1:8080", Weight: 1, MaxFails: 1, FailTimeout: "10s"}},
 		{"weight + max_fails + fail_timeout", []string{
 			"backend1.example.com", "weight=3", "max_fails=2", "fail_timeout=30s",
 		}, nginxUpstreamServer{Address: "backend1.example.com", Weight: 3, MaxFails: 2, FailTimeout: "30s"}},
+		// Synthetic: max_fails=0 turns off failure accounting and must not
+		// read as the default.
+		{"explicit max_fails=0", []string{"backend5", "max_fails=0"}, nginxUpstreamServer{
+			Address: "backend5", Weight: 1, MaxFails: 0, FailTimeout: "10s",
+		}},
 		{"weight above TCP port cap is preserved", []string{
 			"backend4", "weight=100000",
-		}, nginxUpstreamServer{Address: "backend4", Weight: 100000}},
+		}, nginxUpstreamServer{Address: "backend4", Weight: 100000, MaxFails: 1, FailTimeout: "10s"}},
 		{"backup + down", []string{"backend2", "backup", "down"}, nginxUpstreamServer{
-			Address: "backend2", Backup: true, Down: true,
+			Address: "backend2", Weight: 1, MaxFails: 1, FailTimeout: "10s", Backup: true, Down: true,
 		}},
 		{"slow_start + route", []string{"backend3", "slow_start=30s", "route=a"}, nginxUpstreamServer{
-			Address: "backend3", SlowStart: "30s", Route: "a",
+			Address: "backend3", Weight: 1, MaxFails: 1, FailTimeout: "10s", SlowStart: "30s", Route: "a",
 		}},
 	}
 	for _, tc := range cases {
@@ -805,4 +813,144 @@ configure arguments: --with-cc-opt='-g -O2 -ffile-prefix-map=/build/reproducible
 	// a module both configured and loaded is listed once
 	configured, _ = parseNginxConfigureModules("configure arguments: --with-stream=dynamic --with-stream_ssl_module")
 	assert.Equal(t, []string{"stream_module", "stream_ssl_module"}, nginxModules(configured, []string{"/usr/lib/nginx/modules/ngx_stream_module.so"}))
+}
+
+// testdata/nginx/nginx-tls-groups.conf is the conf.d file the live check ran
+// in the nginx:latest image, accepted by `nginx -t`. The comment on each case
+// is what `openssl s_client -tls1_3 -groups <g>` agreed on against that
+// server's port, one group at a time out of X25519MLKEM768, X25519,
+// prime256v1 and secp384r1.
+// Fails if ssl_ecdh_curve stops being inherited, if a server's own
+// ssl_conf_command list is merged with the http block's instead of replacing
+// it, or if repeated, lower-case or Curves commands stop folding into Groups.
+func TestNginxServerTLSGroups(t *testing.T) {
+	// Measured: nginx:latest (nginx 1.31.10, OpenSSL 3.5.9), 2026-12-03.
+	dirs := parseNginxFixture(t, "/etc/nginx/nginx.conf", map[string]string{
+		"/etc/nginx/nginx.conf":          "events {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n",
+		"/etc/nginx/conf.d/default.conf": "testdata:nginx-tls-groups.conf",
+	})
+	w := walkNginxConfig(dirs, nginxDefaultSSLProtocols("1.31.10", false))
+
+	for _, tc := range []struct {
+		server   string
+		curve    string
+		commands map[string]any
+	}{
+		// handshake: X25519MLKEM768, X25519
+		{"inherit.test", "X25519:prime256v1", map[string]any{"Groups": "X25519MLKEM768:X25519"}},
+		// handshake: X25519
+		{"override.test", "X25519:prime256v1", map[string]any{"Groups": "X25519"}},
+		// handshake: X25519MLKEM768, X25519. The inherited Groups command
+		// wins over the server's own ssl_ecdh_curve.
+		{"curve.test", "secp384r1", map[string]any{"Groups": "X25519MLKEM768:X25519"}},
+		// handshake: X25519, prime256v1. The http block's Groups command is
+		// not inherited, so ssl_ecdh_curve applies.
+		{"options.test", "X25519:prime256v1", map[string]any{"Options": "ServerPreference"}},
+		// handshake: secp384r1
+		{"twice.test", "X25519:prime256v1", map[string]any{"Groups": "secp384r1"}},
+		// handshake: secp384r1
+		{"lower.test", "X25519:prime256v1", map[string]any{"Groups": "secp384r1"}},
+		// handshake: secp384r1
+		{"curves.test", "X25519:prime256v1", map[string]any{"Groups": "secp384r1"}},
+		// handshake: X25519, with and without SNI for either name
+		{"sni-default.test", "X25519:prime256v1", map[string]any{"Groups": "X25519"}},
+		// handshake: X25519 even with SNI sni.test. The field reports what
+		// the server block configures; the default server on the shared
+		// listen decides the groups.
+		{"sni.test", "X25519:prime256v1", map[string]any{"Groups": "secp384r1"}},
+	} {
+		t.Run(tc.server, func(t *testing.T) {
+			srv := nginxServerByName(t, w.servers, tc.server)
+			assert.Equal(t, tc.curve, srv.SSLEcdhCurve)
+			assert.Equal(t, tc.commands, srv.SSLConfCommands)
+		})
+	}
+
+	// params keeps every ssl_conf_command written in the block.
+	assert.Equal(t, "Groups X25519MLKEM768,Groups secp384r1",
+		nginxServerByName(t, w.servers, "twice.test").Params["ssl_conf_command"])
+}
+
+// A server where nothing sets the groups reports nginx's "auto" and no
+// commands, and OpenSSL's default list applies.
+// Fails if the "auto" default in resolveNginxServer changes.
+func TestNginxServerTLSGroupsDefault(t *testing.T) {
+	// Measured: nginx:latest (nginx 1.31.10, OpenSSL 3.5.9), 2026-12-03. The
+	// handshake agreed on each of X25519MLKEM768, X25519, prime256v1 and
+	// secp384r1.
+	dirs, err := nginx.Parse(`
+events {}
+http {
+    server {
+        listen 8443 ssl;
+        server_name default.test;
+        ssl_certificate /etc/nginx/cert.pem;
+        ssl_certificate_key /etc/nginx/key.pem;
+    }
+}`)
+	require.NoError(t, err)
+	w := walkNginxConfig(dirs, nginxDefaultSSLProtocols("1.31.10", false))
+	require.Len(t, w.servers, 1)
+	assert.Equal(t, "auto", w.servers[0].SSLEcdhCurve)
+	assert.Empty(t, w.servers[0].SSLConfCommands)
+}
+
+// Fails if stream servers resolve ssl_ecdh_curve or ssl_conf_command against
+// the http block.
+func TestNginxStreamServerTLSGroups(t *testing.T) {
+	// Synthetic: stream{} passes both directives down like http{}; no target
+	// showed this.
+	dirs, err := nginx.Parse(`
+http { ssl_ecdh_curve prime256v1; ssl_conf_command Groups X25519; }
+stream {
+    ssl_ecdh_curve secp384r1;
+    ssl_conf_command Groups X25519MLKEM768;
+    server { listen 5432 ssl; proxy_pass db; }
+    server { listen 5433 ssl; ssl_conf_command Options ServerPreference; proxy_pass db; }
+}`)
+	require.NoError(t, err)
+	w := walkNginxConfig(dirs, nginxDefaultSSLProtocols("1.31.10", false))
+	require.Len(t, w.streamServers, 2)
+	assert.Equal(t, "secp384r1", w.streamServers[0].SSLEcdhCurve)
+	assert.Equal(t, map[string]any{"Groups": "X25519MLKEM768"}, w.streamServers[0].SSLConfCommands)
+	assert.Equal(t, "secp384r1", w.streamServers[1].SSLEcdhCurve)
+	assert.Equal(t, map[string]any{"Options": "ServerPreference"}, w.streamServers[1].SSLConfCommands)
+}
+
+// Homebrew's nginx is built with --conf-path=<prefix>/etc/nginx/nginx.conf
+// and is not on the PATH of an SSH or sudo scan. Measured: nginx 1.31.8 on
+// macOS 27.2 and 26.6.2 VMs, 2026-12-05. Synthetic: a Linux host keeps its
+// default. Fails if nginxConfPath does not look in the Homebrew prefix on a
+// Mac.
+func TestNginxConfPathHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/opt/homebrew/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
+
+	rt, _ = mockRuntime(t, debianPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
+}
+
+// aixNginxBuild is `/opt/freeware/sbin/nginx -V` of the AIX Toolbox's nginx,
+// cut after its first modules.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), nginx 1.29.7, 2026-12-05.
+const aixNginxBuild = "nginx version: nginx/1.29.7\nbuilt by gcc 10.3.0 (GCC) \n" +
+	"configure arguments: --prefix=/opt/freeware/share/nginx --sbin-path=/opt/freeware/sbin/nginx --conf-path=/etc/nginx/nginx.conf " +
+	"--pid-path=/var/run/nginx.pid --with-http_ssl_module --with-http_v2_module --with-mail\n"
+
+// The Toolbox's nginx is not on the PATH of a scan, so `nginx -V` is not
+// found; the binary at its known path answers when the scan may run it.
+// Fails if installedNginxBuildOutput only runs nginx by bare name, or runs a
+// binary runnable refuses.
+func TestInstalledNginxBuildOutputAix(t *testing.T) {
+	rt := aixRuntime(t, nil, nil, map[string]string{"/opt/freeware/sbin/nginx -V 2>&1": aixNginxBuild})
+	conn := rt.Connection.(shared.Connection)
+	assert.Equal(t, aixNginxBuild, installedNginxBuildOutput(conn, func(string) bool { return true }))
+	assert.Empty(t, installedNginxBuildOutput(conn, func(string) bool { return false }), "a binary the scan may not run")
+
+	modules, _ := parseNginxConfigureModules(installedNginxBuildOutput(conn, func(string) bool { return true }))
+	names := []string{}
+	for _, m := range modules {
+		names = append(names, m.name)
+	}
+	assert.Contains(t, names, "http_ssl_module")
 }

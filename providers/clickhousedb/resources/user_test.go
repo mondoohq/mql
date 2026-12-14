@@ -48,6 +48,13 @@ func TestAllowsAnyHost(t *testing.T) {
 		{"ipv4 any", []string{"0.0.0.0/0"}, nil, nil, true},
 		{"narrow range", []string{"10.0.0.0/8"}, nil, nil, false},
 		{"narrow range beside any", []string{"10.0.0.0/8", "::/0"}, nil, nil, true},
+		// Synthetic: ranges that only together hold every address.
+		{"ipv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, nil, nil, true},
+		{"ipv6 halves", []string{"::/1", "8000::/1"}, nil, nil, true},
+		{"ipv4-mapped any", []string{"::ffff:0.0.0.0/96"}, nil, nil, true},
+		{"one ipv4 half", []string{"0.0.0.0/1"}, nil, nil, false},
+		{"most of ipv4 is not every address", []string{"0.0.0.0/1", "128.0.0.0/2"}, nil, nil, false},
+		{"unreadable entry", []string{"not-an-ip"}, nil, nil, false},
 
 		// host_names_regexp, the case the fix is about: ClickHouse admits the
 		// connection if any list matches, so an open expression beats a narrow IP.

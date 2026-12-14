@@ -474,7 +474,7 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		tags = vpcTagMap(pairs)
 	}
 
-	resource, err := CreateResource(runtime, "alicloud.vpc.vswitch", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(region + "/" + vpcStr(vsw.VSwitchId)),
 		"vSwitchId":               llx.StringDataPtr(vsw.VSwitchId),
 		"vSwitchName":             llx.StringDataPtr(vsw.VSwitchName),
@@ -482,6 +482,7 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		"cidrBlock":               llx.StringDataPtr(vsw.CidrBlock),
 		"ipv6CidrBlock":           llx.StringDataPtr(vsw.Ipv6CidrBlock),
 		"enabledIpv6":             llx.BoolDataPtr(vsw.EnabledIpv6),
+		"enableDns64":             llx.BoolDataPtr(vsw.EnableDns64),
 		"status":                  llx.StringDataPtr(vsw.Status),
 		"zoneId":                  llx.StringDataPtr(vsw.ZoneId),
 		"availableIpAddressCount": llx.IntDataPtr(vsw.AvailableIpAddressCount),
@@ -492,7 +493,9 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		"shareType":               llx.StringDataPtr(vsw.ShareType),
 		"ownerId":                 llx.IntDataPtr(vsw.OwnerId),
 		"tags":                    llx.MapData(tags, types.String),
-	})
+	}
+	seedVswitchIpv6Only(args, vsw.Ipv6Only)
+	resource, err := CreateResource(runtime, "alicloud.vpc.vswitch", args)
 	if err != nil {
 		return nil, err
 	}
@@ -506,6 +509,39 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 
 func (r *mqlAlicloudVpcVswitch) id() (string, error) {
 	return r.cacheRegion + "/" + r.VSwitchId.Data, nil
+}
+
+// seedVswitchIpv6Only sets ipv6Only from the DescribeVSwitches entry when the
+// listing reports it, so the field costs no further call. When the listing
+// leaves it out the field stays unset and ipv6Only falls back to
+// DescribeVSwitchAttributes.
+func seedVswitchIpv6Only(args map[string]*llx.RawData, ipv6Only *bool) {
+	if ipv6Only != nil {
+		args["ipv6Only"] = llx.BoolData(*ipv6Only)
+	}
+}
+
+// ipv6Only reads Ipv6Only from DescribeVSwitchAttributes. It runs only for a
+// vSwitch whose DescribeVSwitches entry did not report the value, since
+// newVpcVswitch seeds the field whenever the listing carries it.
+func (r *mqlAlicloudVpcVswitch) ipv6Only() (bool, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.VpcClient(r.cacheRegion)
+	if err != nil {
+		return false, err
+	}
+	resp, err := client.DescribeVSwitchAttributes(&vpcclient.DescribeVSwitchAttributesRequest{
+		RegionId:  new(r.cacheRegion),
+		VSwitchId: new(r.VSwitchId.Data),
+	})
+	if err != nil {
+		return false, classifyAlicloudError(err, "vpc:DescribeVSwitchAttributes")
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Ipv6Only == nil {
+		r.Ipv6Only.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *resp.Body.Ipv6Only, nil
 }
 
 func (r *mqlAlicloudVpcVswitch) vpc() (*mqlAlicloudVpcNetwork, error) {
@@ -876,6 +912,15 @@ func (r *mqlAlicloudVpc) natGateways() ([]any, error) {
 	return res, nil
 }
 
+// natIpv6Enabled reads Ipv6Config.Ipv6Enabled, nil when the service leaves
+// either out.
+func natIpv6Enabled(nat *vpcclient.DescribeNatGatewaysResponseBodyNatGatewaysNatGateway) *bool {
+	if nat == nil || nat.Ipv6Config == nil {
+		return nil
+	}
+	return nat.Ipv6Config.Ipv6Enabled
+}
+
 // newVpcNatGateway maps a DescribeNatGateways item into an
 // alicloud.vpc.natGateway resource. It is shared by the namespace and network
 // list accessors.
@@ -963,6 +1008,7 @@ func newVpcNatGateway(runtime *plugin.Runtime, region string, nat *vpcclient.Des
 		"privateLinkEnabled":        llx.BoolDataPtr(nat.PrivateLinkEnabled),
 		"privateLinkMode":           llx.StringDataPtr(nat.PrivateLinkMode),
 		"securityProtectionEnabled": llx.BoolDataPtr(nat.SecurityProtectionEnabled),
+		"ipv6Enabled":               llx.BoolDataPtr(natIpv6Enabled(nat)),
 		"eipBindMode":               llx.StringDataPtr(nat.EipBindMode),
 		"enableSessionLog":          llx.StringDataPtr(nat.EnableSessionLog),
 		"autoPay":                   llx.BoolDataPtr(nat.AutoPay),
@@ -1057,42 +1103,43 @@ func (r *mqlAlicloudVpc) eipAddresses() ([]any, error) {
 				}
 
 				eipAddress, err := CreateResource(r.MqlRuntime, "alicloud.vpc.eipAddress", map[string]*llx.RawData{
-					"__id":                      llx.StringData(region + "/" + vpcStr(eip.AllocationId)),
-					"allocationId":              llx.StringDataPtr(eip.AllocationId),
-					"name":                      llx.StringDataPtr(eip.Name),
-					"description":               llx.StringDataPtr(eip.Description),
-					"ipAddress":                 llx.StringDataPtr(eip.IpAddress),
-					"status":                    llx.StringDataPtr(eip.Status),
-					"bandwidth":                 llx.StringDataPtr(eip.Bandwidth),
-					"internetChargeType":        llx.StringDataPtr(eip.InternetChargeType),
-					"chargeType":                llx.StringDataPtr(eip.ChargeType),
-					"isp":                       llx.StringDataPtr(eip.ISP),
-					"instanceId":                llx.StringDataPtr(eip.InstanceId),
-					"instanceType":              llx.StringDataPtr(eip.InstanceType),
-					"instanceRegionId":          llx.StringDataPtr(eip.InstanceRegionId),
-					"privateIpAddress":          llx.StringDataPtr(eip.PrivateIpAddress),
-					"allocationTime":            llx.TimeDataPtr(vpcParseTime(eip.AllocationTime)),
-					"expiredTime":               llx.TimeDataPtr(vpcParseTime(eip.ExpiredTime)),
-					"hdMonitorStatus":           llx.StringDataPtr(eip.HDMonitorStatus),
-					"deletionProtection":        llx.BoolDataPtr(eip.DeletionProtection),
-					"hasReservationData":        llx.StringDataPtr(eip.HasReservationData),
-					"netmode":                   llx.StringDataPtr(eip.Netmode),
-					"publicIpAddressPoolId":     llx.StringDataPtr(eip.PublicIpAddressPoolId),
-					"regionId":                  llx.StringDataPtr(eip.RegionId),
-					"resourceGroupId":           llx.StringDataPtr(eip.ResourceGroupId),
-					"zone":                      llx.StringDataPtr(eip.Zone),
-					"bandwidthPackageId":        llx.StringDataPtr(eip.BandwidthPackageId),
-					"bandwidthPackageType":      llx.StringDataPtr(eip.BandwidthPackageType),
-					"bandwidthPackageBandwidth": llx.StringDataPtr(eip.BandwidthPackageBandwidth),
-					"eipBandwidth":              llx.StringDataPtr(eip.EipBandwidth),
-					"bizType":                   llx.StringDataPtr(eip.BizType),
-					"businessStatus":            llx.StringDataPtr(eip.BusinessStatus),
-					"mode":                      llx.StringDataPtr(eip.Mode),
-					"secondLimited":             llx.BoolDataPtr(eip.SecondLimited),
-					"segmentInstanceId":         llx.StringDataPtr(eip.SegmentInstanceId),
-					"securityProtectionTypes":   llx.ArrayData(securityProtectionTypes, types.String),
-					"serviceManaged":            llx.IntDataPtr(eip.ServiceManaged),
-					"tags":                      llx.MapData(tags, types.String),
+					"__id":                              llx.StringData(region + "/" + vpcStr(eip.AllocationId)),
+					"allocationId":                      llx.StringDataPtr(eip.AllocationId),
+					"name":                              llx.StringDataPtr(eip.Name),
+					"description":                       llx.StringDataPtr(eip.Description),
+					"ipAddress":                         llx.StringDataPtr(eip.IpAddress),
+					"status":                            llx.StringDataPtr(eip.Status),
+					"bandwidth":                         llx.StringDataPtr(eip.Bandwidth),
+					"internetChargeType":                llx.StringDataPtr(eip.InternetChargeType),
+					"chargeType":                        llx.StringDataPtr(eip.ChargeType),
+					"isp":                               llx.StringDataPtr(eip.ISP),
+					"instanceId":                        llx.StringDataPtr(eip.InstanceId),
+					"instanceType":                      llx.StringDataPtr(eip.InstanceType),
+					"instanceRegionId":                  llx.StringDataPtr(eip.InstanceRegionId),
+					"privateIpAddress":                  llx.StringDataPtr(eip.PrivateIpAddress),
+					"allocationTime":                    llx.TimeDataPtr(vpcParseTime(eip.AllocationTime)),
+					"expiredTime":                       llx.TimeDataPtr(vpcParseTime(eip.ExpiredTime)),
+					"hdMonitorStatus":                   llx.StringDataPtr(eip.HDMonitorStatus),
+					"deletionProtection":                llx.BoolDataPtr(eip.DeletionProtection),
+					"hasReservationData":                llx.StringDataPtr(eip.HasReservationData),
+					"netmode":                           llx.StringDataPtr(eip.Netmode),
+					"publicIpAddressPoolId":             llx.StringDataPtr(eip.PublicIpAddressPoolId),
+					"regionId":                          llx.StringDataPtr(eip.RegionId),
+					"resourceGroupId":                   llx.StringDataPtr(eip.ResourceGroupId),
+					"zone":                              llx.StringDataPtr(eip.Zone),
+					"bandwidthPackageId":                llx.StringDataPtr(eip.BandwidthPackageId),
+					"bandwidthPackageType":              llx.StringDataPtr(eip.BandwidthPackageType),
+					"bandwidthPackageBandwidth":         llx.StringDataPtr(eip.BandwidthPackageBandwidth),
+					"eipBandwidth":                      llx.StringDataPtr(eip.EipBandwidth),
+					"commonBandwidthPackageIpBandwidth": llx.StringDataPtr(eip.CommonBandwidthPackageIpBandwidth),
+					"bizType":                           llx.StringDataPtr(eip.BizType),
+					"businessStatus":                    llx.StringDataPtr(eip.BusinessStatus),
+					"mode":                              llx.StringDataPtr(eip.Mode),
+					"secondLimited":                     llx.BoolDataPtr(eip.SecondLimited),
+					"segmentInstanceId":                 llx.StringDataPtr(eip.SegmentInstanceId),
+					"securityProtectionTypes":           llx.ArrayData(securityProtectionTypes, types.String),
+					"serviceManaged":                    llx.IntDataPtr(eip.ServiceManaged),
+					"tags":                              llx.MapData(tags, types.String),
 				})
 				if err != nil {
 					return nil, err

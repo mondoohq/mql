@@ -92,12 +92,52 @@ func (c *Client) ListWebhooks(ctx context.Context, opts *models.WebhookListOptio
 	return c.api.ListWebhooks(ctx, opts)
 }
 
+func (c *Client) ListOrgMembers(ctx context.Context, org string) ([]models.OrgMember, error) {
+	return c.api.ListOrgMembers(ctx, org)
+}
+
+func (c *Client) GetOrgNetworkSecurity(ctx context.Context, org string) (*models.OrgNetworkSecurity, error) {
+	return c.api.GetOrgNetworkSecurity(ctx, org)
+}
+
+func (c *Client) ListOrgMemberTokens(ctx context.Context, org string) ([]models.OrgMemberToken, error) {
+	return c.api.ListOrgMemberTokens(ctx, org)
+}
+
+func (c *Client) ListTrustedPublishers(ctx context.Context, repoType models.RepoType, repoID string) ([]models.TrustedPublisher, error) {
+	return c.api.ListTrustedPublishers(ctx, repoType, repoID)
+}
+
+func (c *Client) ListAccessRequests(ctx context.Context, repoType models.RepoType, repoID string, status models.AccessRequestStatus) ([]models.AccessRequest, error) {
+	return c.api.ListAccessRequests(ctx, repoType, repoID, status)
+}
+
+func (c *Client) ListJobs(ctx context.Context, namespace string) ([]models.Job, error) {
+	return c.api.ListJobs(ctx, namespace)
+}
+
+func (c *Client) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
+	return c.api.ListScheduledJobs(ctx, namespace)
+}
+
+func (c *Client) ListSpaceSecrets(ctx context.Context, spaceID string) ([]models.SpaceSecret, error) {
+	return c.api.ListSpaceSecrets(ctx, spaceID)
+}
+
+func (c *Client) ListSpaceHardware(ctx context.Context) ([]models.SpaceHardwareFlavor, error) {
+	return c.api.ListSpaceHardware(ctx)
+}
+
 func (c *Client) WhoAmI(ctx context.Context) (*models.User, error) {
 	return c.api.WhoAmI(ctx)
 }
 
 func (c *Client) GetModelDetail(ctx context.Context, modelID string) (*models.ModelDetail, error) {
 	return c.api.GetModelDetail(ctx, modelID)
+}
+
+func (c *Client) GetModelExpanded(ctx context.Context, modelID string, expand []string) (*models.Model, error) {
+	return c.api.GetModelExpanded(ctx, modelID, expand)
 }
 
 func (c *Client) DownloadModelFile(ctx context.Context, modelID, filePath string) ([]byte, error) {

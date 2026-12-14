@@ -38,11 +38,14 @@ var snmpdPersistentConfigCandidates = []string{
 // snmpdConfigCandidates are the snmpd.conf locations probed in order. The
 // net-snmp package on FreeBSD searches /usr/local/etc/snmp and then
 // /usr/local/share/snmp (`net-snmp-config --snmpconfpath`), and its rc.d
-// script defaults to /usr/local/share/snmp/snmpd.conf.
+// script defaults to /usr/local/share/snmp/snmpd.conf. Solaris 11 builds
+// net-snmp with --sysconfdir=/etc/net-snmp and ships its snmpd.conf in
+// /etc/net-snmp/snmp.
 var snmpdConfigCandidates = []string{
 	defaultSnmpdConfig,
 	"/usr/local/etc/snmp/snmpd.conf",
 	"/usr/local/share/snmp/snmpd.conf",
+	"/etc/net-snmp/snmp/snmpd.conf",
 }
 
 // snmpdConfigPath returns the first candidate that exists on fs, or the

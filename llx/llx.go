@@ -694,8 +694,12 @@ func (b *blockExecutor) runFunctionBlock(args []*RawData, blockRef uint64, cb Re
 }
 
 func (b *blockExecutor) runBlock(bind *RawData, functionRef *Primitive, args []*Primitive, ref uint64) (*RawData, uint64, error) {
+	// A block on a null has no value. It is a null block, not a null of what
+	// it was called on: a null resource counts as true, and a block on the
+	// protection rules of a branch that has none must not count as a
+	// condition that holds, in all, any, none or where.
 	if bind != nil && bind.Value == nil && bind.Type != types.Nil {
-		return &RawData{Type: bind.Type, Value: nil}, 0, nil
+		return &RawData{Type: types.Block, Value: nil}, 0, nil
 	}
 
 	typ := types.Type(functionRef.Type)

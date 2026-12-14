@@ -17,7 +17,12 @@ import (
 // tokens are parameters; only the audit-relevant ones get their own
 // typed field, the full set is preserved in Params.
 type Bind struct {
-	Raw            string
+	Raw string
+	// Args are the words of the bind line after the `bind` keyword.
+	Args []string
+	// Dir is the directory relative file names resolve against (see
+	// Directive.Dir).
+	Dir            string
 	Address        string
 	Port           int64
 	PortRangeStart int64
@@ -58,6 +63,8 @@ func ParseBindLines(dirs []Directive) []Bind {
 		addrList := strings.Split(d.Args[0], ",")
 		base := parseBindParams(d.Args[1:])
 		base.Raw = strings.Join(d.Args, " ")
+		base.Args = d.Args
+		base.Dir = d.Dir
 		for _, addr := range addrList {
 			b := base
 			fillBindAddress(&b, strings.TrimSpace(addr))
@@ -241,7 +248,13 @@ func isBindFlag(a string) bool {
 
 // Server is a parsed `server <name> <addr>[:<port>] [...flags]` line.
 type Server struct {
-	Raw         string
+	Raw string
+	// Dir is the directory relative file names resolve against (see
+	// Directive.Dir).
+	Dir string
+	// Template is the `server-template` prefix this server was made from,
+	// empty for a `server` line.
+	Template    string
 	Name        string
 	Address     string
 	Port        int64
@@ -280,18 +293,86 @@ type Server struct {
 	Params      map[string]string
 }
 
-// ParseServerLines extracts every `server` and `default-server` directive
-// in dirs into a list of Server structs. `default-server` lines have an
-// empty Name and Address so callers can recognize them.
+// ParseServerLines extracts every `server` and `server-template` directive
+// in dirs into a list of Server structs, in source order. A
+// `server-template <prefix> <num | low-high> <fqdn>[:<port>] [params]` line
+// makes one server per number, named <prefix><number>, as haproxy does.
 func ParseServerLines(dirs []Directive) []Server {
 	var out []Server
 	for _, d := range dirs {
-		if d.Name != "server" {
-			continue
+		switch d.Name {
+		case "server":
+			srv := parseServerArgs(d.Args, d.Raw)
+			srv.Dir = d.Dir
+			out = append(out, srv)
+		case "server-template":
+			out = append(out, parseServerTemplate(d)...)
 		}
-		out = append(out, parseServerArgs(d.Args, d.Raw))
 	}
 	return out
+}
+
+// maxTemplateServers bounds the servers made from one server-template
+// line, so a mistyped range can't exhaust memory.
+const maxTemplateServers = 1 << 16
+
+// parseServerTemplate expands a server-template line. A line whose count
+// or range doesn't parse makes no server, as haproxy rejects it.
+func parseServerTemplate(d Directive) []Server {
+	if len(d.Args) < 3 {
+		return nil
+	}
+	low, high, ok := parseTemplateRange(d.Args[1])
+	if !ok || high-low >= maxTemplateServers {
+		return nil
+	}
+	// The servers share the address and parameters; parse them once with
+	// the prefix as the name.
+	base := parseServerArgs(append([]string{d.Args[0]}, d.Args[2:]...), d.Raw)
+	base.Dir = d.Dir
+	base.Template = d.Args[0]
+	out := make([]Server, 0, high-low+1)
+	for i := low; i <= high; i++ {
+		srv := base
+		srv.Name = d.Args[0] + strconv.FormatInt(i, 10)
+		srv.Params = maps.Clone(base.Params)
+		out = append(out, srv)
+	}
+	return out
+}
+
+// parseTemplateRange reads the <num> (1 to num) or <low>-<high> argument of
+// server-template the way _srv_parse_tmpl_range() in src/server.c does,
+// with atoi(): leading digits count and anything else reads as 0.
+func parseTemplateRange(s string) (int64, int64, bool) {
+	// atoi reads the whole argument for the low bound, so a leading `-`
+	// is its sign; the high bound follows the first `-`.
+	low, high := atoi(s), int64(0)
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		high = atoi(s[i+1:])
+	} else {
+		low, high = 1, low
+	}
+	if low < 0 || high < low {
+		return 0, 0, false
+	}
+	return low, high, true
+}
+
+// atoi parses like C's atoi(): optional leading spaces and sign, then
+// digits; no digits give 0.
+func atoi(s string) int64 {
+	s = strings.TrimLeft(s, " \t\n\v\f\r")
+	neg := false
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		neg = s[0] == '-'
+		s = s[1:]
+	}
+	n, _ := leadingInt(s)
+	if neg {
+		return -n
+	}
+	return n
 }
 
 // ParsePeerLines extracts the peers of a `peers` section: both the
@@ -303,7 +384,9 @@ func ParsePeerLines(dirs []Directive) []Server {
 		if d.Name != "peer" && d.Name != "server" {
 			continue
 		}
-		out = append(out, parseServerArgs(d.Args, d.Raw))
+		srv := parseServerArgs(d.Args, d.Raw)
+		srv.Dir = d.Dir
+		out = append(out, srv)
 	}
 	return out
 }
@@ -322,6 +405,7 @@ func ParseDefaultServer(dirs []Directive) *Server {
 		s.Name = ""
 		s.Address = ""
 		s.Port = 0
+		s.Dir = d.Dir
 		out = &s
 	}
 	return out

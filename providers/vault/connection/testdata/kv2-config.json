@@ -1,0 +1,15 @@
+{
+  "request_id": "6ddd81a5-cfdf-b2a4-a66f-0de966101fa0",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "cas_required": true,
+    "delete_version_after": "720h0m0s",
+    "max_versions": 5
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "kv"
+}

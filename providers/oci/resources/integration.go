@@ -123,7 +123,7 @@ type integrationNetworkAccess struct {
 // public endpoint takes traffic from any address. With them, only the
 // allowlisted addresses and VCNs get through, unless one of the allowlists
 // (the instance's own, or the separate runtime and design-time ones) admits
-// every address itself.
+// the internet itself (ociWhitelistOpensInternet).
 func integrationNetworkAccessOf(d integration.NetworkEndpointDetails) (integrationNetworkAccess, error) {
 	res := integrationNetworkAccess{
 		allowlistedIps:  []any{},

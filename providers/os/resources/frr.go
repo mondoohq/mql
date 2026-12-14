@@ -6,7 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"regexp"
 	"strconv"
 	"sync"
@@ -24,8 +24,8 @@ import (
 // frr — root resource (version detection)
 // ======================================================================
 
-// reFrrVersion matches the banner of `vtysh --version`, which starts with
-// "FRRouting 8.5.4 (hostname)".
+// reFrrVersion matches the banner of `vtysh -c "show version"`, which starts
+// with "FRRouting 8.5.4 (hostname)".
 var reFrrVersion = regexp.MustCompile(`FRRouting (\S+)`)
 
 func (n *mqlFrr) version() (string, error) {
@@ -33,19 +33,21 @@ func (n *mqlFrr) version() (string, error) {
 
 	// vtysh is the only binary that reports the version of the whole suite.
 	// It exists next to the daemons, on the host for a native install and
-	// inside the HBN container for a containerized one.
-	cmd, err := conn.RunCommand("vtysh --version")
-	if err != nil {
-		// The connection could not run the command at all, which is the
-		// normal case for an asset snapshot or a filesystem-only scan.
-		log.Debug().Err(err).Msg("could not run vtysh --version")
-	} else if cmd.ExitStatus == 0 {
-		data, rerr := io.ReadAll(cmd.Stdout)
-		if rerr != nil {
-			log.Debug().Err(rerr).Msg("could not read vtysh --version output")
-		} else if m := reFrrVersion.FindSubmatch(data); m != nil {
+	// inside the HBN container for a containerized one. It has no --version
+	// option, so the version comes from the show command.
+	var refusals []error
+	out, err := runOutput(conn, vtyshCommand("show version"))
+	switch {
+	case err == nil:
+		if m := reFrrVersion.FindSubmatch(out); m != nil {
 			return string(m[1]), nil
 		}
+	case errors.Is(err, llx.ErrForbidden):
+		refusals = append(refusals, err)
+	default:
+		// No vtysh, no running daemons, or a connection that cannot run
+		// commands at all (an asset snapshot or a filesystem-only scan).
+		log.Debug().Err(err).Msg("could not read the frr version from vtysh")
 	}
 
 	// Connections that cannot exec still get the version, because FRR writes
@@ -56,8 +58,15 @@ func (n *mqlFrr) version() (string, error) {
 		if v.Error == nil && v.Data != "" {
 			return v.Data, nil
 		}
+		if v.Error != nil && errors.Is(v.Error, fs.ErrPermission) {
+			refusals = append(refusals, v.Error)
+		}
 	}
 
+	// Null means FRR is absent. A refused vtysh or config is not an absence.
+	if len(refusals) > 0 && plugin.StructuredErrors() {
+		return "", llx.Forbidden(fmt.Errorf("cannot read the frr version: %w", errors.Join(refusals...)))
+	}
 	n.Version = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	return "", nil
 }

@@ -6,7 +6,9 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/containerengine"
@@ -170,10 +172,11 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 					}
 				}
 
-				var createdByUserID string
+				var createdByUserID, updatedByUserID string
 				var timeUpdated, timeCredentialExpiration *time.Time
 				if md := cluster.Metadata; md != nil {
 					createdByUserID = stringValue(md.CreatedByUserId)
+					updatedByUserID = stringValue(md.UpdatedByUserId)
 					if md.TimeUpdated != nil {
 						timeUpdated = &md.TimeUpdated.Time
 					}
@@ -226,6 +229,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				mqlCluster.cacheEndpointNsgIDs = endpointNsgIDs
 				mqlCluster.cacheImagePolicyKeyIDs = imagePolicyKeyIDs
 				mqlCluster.cacheCreatedByUserID = createdByUserID
+				mqlCluster.cacheUpdatedByUserID = updatedByUserID
 				res = append(res, mqlCluster)
 			}
 
@@ -244,6 +248,7 @@ type mqlOciOkeClusterInternal struct {
 	cacheEndpointNsgIDs     []string
 	cacheImagePolicyKeyIDs  []string
 	cacheCreatedByUserID    string
+	cacheUpdatedByUserID    string
 }
 
 func (o *mqlOciOkeCluster) serviceLbSubnets() ([]any, error) {
@@ -273,12 +278,24 @@ func (o *mqlOciOkeCluster) imagePolicyKmsKeys() ([]any, error) {
 }
 
 func (o *mqlOciOkeCluster) createdByUser() (*mqlOciIdentityUser, error) {
-	if !strings.HasPrefix(o.cacheCreatedByUserID, "ocid1.user.") {
-		o.CreatedByUser.State = plugin.StateIsSet | plugin.StateIsNull
+	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheCreatedByUserID, &o.CreatedByUser)
+}
+
+func (o *mqlOciOkeCluster) updatedByUser() (*mqlOciIdentityUser, error) {
+	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheUpdatedByUserID, &o.UpdatedByUser)
+}
+
+// ociIdentityUserByOCID resolves a principal OCID recorded on a resource to the
+// IAM user it names. Any other principal (an instance or resource principal, a
+// federated identity, or none at all) leaves the field null, since only a user
+// OCID resolves to an oci.identity.user.
+func ociIdentityUserByOCID(runtime *plugin.Runtime, ocid string, field *plugin.TValue[*mqlOciIdentityUser]) (*mqlOciIdentityUser, error) {
+	if !strings.HasPrefix(ocid, "ocid1.user.") {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	res, err := NewResource(o.MqlRuntime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(o.cacheCreatedByUserID),
+	res, err := NewResource(runtime, "oci.identity.user", map[string]*llx.RawData{
+		"id": llx.StringData(ocid),
 	})
 	if err != nil {
 		return nil, err
@@ -373,6 +390,57 @@ func (o *mqlOciOkeCluster) fetchCluster() (*containerengine.Cluster, error) {
 			return nil, err
 		}
 		return &resp.Cluster, nil
+	})
+}
+
+// okeSupportedKubernetesVersions returns the versions OKE offers for new
+// clusters, which is the set it supports. Nil options yield an empty list, so
+// a cluster's version is never found in it by accident.
+func okeSupportedKubernetesVersions(opts *containerengine.ClusterOptions) []any {
+	if opts == nil {
+		return []any{}
+	}
+	return stringsToAny(opts.KubernetesVersions)
+}
+
+// The cluster options are the same for every cluster in a region, so they are
+// fetched once per connection and region rather than once per cluster. The
+// mutex guards the map only; the per-region ociRetryLazy serializes the fetch
+// and does not cache a failure.
+var (
+	okeSupportedVersionsCache   = map[string]*ociRetryLazy[[]any]{}
+	okeSupportedVersionsCacheMu sync.Mutex
+)
+
+func okeSupportedVersionsEntry(key string) *ociRetryLazy[[]any] {
+	okeSupportedVersionsCacheMu.Lock()
+	defer okeSupportedVersionsCacheMu.Unlock()
+
+	entry, ok := okeSupportedVersionsCache[key]
+	if !ok {
+		entry = &ociRetryLazy[[]any]{}
+		okeSupportedVersionsCache[key] = entry
+	}
+	return entry
+}
+
+func (o *mqlOciOkeCluster) supportedKubernetesVersions() ([]any, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	entry := okeSupportedVersionsEntry(fmt.Sprintf("%d/%s", conn.ID(), o.cacheRegion))
+
+	return entry.get(func() ([]any, error) {
+		svc, err := conn.ContainerEngineClient(o.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+
+		resp, err := svc.GetClusterOptions(context.Background(), containerengine.GetClusterOptionsRequest{
+			ClusterOptionId: new("all"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return okeSupportedKubernetesVersions(&resp.ClusterOptions), nil
 	})
 }
 
@@ -492,6 +560,7 @@ func (o *mqlOciOkeCluster) nodePools() ([]any, error) {
 			"nodeShapeConfig":     llx.DictData(nodeShapeConfig),
 			"bootVolumeSizeInGBs": llx.IntDataPtr(bootVolumeSizeInGBs),
 			"sshPublicKey":        llx.StringDataPtr(np.SshPublicKey),
+			"sshAuthorizedKeys":   llx.ArrayData(parseAuthorizedKeys(stringValue(np.SshPublicKey)), types.Dict),
 			"state":               llx.StringData(string(np.LifecycleState)),
 			"lifecycleDetails":    llx.StringDataPtr(np.LifecycleDetails),
 			"freeformTags":        llx.MapData(strMapToAny(np.FreeformTags), types.String),
@@ -600,4 +669,40 @@ func (o *mqlOciOkeNodePool) networkSecurityGroups() ([]any, error) {
 		res = append(res, mqlNsg)
 	}
 	return res, nil
+}
+
+func (o *mqlOciOkeCluster) region() (*mqlOciRegion, error) {
+	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
+}
+
+// exposure breaks down whether the cluster's Kubernetes API endpoint is
+// reachable from the internet: a public IP on the endpoint, a subnet that
+// permits internet ingress and routes to an internet gateway, and an ingress
+// rule in the endpoint's network security groups or the subnet's security
+// lists that admits any address.
+func (o *mqlOciOkeCluster) exposure() (*mqlOciNetworkExposure, error) {
+	public := o.GetIsPublicEndpointEnabled()
+	if public.Error != nil {
+		return nil, public.Error
+	}
+	subnet := o.GetEndpointSubnet()
+	if subnet.Error != nil {
+		return nil, subnet.Error
+	}
+	nsgs := o.GetEndpointSecurityGroups()
+	if nsgs.Error != nil {
+		return nil, nsgs.Error
+	}
+	var attributes map[string]any
+	if sa := o.GetSecurityAttributes(); sa.Error == nil {
+		attributes = sa.Data
+	}
+	return ociSubnetEndpointExposure(o.MqlRuntime,
+		"oci.oke.cluster/"+o.Id.Data+"/exposure",
+		public.Data, subnet.Data, nsgs.Data, attributes)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciOkeCluster) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

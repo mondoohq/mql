@@ -60,6 +60,29 @@ func TestParseLogonSessions(t *testing.T) {
 	assert.Equal(t, "NTLM", sessions[3].AuthenticationPackage)
 }
 
+// A standard user sees only its own logon session, and piping a one-element
+// list into ConvertTo-Json unrolls it to a bare object.
+//
+// Measured: Windows 10 22H2 (19045), fr-CA, standard user, 2026-12-06. The
+// machine name and SID are replaced; the shape and other values are as
+// captured.
+const logonSessionSingleJSON = `{"LogonId":"47893961","LogonType":4,"AuthenticationPackage":"NTLM","StartTime":"2026-12-06T02:06:37.1530150Z","AccountName":"mqluser","AccountDomain":"WIN-SRV01","Sid":"S-1-5-21-1004336348-1177238915-682003330-1000"}`
+
+func TestParseLogonSessionsSingle(t *testing.T) {
+	sessions, err := ParseLogonSessions(strings.NewReader(logonSessionSingleJSON + "\r\n"))
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	s := sessions[0]
+	assert.Equal(t, "47893961", s.LogonId)
+	assert.Equal(t, int64(4), s.LogonType)
+	assert.Equal(t, "NTLM", s.AuthenticationPackage)
+	assert.Equal(t, "mqluser", s.AccountName)
+	assert.Equal(t, "WIN-SRV01", s.AccountDomain)
+	assert.Equal(t, "S-1-5-21-1004336348-1177238915-682003330-1000", s.Sid)
+	require.NotNil(t, s.StartTime)
+	assert.Equal(t, time.Date(2026, 12, 6, 2, 6, 37, 153015000, time.UTC), s.StartTime.UTC())
+}
+
 func TestParseLogonSessionsEmpty(t *testing.T) {
 	// A target that reported no sessions is a normal state, not an error.
 	for _, in := range []string{"", "   ", "null", "[]"} {

@@ -1,0 +1,17 @@
+{
+  "connectors": [
+    {
+      "name": "supabase",
+      "flags": [
+        {
+          "long": "organization",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

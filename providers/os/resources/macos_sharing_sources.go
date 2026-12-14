@@ -239,48 +239,62 @@ func (s *sharingSources) plistFlag(file string, keyPath ...string) (bool, error)
 }
 
 // anyUser reports whether any real user has the setting on. A user who never
-// changed it has the macOS default. A Mac with no real users has the default.
+// changed it has the macOS default. An account that has never logged in has
+// no preferences directory, runs none of the per-user services, and does not
+// count. A Mac where no account counts has the default.
 func (s *sharingSources) anyUser(p userPref) (bool, error) {
 	users, err := s.listUsers()
 	if err != nil {
 		return false, err
 	}
+	counted := 0
 	for _, u := range users {
-		on, err := s.userFlag(u, p)
+		on, loggedIn, err := s.userFlag(u, p)
 		if err != nil {
 			return false, err
 		}
+		if !loggedIn {
+			continue
+		}
+		counted++
 		if on {
 			return true, nil
 		}
 	}
-	if len(users) == 0 {
+	if counted == 0 {
 		return p.def, nil
 	}
 	return false, nil
 }
 
-// userFlag reads one user's setting from their preference file.
-func (s *sharingSources) userFlag(u targetUser, p userPref) (bool, error) {
-	file := path.Join(u.home, "Library/Preferences", p.domain+".plist")
+// userFlag reads one user's setting from their preference file. loggedIn is
+// false for an account without a preferences directory (no home, or never
+// logged in); its setting is then meaningless.
+func (s *sharingSources) userFlag(u targetUser, p userPref) (on bool, loggedIn bool, err error) {
+	prefsDir := path.Join(u.home, "Library/Preferences")
+	file := path.Join(prefsDir, p.domain+".plist")
 	if p.byHost {
 		uuid, err := s.hardwareUUID()
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
-		file = path.Join(u.home, "Library/Preferences/ByHost", p.domain+"."+uuid+".plist")
+		file = path.Join(prefsDir, "ByHost", p.domain+"."+uuid+".plist")
 	}
 
 	data, err := s.readPlist(file)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return p.def, nil
+		if _, err := s.stat(prefsDir); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return false, false, nil
+			}
+			return false, false, s.userPermissionError(u, err)
+		}
+		return p.def, true, nil
 	case errors.Is(err, os.ErrPermission):
-		// Wrapped, not flattened, so the error stays recognisable as a
-		// permission failure to anything that classifies errors.
-		return false, fmt.Errorf("cannot read the Sharing settings of user %s: %w; reading every user's Sharing settings requires root", u.name, err)
+		return false, false, s.userPermissionError(u, err)
 	case err != nil:
-		return false, err
+		return false, false, err
 	}
 
 	set := false
@@ -291,16 +305,26 @@ func (s *sharingSources) userFlag(u targetUser, p userPref) (bool, error) {
 		set = true
 		on, err := dataFlag(data, file, key)
 		if err != nil {
-			return false, err
+			return false, true, err
 		}
 		if on {
-			return true, nil
+			return true, true, nil
 		}
 	}
 	if !set {
-		return p.def, nil
+		return p.def, true, nil
 	}
-	return false, nil
+	return false, true, nil
+}
+
+// userPermissionError reports another user's unreadable settings. Wrapped,
+// not flattened, so the error stays recognisable as a permission failure to
+// anything that classifies errors.
+func (s *sharingSources) userPermissionError(u targetUser, err error) error {
+	if !errors.Is(err, os.ErrPermission) {
+		return err
+	}
+	return fmt.Errorf("cannot read the Sharing settings of user %s: %w; reading every user's Sharing settings requires root", u.name, err)
 }
 
 // hardwareUUID returns the IOPlatformUUID, read once.
@@ -351,6 +375,14 @@ func (s *sharingSources) open(file string) (afero.File, error) {
 		return s.fs.Open(file)
 	}
 	return s.conn.FileSystem().Open(file)
+}
+
+// stat stats a file on the target, through the test override when set.
+func (s *sharingSources) stat(file string) (os.FileInfo, error) {
+	if s.fs != nil {
+		return s.fs.Stat(file)
+	}
+	return s.conn.FileSystem().Stat(file)
 }
 
 func (s *sharingSources) readPlist(file string) (plist.Data, error) {

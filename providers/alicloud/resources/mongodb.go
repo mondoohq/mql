@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -137,6 +138,11 @@ type mqlAlicloudMongodbInstanceInternal struct {
 	sslOnce sync.Once
 	sslBody *ddsclient.DescribeDBInstanceSSLResponseBody
 	sslErr  error
+
+	netLock     sync.Mutex
+	netDone     bool
+	publicAddrs []string
+	publicKnown bool
 }
 
 // newMongodbInstance builds a fully populated alicloud.mongodb.instance from a
@@ -485,6 +491,151 @@ func (r *mqlAlicloudMongodbInstance) securityIPList() ([]any, error) {
 // securityGroups resolves the security groups attached to the instance. The
 // group IDs come from DescribeSecurityGroupConfiguration, which is called once
 // per instance because the runtime memoizes this field.
+// mongodbIsPublicNetwork reports whether a network type names the public
+// network. The API reports Public, VPC, or Classic.
+func mongodbIsPublicNetwork(networkType *string) bool {
+	return strings.EqualFold(strings.TrimSpace(tea.StringValue(networkType)), "Public")
+}
+
+// mongodbAppendUnique appends s to list unless it is empty or already present.
+func mongodbAppendUnique(list []string, s string) []string {
+	if s == "" || slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
+
+// mongodbReplicaSetPublicAddresses returns the public connection domains of a
+// replica set or standalone instance from DescribeReplicaSetRole. ok is false
+// when the response carries no node list.
+func mongodbReplicaSetPublicAddresses(body *ddsclient.DescribeReplicaSetRoleResponseBody) (addrs []string, ok bool) {
+	if body == nil || body.ReplicaSets == nil {
+		return nil, false
+	}
+	addrs = []string{}
+	for _, rs := range body.ReplicaSets.ReplicaSet {
+		if rs == nil || !mongodbIsPublicNetwork(rs.NetworkType) {
+			continue
+		}
+		addrs = mongodbAppendUnique(addrs, tea.StringValue(rs.ConnectionDomain))
+	}
+	return addrs, true
+}
+
+// mongodbShardingPublicAddresses returns the public endpoints of a sharded
+// cluster from DescribeShardingNetworkAddress, both the per-node addresses and
+// the compatible connection strings. ok is false when the response carries
+// neither list.
+func mongodbShardingPublicAddresses(body *ddsclient.DescribeShardingNetworkAddressResponseBody) (addrs []string, ok bool) {
+	if body == nil || (body.NetworkAddresses == nil && body.CompatibleConnections == nil) {
+		return nil, false
+	}
+	addrs = []string{}
+	if body.NetworkAddresses != nil {
+		for _, a := range body.NetworkAddresses.NetworkAddress {
+			if a == nil || !mongodbIsPublicNetwork(a.NetworkType) {
+				continue
+			}
+			addrs = mongodbAppendUnique(addrs, tea.StringValue(a.NetworkAddress))
+		}
+	}
+	if body.CompatibleConnections != nil {
+		for _, c := range body.CompatibleConnections.CompatibleConnection {
+			if c == nil || !mongodbIsPublicNetwork(c.NetworkType) {
+				continue
+			}
+			addrs = mongodbAppendUnique(addrs, tea.StringValue(c.NetworkAddress))
+		}
+	}
+	return addrs, true
+}
+
+// fetchPublicAddresses memoizes the instance's public endpoints. A sharded
+// cluster lists them through DescribeShardingNetworkAddress; replica set,
+// standalone, and serverless instances through DescribeReplicaSetRole, which
+// does not apply to sharded clusters. known is false when the API returned no
+// endpoint list. Errors are not cached.
+func (r *mqlAlicloudMongodbInstance) fetchPublicAddresses() (addrs []string, known bool, err error) {
+	r.netLock.Lock()
+	defer r.netLock.Unlock()
+	if r.netDone {
+		return r.publicAddrs, r.publicKnown, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.MongoDBClient(r.region)
+	if err != nil {
+		return nil, false, err
+	}
+	if strings.EqualFold(r.DbInstanceType.Data, "sharding") {
+		resp, err := client.DescribeShardingNetworkAddress(&ddsclient.DescribeShardingNetworkAddressRequest{
+			DBInstanceId: new(r.instanceId),
+		})
+		if err != nil {
+			return nil, false, classifyAlicloudError(err, "dds:DescribeShardingNetworkAddress")
+		}
+		if resp != nil {
+			r.publicAddrs, r.publicKnown = mongodbShardingPublicAddresses(resp.Body)
+		}
+	} else {
+		resp, err := client.DescribeReplicaSetRole(&ddsclient.DescribeReplicaSetRoleRequest{
+			DBInstanceId: new(r.instanceId),
+		})
+		if err != nil {
+			return nil, false, classifyAlicloudError(err, "dds:DescribeReplicaSetRole")
+		}
+		if resp != nil {
+			r.publicAddrs, r.publicKnown = mongodbReplicaSetPublicAddresses(resp.Body)
+		}
+	}
+	r.netDone = true
+	return r.publicAddrs, r.publicKnown, nil
+}
+
+func (r *mqlAlicloudMongodbInstance) publicConnectionStrings() ([]any, error) {
+	addrs, known, err := r.fetchPublicAddresses()
+	if err != nil {
+		return nil, err
+	}
+	if !known {
+		r.PublicConnectionStrings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToAny(addrs), nil
+}
+
+func (r *mqlAlicloudMongodbInstance) publicNetworkAccess() (bool, error) {
+	addrs, known, err := r.fetchPublicAddresses()
+	if err != nil {
+		return false, err
+	}
+	if !known {
+		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return len(addrs) > 0, nil
+}
+
+// internetReachable combines the public endpoint with the IP whitelist. The
+// whitelist is read only when the instance has a public endpoint.
+func (r *mqlAlicloudMongodbInstance) internetReachable() (bool, error) {
+	public := r.GetPublicNetworkAccess()
+	if public.Error != nil {
+		return false, public.Error
+	}
+	if public.IsNull() {
+		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !public.Data {
+		return false, nil
+	}
+	whitelist := r.GetSecurityIPList()
+	if whitelist.Error != nil {
+		return false, whitelist.Error
+	}
+	return whitelistAdmitsInternet(whitelistEntries(whitelist.Data)), nil
+}
+
 func (r *mqlAlicloudMongodbInstance) securityGroups() ([]any, error) {
 	ids, err := r.fetchSecurityGroupIds()
 	if err != nil {
@@ -535,4 +686,147 @@ func (r *mqlAlicloudMongodbInstance) auditPolicyEnabled() (bool, error) {
 		return false, nil
 	}
 	return tea.StringValue(resp.Body.LogAuditStatus) == "Enable", nil
+}
+
+// accounts lists the database accounts of the instance through
+// DescribeAccounts, which takes no paging parameters and returns every
+// account, including root.
+func (r *mqlAlicloudMongodbInstance) accounts() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.MongoDBClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeAccounts(&ddsclient.DescribeAccountsRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "dds:DescribeAccounts")
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Accounts == nil {
+		return []any{}, nil
+	}
+
+	res := []any{}
+	for _, acct := range resp.Body.Accounts.Account {
+		if acct == nil || acct.AccountName == nil {
+			continue
+		}
+		var roleItems []*ddsclient.DescribeAccountsResponseBodyAccountsAccountRolesRole
+		if acct.Roles != nil {
+			roleItems = acct.Roles.Role
+		}
+		roles := []any{}
+		for _, role := range roleItems {
+			if role == nil || role.Role == nil {
+				continue
+			}
+			mqlRole, err := newMongodbRole(r.MqlRuntime, r.instanceId, tea.StringValue(role.DBName), tea.StringValue(role.Role))
+			if err != nil {
+				return nil, err
+			}
+			roles = append(roles, mqlRole)
+		}
+
+		name := tea.StringValue(acct.AccountName)
+		dbName := tea.StringValue(acct.DBName)
+		characterType := tea.StringValue(acct.CharacterType)
+		resource, err := CreateResource(r.MqlRuntime, "alicloud.mongodb.instance.account", map[string]*llx.RawData{
+			"__id":          llx.StringData(mongodbAccountID(r.instanceId, characterType, dbName, name)),
+			"name":          llx.StringData(name),
+			"dbName":        llx.StringDataPtr(acct.DBName),
+			"characterType": llx.StringDataPtr(acct.CharacterType),
+			"status":        llx.StringDataPtr(acct.AccountStatus),
+			"description":   llx.StringDataPtr(acct.AccountDescription),
+			"roles":         llx.ArrayData(roles, types.Resource("alicloud.mongodb.instance.role")),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, resource)
+	}
+	return res, nil
+}
+
+// roles lists the roles defined on the instance through DescribeAccountRoles,
+// which takes no paging parameters.
+func (r *mqlAlicloudMongodbInstance) roles() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.MongoDBClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeAccountRoles(&ddsclient.DescribeAccountRolesRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "dds:DescribeAccountRoles")
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Roles == nil {
+		return []any{}, nil
+	}
+
+	res := []any{}
+	for _, role := range resp.Body.Roles.Role {
+		if role == nil || role.Role == nil {
+			continue
+		}
+		mqlRole, err := newMongodbRole(r.MqlRuntime, r.instanceId, tea.StringValue(role.DBName), tea.StringValue(role.Role))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlRole)
+	}
+	return res, nil
+}
+
+// databases lists the database names on the instance through
+// DescribeDatabases, which takes no paging parameters.
+func (r *mqlAlicloudMongodbInstance) databases() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.MongoDBClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeDatabases(&ddsclient.DescribeDatabasesRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "dds:DescribeDatabases")
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Databases == nil {
+		return []any{}, nil
+	}
+	res := []any{}
+	for _, db := range resp.Body.Databases.Database {
+		if db == nil || *db == "" {
+			continue
+		}
+		res = append(res, *db)
+	}
+	return res, nil
+}
+
+// mongodbAccountID keys an account on its instance. MongoDB identifies a user
+// by name and authentication database, and a sharded cluster reports the same
+// name once per account type (cs, db), so all three are part of the key.
+func mongodbAccountID(instanceID, characterType, dbName, name string) string {
+	return instanceID + "/account/" + characterType + "/" + dbName + "/" + name
+}
+
+// mongodbRoleID keys a role on its instance by the database it is defined in
+// and its name.
+func mongodbRoleID(instanceID, dbName, role string) string {
+	return instanceID + "/role/" + dbName + "/" + role
+}
+
+// newMongodbRole builds an alicloud.mongodb.instance.role. Account role grants
+// and the instance's role list key the same role identically, so both resolve
+// to one cached resource.
+func newMongodbRole(runtime *plugin.Runtime, instanceID, dbName, role string) (plugin.Resource, error) {
+	return CreateResource(runtime, "alicloud.mongodb.instance.role", map[string]*llx.RawData{
+		"__id":   llx.StringData(mongodbRoleID(instanceID, dbName, role)),
+		"name":   llx.StringData(role),
+		"dbName": llx.StringData(dbName),
+	})
 }

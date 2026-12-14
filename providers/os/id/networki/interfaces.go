@@ -74,6 +74,7 @@ func (n *neti) RunCommand(commandString string) (string, error) {
 
 type Interface struct {
 	Name        string      `json:"name"`
+	DisplayName string      `json:"display_name"`
 	MACAddress  string      `json:"mac_address"`
 	Vendor      string      `json:"vendor"`
 	IPAddresses []IPAddress `json:"ip_addresses"`
@@ -81,10 +82,28 @@ type Interface struct {
 	Flags       []string    `json:"flags"`
 	Active      *bool       `json:"active"`
 	Virtual     *bool       `json:"virtual"`
+	// MACErr is set when the system withheld the interface's address, so
+	// MACAddress and Vendor are unknown rather than empty.
+	MACErr error `json:"-"`
 
 	enrichments enrichmentFn
 }
 type enrichmentFn func(in *Interface)
+
+// redactedMAC is the address macOS 27 prints for every interface and neighbor
+// when an unprivileged process it does not trust runs ifconfig, ndp or arp:
+// a placeholder, not the hardware's address. The same tools show the real
+// addresses to root and to a user's SSH shell.
+const redactedMAC = "02:00:00:00:00:00"
+
+// ErrLinkLayerRedacted reports that the system withheld link-layer addresses
+// from the scan.
+var ErrLinkLayerRedacted = errors.New("macOS withheld link-layer addresses from this process (each read " + redactedMAC + "); scan as root to read them")
+
+// isRedactedMAC reports whether mac is macOS's privacy placeholder.
+func isRedactedMAC(mac string) bool {
+	return normalizeMAC(mac) == redactedMAC
+}
 
 // SetMAC is the recommended way to configure the MAC address of
 // the interface since it uses it to populate the Vendor field.
@@ -141,6 +160,9 @@ func mergeInterfaces(i1, i2 Interface) Interface {
 
 	if i1.Name == "" {
 		i1.Name = i2.Name
+	}
+	if i1.DisplayName == "" {
+		i1.DisplayName = i2.DisplayName
 	}
 	if i1.MACAddress == "" {
 		i1.SetMAC(i2.MACAddress)

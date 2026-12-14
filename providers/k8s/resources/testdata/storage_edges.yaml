@@ -1,0 +1,327 @@
+# Synthetic: storage edges between pods, claims, StatefulSets, volumes,
+# StorageClasses, CSIDrivers and ResourceClaims; no cluster produced this.
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: ebs.csi.aws.com
+spec:
+  attachRequired: true
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast
+provisioner: ebs.csi.aws.com
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: slow
+provisioner: kubernetes.io/no-provisioner
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-csi
+spec:
+  storageClassName: fast
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  csi:
+    driver: ebs.csi.aws.com
+    volumeHandle: vol-0abc
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-unregistered
+spec:
+  storageClassName: fast
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  csi:
+    driver: other.csi.example.com
+    volumeHandle: vol-0def
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-local
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  local:
+    path: /mnt/disk
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: web
+  namespace: apps
+spec:
+  serviceName: web
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: web-1
+  namespace: apps
+spec:
+  serviceName: web-1
+  selector:
+    matchLabels:
+      app: web-1
+  template:
+    metadata:
+      labels:
+        app: web-1
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: retained
+  namespace: apps
+spec:
+  serviceName: retained
+  selector:
+    matchLabels:
+      app: retained
+  template:
+    metadata:
+      labels:
+        app: retained
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+  volumeClaimTemplates:
+    - metadata:
+        name: logs
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-0
+  namespace: apps
+  labels:
+    app: web
+spec:
+  storageClassName: fast
+  volumeName: pv-csi
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-1-0
+  namespace: apps
+spec:
+  storageClassName: fast
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-cache
+  namespace: apps
+spec:
+  storageClassName: slow
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: logs-retained-3
+  namespace: apps
+  ownerReferences:
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      name: retained
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-0
+  namespace: other
+spec:
+  storageClassName: fast
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: scratch-cache
+  namespace: apps
+  ownerReferences:
+    - apiVersion: v1
+      kind: Pod
+      name: scratch
+      controller: true
+      blockOwnerDeletion: true
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: unclassed
+  namespace: apps
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch
+  namespace: apps
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+  volumes:
+    - name: shared
+      persistentVolumeClaim:
+        claimName: data-web-0
+    - name: cache
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            resources:
+              requests:
+                storage: 1Gi
+    - name: gone
+      persistentVolumeClaim:
+        claimName: deleted
+    - name: tmp
+      emptyDir: {}
+  resourceClaims:
+    - name: gpu
+      resourceClaimName: shared-gpu
+    - name: nic
+      resourceClaimTemplateName: nic-template
+status:
+  resourceClaimStatuses:
+    - name: nic
+      resourceClaimName: scratch-nic-x7k2p
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: shared-gpu
+  namespace: apps
+spec:
+  devices:
+    requests:
+      - name: gpu
+        exactly:
+          deviceClassName: gpu.example.com
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: scratch-nic-x7k2p
+  namespace: apps
+spec:
+  devices:
+    requests:
+      - name: nic
+        exactly:
+          deviceClassName: nic.example.com
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: unrelated
+  namespace: apps
+spec:
+  devices:
+    requests:
+      - name: gpu
+        exactly:
+          deviceClassName: gpu.example.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: templ
+  namespace: apps
+spec:
+  selector:
+    matchLabels:
+      app: templ
+  template:
+    metadata:
+      labels:
+        app: templ
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+      volumes:
+        - name: cache
+          ephemeral:
+            volumeClaimTemplate:
+              spec:
+                accessModes: [ReadWriteOnce]
+                resources:
+                  requests:
+                    storage: 1Gi

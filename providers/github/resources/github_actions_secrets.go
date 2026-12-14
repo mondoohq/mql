@@ -91,8 +91,8 @@ func (g *mqlGithubOrganization) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(""),
 			"repositoryOwner":         llx.StringData(""),
 			"environmentName":         llx.StringData(""),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(s.Visibility),
 			"selectedRepositoriesUrl": llx.StringData(s.SelectedRepositoriesURL),
 		}
@@ -192,8 +192,8 @@ func (g *mqlGithubRepository) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(repo),
 			"repositoryOwner":         llx.StringData(owner),
 			"environmentName":         llx.StringData(""),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(""),
 			"selectedRepositoriesUrl": llx.StringData(""),
 		}
@@ -292,8 +292,8 @@ func (g *mqlGithubEnvironment) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(repo),
 			"repositoryOwner":         llx.StringData(owner),
 			"environmentName":         llx.StringData(envName),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(""),
 			"selectedRepositoriesUrl": llx.StringData(""),
 		}

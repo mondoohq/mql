@@ -12,12 +12,18 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/youmark/pkcs8"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -325,4 +331,262 @@ func TestPrivatekeyUnparsableKeyIsNull(t *testing.T) {
 	_, err = pk.publicKeyAlgorithm()
 	require.NoError(t, err)
 	require.True(t, pk.PublicKeyAlgorithm.IsNull())
+}
+
+// privatekeyFromPath creates privatekey(path: path) on a mock connection
+// holding files, the way a query does.
+func privatekeyFromPath(t *testing.T, runtime *plugin.Runtime, path string) *mqlPrivatekey {
+	t.Helper()
+	raw, err := NewResource(runtime, "privatekey", map[string]*llx.RawData{"path": llx.StringData(path)})
+	require.NoError(t, err)
+	return raw.(*mqlPrivatekey)
+}
+
+func TestPrivatekeyFromPath(t *testing.T) {
+	// Synthetic (generated): each key is generated when the test runs, in the
+	// formats ssh-keygen and openssl write (legacy PEM with a passphrase,
+	// OpenSSH with and without one, encrypted PKCS#8). Private keys are never
+	// committed, not even for tests.
+	tests := []struct {
+		fixture   string
+		make      func(t *testing.T) []byte
+		encrypted bool
+		algorithm string // "" means null
+		bits      int64  // 0 means null
+	}{
+		{fixture: "rsa_pem_encrypted", make: rsaLegacyPEMEncrypted, encrypted: true, algorithm: "RSA"},
+		{fixture: "ed25519_unencrypted", make: ed25519OpenSSH, encrypted: false, algorithm: "Ed25519", bits: 256},
+		{fixture: "rsa_openssh_encrypted", make: rsaOpenSSHEncrypted, encrypted: true, algorithm: "RSA", bits: 3072},
+		{fixture: "pkcs8_encrypted.pem", make: rsaPKCS8Encrypted, encrypted: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.fixture, func(t *testing.T) {
+			data := tc.make(t)
+			path := "/home/alice/.ssh/" + tc.fixture
+			runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{
+				path: {Path: path, Content: string(data), StatData: mock.FileInfo{Mode: 0o600}},
+			}})
+			pk := privatekeyFromPath(t, runtime, path)
+
+			pemData := pk.GetPem()
+			require.NoError(t, pemData.Error)
+			assert.Equal(t, string(data), pemData.Data)
+
+			encrypted := pk.GetEncrypted()
+			require.NoError(t, encrypted.Error)
+			assert.False(t, encrypted.IsNull())
+			assert.Equal(t, tc.encrypted, encrypted.Data)
+
+			algo := pk.GetPublicKeyAlgorithm()
+			require.NoError(t, algo.Error)
+			if tc.algorithm == "" {
+				assert.True(t, algo.IsNull(), "algorithm must be null, got %q", algo.Data)
+			} else {
+				assert.Equal(t, tc.algorithm, algo.Data)
+			}
+
+			bits := pk.GetPublicKeyBits()
+			require.NoError(t, bits.Error)
+			if tc.bits == 0 {
+				assert.True(t, bits.IsNull(), "bits must be null, got %d", bits.Data)
+			} else {
+				assert.Equal(t, tc.bits, bits.Data)
+			}
+		})
+	}
+}
+
+// rsaLegacyPEMEncrypted is an RSA key in the legacy PEM format with a
+// passphrase, as ssh-keygen -m PEM -N writes it.
+func rsaLegacyPEMEncrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	//nolint:staticcheck // the deprecated legacy format is the input under test
+	block, err := x509.EncryptPEMBlock(rand.Reader, "RSA PRIVATE KEY", x509.MarshalPKCS1PrivateKey(key), []byte("secret"), x509.PEMCipherAES128)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// ed25519OpenSSH is an unencrypted Ed25519 key in the OpenSSH format.
+func ed25519OpenSSH(t *testing.T) []byte {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKey(key, "")
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// rsaOpenSSHEncrypted is a 3072-bit RSA key in the OpenSSH format with a
+// passphrase, as ssh-keygen -t rsa -b 3072 -N writes it.
+func rsaOpenSSHEncrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("secret"))
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// rsaPKCS8Encrypted is an RSA key in encrypted PKCS#8, as
+// openssl genpkey -aes-256-cbc writes it.
+func rsaPKCS8Encrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := pkcs8.MarshalPrivateKey(key, []byte("secret"), nil)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: der})
+}
+
+// Synthetic: a path with no file names the path in the error of every field
+// that needs the key.
+func TestPrivatekeyFromPath_MissingFile(t *testing.T) {
+	const path = "/home/alice/.ssh/id_missing"
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		pk := privatekeyFromPath(t, newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}}), path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.Equal(t, "private key "+path+" does not exist", pemData.Error.Error())
+		assert.False(t, errors.Is(pemData.Error, llx.ErrNotFound))
+		assert.Equal(t, pemData.Error, pk.GetEncrypted().Error)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		pk := privatekeyFromPath(t, newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}}), path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.Contains(t, pemData.Error.Error(), "private key "+path+" does not exist")
+		assert.True(t, errors.Is(pemData.Error, llx.ErrNotFound), "a missing key file is NotFound")
+		assert.True(t, errors.Is(pk.GetEncrypted().Error, llx.ErrNotFound))
+		assert.True(t, errors.Is(pk.GetPublicKeyAlgorithm().Error, llx.ErrNotFound))
+	})
+}
+
+// Synthetic: a key in a directory the scan cannot read is a refusal, in both
+// modes (v13 failed these fields with "field was never set").
+func TestPrivatekeyFromPath_Unreadable(t *testing.T) {
+	const path = "/home/alice/.ssh/id_ed25519"
+	for _, structured := range []bool{false, true} {
+		withStructuredErrors(t, structured)
+		runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{
+			"/home/alice/.ssh": dirEntry("/home/alice/.ssh"),
+			path:               {Path: path, Content: "-----BEGIN OPENSSH PRIVATE KEY-----\n", StatData: mock.FileInfo{Mode: 0o600}},
+		}}, "/home/alice/.ssh")
+		pk := privatekeyFromPath(t, runtime, path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.True(t, errors.Is(pemData.Error, llx.ErrForbidden), "structured=%v: %v", structured, pemData.Error)
+		assert.True(t, errors.Is(pk.GetEncrypted().Error, llx.ErrForbidden), "structured=%v", structured)
+	}
+}
+
+// Synthetic: user.sshkeys sets pem and encrypted when it creates the
+// resource; those values are kept and the file is not read again.
+func TestPrivatekeyPresetPemIsKept(t *testing.T) {
+	const path = "/home/alice/.ssh/id_rsa"
+	runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}})
+	raw, err := NewResource(runtime, "privatekey", map[string]*llx.RawData{
+		"pem":       llx.StringData("preset"),
+		"encrypted": llx.BoolData(true),
+		"path":      llx.StringData(path),
+	})
+	require.NoError(t, err)
+	pk := raw.(*mqlPrivatekey)
+	require.NoError(t, pk.GetPem().Error)
+	assert.Equal(t, "preset", pk.GetPem().Data)
+	require.NoError(t, pk.GetEncrypted().Error)
+	assert.True(t, pk.GetEncrypted().Data)
+}
+
+// measuredMLDSAEncryptedPublicKey is the public key of a key from
+// `ssh-keygen -t mldsa44-ed25519 -N <passphrase>` on ubuntu 27.04
+// (OpenSSH_10.6p2), 2026-12-10. The key file's header named the cipher
+// aes256-ctr and the KDF bcrypt; `ssh-keygen -y -P ""` refused it and
+// `ssh-keygen -lf` printed
+// 512 SHA256:1BjApZto+2jifoLY0XPxGW7dIft5dm9gJCXcn2IWbvk (MLDSA44-ED25519).
+const measuredMLDSAEncryptedPublicKey = "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA9aDrwy6U03m0EP9RM8NuzdohBGffdkLjJ+ZI0JwJIFSXPiLfpK++c2m1OS3h9EeqWvegAKcuG7ypCKb56JOrPqS4usJATmpwtxB+V+JncHMU1aWdKGxjz1I89WoKXGrCKwZz5A6pv0V1HtYPytpEqefx5GGeqs0i2CS+pb/2zqbflA58wbJh7+84P8DEWZ863NbBQSLQ4S4B8QfR38d6Juo4orajGe/zfOsAE2CNYWk7BnWOZW7tDzw7yd/DtKHwdZflsOu5s0VJmBcs5C6Q0DuRvgwAs+iyKEEuE/e62IE0Ef/UNN7yKSkDkfj5//0gjrI+aYgEj5GEMJAHXfykkrIDnSKrcvU4w4Yw9lTjVikgEM/uxEaOboT0V8RnqozwXJwKyNB348ZEOd+V+mpi4zsDBG09da8WwTvm2VM/k3+eZBlOv7R7F79FNrSlBwcEqOVu9w/R5WozCkV4svHY6dhNd/CmvZTSc1zF71ixBdG8cKijEp3O69IHMRuRGBOfaJhFxF/NzYcbzLHfxHkxFQ+SFfmkOquF3sbGVPmdFbTOobpIXO/8EB2onVTyUGC6f6exiDSvha988mAQ19Ex/g5McjArZmh9wbTB+szYnuMAah3VukEj80nmIR+4zdZKqffAsFLrs7Qva3A1/JQIgruTQTlAQ17h0Vj7uUzPX51hOFFpeljiSehoxxgv7aUfnJ7vO6N9F8qaPHbLG6jdPr8qqOWXR4Gdyp3L0IICpD+UGYrO7PdZGc0kYjClt2KkXRXbmr6I8SrF+u9nN6lreWdn1kMry9NWZr94UFflJm4TH7CWHO+eNbz0RsbtIixmFEGkxHtX9wxuV0SjFI411xjJTvw+e8H6kcLYKvRaqSsumotWdcAdM6Nu7CJQqeHCVO8ucT2Q2Bl+p+UmeLC9jyWlG7TNCTo0tLLR9CO5+8qJW/GU2JTam+r5/otCl6XbBI73b218LZtBuDHropQi3TBpsAvQMuPfz5T+XWaAE0SubskadQ+Ru+1A+YzZZVxpsy3/LewrOZm+IBqbOmZOu5AcJrUKB+WGYOMZ/rmwu9b+jO4rxyluIHb5JtT8gCWlcuwjTI/JhylOOY2wy9LdlPZRZhS8lEdgFq5ammGNbIxJBV1GNtANAcqhMq21mhnPkE8uQCfzZfByLnKXp1Evp39xYd2ag8/OneihmaPnHxZDp1Z3AXr6Wh4/C123eRHUfoGH9jqmCA88DLquKyS9H9pHYbR55o5Fv+OdV4WSUD1HUe+niRlWmYddoC1ew8xiMRpVQHOeEKGZJVQW79R/D/CTS8tX7YqTsoDwCumPsE2WPEX2KLoElNmPaCFeLuFn4cJ19mzmCu9dbhkHMcHf/vzEtj8qABoBY6NN7EtGxvvPvzrnYeMcQPYFOhrFlx+iYwGpLCQwvUTCCUQmK853VuwiWluOD8KzLIFxgb9YariZg+20x82qNHS510Ry032kxvJ0LQhmUH7L2kIpBHGnHIj3L81sttPohaMsSDNx62f9WG4SCBeBBQe04Y7ilSDIpe1c5CooHN6B6qHp1L5ZDN9mjb8mH39zHagXJQSk3Bw8IAd89LwlmXj6K8lsUFTDknJrArpLEEtl6l+r+ow2VaytKA1vU+II1xK0BunamXWYVP3Zgcb7TN7jtSv/eqwjN2cfXr7G5vpisLqI1z8iXDG+4qpkmPPo5GPgLQqplIynMdcQnyWzaSsZ5vxizx95JY+1M5K2lMuFLpCTtWyi0r1n7oXFgBGC3MdqXxvJsk5vsGI0T7mctd0XWd5AoLM+"
+
+// measuredMLDSAPublicKey is the public key of another `ssh-keygen -t
+// mldsa44-ed25519` key on ubuntu 27.04 (OpenSSH_10.6p2), 2026-12-10, for
+// which `ssh-keygen -lf` printed 512 bits.
+const measuredMLDSAPublicKey = "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAaM4Xc31Fkwv1iLSJ/MkTGu9zmGNaGD61ooexNBbFhzUEToXOvOivqTYqJa1wJWHqij+KrRWEB1iJvOpJg0D1AeTZCZvWKqcVok+Lh4ElFIf3WPZmB6RquS1Y0DVaAH7hjEVlZei9cLiufpMoWVAMxDAIBbK7GO+KDri1oERD1eT0QzghqVNpwCbuxDYaYslsPdskG9xRg+aexMFGOrC/c9dNJqVV1SD/6OPiSujqgLIWbLYD2THC4DhcPJjgSCCkR6RsxRAwq90mkMX2j/3yQQiIF4eaAjEl9pldyVkkQPSiBDCQSqTXbzTWGa8dEsmO0Cd5DGoPSXHWt22XbXpuomCnkjmtzVefyj/kFXy4HvmVRmUmmucf3YHDY4Bwp5yYi4NPFb49Gb6ECoo+glYlEZo5UZLASvoERyG1HboLrm2CNVKFnMf9ACpYHZ0q+dIBTRjFp1K8OeSt6dMgIElUMYO/EmIT4bJDvMJMtIqtd/BTZQiiToTcSeokEjA8jILNu6L7FuDx67GuFJxAdFOZMRWjMwAIRSLRruBEHvXd/ZE/AUhcdQwFCXUeoKMa9hp31xSxZfFaZGWDphHmEhuLoPuThfwVYBxtslmVFUkwi4oxL3cBfI5A4Vmoi9ZnbXQW+VhFBqu23o3GqIHyqLgiYCmlEmIk0DFKhAk/3iSBFUEtEPwCMlRRZDxOVFVVMaZDWUq37MYrtDwpuDqc1bI4Fe7bMWPNyeoP4rx84IuwjyNg1I8GPi0iZzQ+e28uRfkArWeZTFsQ3l2zJ+VKh7E0AUWS+A3pyDHWECHCUgv0vlt0WHLvk4AJ4kwMf0Gy20UTeNPkLkehARDS+LbLNJ7D68VuADatuMGD4Yt+bXmF+PyhzkhOB0jDhGyC9LVO4V3eHMxaEKwtRK5Md4+WzjrJTlZ9IuSQeNUmGy6rcBnbGvwUbB3MbwkW8MANZclxX/DRZudpy+r2mVKbWYG1vhNfrdX7MUO7u4UAH3vdoIqC0JYieBuaAFv3BzQzswTTOeGW6gsyBedFkgf4gMuNoVsY8e9SH+tHYoNLISLZpreEYZvT1ZOo3U/R7r20uHcvfpmqcMzLbQMd4ub7c0IVOwIGtcn+vf5O/nPULMVJAz5Pf2Wus1L6xvGcY0Ljd3iIjjwZc2+j2iDWK7zFVRFwuTpJ4OrOnQw5miHaT0rhlkRWTRgxn7f+e6lYTL+DlRfHU+SX1HQJQiuMnlSwglHGJu0bpsqJQEqQRuuU5E38QXH+2eonSZkJxGMvmSXT9hm97hL83KpUVTnixXQS0gcO/55EtUg+Vt1dgxiCvY/5Vbqw7pTqx7pVmssV6tQ4SvadUPAV4uzvumLKalTU+fGaql9mjo+ArXJgW6L8/4crA5v1OI+FAHgISYHpaKp9bpnxJq9Jf/XqfSDECougj/s6lEE7Pd0eLpbRSf6vOeYwJOWgqywFhesWyhZDsfK4tcNTQs1ZDBXdxkgqtZpHh7vQY3XalbgCggEd5qwRQQuMQCX2SXCfPncYDvo0MYsYnFzbK1A2MxDvxzElPBoJv+mMJ7Ql5tbVk0TouRVaPraxQ01YncCe1xo5ktJOwfEkt0MBJZdxFqHO7VVQl4/KmtItsDZ2kj3w1uyJLmXZBv3b9veARUjK4XXs5jGmvhHoe4JTBQJbSbBrOcLX+2T4RP8kg2uhlbp1S56IZlbifOtDzbkonu1HFnR3yb8eANCRN97Vgs9Xch+Raj0YQYgoMGv6NpQY0fkTQmoI2QEyWGH9rO8WqULRQDujHRimWw/SAo2D+yu3"
+
+// opensshKeyFile builds an openssh-key-v1 file with the given cipher and
+// public key blob, followed by a private section of random bytes, which
+// inspectPrivateKey never reads.
+func opensshKeyFile(t *testing.T, cipher string, pubBlob []byte) []byte {
+	t.Helper()
+	priv := make([]byte, 64)
+	_, err := rand.Read(priv)
+	require.NoError(t, err)
+	kdf := "none"
+	if cipher != "none" {
+		kdf = "bcrypt"
+	}
+	body := append([]byte(opensshKeyMagic), ssh.Marshal(struct {
+		CipherName string
+		KdfName    string
+		KdfOpts    string
+		NumKeys    uint32
+		PubKey     []byte
+		PrivKey    []byte
+	}{cipher, kdf, "", 1, pubBlob, priv})...)
+	return pem.EncodeToMemory(&pem.Block{Type: "OPENSSH PRIVATE KEY", Bytes: body})
+}
+
+func TestPrivatekeyOpenSSHKeyTypeUnknownToXCrypto(t *testing.T) {
+	mldsaBlob, err := base64.StdEncoding.DecodeString(measuredMLDSAPublicKey)
+	require.NoError(t, err)
+	encryptedBlob, err := base64.StdEncoding.DecodeString(measuredMLDSAEncryptedPublicKey)
+	require.NoError(t, err)
+	unknownBlob := ssh.Marshal(struct {
+		Type string
+		Key  []byte
+	}{"ssh-future@example.com", []byte("key")})
+
+	tests := []struct {
+		name string
+		data []byte
+		want privateKeyInfo
+	}{
+		// Synthetic: the measured header of an encrypted key (cipher, KDF and
+		// public key, ubuntu 27.04, OpenSSH_10.6p2, 2026-12-10) followed by
+		// random bytes in place of the private section, so no private key is
+		// committed.
+		{"encrypted ML-DSA hybrid key", opensshKeyFile(t, "aes256-ctr", encryptedBlob), privateKeyInfo{Encrypted: true, Algorithm: "MLDSA44-ED25519", Bits: 512}},
+		// Synthetic: an unencrypted key built around a measured ML-DSA
+		// public key; no unencrypted private key is committed.
+		{"unencrypted ML-DSA hybrid key", opensshKeyFile(t, "none", mldsaBlob), privateKeyInfo{Algorithm: "MLDSA44-ED25519", Bits: 512}},
+		// Synthetic: a key type no OpenSSH release defines; no target showed this.
+		{"encrypted key of an unknown type", opensshKeyFile(t, "aes256-ctr", unknownBlob), privateKeyInfo{Encrypted: true}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			info, err := inspectPrivateKey(tc.data)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, info)
+
+			// as privatekey(path: ...) and user.sshkeys report it
+			pk := newPrivatekey(string(tc.data))
+			encrypted, err := pk.encrypted()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want.Encrypted, encrypted)
+			algo, err := pk.publicKeyAlgorithm()
+			require.NoError(t, err)
+			bits, err := pk.publicKeyBits()
+			require.NoError(t, err)
+			if tc.want.Algorithm == "" {
+				assert.True(t, pk.PublicKeyAlgorithm.IsNull())
+				assert.True(t, pk.PublicKeyBits.IsNull())
+				return
+			}
+			assert.Equal(t, tc.want.Algorithm, algo)
+			assert.Equal(t, tc.want.Bits, bits)
+		})
+	}
 }

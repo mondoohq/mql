@@ -1,0 +1,41 @@
+{
+  "request_id": "6e9054d9-49e1-6acf-15fb-76f22bb6921b",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": true,
+    "auto_rotate_period": 2592000,
+    "deletion_allowed": true,
+    "derived": false,
+    "exportable": true,
+    "imported_key": false,
+    "key_usages": [
+      "digital-signature"
+    ],
+    "keys": {
+      "1": {
+        "certificate_chain": "",
+        "creation_time": "2026-12-01T14:12:51.667062963Z",
+        "hybrid_public_key": "",
+        "name": "P-256",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEap7TI5tsAy3NJ5qqVI7sC54WVvYk\nkLGCaaZxF5N+irhNR7PaE9eM/gLHeOzqBll2entjjv/sbR0BhFnHNhfQLg==\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    "latest_version": 1,
+    "latest_version_type": "ecdsa-p256",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "signing",
+    "supports_decryption": false,
+    "supports_derivation": false,
+    "supports_encryption": false,
+    "supports_signing": true,
+    "type": "ecdsa-p256"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

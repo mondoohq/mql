@@ -24,7 +24,7 @@ func TestStrPtrHelpers(t *testing.T) {
 }
 
 // TestIsInternetFacing covers the load-balancer internet-exposure derivation
-// shared by the CLB, ALB, and NLB internetFacing() accessors. This is the crux
+// shared by the CLB, ALB, and NLB publicNetworkAccess accessors. This is the crux
 // of the public-exposure finding, so it must not misclassify.
 func TestIsInternetFacing(t *testing.T) {
 	assert.True(t, isInternetFacing("Internet"))

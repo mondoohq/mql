@@ -120,3 +120,47 @@ func TestParseLogPublishingOption(t *testing.T) {
 		assert.Nil(t, group)
 	})
 }
+
+func TestOpensearchDomainAIML(t *testing.T) {
+	t.Run("absent options read as null", func(t *testing.T) {
+		// Synthetic: a domain on an engine version without AI/ML options.
+		got := opensearchDomainAIML(nil)
+		assert.Nil(t, got.nlqDesiredState)
+		assert.Nil(t, got.nlqState)
+		assert.Nil(t, got.s3VectorsEngineEnabled)
+		assert.Nil(t, got.vectorAccelerationEnabled)
+	})
+
+	t.Run("empty sub-options read as null", func(t *testing.T) {
+		// Synthetic: the container is present but reports no settings.
+		got := opensearchDomainAIML(&opensearch_types.AIMLOptionsOutput{
+			NaturalLanguageQueryGenerationOptions: &opensearch_types.NaturalLanguageQueryGenerationOptionsOutput{},
+			S3VectorsEngine:                       &opensearch_types.S3VectorsEngine{},
+		})
+		assert.Nil(t, got.nlqDesiredState)
+		assert.Nil(t, got.nlqState)
+		assert.Nil(t, got.s3VectorsEngineEnabled)
+		assert.Nil(t, got.vectorAccelerationEnabled)
+	})
+
+	t.Run("all settings decoded", func(t *testing.T) {
+		// Synthetic: natural language query generation enabled and complete,
+		// S3 Vectors on, vector acceleration explicitly off.
+		got := opensearchDomainAIML(&opensearch_types.AIMLOptionsOutput{
+			NaturalLanguageQueryGenerationOptions: &opensearch_types.NaturalLanguageQueryGenerationOptionsOutput{
+				DesiredState: opensearch_types.NaturalLanguageQueryGenerationDesiredStateEnabled,
+				CurrentState: opensearch_types.NaturalLanguageQueryGenerationCurrentStateEnableComplete,
+			},
+			S3VectorsEngine:              &opensearch_types.S3VectorsEngine{Enabled: convert.ToPtr(true)},
+			ServerlessVectorAcceleration: &opensearch_types.ServerlessVectorAcceleration{Enabled: convert.ToPtr(false)},
+		})
+		assert.Equal(t, "ENABLED", convert.ToValue(got.nlqDesiredState))
+		assert.Equal(t, "ENABLE_COMPLETE", convert.ToValue(got.nlqState))
+		if assert.NotNil(t, got.s3VectorsEngineEnabled) {
+			assert.True(t, *got.s3VectorsEngineEnabled)
+		}
+		if assert.NotNil(t, got.vectorAccelerationEnabled) {
+			assert.False(t, *got.vectorAccelerationEnabled)
+		}
+	})
+}

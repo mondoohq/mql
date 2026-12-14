@@ -16,10 +16,11 @@ var Config = plugin.Provider{
 	// A connection reports the concrete kind through ConnectRes.Root.
 	Root:    "github",
 	ID:      "go.mondoo.com/mql/providers/github",
-	Version: "14.1.2",
+	Version: "14.4.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.ConnectionType},
 	// GitHub's 5,000 requests/hour is already the binding constraint on a large

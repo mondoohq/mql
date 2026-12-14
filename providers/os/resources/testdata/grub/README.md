@@ -5,11 +5,12 @@ testing `grub.go` against the layouts the os provider actually meets. Every
 file under a collected host's `files/` directory is a byte copy of that path on
 the host it is named for.
 
-One host, `arm-fedora42-kernelopts`, is **constructed rather than collected**,
-because the state it holds was not reachable on any host that could be
-launched. Its files are still generated output, not hand-written prose: the
-`grub.cfg` is what `grub2-mkconfig` emitted and the entry is what
-`kernel-install` wrote. See its row in the table below for the recipe.
+Two hosts, `arm-fedora42-kernelopts` and `opensuse-leap155-kiwi`, are
+**constructed rather than collected**, because the state they hold was not
+reachable on any host that could be launched. Their files are still generated
+output, not hand-written prose: each `grub.cfg` is what `grub2-mkconfig`
+emitted, and what `kernel-install` or KIWI then did to it. See the sections
+below for the recipes.
 
 Each host directory holds:
 
@@ -51,6 +52,7 @@ terminated the same day. `proxmox-nas` is a physical Proxmox VE host.
 | `debian12` | Debian GNU/Linux 12 (bookworm) | x86_64 | bios | grub.cfg | 0 | ami-0651ef0db87bc8ced |
 | `debian13` | Debian GNU/Linux 13 (trixie) | x86_64 | bios | grub.cfg | 0 | ami-0c605b75e3a75e872 |
 | `nixos2605` | NixOS 26.05 (Yarara) | x86_64 | bios | grub.cfg | 0 | ami-0448897c4da7b6fd8 |
+| `opensuse-leap155-kiwi` | openSUSE Leap 15.5 (Container Image) | x86_64 | none | grub.cfg with $linux | 0 | constructed, see below |
 | `opensuse-leap16` | openSUSE Leap 16.0 | x86_64 | uefi | grub.cfg | 0 | ami-01e8f34bf515f1207 |
 | `proxmox-nas` | Proxmox VE on Debian 13 (trixie) | x86_64 | uefi | grub.cfg | 0 | physical host |
 | `rhel10` | Red Hat Enterprise Linux 10.0 (Coughlan) | x86_64 | uefi | BLS inline | 1 | ami-04ba39e500d39656f |
@@ -62,7 +64,9 @@ terminated the same day. `proxmox-nas` is a physical Proxmox VE host.
 | `ubuntu2204` | Ubuntu 22.04.5 LTS | x86_64 | uefi | grub.cfg | 0 | ami-07b3d2f97d89e29a4 |
 | `ubuntu2404` | Ubuntu 24.04.4 LTS | x86_64 | uefi | grub.cfg | 0 | ami-04678417fc39d7171 |
 
-## The constructed host
+## The constructed hosts
+
+### `arm-fedora42-kernelopts`
 
 `arm-fedora42-kernelopts` holds a host whose entries defer to `$kernelopts` and
 whose `grubenv` does not define it, so the value comes from the fallback
@@ -85,8 +89,31 @@ grub2-editenv /boot/grub2/grubenv unset kernelopts
 
 `oracle/proc-cmdline.txt` is what the host would boot with, built from the
 `set kernelopts` value that `grub2-mkconfig` generated rather than read from a
-running kernel, since the container never booted. That is the one oracle here
-not taken from a live system, and it is why this host is labelled constructed.
+running kernel, since the container never booted. That oracle is not taken
+from a live system, which is why this host is labelled constructed.
+
+### `opensuse-leap155-kiwi`
+
+`opensuse-leap155-kiwi` holds the grub.cfg of a SUSE disk image built with
+KIWI, whose entries load the kernel and initrd through `$linux` and `$initrd`
+instead of the commands themselves. KIWI before 10.x rewrites the grub.cfg it
+generates that way and prepends a header setting the variables to `linux` or
+`linuxefi` at boot time (`_fix_grub_to_support_dynamic_efi_and_bios_boot` in
+`kiwi/bootloader/config/grub2.py`). SLES 15 SP4 and SP5 cloud images ship in
+that state until `grub2-mkconfig` runs again; no AMI that could be launched
+here still carried it.
+
+Built in an `opensuse/leap:15.5` x86_64 container with `grub2` and
+`grub2-x86_64-efi` installed, placeholder kernel and initrd files under `/boot`,
+`GRUB_CMDLINE_LINUX_DEFAULT="splash=silent mitigations=auto quiet security=apparmor"`
+in `/etc/default/grub`, and `grub2-mkconfig` run against a `grub2-probe` shim
+answering as for an ext4 root on `/dev/sda3`. KIWI's rewrite was then applied
+to the output with the regular expressions and header copied from kiwi
+v9.24.48.
+
+`oracle/proc-cmdline.txt` and `oracle/kernel-release.txt` are built from the
+newest kernel's entry rather than read from a running kernel, since the
+container never booted.
 
 ## What the collection showed
 

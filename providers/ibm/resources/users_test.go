@@ -129,23 +129,10 @@ func TestWithStatusOlderSDKs(t *testing.T) {
 	assert.Nil(t, withStatus(nil, nil))
 }
 
-func TestAccountOwnerIamID(t *testing.T) {
-	var urls []string
-	url := jsonServer(t, http.StatusOK, []string{`{"name": "acct", "id": "acc", "owner": "owner@example.com",
-		"owner_userid": "owner@example.com", "owner_iamid": "IBMid-1", "type": "PAYG", "status": "ACTIVE",
-		"linked_softlayer_account": "", "team_directory_enabled": false, "traits": {"eu_supported": false, "poc": false, "hippa": false}}`}, &urls)
-	owner, err := accountOwnerIamID(accountManagement(t, url), "acc")
-	require.NoError(t, err)
-	assert.Equal(t, "IBMid-1", owner)
-	assert.Equal(t, []string{"/v4/accounts/acc"}, urls)
-
-	assert.True(t, isAccountOwner("IBMid-1", owner))
-	assert.False(t, isAccountOwner("IBMid-2", owner))
+func TestIsAccountOwner(t *testing.T) {
+	assert.True(t, isAccountOwner("IBMid-1", "IBMid-1"))
+	assert.False(t, isAccountOwner("IBMid-2", "IBMid-1"))
 	assert.False(t, isAccountOwner("", ""), "an unknown owner matches nobody")
-
-	refused := jsonServer(t, http.StatusForbidden, []string{`{"errors":[{"code":"x","message":"refused"}]}`}, nil)
-	_, err = accountOwnerIamID(accountManagement(t, refused), "acc")
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
 
 func TestUserMfaOf(t *testing.T) {

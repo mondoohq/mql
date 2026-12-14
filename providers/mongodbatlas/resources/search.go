@@ -11,7 +11,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // searchIndexes lists the Atlas Search and Atlas Vector Search indexes defined
@@ -32,7 +32,7 @@ func (c *mqlMongodbatlasCluster) searchIndexes() ([]any, error) {
 		// anything about the cluster's indexes, so the field renders null. An
 		// empty list would assert the cluster has none, which is the claim a
 		// search-index audit reads and would wrongly pass on.
-		if isAccessDenied(httpResp) {
+		if nullOnDenied(httpResp) {
 			c.SearchIndexes.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -41,7 +41,7 @@ func (c *mqlMongodbatlasCluster) searchIndexes() ([]any, error) {
 		if httpResp != nil && httpResp.StatusCode == http.StatusNotFound {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	out := make([]any, 0, len(indexes))

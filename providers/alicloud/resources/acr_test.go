@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	crclient "github.com/alibabacloud-go/cr-20181201/v3/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,4 +87,28 @@ func TestAcrRepoIsPublic(t *testing.T) {
 			assert.Equal(t, tt.want, acrRepoIsPublic(tt.repoType, tt.internetEnabled))
 		})
 	}
+}
+
+// TestAcrInternetReachable covers the predicate behind internetReachable.
+func TestAcrInternetReachable(t *testing.T) {
+	entry := func(cidr string) *crclient.GetInstanceEndpointResponseBodyAclEntries {
+		return &crclient.GetInstanceEndpointResponseBodyAclEntries{Entry: tea.String(cidr)}
+	}
+	// Synthetic: endpoint states as GetInstanceEndpoint reports them; no target
+	// showed this.
+	assert.False(t, acrInternetReachable(nil), "no endpoint detail")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(false)}),
+		"disabled internet endpoint")
+	assert.True(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(true), AclEnable: tea.Bool(false)}),
+		"enabled endpoint with no address list admits everyone")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(true), AclEnable: tea.Bool(true)}),
+		"enforced empty list admits no one")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{
+		Enable: tea.Bool(true), AclEnable: tea.Bool(true),
+		AclEntries: []*crclient.GetInstanceEndpointResponseBodyAclEntries{entry("203.0.113.0/24"), nil},
+	}), "narrow list")
+	assert.True(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{
+		Enable: tea.Bool(true), AclEnable: tea.Bool(true),
+		AclEntries: []*crclient.GetInstanceEndpointResponseBodyAclEntries{entry("203.0.113.0/24"), entry("0.0.0.0/0")},
+	}), "list admitting every address")
 }

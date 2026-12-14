@@ -46,12 +46,19 @@ func (r *mqlCline) id() (string, error) {
 	return "cline/" + r.ConfigPath.Data, nil
 }
 
+// clineSkillsDirs are the global skills directories Cline reads, relative to
+// the user's home on every OS: its own ~/.cline/skills and the shared
+// ~/.agents/skills (resolveSkillsConfigSearchPaths in
+// sdk/packages/shared/src/storage/paths.ts).
+var clineSkillsDirs = []string{".cline/skills", ".agents/skills"}
+
+// A custom configPath is read alone. Cline reads the shared .agents/skills from
+// the home directory, not from beside its config dir, and an arbitrary
+// configPath does not say whose home that is. With the default configPath,
+// every user's .agents/skills is read.
 func (r *mqlCline) skills() ([]any, error) {
-	// Cline reads skills from the shared ~/.agents/skills directory (not its own
-	// ~/.cline config dir), matching the vercel-labs/skills convention.
-	return agentSkills(r.MqlRuntime, "cline.skill", r.ConfigPath.Data, defaultClineConfigDir,
-		filepath.Join(".agents", "skills"),
-		filepath.Join(filepath.Dir(r.ConfigPath.Data), ".agents", "skills"))
+	return agentSkillsFromDirs(r.MqlRuntime, "cline.skill", r.ConfigPath.Data, defaultClineConfigDir,
+		clineSkillsDirs, []string{runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skills")})
 }
 
 func (r *mqlClineSkill) id() (string, error)     { return "cline.skill/" + r.Source.Data, nil }
@@ -141,9 +148,20 @@ func (r *mqlOpencode) id() (string, error) {
 	return "opencode/" + r.ConfigPath.Data, nil
 }
 
+// OpenCode reads skill/ and skills/ under each configuration directory. The
+// global one is $XDG_CONFIG_HOME/opencode, by default ~/.config/opencode on
+// every OS, Windows included.
+var opencodeSkillsSubdirs = []string{"skills", "skill"}
+
 func (r *mqlOpencode) skills() ([]any, error) {
-	return agentSkills(r.MqlRuntime, "opencode.skill", r.ConfigPath.Data, defaultOpenCodeConfigDir,
-		filepath.Join(defaultOpenCodeConfigDir, "skills"), filepath.Join(r.ConfigPath.Data, "skills"))
+	homeRel := make([]string, 0, len(opencodeSkillsSubdirs))
+	override := make([]string, 0, len(opencodeSkillsSubdirs))
+	for _, sub := range opencodeSkillsSubdirs {
+		homeRel = append(homeRel, defaultOpenCodeConfigDir+"/"+sub)
+		override = append(override, runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, sub))
+	}
+	return agentSkillsFromDirs(r.MqlRuntime, "opencode.skill", r.ConfigPath.Data, defaultOpenCodeConfigDir,
+		homeRel, override)
 }
 
 func (r *mqlOpencodeSkill) id() (string, error)     { return "opencode.skill/" + r.Source.Data, nil }
@@ -225,21 +243,25 @@ func antigravityCLIConfigDir(configPath string) string {
 	return filepath.Join(dir, "config")
 }
 
+// antigravitySkillsDirs are the global skills directories Antigravity reads,
+// relative to the user's home (https://antigravity.google/docs/skills):
+// .gemini/config/skills for the app, CLI and IDE, the legacy
+// .gemini/antigravity/skills the IDE still reads, and .gemini/antigravity-cli
+// and .gemini/skills, which only the CLI reads.
+var antigravitySkillsDirs = []string{
+	defaultAntigravityConfigDir + "/skills",
+	defaultAntigravityCLIConfigDir + "/skills",
+	".gemini/antigravity-cli/skills",
+	".gemini/skills",
+}
+
 func (r *mqlAntigravity) skills() ([]any, error) {
-	dirs, err := resolvePerUserDirs(r.MqlRuntime, r.ConfigPath.Data, defaultAntigravityConfigDir,
-		filepath.Join(defaultAntigravityConfigDir, "skills"), filepath.Join(r.ConfigPath.Data, "skills"))
-	if err != nil {
-		return nil, err
-	}
+	override := []string{runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skills")}
 	if cliDir := antigravityCLIConfigDir(r.ConfigPath.Data); cliDir != "" {
-		cliDirs, err := resolvePerUserDirs(r.MqlRuntime, r.ConfigPath.Data, defaultAntigravityConfigDir,
-			filepath.Join(defaultAntigravityCLIConfigDir, "skills"), filepath.Join(cliDir, "skills"))
-		if err != nil {
-			return nil, err
-		}
-		dirs = append(dirs, cliDirs...)
+		override = append(override, runtimePathJoin(r.MqlRuntime, cliDir, "skills"))
 	}
-	return readSkillsFromDirs(r.MqlRuntime, dirs, "antigravity.skill")
+	return agentSkillsFromDirs(r.MqlRuntime, "antigravity.skill", r.ConfigPath.Data, defaultAntigravityConfigDir,
+		antigravitySkillsDirs, override)
 }
 
 // mcpServers reads the CLI's mcp_config.json and the IDE's, in that order.
@@ -427,9 +449,24 @@ func (r *mqlKilocode) id() (string, error) {
 	return "kilocode/" + r.ConfigPath.Data, nil
 }
 
+// kilocodeSkillsDirs are the global skills directories Kilo Code reads,
+// relative to the user's home on every OS: skill/ and skills/ under each of
+// its configuration directories, ~/.config/kilo, the legacy ~/.kilocode and
+// the current ~/.kilo (ConfigPaths.directories and KILO_SKILL_PATTERN), and
+// the shared ~/.agents/skills.
+var kilocodeSkillsDirs = []string{
+	".kilocode/skills", ".kilocode/skill",
+	".kilo/skills", ".kilo/skill",
+	".config/kilo/skills", ".config/kilo/skill",
+	".agents/skills",
+}
+
 func (r *mqlKilocode) skills() ([]any, error) {
-	return agentSkills(r.MqlRuntime, "kilocode.skill", r.ConfigPath.Data, defaultKiloCodeConfigDir,
-		filepath.Join(defaultKiloCodeConfigDir, "skills"), filepath.Join(r.ConfigPath.Data, "skills"))
+	return agentSkillsFromDirs(r.MqlRuntime, "kilocode.skill", r.ConfigPath.Data, defaultKiloCodeConfigDir,
+		kilocodeSkillsDirs, []string{
+			runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skills"),
+			runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skill"),
+		})
 }
 
 func (r *mqlKilocodeSkill) id() (string, error)     { return "kilocode.skill/" + r.Source.Data, nil }

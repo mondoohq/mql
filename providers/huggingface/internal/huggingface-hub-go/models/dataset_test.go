@@ -88,3 +88,18 @@ func TestDatasetGatedAbsent(t *testing.T) {
 	assert.Empty(t, ds.Gated.Mode, "an unreported gated field must not decode to a mode")
 	assert.False(t, ds.Gated.IsGated)
 }
+
+// Measured: GET https://huggingface.co/api/datasets?author=openai&limit=1 with
+// expand[] set to cardData and resourceGroup, 2026-12-03 (card trimmed). The
+// dataset card declares its license as a list.
+func TestDatasetDecodeCardData(t *testing.T) {
+	raw := `[{"_id":"625552d2b339bb03abe3432d","id":"openai/gsm8k",
+		"cardData":{"annotations_creators":["crowdsourced"],"language":["en"],"license":["mit"],"pretty_name":"Grade School Math 8K"}}]`
+	var dl DatasetList
+	require.NoError(t, json.Unmarshal([]byte(raw), &dl))
+	require.Len(t, dl.Datasets, 1)
+	d := dl.Datasets[0]
+	assert.Equal(t, []any{"mit"}, d.CardData["license"])
+	assert.Equal(t, "Grade School Math 8K", d.CardData["pretty_name"])
+	assert.Nil(t, d.ResourceGroup)
+}

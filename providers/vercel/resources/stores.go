@@ -185,6 +185,9 @@ func (c *mqlVercelTeam) stores() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn := c.MqlRuntime.Connection.(*connection.VercelConnection); conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Stores.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -219,6 +222,9 @@ func (c *mqlVercelProject) stores() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn := c.MqlRuntime.Connection.(*connection.VercelConnection); conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Stores.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}

@@ -24,7 +24,9 @@ bicep @root {
   // `bicep.resources.where(type == "Microsoft.Storage/storageAccounts")` —
   // instead of iterating the files first. Only top-level resource declarations
   // are included; nested child resources remain available through
-  // `bicep.resource.resources`.
+  // `bicep.resource.resources`. References to resources that already exist
+  // (`resource x '...' existing = {...}`) are listed too, with `existing` set,
+  // and a resource deployed with a `for` loop is one entry.
   resources() []bicep.resource
   // All Bicep parameter (.bicepparam) files found
   paramFiles() []bicep.paramFile
@@ -39,8 +41,16 @@ bicep @root {
   // Every JSON file under the scanned path that parses as an ARM deployment
   // template, in path-sorted order, so a repo holding several (for example
   // `infra/azuredeploy.json` alongside `modules/network.json`) has all of them
-  // audited rather than only the first.
+  // audited rather than only the first. A template compiled from a Bicep file
+  // in the same tree (a committed `main.json` next to `main.bicep`) is listed
+  // too, so its resources appear both here and in `resources`. Version control
+  // directories and `node_modules` are not scanned.
   templates() []bicep.template
+  // Bicep configuration of the scanned project
+  //
+  // The `bicepconfig.json` in the scanned directory, or next to the scanned
+  // file when the scan names a single file. Null when there is none.
+  config() bicep.config
 }
 
 // Bicep source file
@@ -52,14 +62,25 @@ bicep @root {
 // `bicep.files.where(path == "main.bicep")`.
 bicep.file @defaults("path") {
   // File path
+  //
+  // Relative to the scanned directory, with forward slashes (for example
+  // `modules/storage.bicep`). When the scan names a single file, its file name.
   path string
   // Target scope (resourceGroup, subscription, managementGroup, tenant)
+  //
+  // The value of the file's `targetScope` statement, or `resourceGroup` when
+  // the file has none, since that is the scope Bicep deploys it at.
   targetScope string
   // Parameter declarations
   parameters() []bicep.parameter
   // Variable declarations
   variables() []bicep.variable
   // Resource declarations
+  //
+  // Fails with a malformed-data error when the file ends inside an open
+  // bracket, brace, paren, triple-quoted string or block comment: everything
+  // after that point was read as part of it, so the declarations it holds are
+  // unknown. `bicep.resources` skips such a file and keeps the others.
   resources() []bicep.resource
   // Module references
   modules() []bicep.module
@@ -71,6 +92,13 @@ bicep.file @defaults("path") {
   functions() []bicep.function
   // Import statements
   imports() []bicep.import
+  // Extension statements
+  //
+  // Each `extension` statement of the file, for example `extension kubernetes
+  // with { ... } as k8s` or `extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview' as graph`,
+  // plus the older `provider` statements and `import '<name>@<version>'`
+  // provider imports that declared extensions before the `extension` keyword.
+  extensions() []bicep.file.extension
   // File-level metadata
   //
   // Key/value pairs from `metadata <name> = '<value>'` statements. Only
@@ -94,6 +122,9 @@ bicep.file @defaults("path") {
 // `bicep.paramFiles.where(path == "prod.bicepparam")`.
 bicep.paramFile @defaults("path") {
   // File path
+  //
+  // Relative to the scanned directory, with forward slashes (for example
+  // `env/prod.bicepparam`). When the scan names a single file, its file name.
   path string
   // Target template referenced by the `using` statement
   //
@@ -214,8 +245,15 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // Symbolic name in the Bicep file
   symbolicName string
   // Azure resource type (e.g., "Microsoft.Storage/storageAccounts")
+  //
+  // The full type. A child declared inside its parent's body with a relative
+  // type (`resource blob 'blobServices' = {...}`) reports the full type
+  // (`Microsoft.Storage/storageAccounts/blobServices`).
   type string
   // API version (e.g., "2023-01-01")
+  //
+  // A child declared inside its parent's body without an API version uses the
+  // parent's.
   apiVersion string
   // Resource name expression
   name string
@@ -254,6 +292,13 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // Nested child resources declared inside this resource
   resources() []bicep.resource
   // The resource's `properties: { ... }` sub-block as a dict
+  //
+  // A `[for ...]` loop value becomes a one-element list holding a dict that
+  // describes the loop: `for` (the item variable), `in` (the collection
+  // expression), `body` (the per-iteration value, parsed like any other
+  // value), and, when present, `index` (the index variable) and `if` (the
+  // filter condition). For example `subnets: [for s in items: { name: s.name }]`
+  // reads as `[{"for": "s", "in": "items", "body": {"name": "s.name"}}]`.
   properties dict
   // The full resource body as a dict
   //
@@ -264,10 +309,11 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // example a managed `identity` block), and to inspect Microsoft Graph
   // resources (`Microsoft.Graph/...`), whose configuration (`displayName`,
   // `state`, `conditions`, `grantControls`) is declared at the top level with
-  // no `properties:` wrapper. Scalar values are stringified the same way as in
-  // `properties` (`true` becomes `"true"`); nested `resource` declarations are
-  // not included here (reach them through `resources`). Empty only when the
-  // resource has no body.
+  // no `properties:` wrapper. Scalar values are converted the same way as in
+  // `properties`: `true` and `false` become booleans, numeric literals become
+  // numbers, quoted strings lose their quotes, and expressions stay as their
+  // source text. Nested `resource` declarations are not included here (reach
+  // them through `resources`). Empty only when the resource has no body.
   body dict
   // Flattened expression trees of every scalar property leaf
   //
@@ -277,17 +323,18 @@ bicep.resource @defaults("type symbolicName") @context("bicep.context") {
   // parsed `expression` tree with full symbol resolution. Use it to ask, for
   // any property at any depth, whether a value hardcodes a literal, reads a
   // `@secure` parameter, references another resource, or calls a Bicep
-  // function — without manually digging through the nested `properties` dict.
+  // function, without manually digging through the nested `properties` dict.
   // Nested objects and arrays are descended into rather than emitted; every
-  // leaf (string, number, or boolean) becomes one entry. See
-  // `bicep.propertyExpression`.
+  // leaf (string, number, or boolean) becomes one entry. The leaves of a
+  // `[for ...]` loop's per-iteration value are emitted under `<path>[*]`
+  // (for example `subnets[*].name`). See `bicep.propertyExpression`.
   propertyExpressions() []bicep.propertyExpression
   // Resource tags
   //
   // Key/value pairs from the `tags: { ... }` block in the resource body.
   // Bicep expression-valued tags (`tags: tags`, `tags: { env: parameters('env') }`)
-  // are skipped — the map only contains entries whose value is a literal
-  // string. Empty when the resource has no static tags. Most Azure
+  // are skipped, so the map only contains entries whose value is a literal
+  // string. Null when the resource has no static tags. Most Azure
   // compliance frameworks require a baseline set of tags (owner,
   // environment, cost-center) on every resource.
   tags map[string]string
@@ -342,7 +389,8 @@ bicep.module @defaults("name source") @context("bicep.context") {
   //
   // Dict keyed by the module's parameter names, each value the raw argument
   // passed in (literals, nested objects, and arrays preserved as they appear
-  // in the `params: { ... }` block). For a structured, per-leaf view with
+  // in the `params: { ... }` block). A `[for ...]` loop value reads the same
+  // way as in `bicep.resource.properties`. For a structured, per-leaf view with
   // parsed expression trees and symbol resolution, see `paramExpressions`.
   params dict
   // Flattened expression trees of every scalar param leaf
@@ -354,7 +402,8 @@ bicep.module @defaults("name source") @context("bicep.context") {
   // forwards a `@secure` parameter, references another resource, or calls a
   // Bicep function — without manually digging through the nested `params`
   // dict. Nested objects and arrays are descended into rather than emitted;
-  // every leaf (string, number, or boolean) becomes one entry. See
+  // every leaf (string, number, or boolean) becomes one entry; the leaves of a
+  // `[for ...]` loop's per-iteration value are emitted under `<path>[*]`. See
   // `bicep.propertyExpression`.
   paramExpressions() []bicep.propertyExpression
   // Condition expression
@@ -455,12 +504,18 @@ bicep.expression @defaults("kind raw") {
   functionName string
   // Parsed arguments of a functionCall node
   args() []bicep.expression
-  // Root identifier of a propertyAccess or symbolicRef node (empty otherwise)
+  // Root identifier of a propertyAccess or symbolicRef node, or the receiver of a functionCall
+  //
+  // For a call on a receiver, such as a resource method (`sa.listKeys()`) or
+  // a namespaced function (`az.resourceGroup()`, `sys.concat(...)`), `target`
+  // is the receiver (`sa`, `az`, `sys`) and `functionName` the method. Empty
+  // for other kinds.
   target string
   // Accessor chain of a propertyAccess node
   //
   // For example `vnet.properties.subnets[0].id` produces
-  // `["properties","subnets","0","id"]`. Empty for other kinds.
+  // `["properties","subnets","0","id"]`. For a call on a receiver it holds the
+  // accessors between the receiver and the method. Empty for other kinds.
   path []string
   // Alternating literal and embedded-expression parts of an interpolation node
   segments() []bicep.expression
@@ -678,6 +733,31 @@ bicep.template @defaults("schema") {
   schema() string
   // Content version
   contentVersion() string
+  // ARM template language version
+  //
+  // The template's `languageVersion`, for example `2.0`. `bicep build` sets it
+  // when the source uses user-defined types, functions or extensions, which
+  // also switches `resources` to an object keyed by symbolic name. Empty for a
+  // template that declares none.
+  languageVersion() string
+  // Tool that generated the template
+  //
+  // The `metadata._generator` block the Bicep compiler writes into every
+  // template it builds: the generator name, its version and the template
+  // hash. Null for a template that carries no generator block, such as one
+  // written by hand.
+  generator() bicep.template.generator
+  // Names of the user-defined types in the template
+  //
+  // The keys of the template's `definitions` object, sorted. `bicep build`
+  // emits one entry for each `type` declaration the template uses.
+  definitionNames() []string
+  // Namespaces of the user-defined functions in the template
+  //
+  // The `namespace` of each entry of the template's `functions` array, in
+  // template order. Bicep compiles `func` declarations into the `__bicep`
+  // namespace; a hand-written template names its own.
+  functionNamespaces() []string
   // Compiled parameters
   parameters() []bicep.template.parameter
   // Compiled variables
@@ -686,6 +766,19 @@ bicep.template @defaults("schema") {
   resources() []bicep.template.resource
   // Compiled outputs
   outputs() []bicep.template.output
+}
+
+// Generator of a compiled ARM template
+//
+// The `metadata._generator` block that names the tool which built the
+// template, its version and the hash it computed over the template.
+private bicep.template.generator @defaults("name version") {
+  // Generator name, for example `bicep`
+  name string
+  // Generator version, for example `0.46.1.21595`
+  version string
+  // Template hash the generator computed
+  templateHash string
 }
 
 // Parameter in the compiled ARM template
@@ -750,6 +843,10 @@ bicep.template.output @defaults("name type") {
 // form Azure Resource Manager actually deploys.
 bicep.template.resource @defaults("type name") {
   // Azure resource type
+  //
+  // The full type. A child declared in its parent's `resources` array with a
+  // relative type (`firewallRules` under `Microsoft.Sql/servers`) reports the
+  // full type (`Microsoft.Sql/servers/firewallRules`).
   type string
   // API version
   apiVersion string
@@ -761,10 +858,18 @@ bicep.template.resource @defaults("type name") {
   properties dict
   // Resource tags
   //
-  // The resource's `tags` object, empty when the resource declares none. The
-  // same shape `bicep.resource.tags` carries, so one tagging policy covers both
-  // Bicep source and compiled ARM JSON.
+  // The resource's `tags` object, empty when the resource declares none, and
+  // null when `tags` is an ARM expression (`"[parameters('tags')]"`) whose
+  // value is only known at deployment. The same shape `bicep.resource.tags`
+  // carries, so one tagging policy covers both Bicep source and compiled ARM
+  // JSON.
   tags map[string]string
+  // Whether this is an existing resource reference
+  //
+  // True for a languageVersion 2.0 resource declared with `"existing": true`,
+  // which reads a resource deployed elsewhere instead of deploying it. Mirrors
+  // `bicep.resource.existing`.
+  existing bool
   // Dependencies
   //
   // The resource's `dependsOn` entries. ARM permits an object form alongside
@@ -806,6 +911,83 @@ bicep.template.resource @defaults("type name") {
   resources() []bicep.template.resource
   // Full manifest
   manifest dict
+}
+
+// Extension statement in a Bicep file
+//
+// One `extension` statement, or an older `provider` or
+// `import '<name>@<version>'` statement that declared an extension.
+private bicep.file.extension @defaults("name alias") {
+  // Extension name
+  //
+  // The identifier of a built-in or configured extension (`kubernetes`,
+  // `microsoftGraphV1`), the name before `@` in a `'<name>@<version>'`
+  // reference, or the repository of an OCI registry reference
+  // (`mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0` for
+  // `br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview`).
+  name string
+  // Alias the file uses for the extension
+  //
+  // The identifier after `as`. Empty when the statement has no `as` clause.
+  alias string
+  // Extension version
+  //
+  // The version after `@` in a `'<name>@<version>'` reference, or the tag or
+  // digest of an OCI registry reference. Empty for an extension named by
+  // identifier, whose version comes from Bicep or from `bicepconfig.json`.
+  version string
+  // Extension reference as written
+  //
+  // The identifier or the quoted reference of the statement without its
+  // quotes, for example `kubernetes` or
+  // `br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview`.
+  source string
+  // Whether the statement uses an older syntax
+  //
+  // True for a `provider` statement and for an `import '<name>@<version>'`
+  // provider import, both of which current Bicep versions reject in favor of
+  // `extension`.
+  legacySyntax bool
+}
+
+// Bicep configuration file
+//
+// The `bicepconfig.json` that applies to the scanned Bicep files: module
+// registry aliases, linter settings and rule levels, enabled experimental
+// features, and the sources of named extensions.
+private bicep.config @defaults("path") {
+  // Path of the configuration file, relative to the scanned directory
+  path string
+  // Module registry and template spec aliases
+  //
+  // The `moduleAliases` object, keyed by alias kind (`br` for registries,
+  // `ts` for template specs) and then by alias name, for example
+  // `moduleAliases.br.public.registry == "mcr.microsoft.com"`.
+  moduleAliases dict
+  // Whether the Bicep linter is enabled
+  //
+  // The `analyzers.core.enabled` setting, true when the file leaves it unset,
+  // since that is the Bicep default.
+  linterEnabled bool
+  // Linter rule levels
+  //
+  // Maps each rule under `analyzers.core.rules` to its `level` (`off`, `info`,
+  // `warning` or `error`), for example
+  // `analyzerRules["outputs-should-not-contain-secrets"] == "error"`. Rules the
+  // file does not configure keep the Bicep default level and are not listed.
+  analyzerRules map[string]string
+  // Experimental features and whether each is enabled
+  //
+  // The `experimentalFeaturesEnabled` object, for example
+  // `experimentalFeatures["extensibility"] == true`.
+  experimentalFeatures map[string]bool
+  // Extension sources by name
+  //
+  // The `extensions` object, which maps the name an `extension` statement uses
+  // to the extension's source, for example
+  // `extensions["graph"] == "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview"`.
+  // Older files use the `providers` key for the same map; both are read.
+  extensions map[string]string
 }
 
 // Bicep declaration source context

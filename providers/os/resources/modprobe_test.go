@@ -488,6 +488,20 @@ func TestModprobeSearchPathsFor(t *testing.T) {
 	// reads /usr/lib/modprobe.d.
 	assert.Equal(t, all, modprobeSearchPathsFor(29, false, true))
 
+	// SUSE's usr-lib-modprobe.patch first shipped with SLE 15 SP3 (kmod 28,
+	// before /usr/local/lib support).
+	// Synthetic: no SLE 15 SP3 GA host measured.
+	assert.Equal(t, []string{"/etc/modprobe.d", "/run/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"},
+		modprobeSearchPathsFor(28, false, true))
+
+	// SLES 12 SP5 / Leap 15.2 (SUSE kmod 25 without the patch), /lib a real
+	// directory: only /etc, /run, /lib.
+	assert.Equal(t, []string{"/etc/modprobe.d", "/run/modprobe.d", "/lib/modprobe.d"},
+		modprobeSearchPathsFor(25, false, true))
+
+	// Tumbleweed (kmod 34.4, merged /usr) reads everything natively.
+	assert.Equal(t, all, modprobeSearchPathsFor(34, true, true))
+
 	// Debian 12 (kmod 30, merged), RHEL 10 (31), Fedora 44 (34): everything.
 	assert.Equal(t, all, modprobeSearchPathsFor(30, true, false))
 	assert.Equal(t, all, modprobeSearchPathsFor(31, true, false))

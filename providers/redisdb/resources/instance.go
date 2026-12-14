@@ -125,6 +125,13 @@ func (r *mqlRedisdbInstance) setConfigFields(cfg map[string]string, readable boo
 		r.TlsPort = plugin.TValue[int64]{State: null, Error: e}
 		r.TlsEnabled = plugin.TValue[bool]{State: null, Error: e}
 		r.TlsAuthClients = plugin.TValue[string]{State: null, Error: e}
+		r.TlsProtocols = plugin.TValue[[]any]{State: null, Error: e}
+		r.TlsCiphers = plugin.TValue[[]any]{State: null, Error: e}
+		r.TlsCiphersuites = plugin.TValue[[]any]{State: null, Error: e}
+		r.TlsPreferServerCiphers = plugin.TValue[bool]{State: null, Error: e}
+		r.TlsReplication = plugin.TValue[bool]{State: null, Error: e}
+		r.TlsCluster = plugin.TValue[bool]{State: null, Error: e}
+		r.TlsDhParamsFile = plugin.TValue[string]{State: null, Error: e}
 		r.AclFile = plugin.TValue[string]{State: null, Error: e}
 		r.AclPubsubDefault = plugin.TValue[string]{State: null, Error: e}
 		return
@@ -151,11 +158,71 @@ func (r *mqlRedisdbInstance) setConfigFields(cfg map[string]string, readable boo
 	r.TlsPort = plugin.TValue[int64]{Data: tlsPort, State: set}
 	r.TlsEnabled = plugin.TValue[bool]{Data: tlsPort != 0, State: set}
 	r.TlsAuthClients = plugin.TValue[string]{Data: cfg["tls-auth-clients"], State: set}
+	r.setTLSPolicyFields(cfg)
 	r.AclFile = plugin.TValue[string]{Data: cfg["aclfile"], State: set}
 	// Governs what an access-control user with no channel rules can reach, so
 	// an empty channelPatterns list only means "no channels" when this is
 	// resetchannels.
 	r.AclPubsubDefault = plugin.TValue[string]{Data: cfg["acl-pubsub-default"], State: set}
+}
+
+// setTLSPolicyFields populates the TLS version and cipher policy. Servers
+// before 6.0 have no TLS settings, so CONFIG GET returns none of these keys;
+// each field is then null rather than a value the server never reported.
+func (r *mqlRedisdbInstance) setTLSPolicyFields(cfg map[string]string) {
+	list := func(key string, split func(string) []string) plugin.TValue[[]any] {
+		v, ok := cfg[key]
+		if !ok {
+			return plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		}
+		parts := split(v)
+		res := make([]any, 0, len(parts))
+		for _, p := range parts {
+			res = append(res, p)
+		}
+		return plugin.TValue[[]any]{Data: res, State: plugin.StateIsSet}
+	}
+	yesNo := func(key string) plugin.TValue[bool] {
+		v, ok := cfg[key]
+		if !ok {
+			return plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+		}
+		return plugin.TValue[bool]{Data: v == "yes", State: plugin.StateIsSet}
+	}
+
+	r.TlsProtocols = list("tls-protocols", strings.Fields)
+	r.TlsCiphers = list("tls-ciphers", splitCipherList)
+	r.TlsCiphersuites = list("tls-ciphersuites", splitCiphersuites)
+	r.TlsPreferServerCiphers = yesNo("tls-prefer-server-ciphers")
+	r.TlsReplication = yesNo("tls-replication")
+	r.TlsCluster = yesNo("tls-cluster")
+	if v, ok := cfg["tls-dh-params-file"]; ok {
+		r.TlsDhParamsFile = plugin.TValue[string]{Data: v, State: plugin.StateIsSet}
+	} else {
+		r.TlsDhParamsFile = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	}
+}
+
+// splitCipherList splits a tls-ciphers value into its entries. The server
+// hands it to OpenSSL's SSL_CTX_set_cipher_list, which accepts colons, commas,
+// and spaces as separators.
+func splitCipherList(s string) []string {
+	return strings.FieldsFunc(s, func(c rune) bool {
+		return c == ':' || c == ',' || c == ' ' || c == '\t'
+	})
+}
+
+// splitCiphersuites splits a tls-ciphersuites value into its entries. The
+// server hands it to OpenSSL's SSL_CTX_set_ciphersuites, which takes a
+// colon-separated list.
+func splitCiphersuites(s string) []string {
+	var res []string
+	for _, p := range strings.Split(s, ":") {
+		if p = strings.TrimSpace(p); p != "" {
+			res = append(res, p)
+		}
+	}
+	return res
 }
 
 // bindsAll reports whether a bind list exposes the server on all interfaces:

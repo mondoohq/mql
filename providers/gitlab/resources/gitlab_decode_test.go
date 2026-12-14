@@ -133,3 +133,46 @@ func TestPipelineProjectPath(t *testing.T) {
 		assert.Equal(t, want, pipelineProjectPath(in), in)
 	}
 }
+
+// gitlab.project.pagesSetting.deployments reads the deployments array of
+// GET /projects/:id/pages, which the settings fields are read from too.
+func TestDecodePagesDeployments(t *testing.T) {
+	// Synthetic: a site with a main and a parallel deployment, shaped like the
+	// example in GitLab's Pages API documentation; no target was read.
+	t.Run("two deployments", func(t *testing.T) {
+		var pages gitlab.Pages
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"url": "https://ns.gitlab.io/site",
+			"is_unique_domain_enabled": false,
+			"force_https": true,
+			"deployments": [
+				{"created_at": "2026-11-02T10:11:12.000Z", "url": "https://ns.gitlab.io/site", "path_prefix": "", "root_directory": "public"},
+				{"created_at": "2026-11-03T08:00:00.000Z", "url": "https://ns.gitlab.io/site/staging", "path_prefix": "staging", "root_directory": "dist"}
+			],
+			"primary_domain": null
+		}`), &pages))
+		require.Len(t, pages.Deployments, 2)
+		assert.Equal(t, time.Date(2026, 11, 2, 10, 11, 12, 0, time.UTC), pages.Deployments[0].CreatedAt.UTC())
+		assert.Equal(t, "https://ns.gitlab.io/site", pages.Deployments[0].URL)
+		assert.Equal(t, "", pages.Deployments[0].PathPrefix)
+		assert.Equal(t, "public", pages.Deployments[0].RootDirectory)
+		assert.Equal(t, "https://ns.gitlab.io/site/staging", pages.Deployments[1].URL)
+		assert.Equal(t, "staging", pages.Deployments[1].PathPrefix)
+		assert.Equal(t, "dist", pages.Deployments[1].RootDirectory)
+	})
+
+	// Synthetic: the defaults GitLab returns for a project that never deployed
+	// a site, as the issue describes them; no target was read.
+	t.Run("no site deployed", func(t *testing.T) {
+		var pages gitlab.Pages
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"url": "https://ns.gitlab.io/site",
+			"is_unique_domain_enabled": true,
+			"force_https": false,
+			"deployments": [],
+			"primary_domain": null
+		}`), &pages))
+		assert.Empty(t, pages.Deployments)
+		assert.False(t, pages.ForceHTTPS)
+	})
+}

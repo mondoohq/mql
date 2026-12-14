@@ -361,7 +361,18 @@ func (r *Runtime) crossProviderAsset() *inventory.Asset {
 	return asset
 }
 
+// providerConnector is a coordinator that starts a provider and connects it to
+// a runtime in one step, so that no other runtime's RemoveRuntime sees the
+// provider as unused in between (see coordinator.addProviderTo).
+type providerConnector interface {
+	addProviderTo(r *Runtime, id string) (*ConnectedProvider, error)
+}
+
 func (r *Runtime) addProvider(id string) (*ConnectedProvider, error) {
+	if pc, ok := r.coordinator.(providerConnector); ok {
+		return pc.addProviderTo(r, id)
+	}
+
 	// TODO: we need to detect only the shared running providers
 	running, err := r.coordinator.GetRunningProvider(id, r.AutoUpdate)
 	if err != nil {
@@ -713,6 +724,9 @@ func (r *Runtime) cloneResource(ctx context.Context, src llx.Resource, id string
 		_, err = r.handlePluginError(err, provider, name, "")
 		return nil, err
 	}
+	// The store replaced whatever the provider held under this id, so fields
+	// cached for it describe a resource that is gone.
+	r.fields.dropResource(provider.Connection.Id, name, id)
 
 	return &llx.MockResource{Name: name, ID: id}, nil
 }
@@ -772,11 +786,23 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 	if info.Provider != fieldInfo.Provider {
 		// technically we don't need to look up the resource provider, since
 		// it had to have been called beforehand to get here
+		//
+		// The field is answered by a provider that extends a resource another
+		// provider owns, so this is the first time the extending provider sees
+		// the instance. It is handed the instance's __id: the generated create
+		// function sets it from this field, and without it the instance's
+		// __id is empty. Every instance of the resource then shares the cache
+		// key "<resource>\x00" in the extending provider, so the second one
+		// resolves to the first, and a field implementation has no way to tell
+		// which instance it is answering for.
 		_, err := plugin.StoreDataContext(ctx, provider.Instance.Plugin, &plugin.StoreReq{
 			Connection: provider.Connection.Id,
 			Resources: []*plugin.ResourceData{{
 				Name: resource,
 				Id:   resourceID,
+				Fields: map[string]*llx.Result{
+					"__id": {Data: llx.StringPrimitive(resourceID)},
+				},
 			}},
 		})
 		if err != nil {
@@ -1143,6 +1169,19 @@ type providerCallbacks struct {
 	runtime   *Runtime
 }
 
+// peerCallbacks is the callback a peer provider is connected with: one started
+// to answer a resource or field another provider owns.
+//
+// It is the same callback the main provider gets from Runtime.Connect. A peer
+// is a provider like any other: when it calls GetSharedData or
+// CreateSharedResource, the call travels back over this callback into this
+// runtime. Connecting a peer with no callback leaves the plugin's callback
+// server without an implementation, and its first such call dereferences nil
+// in the host process.
+func (r *Runtime) peerCallbacks() *providerCallbacks {
+	return &providerCallbacks{runtime: r}
+}
+
 // runtimeFromCallback recovers the runtime a builtin provider service is
 // connecting on behalf of.
 //
@@ -1489,7 +1528,7 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 		Features: r.features,
 		Upstream: r.UpstreamConfig,
 		Asset:    r.crossProviderAsset(),
-	}, nil)
+	}, r.peerCallbacks())
 	if res.ConnectionError != nil {
 		return nil, nil, res.ConnectionError
 	}
@@ -1574,9 +1613,10 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 	// spawning a new one whose connection type may not match the asset.
 	//
 	// When multiple providers define the same top-level resource (e.g. both
-	// `os` and `vsphere` declare a `vulnmgmt` resource), schema aggregation
-	// is non-deterministic — Schema.LookupField documents that "which
-	// provider becomes the primary [is] non-deterministic". If the loser
+	// `os` and `vsphere` declare a `vulnmgmt` resource), the primary of the
+	// aggregate is the first one in a fixed order (core, os, then by name;
+	// see extensibleSchema.unsafeRefresh), which is not always the
+	// one that fits this asset. If the wrong one
 	// gets picked here, Connect() below will be invoked on this runtime's
 	// asset with the wrong provider, which typically rejects with
 	// ErrUnsupportedProvider and surfaces to users as "unsupported platform"
@@ -1649,7 +1689,7 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 		Features: r.features,
 		Upstream: r.UpstreamConfig,
 		Asset:    r.crossProviderAsset(),
-	}, nil)
+	}, r.peerCallbacks())
 	if res.ConnectionError != nil {
 		return nil, nil, nil, res.ConnectionError
 	}

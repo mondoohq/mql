@@ -20,6 +20,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/artifacts"
 	"github.com/oracle/oci-go-sdk/v65/audit"
 	"github.com/oracle/oci-go-sdk/v65/bastion"
+	"github.com/oracle/oci-go-sdk/v65/certificates"
 	"github.com/oracle/oci-go-sdk/v65/certificatesmanagement"
 	"github.com/oracle/oci-go-sdk/v65/cloudguard"
 	"github.com/oracle/oci-go-sdk/v65/common"
@@ -314,6 +315,10 @@ func (c *OciConnection) RedisClusterClient(region string) (*redis.RedisClusterCl
 	return regionalClient(c, "redis", region, redis.NewRedisClusterClientWithConfigurationProvider)
 }
 
+func (c *OciConnection) OciCacheUserClient(region string) (*redis.OciCacheUserClient, error) {
+	return regionalClient(c, "redis-cacheuser", region, redis.NewOciCacheUserClientWithConfigurationProvider)
+}
+
 func (c *OciConnection) GoldenGateClient(region string) (*goldengate.GoldenGateClient, error) {
 	return regionalClient(c, "goldengate", region, goldengate.NewGoldenGateClientWithConfigurationProvider)
 }
@@ -458,6 +463,13 @@ func (c *OciConnection) VaultsClient(region string) (*vault.VaultsClient, error)
 
 func (c *OciConnection) CertificatesManagementClient(region string) (*certificatesmanagement.CertificatesManagementClient, error) {
 	return regionalClient(c, "certificatesmanagement", region, certificatesmanagement.NewCertificatesManagementClientWithConfigurationProvider)
+}
+
+// CertificatesClient reads certificate content (the PEM of certificates, CAs
+// and CA bundles) from the Certificates data plane. The management client only
+// returns metadata.
+func (c *OciConnection) CertificatesClient(region string) (*certificates.CertificatesClient, error) {
+	return regionalClient(c, "certificates", region, certificates.NewCertificatesClientWithConfigurationProvider)
 }
 
 // --- Governance and observability ------------------------------------------

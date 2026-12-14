@@ -1,6 +1,5 @@
-// copyright: 2020, Dominik Richter and Christoph Hartmann
-// author: Dominik Richter
-// author: Christoph Hartmann
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
@@ -19,11 +18,17 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
+	"go.mondoo.com/mql/providers/os/resources/mount"
 )
 
 func initFilesFind(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if args["permissions"] == nil {
 		args["permissions"] = llx.IntData(int64(0o777))
+	}
+	// A local-only search covers every local filesystem below from, so it
+	// crosses into local mounts unless xdev: false keeps it on one.
+	if localOnly, ok := args["localOnly"]; ok && localOnly != nil && localOnly.Value == true && args["xdev"] == nil {
+		args["xdev"] = llx.BoolData(true)
 	}
 
 	return args, nil, nil
@@ -35,6 +40,9 @@ func (l *mqlFilesFind) id() (string, error) {
 
 	if !l.Xdev.Data {
 		id.WriteString(" -xdev")
+	}
+	if l.LocalOnly.Data {
+		id.WriteString(" localOnly")
 	}
 	if l.Type.Data != "" {
 		id.WriteString(" type=" + l.Type.Data)
@@ -69,23 +77,36 @@ func (l *mqlFilesFind) list() ([]any, error) {
 		return nil, errors.New("missing platform information")
 	}
 
-	if conn.Capabilities().Has(shared.Capability_FindFile) {
-		foundFiles, err = l.fsFilesFind(conn)
+	roots := []findRoot{{path: l.From.Data}}
+	if l.Depth.IsSet() {
+		d := l.Depth.Data
+		roots[0].depth = &d
+	}
+	var prune []string
+	if l.LocalOnly.Data {
+		scope, err := l.localOnlyScope(conn)
 		if err != nil {
 			return nil, err
 		}
-	} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("unix") {
-		foundFiles, err = l.unixFilesFindCmd(conn)
+		prune = scope.Prune
+		roots = localOnlyRoots(path.Clean(l.From.Data), roots[0].depth, l.Xdev.Data, scope)
+	}
+
+	for _, root := range roots {
+		var found []string
+		if conn.Capabilities().Has(shared.Capability_FindFile) {
+			found, err = l.fsFilesFind(conn, root.path, root.depth, prune)
+		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("unix") {
+			found, err = l.unixFilesFindCmd(conn, root.path, root.depth, prune)
+		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("windows") {
+			found, err = l.windowsPowershellCmd()
+		} else {
+			return nil, errors.New("find is not supported for your platform")
+		}
 		if err != nil {
 			return nil, err
 		}
-	} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("windows") {
-		foundFiles, err = l.windowsPowershellCmd()
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		return nil, errors.New("find is not supported for your platform")
+		foundFiles = append(foundFiles, found...)
 	}
 
 	files := make([]any, len(foundFiles))
@@ -104,7 +125,71 @@ func (l *mqlFilesFind) list() ([]any, error) {
 	return files, nil
 }
 
-func (l *mqlFilesFind) fsFilesFind(conn shared.Connection) ([]string, error) {
+// findRoot is one directory a search walks, with the depth left below it.
+type findRoot struct {
+	path  string
+	depth *int64
+}
+
+// localOnlyRoots returns the directories a localOnly search walks: from, unless
+// it lies on a remote or pseudo filesystem, and, when the search crosses
+// filesystems, each local mount that the walk from from cannot reach because
+// it sits on a pruned mount (the tmpfs on /dev/shm below the devtmpfs on /dev).
+// The depth of a search counts from from, so a mount point's depth below from
+// is taken off its own, and a mount point deeper than the search is skipped.
+func localOnlyRoots(from string, depth *int64, crossFS bool, scope mount.LocalSearchScope) []findRoot {
+	roots := []findRoot{}
+	if !scope.StartNonLocal {
+		roots = append(roots, findRoot{path: from, depth: depth})
+	}
+	if !crossFS {
+		return roots
+	}
+	for _, start := range scope.Starts {
+		root := findRoot{path: start}
+		if depth != nil {
+			rel := strings.TrimPrefix(strings.TrimPrefix(start, from), "/")
+			left := *depth - int64(strings.Count(rel, "/")+1)
+			if left < 0 {
+				continue
+			}
+			root.depth = &left
+		}
+		roots = append(roots, root)
+	}
+	return roots
+}
+
+// localOnlyScope returns the mount points that a localOnly search leaves out,
+// read from the mount table of the running system.
+func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearchScope, error) {
+	pf := conn.Asset().Platform
+	if pf.IsFamily("windows") {
+		return mount.LocalSearchScope{}, errors.New("files.find localOnly is not supported on Windows")
+	}
+	if !path.IsAbs(l.From.Data) {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly needs an absolute from path, not %q", l.From.Data)
+	}
+	// A filesystem, device, snapshot or image connection has nothing
+	// mounted: what it reads is all on the scanned disk, so all of it is
+	// searched. A mount table found on that disk is never used to leave
+	// anything out.
+	if !mount.HasLiveMountTable(conn) {
+		return mount.LocalSearchScope{}, nil
+	}
+
+	mounts, err := mount.LiveMounts(conn)
+	if err != nil {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly cannot read the mount table: %w", err)
+	}
+	scope, err := mount.LocalSearch(mounts, path.Clean(l.From.Data))
+	if err != nil {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly: %w", err)
+	}
+	return scope, nil
+}
+
+func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth *int64, prune []string) ([]string, error) {
 	log.Debug().Msgf("use native files find approach")
 	fs := conn.FileSystem()
 	fsSearch, ok := fs.(interface {
@@ -121,8 +206,8 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection) ([]string, error) {
 	}
 
 	var depth *int
-	if l.Depth.IsSet() {
-		d := int(l.Depth.Data)
+	if maxDepth != nil {
+		d := int(*maxDepth)
 		depth = &d
 	}
 
@@ -140,7 +225,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection) ([]string, error) {
 		return nil, err
 	}
 
-	found, err := fsSearch.FindWithOptions(l.From.Data, compiledRegexp, l.Type.Data, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data})
+	found, err := fsSearch.FindWithOptions(from, compiledRegexp, l.Type.Data, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data, Prune: prune})
 	if err != nil || matchesName == nil {
 		return found, err
 	}
@@ -183,13 +268,8 @@ func (w walkFileSearch) FindWithOptions(from string, r *regexp.Regexp, typ strin
 	return fsutil.FindFilesWithOptions(afero.NewIOFS(w.fs), from, r, typ, perm, depth, options)
 }
 
-func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection) ([]string, error) {
-	var depth *int64
-	if l.Depth.IsSet() {
-		depth = &l.Depth.Data
-	}
-
-	callCmd := filesfind.BuildFilesFindCmd(l.From.Data, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()})
+func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, depth *int64, prune []string) ([]string, error) {
+	callCmd := filesfind.BuildFilesFindCmd(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()}, prune)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -206,8 +286,8 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection) ([]string, error
 	// Its output read as no files at all; the connection can still walk
 	// the file system itself.
 	if exit := cmd.GetExitcode(); exit.Error == nil && isCommandNotFound(exit.Data, cmd.GetStderr().Data) {
-		log.Debug().Str("from", l.From.Data).Msg("files.find> find is not installed, walking the file system instead")
-		return l.fsFilesFind(conn)
+		log.Debug().Str("from", from).Msg("files.find> find is not installed, walking the file system instead")
+		return l.fsFilesFind(conn, from, depth, prune)
 	}
 
 	var foundFiles []string

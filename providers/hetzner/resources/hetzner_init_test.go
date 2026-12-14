@@ -91,9 +91,10 @@ func TestInitsWithoutAnIDFail(t *testing.T) {
 	}
 }
 
-// The firewall and load balancer inits have a second source for the id: the
-// discovered child asset the scan is connected to. The missing-id error must
-// only fire once that has been tried too.
+// The firewall, load balancer and Storage Box inits have a second source for
+// the id: the discovered child asset the scan is connected to. The missing-id
+// error must only fire once that has been tried too. The Storage Box case is in
+// TestAssetIDArg, since its API is not served from the test endpoint.
 func TestInitsFallBackToTheConnectedAsset(t *testing.T) {
 	cases := []struct {
 		name   string

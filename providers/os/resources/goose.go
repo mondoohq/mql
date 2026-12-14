@@ -21,13 +21,14 @@ func initGoose(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 
 // gooseConfigDir returns Goose's configuration directory relative to the
 // user's home. Goose resolves it with etcetera's choose_app_strategy (author
-// "Block", app "goose"): the Windows strategy puts it under the roaming
-// application-data directory, the XDG one, used on macOS too, under ~/.config.
+// "Block", app "goose", crates/goose/src/config/paths.rs): the Windows
+// strategy puts it in config under the roaming application-data directory,
+// the XDG one, which choose_app_strategy also picks on macOS, under ~/.config.
 func gooseConfigDir(osFamily string) string {
 	if osFamily == "windows" {
-		return filepath.Join("AppData", "Roaming", "Block", "goose", "config")
+		return `AppData\Roaming\Block\goose\config`
 	}
-	return filepath.Join(".config", "goose")
+	return ".config/goose"
 }
 
 func (r *mqlGoose) id() (string, error) {
@@ -102,7 +103,7 @@ func (r *mqlGoose) extensions() ([]any, error) {
 	var result []any
 	for name, ext := range config.Extensions {
 		res, err := NewResource(r.MqlRuntime, "goose.extension", map[string]*llx.RawData{
-			"__id":        llx.StringData("goose.extension/" + name),
+			"__id":        llx.StringData(aiChildID("goose.extension", r.ConfigPath.Data, name)),
 			"name":        llx.StringData(name),
 			"enabled":     llx.BoolData(ext.Enabled),
 			"type":        llx.StringData(ext.Type),
@@ -181,10 +182,24 @@ func (r *mqlGooseMcpServer) MqlAsset() (*inventory.Asset, error) {
 	return mcpServerAssetFor(r.MqlRuntime, r)
 }
 
+// gooseSkillsDirs are the global skills directories Goose reads, relative to
+// the user's home, in its order (all_skill_dirs_with_config in
+// crates/goose/src/skills/mod.rs): ~/.agents/skills, skills/ in its
+// configuration directory, ~/.claude/skills and ~/.config/agents/skills. Only
+// the configuration directory depends on the OS.
+func gooseSkillsDirs(osFamily string) []string {
+	return []string{
+		".agents/skills",
+		gooseConfigDir(osFamily) + "/skills",
+		".claude/skills",
+		".config/agents/skills",
+	}
+}
+
 func (r *mqlGoose) skills() ([]any, error) {
-	dir := gooseConfigDir(runtimeOSFamily(r.MqlRuntime))
-	return agentSkills(r.MqlRuntime, "goose.skill", r.ConfigPath.Data, dir,
-		filepath.Join(dir, "skills"), filepath.Join(r.ConfigPath.Data, "skills"))
+	osFamily := runtimeOSFamily(r.MqlRuntime)
+	return agentSkillsFromDirs(r.MqlRuntime, "goose.skill", r.ConfigPath.Data, gooseConfigDir(osFamily),
+		gooseSkillsDirs(osFamily), []string{runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skills")})
 }
 
 // Child resource ID methods

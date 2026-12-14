@@ -287,14 +287,18 @@ func (g *mqlGcpProjectComputeService) firewallPolicies() ([]any, error) {
 	}); err != nil {
 		if gerr, ok := err.(*googleapi.Error); ok && gerr.Code == 403 {
 			log.Warn().Str("project", projectId).Err(err).Msg("could not list compute network firewall policies")
+			g.firewallPoliciesIncomplete = true
 			return nil, nil
 		}
 		return nil, err
 	}
 
-	regional, err := listRegionalNetworkFirewallPolicies(g.MqlRuntime, projectId)
+	regional, complete, err := listRegionalNetworkFirewallPolicies(g.MqlRuntime, projectId)
 	if err != nil {
 		return nil, err
+	}
+	if !complete {
+		g.firewallPoliciesIncomplete = true
 	}
 	return append(res, regional...), nil
 }
@@ -305,24 +309,27 @@ func (g *mqlGcpProjectComputeService) firewallPolicies() ([]any, error) {
 // NetworkFirewallPolicies.List, so only the regional scopes are read here.
 //
 // A refused aggregated list, or a region reported unreachable, drops only the
-// regional policies: the global ones stay (ADR 046 section 8).
-func listRegionalNetworkFirewallPolicies(runtime *plugin.Runtime, projectId string) ([]any, error) {
+// regional policies: the global ones stay (ADR 046 section 8). complete is
+// false in either case.
+func listRegionalNetworkFirewallPolicies(runtime *plugin.Runtime, projectId string) (res []any, complete bool, err error) {
 	conn := runtime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(compute.CloudPlatformScope)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ctx := context.Background()
 	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	res := []any{}
+	res = []any{}
+	complete = true
 	req := computeSvc.NetworkFirewallPolicies.AggregatedList(projectId)
 	if err := req.Pages(ctx, func(page *compute.NetworkFirewallPolicyAggregatedList) error {
 		for _, u := range page.Unreachables {
 			log.Warn().Str("project", projectId).Str("scope", u).Msg("could not list regional network firewall policies in an unreachable scope")
+			complete = false
 		}
 		for scope, scoped := range page.Items {
 			if !isRegionalScope(scope) {
@@ -343,11 +350,11 @@ func listRegionalNetworkFirewallPolicies(runtime *plugin.Runtime, projectId stri
 	}); err != nil {
 		if isSkippable(err) {
 			log.Warn().Str("project", projectId).Err(err).Msg("could not list regional network firewall policies")
-			return []any{}, nil
+			return []any{}, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return res, nil
+	return res, complete, nil
 }
 
 // isRegionalScope reports whether a key of a Compute aggregated list names a

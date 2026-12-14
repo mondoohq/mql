@@ -300,6 +300,77 @@ func TestParseConf_MissingIncludeNestedInIncludeIfExists(t *testing.T) {
 	}
 }
 
+// Measured: postgres:18 (PostgreSQL 18.7), 2026-12-03. ssl_ecdh_curve is an
+// alias of ssl_groups there: `postgres -C ssl_groups` printed the value of
+// whichever of the two lines came last.
+func TestParseConf_SslGroupsAliasLastWins(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    map[string]string
+	}{
+		{
+			name:    "ssl_ecdh_curve after ssl_groups",
+			content: "ssl_groups = 'X25519'\nssl_ecdh_curve = 'secp384r1'\n",
+			want:    map[string]string{"ssl_ecdh_curve": "secp384r1"},
+		},
+		{
+			name:    "ssl_groups after ssl_ecdh_curve",
+			content: "ssl_ecdh_curve = 'secp384r1'\nssl_groups = 'X25519'\n",
+			want:    map[string]string{"ssl_groups": "X25519"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := ParseConf("/main.conf", mapReader(map[string]string{"/main.conf": tc.content}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(cfg.Params, tc.want) {
+				t.Fatalf("Params = %v, want %v", cfg.Params, tc.want)
+			}
+		})
+	}
+}
+
+// Synthetic: postgresql.auto.conf (ALTER SYSTEM) sets the old name over a
+// file that sets the new one; no target showed this.
+func TestConfOverlay_SslGroupsAlias(t *testing.T) {
+	cfg := &Conf{Params: map[string]string{"ssl_groups": "X25519MLKEM768:X25519"}}
+	cfg.Overlay(&Conf{Params: map[string]string{"ssl_ecdh_curve": "prime256v1"}})
+	want := map[string]string{"ssl_ecdh_curve": "prime256v1"}
+	if !reflect.DeepEqual(cfg.Params, want) {
+		t.Fatalf("Params = %v, want %v", cfg.Params, want)
+	}
+}
+
+func TestSslGroups(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		// Measured: postgres:18 default (`postgres -C ssl_groups`), 2026-12-03.
+		{"X25519:prime256v1", []string{"X25519", "prime256v1"}},
+		// Measured: postgres:17 default (`postgres -C ssl_ecdh_curve`), 2026-12-03.
+		{"prime256v1", []string{"prime256v1"}},
+		// Measured: postgres:18 with OpenSSL 3.5.9 accepted this and negotiated
+		// X25519MLKEM768 with openssl s_client, 2026-12-03.
+		{"X25519MLKEM768:X25519:prime256v1", []string{"X25519MLKEM768", "X25519", "prime256v1"}},
+		// Synthetic: unset; no target showed this.
+		{"", nil},
+		// Synthetic: OpenSSL 3.5 tuple separators and the ? and * markers; no target showed this.
+		{"?X25519MLKEM768/*X25519:secp384r1", []string{"X25519MLKEM768", "X25519", "secp384r1"}},
+		// Synthetic: stray separators and spaces; no target showed this.
+		{" X25519 :: prime256v1 ", []string{"X25519", "prime256v1"}},
+	}
+	for _, tc := range tests {
+		got := SslGroups(tc.in)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("SslGroups(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSplitListParam(t *testing.T) {
 	tests := []struct {
 		in   string
@@ -352,6 +423,37 @@ func TestParseBoolRejectsNonBooleans(t *testing.T) {
 	for _, in := range []string{"of", "OFF", "no", "f", "0"} {
 		if v, ok := ParseBool(in); !ok || v {
 			t.Errorf("ParseBool(%q) = %v, %v, want false, true", in, v, ok)
+		}
+	}
+}
+
+func TestPasswordEncryption(t *testing.T) {
+	for _, tc := range []struct {
+		in, want, why string
+	}{
+		// Measured: postgres:13 (13.23) with -c password_encryption=on and
+		// =YES, 2026-12-04; pg_settings answered md5 for both.
+		{"on", "md5", "PostgreSQL 10 to 13 alias"},
+		{"YES", "md5", "aliases match without regard to case"},
+		// Measured: postgres:9.6 (9.6.24) with -c password_encryption=t,
+		// 2026-12-04; the server started and pg_settings answered on, which
+		// 9.6 hashes as md5.
+		{"t", "md5", "9.6 boolean prefix"},
+		// Synthetic: the remaining hidden aliases of PostgreSQL 10 to 13
+		// (guc.c password_encryption_options); no target showed these.
+		{"true", "md5", "alias"},
+		{"1", "md5", "alias"},
+		{"MD5", "md5", "enum names match without regard to case"},
+		{"SCRAM-SHA-256", "scram-sha-256", "enum names match without regard to case"},
+		{"scram-sha-256", "scram-sha-256", "canonical"},
+		{"md5", "md5", "canonical"},
+		// Synthetic: 9.6 off stores passwords unhashed; returned as written.
+		{"off", "off", "false stays"},
+		{"", "", "unset stays empty"},
+		{"sha512", "sha512", "unknown values stay as written"},
+	} {
+		if got := PasswordEncryption(tc.in); got != tc.want {
+			t.Errorf("PasswordEncryption(%q) = %q, want %q (%s)", tc.in, got, tc.want, tc.why)
 		}
 	}
 }

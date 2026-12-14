@@ -429,6 +429,8 @@ type mqlPodmanContainerInternal struct {
 	inspect    *podmanInspectEntry
 	inspectErr error
 	cachePodID string
+	// cacheNetworks are the networks podman ps lists for the container
+	cacheNetworks []string
 }
 
 func (c *mqlPodmanContainer) id() (string, error) {
@@ -481,7 +483,6 @@ func newPodmanContainerResource(runtime *plugin.Runtime, entry podmanPsEntry) (p
 		"isInfra":   llx.BoolData(entry.IsInfra),
 		"exitCode":  llx.IntData(entry.ExitCode),
 		"createdAt": llx.TimeDataPtr(podmanUnixTime(entry.Created)),
-		"networks":  llx.ArrayData(convert.SliceAnyToInterface(entry.Networks), types.String),
 		"ports":     llx.ArrayData(ports, types.Dict),
 	})
 	if err != nil {
@@ -489,36 +490,65 @@ func newPodmanContainerResource(runtime *plugin.Runtime, entry podmanPsEntry) (p
 	}
 
 	// the pod id comes from the listing but is resolved only when asked for
-	resource.(*mqlPodmanContainer).cachePodID = entry.Pod
+	c := resource.(*mqlPodmanContainer)
+	c.cachePodID = entry.Pod
+	c.cacheNetworks = entry.Networks
 
 	return resource, nil
 }
 
-func initPodmanContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	if len(args) != 1 {
-		return args, nil, nil
+// networks returns the networks podman ps lists for the container, or, for a
+// container in another container's network namespace, that container's. The
+// owner is looked up in the container list, which podman.containers reads
+// once.
+func (c *mqlPodmanContainer) networks() ([]any, error) {
+	if len(c.cacheNetworks) > 0 {
+		return convert.SliceAnyToInterface(c.cacheNetworks), nil
 	}
 
-	x, ok := args["id"]
-	if !ok {
-		return nil, nil, errors.New("cannot initialize podman.container, need at least an id")
-	}
-	id, ok := x.Value.(string)
-	if !ok || id == "" {
-		return nil, nil, errors.New("cannot look for a podman container with an empty id")
-	}
-
-	containers, err := listPodmanContainers(runtime, "--filter", "id="+id)
+	podman, err := CreateResource(c.MqlRuntime, "podman", map[string]*llx.RawData{})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	for _, container := range containers {
-		if c, ok := container.(*mqlPodmanContainer); ok && c.Id.Data == id {
-			return nil, c, nil
+	list := podman.(*mqlPodman).GetContainers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	byID := make(map[string]*mqlPodmanContainer, len(list.Data))
+	for _, x := range list.Data {
+		if other, ok := x.(*mqlPodmanContainer); ok {
+			byID[other.Id.Data] = other
 		}
 	}
+	byID[c.Id.Data] = c
 
-	return nil, nil, fmt.Errorf("podman.container with id %q not found", id)
+	networks, err := podmanJoinedNetworks(c.Id.Data,
+		func(id string) ([]string, bool) {
+			other, ok := byID[id]
+			if !ok {
+				return nil, false
+			}
+			return other.cacheNetworks, true
+		},
+		func(id string) (string, error) {
+			other, ok := byID[id]
+			if !ok {
+				return "", fmt.Errorf("podman.container with id %q not found", id)
+			}
+			inspect, err := other.loadInspect()
+			if err != nil {
+				return "", err
+			}
+			return inspect.HostConfig.NetworkMode, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(networks), nil
+}
+
+func initPodmanContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initPodmanByID(runtime, args, "podman.container", (*mqlPodman).GetContainers)
 }
 
 // loadInspect reads the confinement settings, which the container listing does
@@ -688,19 +718,25 @@ func (c *mqlPodmanContainer) seccompProfile() (string, error) {
 	}
 	// both paths come from the container's or the engine's settings, so they
 	// are read only as small regular files
-	readProfile := func(p string) string {
-		content, _ := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
-		return content
+	// A refused read is an error: an unreadable spec or profile would
+	// otherwise change the answer rather than leave it unknown.
+	readProfile := func(p string) (string, error) {
+		content, _, err := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
+		return content, err
 	}
 	var spec *ociSpec
 	if podmanStoragePath(inspect.OCIConfigPath, info.Store.GraphRoot, info.Store.RunRoot) {
-		if content := readProfile(inspect.OCIConfigPath); content != "" {
+		content, err := readProfile(inspect.OCIConfigPath)
+		if err != nil {
+			return "", err
+		}
+		if content != "" {
 			if parsed, err := parseOCISpec([]byte(content)); err == nil {
 				spec = parsed
 			}
 		}
 	}
-	return podmanSeccompProfile(inspect.HostConfig.Privileged, inspect.HostConfig.SecurityOpt, spec, info.Host.Security, readProfile), nil
+	return podmanSeccompProfile(inspect.HostConfig.Privileged, inspect.HostConfig.SecurityOpt, spec, info.Host.Security, readProfile)
 }
 
 func (c *mqlPodmanContainer) apparmorProfile() (string, error) {
@@ -1015,30 +1051,7 @@ func newPodmanImageResource(runtime *plugin.Runtime, entry podmanImageEntry) (pl
 }
 
 func initPodmanImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	if len(args) != 1 {
-		return args, nil, nil
-	}
-
-	x, ok := args["id"]
-	if !ok {
-		return nil, nil, errors.New("cannot initialize podman.image, need at least an id")
-	}
-	id, ok := x.Value.(string)
-	if !ok || id == "" {
-		return nil, nil, errors.New("cannot look for a podman image with an empty id")
-	}
-
-	images, err := listPodmanImages(runtime, "--filter", "id="+id)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, image := range images {
-		if i, ok := image.(*mqlPodmanImage); ok && i.Id.Data == id {
-			return nil, i, nil
-		}
-	}
-
-	return nil, nil, fmt.Errorf("podman.image with id %q not found", id)
+	return initPodmanByID(runtime, args, "podman.image", (*mqlPodman).GetImages)
 }
 
 // =============================================================================
@@ -1101,30 +1114,7 @@ func newPodmanPodResource(runtime *plugin.Runtime, entry podmanPodEntry) (plugin
 }
 
 func initPodmanPod(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	if len(args) != 1 {
-		return args, nil, nil
-	}
-
-	x, ok := args["id"]
-	if !ok {
-		return nil, nil, errors.New("cannot initialize podman.pod, need at least an id")
-	}
-	id, ok := x.Value.(string)
-	if !ok || id == "" {
-		return nil, nil, errors.New("cannot look for a podman pod with an empty id")
-	}
-
-	pods, err := listPodmanPods(runtime, "--filter", "id="+id)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, pod := range pods {
-		if p, ok := pod.(*mqlPodmanPod); ok && p.Id.Data == id {
-			return nil, p, nil
-		}
-	}
-
-	return nil, nil, fmt.Errorf("podman.pod with id %q not found", id)
+	return initPodmanByID(runtime, args, "podman.pod", (*mqlPodman).GetPods)
 }
 
 func (p *mqlPodmanPod) containers() ([]any, error) {
@@ -1159,6 +1149,51 @@ func (v *mqlPodmanVolume) id() (string, error) {
 
 func (n *mqlPodmanNetwork) id() (string, error) {
 	return "podman.network/" + n.Name.Data, nil
+}
+
+// initPodmanByID finds the container, image or pod an id names in the list
+// podman reads once, accepting a unique id prefix as podman does.
+func initPodmanByID(runtime *plugin.Runtime, args map[string]*llx.RawData, resource string, list func(*mqlPodman) *plugin.TValue[[]any]) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) != 1 {
+		return args, nil, nil
+	}
+
+	x, ok := args["id"]
+	if !ok {
+		return nil, nil, fmt.Errorf("cannot initialize %s, need at least an id", resource)
+	}
+	id, ok := x.Value.(string)
+	if !ok || id == "" {
+		return nil, nil, fmt.Errorf("cannot look for a %s with an empty id", resource)
+	}
+
+	podman, err := CreateResource(runtime, "podman", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	items := list(podman.(*mqlPodman))
+	if items.Error != nil {
+		return nil, nil, items.Error
+	}
+
+	match, err := resolveContainerID(resource, id, items.Data, podmanID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, match.(plugin.Resource), nil
+}
+
+// podmanID returns the id of a podman container, image or pod.
+func podmanID(x any) string {
+	switch r := x.(type) {
+	case *mqlPodmanContainer:
+		return r.Id.Data
+	case *mqlPodmanImage:
+		return r.Id.Data
+	case *mqlPodmanPod:
+		return r.Id.Data
+	}
+	return ""
 }
 
 // podmanNameArg reads the single name argument an init was given.

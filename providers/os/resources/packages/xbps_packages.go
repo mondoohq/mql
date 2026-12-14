@@ -16,8 +16,8 @@ import (
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/purl"
-	"howett.net/plist"
 
 	cpe2 "go.mondoo.com/mql/providers/os/resources/cpe"
 )

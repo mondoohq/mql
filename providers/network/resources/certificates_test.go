@@ -13,12 +13,14 @@ import (
 	"encoding/asn1"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/resources/certificates"
 )
 
 func TestExtensionValueToReadableFormat(t *testing.T) {
@@ -161,6 +163,222 @@ func TestPublicKeyBitSize(t *testing.T) {
 			cert := selfSigned(t, key.Public(), key)
 			assert.Equal(t, "ML-DSA", cert.PublicKeyAlgorithm.String())
 			assert.Equal(t, tc.bits, publicKeyBitSize(cert))
+		})
+	}
+}
+
+func parseTestCert(t *testing.T, path string) *x509.Certificate {
+	t.Helper()
+	certs, err := certificates.ParseCertsFromPEM(strings.NewReader(readTestFile(t, path)))
+	require.NoError(t, err)
+	require.Len(t, certs, 1)
+	return certs[0]
+}
+
+// Measured: openssl 3.5.10 in alpine:3.22, 2026-12-03. The certificates under
+// testdata/certificates were made there with `openssl req -x509` (the KEM and
+// X25519 ones with `openssl x509 -new -force_pubkey`, signed by an ML-DSA-44
+// CA). Algorithms and curves are what `openssl x509 -text -noout` printed. Bits
+// for RSA and ECDSA are openssl's "Public-Key: (N bit)"; for the others they
+// are the subjectPublicKey BIT STRING length `openssl asn1parse` printed, less
+// the unused-bits byte, times 8.
+func TestCertificateAlgorithms(t *testing.T) {
+	for _, tc := range []struct {
+		file      string
+		algorithm string
+		bits      int64
+		curve     string
+		signing   string
+	}{
+		{"ec-p256.pem", "ECDSA", 256, "P-256", "ECDSA-SHA256"},
+		{"ec-p384.pem", "ECDSA", 384, "P-384", "ECDSA-SHA256"},
+		{"ec-p521.pem", "ECDSA", 521, "P-521", "ECDSA-SHA256"},
+		{"ed25519.pem", "Ed25519", 256, "Ed25519", "Ed25519"},
+		{"ed448.pem", "Ed448", 456, "Ed448", "Ed448"},
+		{"x25519.pem", "X25519", 256, "X25519", "ML-DSA-44"},
+		{"mldsa65.pem", "ML-DSA", 15616, "", "ML-DSA-65"},
+		{"mlkem512.pem", "ML-KEM-512", 6400, "", "ML-DSA-44"},
+		{"mlkem768.pem", "ML-KEM-768", 9472, "", "ML-DSA-44"},
+		{"mlkem1024.pem", "ML-KEM-1024", 12544, "", "ML-DSA-44"},
+		{"slhdsa-sha2-128s.pem", "SLH-DSA-SHA2-128s", 256, "", "SLH-DSA-SHA2-128s"},
+		{"slhdsa-shake-128f.pem", "SLH-DSA-SHAKE-128f", 256, "", "SLH-DSA-SHAKE-128f"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			cert := parseTestCert(t, "./testdata/certificates/"+tc.file)
+			pub := publicKeyOf(cert)
+			assert.Equal(t, tc.algorithm, pub.algorithm)
+			assert.Equal(t, tc.bits, pub.bits)
+			assert.Equal(t, tc.curve, pub.curve)
+			assert.Equal(t, tc.signing, signingAlgorithmOf(cert))
+		})
+	}
+}
+
+// Measured: openssl 3.5.10 in alpine:3.22, 2026-12-03. crypto/x509 rejects
+// brainpool curves, so such a certificate is skipped like any other block it
+// cannot parse.
+func TestCertificateBrainpoolIsUnparseable(t *testing.T) {
+	_, err := certificates.ParseCertsFromPEM(strings.NewReader(readTestFile(t, "./testdata/certificates/brainpoolp256r1.pem")))
+	require.Error(t, err)
+}
+
+// Measured: openssl 3.5.10 in alpine:3.22, 2026-12-03. The curve is null, not
+// an empty string, for keys that have none.
+func TestCertificatePublicKeyCurveNullState(t *testing.T) {
+	for _, tc := range []struct {
+		file  string
+		curve string
+	}{
+		{"ec-p384.pem", "P-384"},
+		{"mlkem768.pem", ""},
+		{"slhdsa-sha2-128s.pem", ""},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			c := &mqlCertificate{
+				Pem: plugin.TValue[string]{Data: readTestFile(t, "./testdata/certificates/"+tc.file), State: plugin.StateIsSet},
+			}
+			require.NoError(t, c.getGoCert())
+			assert.Equal(t, tc.curve == "", c.PublicKeyCurve.State&plugin.StateIsNull != 0)
+			assert.Equal(t, tc.curve, c.PublicKeyCurve.Data)
+		})
+	}
+}
+
+// syntheticCert builds an unsigned certificate whose subjectPublicKeyInfo and
+// signatureAlgorithm carry the given OIDs, for algorithms openssl 3.5 cannot
+// produce. crypto/x509 does not check the signature when parsing.
+func syntheticCert(t *testing.T, keyOID, sigOID asn1.ObjectIdentifier, keyLen int) *x509.Certificate {
+	t.Helper()
+	name, err := asn1.Marshal(pkix.Name{CommonName: "synthetic.example.com"}.ToRDNSequence())
+	require.NoError(t, err)
+	sigAlg := pkix.AlgorithmIdentifier{Algorithm: sigOID}
+	type validity struct{ NotBefore, NotAfter time.Time }
+	type spki struct {
+		Algorithm pkix.AlgorithmIdentifier
+		PublicKey asn1.BitString
+	}
+	tbs, err := asn1.Marshal(struct {
+		Version   int `asn1:"optional,explicit,default:0,tag:0"`
+		Serial    *big.Int
+		SigAlg    pkix.AlgorithmIdentifier
+		Issuer    asn1.RawValue
+		Validity  validity
+		Subject   asn1.RawValue
+		PublicKey spki
+	}{
+		Version:  2,
+		Serial:   big.NewInt(1),
+		SigAlg:   sigAlg,
+		Issuer:   asn1.RawValue{FullBytes: name},
+		Validity: validity{time.Unix(0, 0).UTC(), time.Unix(1<<31-1, 0).UTC()},
+		Subject:  asn1.RawValue{FullBytes: name},
+		PublicKey: spki{
+			Algorithm: pkix.AlgorithmIdentifier{Algorithm: keyOID},
+			PublicKey: asn1.BitString{Bytes: make([]byte, keyLen), BitLength: keyLen * 8},
+		},
+	})
+	require.NoError(t, err)
+	der, err := asn1.Marshal(struct {
+		TBS       asn1.RawValue
+		SigAlg    pkix.AlgorithmIdentifier
+		Signature asn1.BitString
+	}{
+		TBS:       asn1.RawValue{FullBytes: tbs},
+		SigAlg:    sigAlg,
+		Signature: asn1.BitString{Bytes: []byte{0}, BitLength: 8},
+	})
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return cert
+}
+
+func TestCertificateAlgorithmsSynthetic(t *testing.T) {
+	oid := func(s ...int) asn1.ObjectIdentifier { return asn1.ObjectIdentifier(s) }
+	for _, tc := range []struct {
+		name      string
+		keyOID    asn1.ObjectIdentifier
+		sigOID    asn1.ObjectIdentifier
+		keyLen    int
+		algorithm string
+		bits      int64
+		curve     string
+		signing   string
+	}{
+		// Synthetic: composite ML-DSA (RFC 10073), which openssl 3.5 does not
+		// implement; no target showed this. The key is ML-DSA-65 (1952 bytes)
+		// followed by an uncompressed P-256 point (65 bytes).
+		{
+			name:      "composite MLDSA65-ECDSA-P256-SHA512",
+			keyOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 45),
+			sigOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 45),
+			keyLen:    1952 + 65,
+			algorithm: "MLDSA65-ECDSA-P256-SHA512",
+			bits:      (1952 + 65) * 8,
+			signing:   "MLDSA65-ECDSA-P256-SHA512",
+		},
+		// Synthetic: first and last composite ML-DSA OIDs of RFC 10073; no
+		// target showed this.
+		{
+			name:      "composite MLDSA44-RSA2048-PSS-SHA256",
+			keyOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 37),
+			sigOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 37),
+			keyLen:    1312 + 270,
+			algorithm: "MLDSA44-RSA2048-PSS-SHA256",
+			bits:      (1312 + 270) * 8,
+			signing:   "MLDSA44-RSA2048-PSS-SHA256",
+		},
+		{
+			name:      "composite MLDSA87-ECDSA-P521-SHA512",
+			keyOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 54),
+			sigOID:    oid(1, 3, 6, 1, 5, 5, 7, 6, 54),
+			keyLen:    2592 + 133,
+			algorithm: "MLDSA87-ECDSA-P521-SHA512",
+			bits:      (2592 + 133) * 8,
+			signing:   "MLDSA87-ECDSA-P521-SHA512",
+		},
+		// Synthetic: SLH-DSA-SHAKE-256f key (64 bytes) signed with
+		// SLH-DSA-SHA2-192s, the last and a middle OID of RFC 9909; no target
+		// showed this.
+		{
+			name:      "SLH-DSA-SHAKE-256f",
+			keyOID:    oid(2, 16, 840, 1, 101, 3, 4, 3, 31),
+			sigOID:    oid(2, 16, 840, 1, 101, 3, 4, 3, 22),
+			keyLen:    64,
+			algorithm: "SLH-DSA-SHAKE-256f",
+			bits:      512,
+			signing:   "SLH-DSA-SHA2-192s",
+		},
+		// Synthetic: X448 key (56 bytes, RFC 8410); no target showed this.
+		{
+			name:      "X448",
+			keyOID:    oid(1, 3, 101, 111),
+			sigOID:    oid(1, 3, 101, 113),
+			keyLen:    56,
+			algorithm: "X448",
+			bits:      448,
+			curve:     "X448",
+			signing:   "Ed448",
+		},
+		// Synthetic: an algorithm nothing here recognizes reads as its OID,
+		// not as crypto/x509's "0"; no target showed this.
+		{
+			name:      "unknown",
+			keyOID:    oid(1, 2, 3, 4),
+			sigOID:    oid(1, 2, 3, 5),
+			keyLen:    16,
+			algorithm: "1.2.3.4",
+			bits:      0,
+			signing:   "1.2.3.5",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cert := syntheticCert(t, tc.keyOID, tc.sigOID, tc.keyLen)
+			pub := publicKeyOf(cert)
+			assert.Equal(t, tc.algorithm, pub.algorithm)
+			assert.Equal(t, tc.bits, pub.bits)
+			assert.Equal(t, tc.curve, pub.curve)
+			assert.Equal(t, tc.signing, signingAlgorithmOf(cert))
 		})
 	}
 }

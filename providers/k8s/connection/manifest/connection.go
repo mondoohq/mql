@@ -27,12 +27,6 @@ var _ plugin.Closer = (*Connection)(nil)
 
 type Option func(*Connection)
 
-func WithNamespace(namespace string) Option {
-	return func(p *Connection) {
-		p.namespace = namespace
-	}
-}
-
 func WithManifestFile(filename string) Option {
 	return func(p *Connection) {
 		p.manifestFile = filename
@@ -62,8 +56,7 @@ func WithCache(cache *Cache) Option {
 type Connection struct {
 	shared.ManifestParser
 	plugin.Connection
-	asset     *inventory.Asset
-	namespace string
+	asset *inventory.Asset
 
 	manifestFile    string
 	manifestContent []byte
@@ -97,7 +90,15 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 	c := &Connection{
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
-		namespace:  asset.Connections[0].Options[shared.OPTION_NAMESPACE],
+	}
+	// --namespaces is a comma-separated list of globs and
+	// --namespaces-exclude removes namespaces, as for a cluster connection.
+	nsFilter, err := shared.NewNamespaceFilter(
+		asset.Connections[0].Options[shared.OPTION_NAMESPACE],
+		asset.Connections[0].Options[shared.OPTION_NAMESPACE_EXCLUDE],
+	)
+	if err != nil {
+		return nil, err
 	}
 
 	for _, option := range opts {
@@ -155,12 +156,11 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 		load = func() (*loaded, error) { return parseManifest([]byte{}, nil) }
 	}
 
-	var err error
 	c.manifest, c.release, err = c.cache.acquire(key, load)
 	if err != nil {
 		return nil, err
 	}
-	c.ManifestParser = c.manifest.parser.WithNamespace(c.namespace)
+	c.ManifestParser = c.manifest.parser.WithNamespaceFilter(nsFilter)
 
 	// discovered assets pass by here
 	// They already have a name, so do not override it here.

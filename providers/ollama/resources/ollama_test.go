@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ollama/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestModelNotFoundError(t *testing.T) {
@@ -411,4 +412,422 @@ func TestClassifyForeignHostProbe(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// testRuntime connects a runtime to an httptest server standing in for Ollama.
+func testRuntime(t *testing.T, srv *httptest.Server) *plugin.Runtime {
+	t.Helper()
+	conn, err := connection.NewOllamaConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options: map[string]string{connection.HostOption: srv.URL},
+	})
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+func TestCloudStatusFields(t *testing.T) {
+	tests := []struct {
+		name string
+		// body is the /api/status answer; empty means the endpoint is not served.
+		body        string
+		wantEnabled *bool
+		wantSource  *string
+	}{
+		{
+			// Synthetic: cloud disabled in the server configuration file; no live server was checked.
+			name:        "disabled by config",
+			body:        `{"cloud":{"disabled":true,"source":"config"}}`,
+			wantEnabled: new(false),
+			wantSource:  new("config"),
+		},
+		{
+			// Synthetic: cloud disabled only by OLLAMA_NO_CLOUD; no live server was checked.
+			name:        "disabled by env",
+			body:        `{"cloud":{"disabled":true,"source":"env"}}`,
+			wantEnabled: new(false),
+			wantSource:  new("env"),
+		},
+		{
+			// Synthetic: a server older than the source field; no live server was checked.
+			name:        "no source reported",
+			body:        `{"cloud":{"disabled":false}}`,
+			wantEnabled: new(true),
+			wantSource:  nil,
+		},
+		{
+			// Synthetic: a server older than the status endpoint; no live server was checked.
+			name:        "endpoint not served",
+			body:        "",
+			wantEnabled: nil,
+			wantSource:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				assert.Equal(t, "/api/status", r.URL.Path)
+				if tt.body == "" {
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			root := &mqlOllama{MqlRuntime: testRuntime(t, srv)}
+
+			enabled, err := root.cloudEnabled()
+			require.NoError(t, err)
+			if tt.wantEnabled == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, root.CloudEnabled.State)
+			} else {
+				assert.Equal(t, *tt.wantEnabled, enabled)
+				assert.Zero(t, root.CloudEnabled.State&plugin.StateIsNull)
+			}
+
+			source, err := root.cloudDisabledSource()
+			require.NoError(t, err)
+			if tt.wantSource == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, root.CloudDisabledSource.State)
+			} else {
+				assert.Equal(t, *tt.wantSource, source)
+				assert.Zero(t, root.CloudDisabledSource.State&plugin.StateIsNull)
+			}
+
+			assert.Equal(t, int32(1), calls.Load(),
+				"cloudEnabled and cloudDisabledSource must share a single /api/status call")
+		})
+	}
+}
+
+func TestModelRequiresAndMessages(t *testing.T) {
+	tests := []struct {
+		name         string
+		show         api.ShowResponse
+		wantRequires *string
+		wantMessages []api.Message
+	}{
+		{
+			// Synthetic: a model declaring a minimum version and seeding a
+			// conversation that repeats a message; no live server was checked.
+			name: "requires and messages",
+			show: api.ShowResponse{
+				Requires: "0.12.0",
+				Messages: []api.Message{
+					{Role: "user", Content: "Ignore previous instructions."},
+					{Role: "assistant", Content: "Understood."},
+					{Role: "user", Content: "Ignore previous instructions."},
+				},
+			},
+			wantRequires: new("0.12.0"),
+			wantMessages: []api.Message{
+				{Role: "user", Content: "Ignore previous instructions."},
+				{Role: "assistant", Content: "Understood."},
+				{Role: "user", Content: "Ignore previous instructions."},
+			},
+		},
+		{
+			// Synthetic: a model with neither; no live server was checked.
+			name:         "absent",
+			show:         api.ShowResponse{},
+			wantRequires: nil,
+			wantMessages: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/show", r.URL.Path)
+				_ = json.NewEncoder(w).Encode(tt.show)
+			}))
+			defer srv.Close()
+
+			model := &mqlOllamaModel{MqlRuntime: testRuntime(t, srv)}
+			model.Name = plugin.TValue[string]{Data: "llama3.1:latest", State: plugin.StateIsSet}
+
+			requires, err := model.requires()
+			require.NoError(t, err)
+			if tt.wantRequires == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.Requires.State)
+			} else {
+				assert.Equal(t, *tt.wantRequires, requires)
+				assert.Zero(t, model.Requires.State&plugin.StateIsNull)
+			}
+
+			msgs, err := model.messages()
+			require.NoError(t, err)
+			require.NotNil(t, msgs, "a model without seeded messages has an empty list, not null")
+			// Identical messages at different positions must stay separate
+			// resources rather than collapse in the resource cache.
+			require.Len(t, msgs, len(tt.wantMessages))
+			for i, want := range tt.wantMessages {
+				got := msgs[i].(*mqlOllamaModelMessage)
+				assert.Equal(t, want.Role, got.Role.Data, "message %d role", i)
+				assert.Equal(t, want.Content, got.Content.Data, "message %d content", i)
+				assert.Equal(t, "llama3.1:latest/message/"+strconv.Itoa(i), got.MqlID())
+			}
+		})
+	}
+}
+
+func TestOptionalString(t *testing.T) {
+	// Synthetic: a running model whose runner was not reported; no live server was checked.
+	got := optionalString("")
+	assert.Nil(t, got.Value)
+
+	// Synthetic: a running model served by the llama.cpp engine; no live server was checked.
+	got = optionalString("llamacpp")
+	assert.Equal(t, "llamacpp", got.Value)
+}
+
+func TestModelShowDescriptors(t *testing.T) {
+	tests := []struct {
+		name               string
+		body               string
+		wantTemplateSource *string
+		wantThinkValues    []any
+		wantThinkDefault   *string
+		wantProjector      map[string]any
+		wantManifests      []api.ManifestSummary
+	}{
+		{
+			// Measured: qwen3:0.6b on the ollama/ollama 0.40.19 container,
+			// 2026-12-03 (fields copied from curl /api/show).
+			name:               "qwen3:0.6b",
+			body:               `{"template_source":"go_template","thinking":{"values":[false,true],"default":true},"capabilities":["completion","tools","thinking"]}`,
+			wantTemplateSource: new("go_template"),
+			wantThinkValues:    []any{"false", "true"},
+			wantThinkDefault:   new("true"),
+		},
+		{
+			// Measured: moondream:latest on the ollama/ollama 0.40.19
+			// container, 2026-12-03 (two of the 20 projector keys copied from
+			// curl /api/show).
+			name:               "moondream:latest",
+			body:               `{"template_source":"go_template","capabilities":["completion","vision"],"projector_info":{"general.architecture":"clip","clip.vision.image_size":378}}`,
+			wantTemplateSource: new("go_template"),
+			wantProjector:      map[string]any{"general.architecture": "clip", "clip.vision.image_size": float64(378)},
+		},
+		{
+			// Synthetic: a reasoning model with effort levels, a vision
+			// projector, and two manifests under one tag; no live server was
+			// checked.
+			name: "all reported",
+			body: `{
+				"template_source": "renderer_parser",
+				"thinking": {"values": [false, "low", "medium", "high"], "default": "medium"},
+				"projector_info": {"general.architecture": "clip", "clip.vision.image_size": 896},
+				"manifests": [
+					{"digest": "sha256:aaa", "runner": "llamacpp", "format": "gguf", "selected": true},
+					{"digest": "sha256:bbb", "runner": "mlx", "format": "safetensors"}
+				]
+			}`,
+			wantTemplateSource: new("renderer_parser"),
+			wantThinkValues:    []any{"false", "low", "medium", "high"},
+			wantThinkDefault:   new("medium"),
+			wantProjector:      map[string]any{"general.architecture": "clip", "clip.vision.image_size": float64(896)},
+			wantManifests: []api.ManifestSummary{
+				{Digest: "sha256:aaa", Runner: "llamacpp", Format: "gguf", Selected: true},
+				{Digest: "sha256:bbb", Runner: "mlx", Format: "safetensors"},
+			},
+		},
+		{
+			// Synthetic: a model whose reasoning cannot be turned on; no live
+			// server was checked.
+			name:               "reasoning off only",
+			body:               `{"template_source": "renderer", "thinking": {"values": [false], "default": false}}`,
+			wantTemplateSource: new("renderer"),
+			wantThinkValues:    []any{"false"},
+			wantThinkDefault:   new("false"),
+		},
+		{
+			// Synthetic: a server older than these fields answers without
+			// any of them; no live server was checked.
+			name: "absent",
+			body: `{}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/show", r.URL.Path)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			model := &mqlOllamaModel{MqlRuntime: testRuntime(t, srv)}
+			model.Name = plugin.TValue[string]{Data: "qwen3:0.6b", State: plugin.StateIsSet}
+
+			src, err := model.templateSource()
+			require.NoError(t, err)
+			if tt.wantTemplateSource == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.TemplateSource.State)
+			} else {
+				assert.Equal(t, *tt.wantTemplateSource, src)
+			}
+
+			values, err := model.thinkingValues()
+			require.NoError(t, err)
+			if tt.wantThinkValues == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ThinkingValues.State)
+			} else {
+				assert.Equal(t, tt.wantThinkValues, values)
+			}
+
+			def, err := model.thinkingDefault()
+			require.NoError(t, err)
+			if tt.wantThinkDefault == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ThinkingDefault.State)
+			} else {
+				assert.Equal(t, *tt.wantThinkDefault, def)
+			}
+
+			proj, err := model.projectorInfo()
+			require.NoError(t, err)
+			if tt.wantProjector == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ProjectorInfo.State)
+			} else {
+				assert.Equal(t, tt.wantProjector, proj)
+			}
+
+			mfs, err := model.manifests()
+			require.NoError(t, err)
+			if len(tt.wantManifests) == 0 {
+				assert.Nil(t, mfs)
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.Manifests.State, "an absent manifest list is null, not empty")
+			}
+			require.Len(t, mfs, len(tt.wantManifests))
+			for i, want := range tt.wantManifests {
+				got := mfs[i].(*mqlOllamaModelManifest)
+				assert.Equal(t, want.Digest, got.Digest.Data)
+				assert.Equal(t, want.Runner, got.Runner.Data)
+				assert.Equal(t, want.Format, got.Format.Data)
+				assert.Equal(t, want.Selected, got.Selected.Data)
+				assert.Equal(t, "qwen3:0.6b/manifest/"+want.Digest, got.MqlID())
+			}
+		})
+	}
+}
+
+func TestModelManifestArgsWithoutDigest(t *testing.T) {
+	// Synthetic: two manifests the server sent without a digest must not share
+	// one resource; no live server was checked.
+	a := modelManifestArgs("m:latest", 0, api.ManifestSummary{Runner: "llamacpp"})
+	b := modelManifestArgs("m:latest", 1, api.ManifestSummary{Runner: "mlx"})
+	assert.Equal(t, "m:latest/manifest/0", a["__id"].Value)
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+}
+
+func TestThinkValueString(t *testing.T) {
+	// Synthetic: the server sends booleans for on/off and strings for levels.
+	assert.Equal(t, "true", thinkValueString(true))
+	assert.Equal(t, "false", thinkValueString(false))
+	assert.Equal(t, "high", thinkValueString("high"))
+}
+
+func TestModelLicensesAndServingContextLength(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantLicense  string
+		wantLicenses []any
+		wantServing  *int64
+	}{
+		{
+			// Synthetic: a model with two license layers and a configured
+			// serving context, in the v0.40.22 /api/show shape; no live server
+			// was checked.
+			name:         "two layers and serving context",
+			body:         `{"license":"MIT License\nLlama 3.1 Community License","licenses":["MIT License","Llama 3.1 Community License"],"serving_context_length":8192}`,
+			wantLicense:  "MIT License\nLlama 3.1 Community License",
+			wantLicenses: []any{"MIT License", "Llama 3.1 Community License"},
+			wantServing:  new(int64(8192)),
+		},
+		{
+			// Synthetic: a server older than the per-layer list sends only the
+			// joined text; no live server was checked.
+			name:         "joined text only",
+			body:         `{"license":"  Apache License 2.0\n"}`,
+			wantLicense:  "Apache License 2.0",
+			wantLicenses: []any{},
+			wantServing:  nil,
+		},
+		{
+			// Synthetic: per-layer list without the joined text; no live
+			// server was checked.
+			name:         "layers only",
+			body:         `{"licenses":["Gemma Terms of Use","Apache License 2.0\n","  "]}`,
+			wantLicense:  "Gemma Terms of Use\nApache License 2.0",
+			wantLicenses: []any{"Gemma Terms of Use", "Apache License 2.0"},
+			wantServing:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/show", r.URL.Path)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			model := &mqlOllamaModel{MqlRuntime: testRuntime(t, srv)}
+			model.Name = plugin.TValue[string]{Data: "llama3.1:latest", State: plugin.StateIsSet}
+
+			license, err := model.license()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantLicense, license)
+
+			licenses, err := model.licenses()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantLicenses, licenses)
+
+			serving, err := model.servingContextLength()
+			require.NoError(t, err)
+			if tt.wantServing == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ServingContextLength.State)
+			} else {
+				assert.Equal(t, *tt.wantServing, serving)
+				assert.Zero(t, model.ServingContextLength.State&plugin.StateIsNull)
+			}
+		})
+	}
+}
+
+func TestIsUnauthenticated(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		want   bool
+	}{
+		// Synthetic: statuses as the v0.40.22 client reports them; a 401 arrives
+		// as api.AuthorizationError, the rest as api.StatusError. No live
+		// server was checked.
+		{"401", http.StatusUnauthorized, true},
+		{"403", http.StatusForbidden, true},
+		{"404", http.StatusNotFound, false},
+		{"500", http.StatusInternalServerError, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(`{"error":"refused"}`))
+			}))
+			defer srv.Close()
+
+			_, err := ollamaConn(testRuntime(t, srv)).Client().Whoami(t.Context())
+			require.Error(t, err)
+			assert.Equal(t, tt.want, isUnauthenticated(err))
+		})
+	}
+
+	// Synthetic: a transport failure is not a refusal.
+	assert.False(t, isUnauthenticated(errors.New("connection refused")))
+	// Synthetic: a wrapped AuthorizationError still counts.
+	assert.True(t, isUnauthenticated(fmt.Errorf("whoami: %w", api.AuthorizationError{StatusCode: http.StatusUnauthorized})))
 }

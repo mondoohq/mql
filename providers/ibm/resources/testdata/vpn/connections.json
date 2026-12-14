@@ -1,0 +1,157 @@
+{
+ "connections": [
+  {
+   "admin_state_up": false,
+   "authentication_mode": "psk",
+   "created_at": "2026-12-03T15:02:13.191181Z",
+   "dead_peer_detection": {
+    "action": "restart",
+    "interval": 2,
+    "timeout": 10
+   },
+   "distribute_traffic": false,
+   "establish_mode": "bidirectional",
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-9f1d33de-91e6-4541-aa8b-a9fdafdd6a3c",
+   "id": "0757-9f1d33de-91e6-4541-aa8b-a9fdafdd6a3c",
+   "local": {
+    "ike_identities": [
+     {
+      "type": "ipv4_address",
+      "value": "192.0.2.1"
+     },
+     {
+      "type": "ipv4_address",
+      "value": "192.0.2.2"
+     }
+    ]
+   },
+   "mode": "route",
+   "name": "mqlv-conn-auto",
+   "peer": {
+    "address": "198.51.100.20",
+    "ike_identity": {
+     "type": "ipv4_address",
+     "value": "198.51.100.20"
+    },
+    "type": "address"
+   },
+   "resource_type": "vpn_gateway_connection",
+   "routing_protocol": "none",
+   "status": "down",
+   "status_reasons": [],
+   "tunnels": [
+    {
+     "public_ip": {
+      "address": "192.0.2.1"
+     },
+     "status": "down",
+     "status_reasons": [
+      {
+       "code": "internal_error",
+       "message": "Internal error (contact IBM support)",
+       "more_info": "https://cloud.ibm.com/docs/vpc?topic=vpc-vpn-health#vpn-connection-health"
+      }
+     ]
+    },
+    {
+     "public_ip": {
+      "address": "192.0.2.2"
+     },
+     "status": "down",
+     "status_reasons": [
+      {
+       "code": "internal_error",
+       "message": "Internal error (contact IBM support)",
+       "more_info": "https://cloud.ibm.com/docs/vpc?topic=vpc-vpn-health#vpn-connection-health"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "admin_state_up": true,
+   "authentication_mode": "psk",
+   "created_at": "2026-12-03T15:02:10.91991Z",
+   "dead_peer_detection": {
+    "action": "hold",
+    "interval": 30,
+    "timeout": 120
+   },
+   "distribute_traffic": false,
+   "establish_mode": "peer_only",
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+   "id": "0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+   "ike_policy": {
+    "href": "https://us-east.iaas.cloud.ibm.com/v1/ike_policies/r014-73ecaa5c-0b60-430c-9924-a5ba3c350888",
+    "id": "r014-73ecaa5c-0b60-430c-9924-a5ba3c350888",
+    "name": "mqlv-ike-strong",
+    "resource_type": "ike_policy"
+   },
+   "ipsec_policy": {
+    "href": "https://us-east.iaas.cloud.ibm.com/v1/ipsec_policies/r014-ddef75c0-f1d8-4568-9b35-a0766b3d9a59",
+    "id": "r014-ddef75c0-f1d8-4568-9b35-a0766b3d9a59",
+    "name": "mqlv-ipsec-gcm",
+    "resource_type": "ipsec_policy"
+   },
+   "local": {
+    "ike_identities": [
+     {
+      "type": "ipv4_address",
+      "value": "192.0.2.1"
+     },
+     {
+      "type": "ipv4_address",
+      "value": "192.0.2.2"
+     }
+    ]
+   },
+   "mode": "route",
+   "name": "mqlv-conn-policies",
+   "peer": {
+    "address": "203.0.113.10",
+    "ike_identity": {
+     "type": "ipv4_address",
+     "value": "203.0.113.10"
+    },
+    "type": "address"
+   },
+   "resource_type": "vpn_gateway_connection",
+   "routing_protocol": "none",
+   "status": "down",
+   "status_reasons": [],
+   "tunnels": [
+    {
+     "public_ip": {
+      "address": "192.0.2.1"
+     },
+     "status": "down",
+     "status_reasons": [
+      {
+       "code": "internal_error",
+       "message": "Internal error (contact IBM support)",
+       "more_info": "https://cloud.ibm.com/docs/vpc?topic=vpc-vpn-health#vpn-connection-health"
+      }
+     ]
+    },
+    {
+     "public_ip": {
+      "address": "192.0.2.2"
+     },
+     "status": "down",
+     "status_reasons": [
+      {
+       "code": "internal_error",
+       "message": "Internal error (contact IBM support)",
+       "more_info": "https://cloud.ibm.com/docs/vpc?topic=vpc-vpn-health#vpn-connection-health"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "first": {
+  "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections?version=2025-06-01&generation=2&limit=50"
+ },
+ "limit": 50,
+ "total_count": 2
+}

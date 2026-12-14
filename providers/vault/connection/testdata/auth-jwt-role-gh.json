@@ -1,0 +1,42 @@
+{
+  "request_id": "50bc6d80-f6c5-8bd6-d412-b8366023ac21",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "alias_metadata": {},
+    "allowed_redirect_uris": null,
+    "bound_audiences": [
+      "vault"
+    ],
+    "bound_claims": {
+      "repository": "org/repo"
+    },
+    "bound_claims_type": "string",
+    "bound_subject": "",
+    "claim_mappings": null,
+    "clock_skew_leeway": 0,
+    "expiration_leeway": 0,
+    "groups_claim": "",
+    "max_age": 0,
+    "not_before_leeway": 0,
+    "oidc_scopes": null,
+    "role_type": "jwt",
+    "token_bound_cidrs": [],
+    "token_explicit_max_ttl": 0,
+    "token_max_ttl": 0,
+    "token_no_default_policy": false,
+    "token_num_uses": 0,
+    "token_period": 0,
+    "token_policies": [],
+    "token_ttl": 600,
+    "token_type": "default",
+    "user_claim": "sub",
+    "user_claim_json_pointer": false,
+    "verbose_oidc_logging": false
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "jwt"
+}

@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -84,6 +84,7 @@ func testClient(url string) openai.Client {
 	return openai.NewClient(
 		option.WithAPIKey("sk-proj-test"),
 		option.WithBaseURL(url+"/v1/"),
+		option.WithUnsafeAllowHTTP(),
 		option.WithMaxRetries(0),
 	)
 }

@@ -115,7 +115,7 @@ func TestSystemdSocketManagerList(t *testing.T) {
 			},
 			// docker.socket is disabled and not loaded, so list-units leaves
 			// it out and only systemctl show knows its description
-			"systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description docker.socket": {
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description docker.socket": {
 				Stdout: strings.Join([]string{
 					"Id=docker.socket",
 					"Description=Docker Socket for the API",
@@ -358,7 +358,7 @@ func TestSystemdSocketManagerListAddsTemplateInstances(t *testing.T) {
 					"",
 				}, "\n"),
 			},
-			"systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description g04-sk@a.socket": {
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description g04-sk@a.socket": {
 				Stdout: strings.Join([]string{
 					"Id=g04-sk@a.socket",
 					"Description=g04 templated socket a",
@@ -388,4 +388,93 @@ func TestSystemdSocketManagerListAddsTemplateInstances(t *testing.T) {
 	assert.Equal(t, "g04 templated socket a", a.Description)
 	// an instance that does not load is not a socket on this host
 	assert.Nil(t, byName["gone@b"])
+}
+
+// An alias socket is listed under its own name with the state of the unit it
+// names, as services lists an alias service. list-units reports only the
+// unit it names, and systemctl show answers for the alias with that unit's Id.
+// Measured: Ubuntu 27.04 daily (systemd 262.1-1ubuntu1), 2026-12-10, where
+// systemd-udevd-control.socket became an alias of systemd-udevd-varlink.socket.
+func TestSystemdSocketManagerListResolvesAliasRows(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:   "ubuntu",
+			Family: []string{"ubuntu", "linux"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"systemctl list-unit-files --type socket --all": {
+				Stdout: strings.Join([]string{
+					"UNIT FILE                               STATE     PRESET",
+					"systemd-journalctl-metrics.socket       disabled  enabled",
+					"systemd-journald@.socket                disabled  enabled",
+					"systemd-udevd-control.socket            alias     -",
+					"systemd-udevd-kernel.socket             static    -",
+					"systemd-udevd-varlink.socket            static    -",
+					"",
+					"5 unit files listed.",
+				}, "\n"),
+			},
+			"systemctl list-units --type socket --all": {
+				Stdout: strings.Join([]string{
+					"  UNIT                                    LOAD   ACTIVE   SUB       DESCRIPTION",
+					"  systemd-udevd-kernel.socket             loaded active   running   udev Kernel Socket",
+					"  systemd-udevd-varlink.socket            loaded active   running   udev Varlink Socket",
+					"",
+					"Legend: LOAD   → Reflects whether the unit definition was properly loaded.",
+					"",
+					"2 loaded units listed.",
+				}, "\n"),
+			},
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description systemd-journalctl-metrics.socket systemd-udevd-control.socket": {
+				Stdout: strings.Join([]string{
+					"Id=systemd-journalctl-metrics.socket",
+					"Names=systemd-journalctl-metrics.socket",
+					"Description=Journal Metrics Report Socket",
+					"LoadState=loaded",
+					"ActiveState=inactive",
+					"UnitFileState=disabled",
+					"",
+					"Id=systemd-udevd-varlink.socket",
+					"Names=systemd-udevd-varlink.socket systemd-udevd-control.socket",
+					"Description=udev Varlink Socket",
+					"LoadState=loaded",
+					"ActiveState=active",
+					"UnitFileState=static",
+					"",
+				}, "\n"),
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	sockets, err := (&SystemdSocketManager{conn: mockConn}).List()
+	require.NoError(t, err)
+	byName := map[string]*SystemdSocket{}
+	for _, socket := range sockets {
+		byName[socket.Name] = socket
+	}
+	require.Len(t, byName, 5)
+
+	alias := byName["systemd-udevd-control"]
+	require.NotNil(t, alias)
+	assert.True(t, alias.Installed)
+	assert.True(t, alias.Running)
+	assert.True(t, alias.Static)
+	assert.False(t, alias.Enabled)
+	assert.Equal(t, "udev Varlink Socket", alias.Description)
+
+	// the unit it names keeps its own row
+	target := byName["systemd-udevd-varlink"]
+	require.NotNil(t, target)
+	assert.True(t, target.Running)
+	assert.True(t, target.Static)
+
+	// a disabled socket nothing pulls in only gets its description
+	metrics := byName["systemd-journalctl-metrics"]
+	require.NotNil(t, metrics)
+	assert.False(t, metrics.Running)
+	assert.False(t, metrics.Enabled)
+	assert.False(t, metrics.Static)
+	assert.Equal(t, "Journal Metrics Report Socket", metrics.Description)
 }

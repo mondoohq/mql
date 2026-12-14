@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/core"
@@ -1434,4 +1435,50 @@ func initOciNetworkPublicIp(runtime *plugin.Runtime, args map[string]*llx.RawDat
 
 type mqlOciNetworkPublicIpInternal struct {
 	ociCompartmentRef
+}
+
+func (o *mqlOciNetworkSecurityList) region() (*mqlOciRegion, error) {
+	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
+}
+
+// subnets lists the subnets the security list is attached to, read from the
+// subnet listing.
+func (o *mqlOciNetworkSecurityList) subnets() ([]any, error) {
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.network", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciNetwork).GetSubnets()
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, raw := range items {
+		subnet, ok := raw.(*mqlOciNetworkSubnet)
+		if ok && slices.Contains(subnet.cacheSecurityListIDs, o.Id.Data) {
+			res = append(res, subnet)
+		}
+	}
+	return res, nil
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciNetworkSecurityList) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// internetIngressRules returns the ingress rules of this security list that
+// open a port to the internet, judged across this list's rules only.
+func (o *mqlOciNetworkSecurityList) internetIngressRules() ([]any, error) {
+	rules := o.GetIngressRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	return ociOpenIngressRules(rules.Data)
+}
+
+func (o *mqlOciNetworkSecurityList) allowsInternetIngress() (bool, error) {
+	open := o.GetInternetIngressRules()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	return len(open.Data) > 0, nil
 }

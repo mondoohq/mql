@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // --- Images ---
@@ -34,13 +37,13 @@ func newMqlDigitaloceanImage(runtime *plugin.Runtime, img godo.Image) (*mqlDigit
 		"distribution":  llx.StringData(img.Distribution),
 		"slug":          llx.StringData(img.Slug),
 		"public":        llx.BoolData(img.Public),
-		"regions":       llx.ArrayData(regions, "\x02"),
+		"regions":       llx.ArrayData(regions, types.String),
 		"minDiskSize":   llx.IntData(int64(img.MinDiskSize)),
 		"sizeGigabytes": llx.FloatData(img.SizeGigaBytes),
 		"description":   llx.StringData(img.Description),
 		"status":        llx.StringData(img.Status),
 		"errorMessage":  llx.StringData(img.ErrorMessage),
-		"tags":          llx.ArrayData(tags, "\x02"),
+		"tags":          llx.ArrayData(tags, types.String),
 		"createdAt":     llx.TimeDataPtr(parseDoTime(img.Created)),
 	})
 	if err != nil {
@@ -103,10 +106,10 @@ func (r *mqlDigitalocean) snapshots() ([]any, error) {
 			"name":          llx.StringData(s.Name),
 			"resourceId":    llx.StringData(s.ResourceID),
 			"resourceType":  llx.StringData(s.ResourceType),
-			"regions":       llx.ArrayData(regions, "\x02"),
+			"regions":       llx.ArrayData(regions, types.String),
 			"minDiskSize":   llx.IntData(int64(s.MinDiskSize)),
 			"sizeGigabytes": llx.FloatData(s.SizeGigaBytes),
-			"tags":          llx.ArrayData(tags, "\x02"),
+			"tags":          llx.ArrayData(tags, types.String),
 			"createdAt":     llx.TimeDataPtr(parseDoTime(s.Created)),
 		})
 		if err != nil {
@@ -126,6 +129,10 @@ func (r *mqlDigitaloceanSnapshot) id() (string, error) {
 func (r *mqlDigitalocean) functionNamespaces() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	namespaces, _, err := client.Functions.ListNamespaces(context.Background())
 	if err != nil {
@@ -133,16 +140,12 @@ func (r *mqlDigitalocean) functionNamespaces() ([]any, error) {
 	}
 
 	var all []any
-	for _, ns := range namespaces {
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.function.namespace", map[string]*llx.RawData{
-			"uuid":      llx.StringData(ns.UUID),
-			"namespace": llx.StringData(ns.Namespace),
-			"label":     llx.StringData(ns.Label),
-			"region":    llx.StringData(ns.Region),
-			"apiHost":   llx.StringData(ns.ApiHost),
-			"createdAt": llx.TimeData(ns.CreatedAt),
-			"updatedAt": llx.TimeData(ns.UpdatedAt),
-		})
+	for i := range namespaces {
+		ns := &namespaces[i]
+		if filter.skipFunctionNamespace(ns) {
+			continue
+		}
+		res, err := newMqlFunctionNamespace(r.MqlRuntime, ns)
 		if err != nil {
 			return nil, err
 		}
@@ -151,8 +154,56 @@ func (r *mqlDigitalocean) functionNamespaces() ([]any, error) {
 	return all, nil
 }
 
+// newMqlFunctionNamespace builds a namespace resource from a godo namespace.
+// The account lister and initDigitaloceanFunctionNamespace share it.
+func newMqlFunctionNamespace(runtime *plugin.Runtime, ns *godo.FunctionsNamespace) (*mqlDigitaloceanFunctionNamespace, error) {
+	res, err := CreateResource(runtime, "digitalocean.function.namespace", map[string]*llx.RawData{
+		"uuid":      llx.StringData(ns.UUID),
+		"namespace": llx.StringData(ns.Namespace),
+		"label":     llx.StringData(ns.Label),
+		"region":    llx.StringData(ns.Region),
+		"apiHost":   llx.StringData(ns.ApiHost),
+		"createdAt": llx.TimeData(ns.CreatedAt),
+		"updatedAt": llx.TimeData(ns.UpdatedAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanFunctionNamespace), nil
+}
+
 func (r *mqlDigitaloceanFunctionNamespace) id() (string, error) {
 	return "digitalocean.function.namespace/" + r.Uuid.Data, nil
+}
+
+// initDigitaloceanFunctionNamespace resolves a single Functions namespace,
+// selected by an explicit namespace argument (the id used in API paths) or,
+// on a connection scoped to a discovered digitalocean-function-namespace
+// asset, by the namespace discovery stamped on the connection options.
+func initDigitaloceanFunctionNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	conn := runtime.Connection.(*connection.DigitaloceanConnection)
+	namespace := stringArg(args, "namespace")
+	if namespace == "" {
+		namespace = conn.Conf.Options[connection.OptionFunctionNamespace]
+	}
+	if namespace == "" {
+		return nil, nil, errors.New("digitalocean.function.namespace requires a namespace or a connected digitalocean-function-namespace asset")
+	}
+	ns, _, err := conn.Client().Functions.GetNamespace(context.Background(), namespace)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ns == nil {
+		return nil, nil, fmt.Errorf("digitalocean.function.namespace %q not found", namespace)
+	}
+	res, err := newMqlFunctionNamespace(runtime, ns)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 func (r *mqlDigitaloceanFunctionNamespace) triggers() ([]any, error) {

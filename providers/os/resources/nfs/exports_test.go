@@ -119,6 +119,17 @@ func TestParseLinuxExports_EdgeCases(t *testing.T) {
 			},
 		},
 		{
+			// Synthetic: nfs-utils getexportent exports a line with no
+			// client to the world, with the line's default options.
+			name:  "line without a client is exported to everyone",
+			input: "/srv/def\n/srv/defopts -rw,no_root_squash\n/srv/space host1(rw)\n",
+			want: []ExportEntry{
+				{Path: "/srv/def", Client: "*", Options: nil, ReadOnly: true},
+				{Path: "/srv/defopts", Client: "*", Options: []string{"rw", "no_root_squash"}, NoRootSquash: true},
+				{Path: "/srv/space", Client: "host1", Options: []string{"rw"}},
+			},
+		},
+		{
 			name:  "netgroup client preserved",
 			input: "/share @trusted(rw,no_root_squash)\n",
 			want: []ExportEntry{

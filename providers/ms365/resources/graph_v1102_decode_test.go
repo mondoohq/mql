@@ -456,7 +456,7 @@ func TestConnectionArgs_UnmodeledMemberReportsUnknown(t *testing.T) {
 	assert.Equal(t, connectionInfoKindUnknown, rawString(t, args, "kind"))
 	assert.Equal(t, "https://future.contoso.example/api", rawString(t, args, "url"))
 	// The SAP-only fields read null, not empty: nothing was reported for them.
-	for _, key := range []string{"accessTokenUrl", "clientId", "subscriptionId", "resourceGroup", "keyVaultName", "secretName"} {
+	for _, key := range []string{"accessTokenUrl", "clientId", "subscriptionId", "resourceGroup", "keyVaultName", "secretName", "systemId", "userIdentifier"} {
 		assert.Equal(t, llx.NilData, args[key], "field %q should be null on an unmodeled member", key)
 	}
 }
@@ -475,6 +475,7 @@ func TestConnectionArgs_OmitsCredentialMaterial(t *testing.T) {
 	declared := map[string]struct{}{
 		"__id": {}, "kind": {}, "url": {}, "accessTokenUrl": {}, "clientId": {},
 		"subscriptionId": {}, "resourceGroup": {}, "keyVaultName": {}, "secretName": {},
+		"systemId": {}, "userIdentifier": {},
 	}
 	for key, raw := range args {
 		_, ok := declared[key]

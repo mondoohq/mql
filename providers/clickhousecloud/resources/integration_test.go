@@ -78,6 +78,14 @@ func TestIntegrationResolveAll(t *testing.T) {
 
 	resolveList(t, "members", org.GetMembers())
 	resolveList(t, "apiKeys", org.GetApiKeys())
+	resolveList(t, "privateEndpoints", org.GetPrivateEndpoints())
+	for _, x := range resolveList(t, "postgresServices", org.GetPostgresServices()) {
+		pg := x.(*mqlClickhousecloudPostgresService)
+		resolveList(t, "postgresService.ipAccessList", pg.GetIpAccessList())
+		if v := pg.GetSslMinProtocolVersion(); v.Error != nil {
+			t.Errorf("postgresService.sslMinProtocolVersion errored: %v", v.Error)
+		}
+	}
 
 	wantService := os.Getenv("CLICKHOUSE_CLOUD_TEST_SERVICE")
 	foundService := false
@@ -91,6 +99,8 @@ func TestIntegrationResolveAll(t *testing.T) {
 		}
 		resolveList(t, "service.ipAccessList", s.GetIpAccessList())
 		resolveList(t, "service.endpoints", s.GetEndpoints())
+		resolveList(t, "service.privateEndpoints", s.GetPrivateEndpoints())
+		resolveList(t, "service.clickPipes", s.GetClickPipes())
 		if v := s.GetOpenToAllIps(); v.Error != nil {
 			t.Errorf("service.openToAllIps errored: %v", v.Error)
 		}

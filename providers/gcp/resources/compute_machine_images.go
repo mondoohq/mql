@@ -65,6 +65,14 @@ func (g *mqlGcpProjectComputeService) machineImages() ([]any, error) {
 			if err != nil {
 				return err
 			}
+			var guestAccelerators []*compute.AcceleratorConfig
+			if mi.InstanceProperties != nil {
+				guestAccelerators = mi.InstanceProperties.GuestAccelerators
+			}
+			accelerators, err := newMqlComputeAccelerators(g.MqlRuntime, "gcp.project.computeService.machineImage/"+id, guestAccelerators)
+			if err != nil {
+				return err
+			}
 			mqlMI, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.machineImage", map[string]*llx.RawData{
 				"id":                     llx.StringData(id),
 				"projectId":              llx.StringData(projectId),
@@ -79,6 +87,7 @@ func (g *mqlGcpProjectComputeService) machineImages() ([]any, error) {
 				"satisfiesPzi":           llx.BoolData(mi.SatisfiesPzi),
 				"satisfiesPzs":           llx.BoolData(mi.SatisfiesPzs),
 				"machineImageEncryption": encryption,
+				"accelerators":           llx.ArrayData(accelerators, types.Resource("gcp.project.computeService.instance.accelerator")),
 			})
 			if err != nil {
 				return err

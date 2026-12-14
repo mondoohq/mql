@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 )
 
@@ -14,21 +15,23 @@ import (
 // than timestamps and nests the issuing authority, so we decode our own shape
 // and flatten it.
 type clientCertificate struct {
-	ID                   string `json:"id"`
-	CommonName           string `json:"common_name"`
-	Status               string `json:"status"`
-	IssuedOn             string `json:"issued_on"`
-	ExpiresOn            string `json:"expires_on"`
-	ValidityDays         int64  `json:"validity_days"`
-	FingerprintSha256    string `json:"fingerprint_sha256"`
-	SerialNumber         string `json:"serial_number"`
-	Signature            string `json:"signature"`
-	Ski                  string `json:"ski"`
-	Country              string `json:"country"`
-	State                string `json:"state"`
-	Location             string `json:"location"`
-	Organization         string `json:"organization"`
-	OrganizationalUnit   string `json:"organizational_unit"`
+	ID                 string `json:"id"`
+	CommonName         string `json:"common_name"`
+	Status             string `json:"status"`
+	IssuedOn           string `json:"issued_on"`
+	ExpiresOn          string `json:"expires_on"`
+	ValidityDays       int64  `json:"validity_days"`
+	FingerprintSha256  string `json:"fingerprint_sha256"`
+	SerialNumber       string `json:"serial_number"`
+	Signature          string `json:"signature"`
+	Ski                string `json:"ski"`
+	Country            string `json:"country"`
+	State              string `json:"state"`
+	Location           string `json:"location"`
+	Organization       string `json:"organization"`
+	OrganizationalUnit string `json:"organizational_unit"`
+	// Certificate is the PEM of the issued certificate. It carries no secret.
+	Certificate          string `json:"certificate"`
 	CertificateAuthority struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -36,9 +39,9 @@ type clientCertificate struct {
 }
 
 // clientCertificates lists the certificates Cloudflare's managed CA issued for
-// mTLS authentication of clients connecting to the zone. The certificate PEM,
-// private key, and signing request the endpoint also returns are deliberately
-// not exposed.
+// mTLS authentication of clients connecting to the zone. The certificate PEM
+// is exposed only parsed, through certificate(). The signing request the
+// endpoint also returns is not exposed.
 func (c *mqlCloudflareZone) clientCertificates() ([]any, error) {
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
@@ -73,7 +76,24 @@ func (c *mqlCloudflareZone) clientCertificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlCloudflareZoneClientCertificate).cachePem = cert.Certificate
 		results = append(results, res)
 	}
 	return results, nil
+}
+
+type mqlCloudflareZoneClientCertificateInternal struct {
+	cachePem string
+}
+
+func (c *mqlCloudflareZoneClientCertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

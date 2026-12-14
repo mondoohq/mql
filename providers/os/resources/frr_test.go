@@ -4,12 +4,14 @@
 package resources
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/resources/frr"
 	"go.mondoo.com/mql/utils/syncx"
@@ -148,4 +150,86 @@ func TestFrrInterfacesDistinctAcrossVRFs(t *testing.T) {
 	assert.Equal(t, "BLUE", blue.GetVrf().Data)
 	assert.Equal(t, "red", red.GetDescription().Data)
 	assert.Equal(t, "blue", blue.GetDescription().Data)
+}
+
+// frrVersionConn runs commands like frrCmdConn and reads files from fs.
+type frrVersionConn struct {
+	*frrCmdConn
+	fs afero.Fs
+}
+
+func (m *frrVersionConn) FileSystem() afero.Fs { return m.fs }
+
+func TestFrrVersion(t *testing.T) {
+	showVersion := vtyshCommand("show version")
+	version := func(t *testing.T, conn *frrVersionConn) (string, error, bool) {
+		t.Helper()
+		res, err := NewResource(frrCmdRuntime(conn), "frr", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		f := res.(*mqlFrr)
+		v, err := f.version()
+		return v, err, f.Version.State&plugin.StateIsNull != 0
+	}
+	withConfig := func(cfg string) afero.Fs {
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, "/etc/frr/frr.conf", []byte(cfg), 0o640))
+		return mem
+	}
+
+	// Measured: openSUSE Leap 15.6, FRR 8.5.6, as root, 2026-12-04.
+	t.Run("vtysh reports the version", func(t *testing.T) {
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: afero.NewMemMapFs()}
+		conn.out[showVersion] = "FRRouting 8.5.6 (53317f902491) on Linux(7.0.14-linuxkit).\nCopyright 1996-2005 Kunihiro Ishiguro, et al.\n"
+		v, err, _ := version(t, conn)
+		require.NoError(t, err)
+		assert.Equal(t, "8.5.6", v)
+	})
+
+	t.Run("refused vtysh falls back to a readable config", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: withConfig("frr version 8.5.6\nhostname r1\n")}
+		conn.stderr[showVersion] = frrPAMRefusalStderr
+		v, err, _ := version(t, conn)
+		require.NoError(t, err)
+		assert.Equal(t, "8.5.6", v)
+	})
+
+	t.Run("refused vtysh and config are forbidden", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: deniedFs{Fs: withConfig("frr version 8.5.6\n"), denied: "/etc/frr/frr.conf"}}
+		conn.stderr[showVersion] = frrPAMRefusalStderr
+		_, err, _ := version(t, conn)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.Contains(t, err.Error(), "vtysh_pam")
+		assert.Contains(t, err.Error(), "frr.conf")
+	})
+
+	t.Run("no daemons and a refused config are forbidden", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: deniedFs{Fs: withConfig("frr version 8.5.6\n"), denied: "/etc/frr/frr.conf"}}
+		conn.stderr[showVersion] = frrNoDaemonsStderr
+		conn.status[showVersion] = 1
+		_, err, _ := version(t, conn)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("refusals stay null without structured errors", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: deniedFs{Fs: withConfig("frr version 8.5.6\n"), denied: "/etc/frr/frr.conf"}}
+		conn.stderr[showVersion] = frrPAMRefusalStderr
+		_, err, null := version(t, conn)
+		require.NoError(t, err)
+		assert.True(t, null)
+	})
+
+	// Synthetic: a host without FRR; no target showed this.
+	t.Run("no vtysh and no config is null", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: afero.NewMemMapFs()}
+		conn.fail[showVersion] = true
+		_, err, null := version(t, conn)
+		require.NoError(t, err)
+		assert.True(t, null)
+	})
 }

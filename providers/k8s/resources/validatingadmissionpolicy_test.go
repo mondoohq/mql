@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -144,11 +145,11 @@ func TestManifest_ValidatingAdmissionPolicy_CrossReferences(t *testing.T) {
 
 	policies := k8s.GetValidatingAdmissionPolicies()
 	require.NoError(t, policies.Error)
-	require.Len(t, policies.Data, 2)
+	require.Len(t, policies.Data, 3)
 
 	bindings := k8s.GetValidatingAdmissionPolicyBindings()
 	require.NoError(t, bindings.Error)
-	require.Len(t, bindings.Data, 3)
+	require.Len(t, bindings.Data, 4)
 
 	// policy-a is activated by exactly its two bindings
 	policyA := vapByName(t, k8s, "policy-a")
@@ -162,9 +163,10 @@ func TestManifest_ValidatingAdmissionPolicy_CrossReferences(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"binding-a1", "binding-a2"}, aBindingNames)
 
-	// policy-b has no bindings; failurePolicy defaults to empty when unset
+	// Synthetic: policy-b has no bindings and leaves failurePolicy unset,
+	// which the API server defaults to Fail.
 	policyB := vapByName(t, k8s, "policy-b")
-	assert.Equal(t, "", policyB.GetFailurePolicy().Data)
+	assert.Equal(t, "Fail", policyB.GetFailurePolicy().Data)
 	bBindings := policyB.GetBindings()
 	require.NoError(t, bBindings.Error)
 	assert.Empty(t, bBindings.Data)
@@ -175,4 +177,44 @@ func TestManifest_ValidatingAdmissionPolicy_CrossReferences(t *testing.T) {
 	orphanPolicy := orphan.GetPolicy()
 	require.NoError(t, orphanPolicy.Error)
 	assert.Nil(t, orphanPolicy.Data)
+}
+
+func TestManifest_ValidatingAdmissionPolicy_V1beta1(t *testing.T) {
+	runtime := newManifestRuntime(t, "./testdata/vap-multi.yaml")
+
+	obj, err := NewResource(runtime, "k8s", nil)
+	require.NoError(t, err)
+	k8s := obj.(*mqlK8s)
+
+	// Synthetic: a v1beta1 policy and binding decode into the v1 types and
+	// resolve each other.
+	beta := vapByName(t, k8s, "beta-policy")
+	assert.Equal(t, "Ignore", beta.GetFailurePolicy().Data)
+	assert.Len(t, beta.GetValidations().Data, 1)
+	betaBindings := beta.GetBindings()
+	require.NoError(t, betaBindings.Error)
+	require.Len(t, betaBindings.Data, 1)
+
+	binding := bindingByName(t, k8s, "beta-binding")
+	assert.Equal(t, []any{"Warn"}, binding.GetValidationActions().Data)
+	policy := binding.GetPolicy()
+	require.NoError(t, policy.Error)
+	require.NotNil(t, policy.Data)
+	assert.Equal(t, "beta-policy", policy.Data.GetName().Data)
+}
+
+// Synthetic: a cluster that serves no ValidatingAdmissionPolicy version
+// (before Kubernetes 1.28 without the alpha feature gate) has no policies and
+// no bindings.
+func TestValidatingAdmissionPolicyKindNotServed(t *testing.T) {
+	setStructuredErrors(t, false)
+	k := &mqlK8s{MqlRuntime: stubRuntime(errors.New(`could not find api kind "validatingadmissionpolicies"`))}
+
+	policies, err := k.validatingAdmissionPolicies()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, policies)
+
+	bindings, err := k.validatingAdmissionPolicyBindings()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, bindings)
 }

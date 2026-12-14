@@ -251,7 +251,11 @@ func setDefaultConnector(provider *plugin.Provider, connector *plugin.Connector,
 			os.Exit(1)
 		}
 
-		log.Info().Msg("Connecting to your local system. To learn how to scan other platforms, use the --help flag.")
+		msg := "connecting to the local system"
+		if host, err := os.Hostname(); err == nil && host != "" {
+			msg += " (" + host + ")"
+		}
+		log.Info().Msg(msg)
 	}
 
 	setConnector(provider, connector, cmd.Run, cmd.Command, existing)

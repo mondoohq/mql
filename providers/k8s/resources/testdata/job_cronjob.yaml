@@ -1,0 +1,138 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: team-a
+  uid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+spec:
+  schedule: "0 1 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: c
+              image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: no-uid
+  namespace: team-a
+spec:
+  schedule: "0 1 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: c
+              image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nightly-1
+  namespace: team-a
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: CronJob
+      name: nightly
+      uid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+      controller: true
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nightly-2
+  namespace: team-a
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: CronJob
+      name: nightly
+      uid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+      controller: true
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nightly-from-deleted-cronjob
+  namespace: team-a
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: CronJob
+      name: nightly
+      uid: zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz
+      controller: true
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: no-uid-1
+  namespace: team-a
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: CronJob
+      name: no-uid
+      controller: true
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: other-cronjob-without-uid
+  namespace: team-a
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: CronJob
+      name: gone
+      controller: true
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: manual
+  namespace: team-a
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: busybox:1.36

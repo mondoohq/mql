@@ -5,14 +5,18 @@ package resources
 
 import (
 	"errors"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type mqlK8sPersistentvolumeclaimInternal struct {
@@ -36,7 +40,7 @@ func (k *mqlK8s) persistentVolumeClaims() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -133,7 +137,14 @@ func (k *mqlK8sPersistentvolumeclaim) volume() (*mqlK8sPersistentvolume, error) 
 		}
 		return nil, err
 	}
-	return r.(*mqlK8sPersistentvolume), nil
+	pv := r.(*mqlK8sPersistentvolume)
+	// A claim can name a volume that is bound to another claim; the claim
+	// then stays Pending and the volume is not its own.
+	if pv.obj != nil && pv.obj.Spec.ClaimRef != nil && !claimRefMatches(pv.obj.Spec.ClaimRef, k.obj) {
+		k.Volume.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pv, nil
 }
 
 func (k *mqlK8sPersistentvolumeclaim) volumeMode() (string, error) {
@@ -189,4 +200,207 @@ func (k *mqlK8sPersistentvolumeclaim) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sPersistentvolumeclaim) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// pods returns the pods that mount the claim, read from an index over the
+// already-fetched pod list built once per scan.
+func (k *mqlK8sPersistentvolumeclaim) pods() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by claim", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
+			pod, err := p.getPod()
+			if err != nil {
+				return nil
+			}
+			return podClaimKeys(pod)
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Namespace.Data+"/"+k.Name.Data), nil
+}
+
+// podClaimKeys returns the namespace/name of every PersistentVolumeClaim a
+// pod's volumes use. A generic ephemeral volume uses the claim Kubernetes
+// creates for it, named <pod>-<volume>.
+func podClaimKeys(pod *corev1.Pod) []string {
+	out := []string{}
+	for _, name := range podClaimNames(pod) {
+		out = append(out, pod.Namespace+"/"+name)
+	}
+	return out
+}
+
+// podClaimNames returns the name of every PersistentVolumeClaim a pod's
+// volumes use, in volume order.
+func podClaimNames(pod *corev1.Pod) []string {
+	out := []string{}
+	for _, v := range pod.Spec.Volumes {
+		if name := volumeClaimName(v, pod.Name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// claimStorageClass returns the key a claim is listed under in the
+// per-StorageClass index: the class it names, if any.
+func claimStorageClass(c *corev1.PersistentVolumeClaim) []string {
+	if c == nil || c.Spec.StorageClassName == nil || *c.Spec.StorageClassName == "" {
+		return nil
+	}
+	return []string{*c.Spec.StorageClassName}
+}
+
+var podOwner = ownerKind{group: "", kind: "Pod"}
+
+func podObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sPod)
+	if !ok {
+		return nil
+	}
+	p, err := r.getPod()
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// pod resolves the claim's controlling Pod owner reference, which Kubernetes
+// sets on the claim it creates for a generic ephemeral volume.
+func (k *mqlK8sPersistentvolumeclaim) pod() (*mqlK8sPod, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := controllingObject(root, "pods by name", func() *plugin.TValue[[]any] { return root.GetPods() },
+		podObject, podOwner, k.obj)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
+		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return owner.(*mqlK8sPod), nil
+}
+
+// statefulSet resolves the StatefulSet that created the claim from one of its
+// volumeClaimTemplates, scanning only the StatefulSets of the claim's
+// namespace from an index over the already-fetched list.
+func (k *mqlK8sPersistentvolumeclaim) statefulSet() (*mqlK8sStatefulset, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "statefulsets by namespace", func() (map[string][]any, error) {
+		sets := root.GetStatefulsets()
+		if sets.Error != nil {
+			return nil, sets.Error
+		}
+		return groupBy(sets.Data, func(s *mqlK8sStatefulset) []string {
+			return []string{s.Namespace.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	candidates := idx[k.obj.Namespace]
+	sets := make([]*appsv1.StatefulSet, len(candidates))
+	for i, c := range candidates {
+		s, err := c.(*mqlK8sStatefulset).getStatefulSet()
+		if err != nil {
+			return nil, err
+		}
+		sets[i] = s
+	}
+	i := claimStatefulSet(k.obj, sets)
+	if i < 0 {
+		k.StatefulSet.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return candidates[i].(*mqlK8sStatefulset), nil
+}
+
+// claimStatefulSet returns the index in sets, which share the claim's
+// namespace, of the StatefulSet that created the claim, or -1.
+//
+// An owner reference to a StatefulSet, which the controller adds when a
+// persistentVolumeClaimRetentionPolicy deletes claims, decides it. Otherwise
+// the controller names each claim <template>-<statefulset>-<ordinal>, so the
+// name is matched against every StatefulSet and template. Names such as
+// data-web-1-0 can only split one way once the ordinal must be a number, but
+// template "a-b" of StatefulSet "c" and template "a" of StatefulSet "b-c" both
+// produce a-b-c-0. The controller copies the StatefulSet's selector labels
+// onto its claims, so those break the tie; a tie they do not break is no
+// match.
+func claimStatefulSet(claim *corev1.PersistentVolumeClaim, sets []*appsv1.StatefulSet) int {
+	for _, ref := range claim.OwnerReferences {
+		gv, err := schema.ParseGroupVersion(ref.APIVersion)
+		if err != nil || ref.Kind != statefulSetOwner.kind || gv.Group != statefulSetOwner.group {
+			continue
+		}
+		for i, s := range sets {
+			if s.Name == ref.Name && (ref.UID == "" || s.UID == "" || ref.UID == s.UID) {
+				return i
+			}
+		}
+		return -1
+	}
+
+	matches := []int{}
+	for i, s := range sets {
+		for _, t := range s.Spec.VolumeClaimTemplates {
+			if isStatefulSetClaimName(claim.Name, t.Name, s.Name) {
+				matches = append(matches, i)
+				break
+			}
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0]
+	}
+	labeled := -1
+	for _, i := range matches {
+		sel := sets[i].Spec.Selector
+		if sel == nil || len(sel.MatchLabels) == 0 {
+			continue
+		}
+		if !labels.SelectorFromSet(sel.MatchLabels).Matches(labels.Set(claim.Labels)) {
+			continue
+		}
+		if labeled >= 0 {
+			return -1
+		}
+		labeled = i
+	}
+	return labeled
+}
+
+// isStatefulSetClaimName reports whether name is the claim the StatefulSet
+// controller creates for template of statefulSet at some ordinal:
+// <template>-<statefulSet>-<ordinal>, with the ordinal written in decimal
+// without leading zeros.
+func isStatefulSetClaimName(name, template, statefulSet string) bool {
+	if template == "" || statefulSet == "" {
+		return false
+	}
+	ordinal, ok := strings.CutPrefix(name, template+"-"+statefulSet+"-")
+	if !ok || ordinal == "" || (len(ordinal) > 1 && ordinal[0] == '0') {
+		return false
+	}
+	for _, r := range ordinal {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

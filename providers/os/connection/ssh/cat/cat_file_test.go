@@ -128,6 +128,35 @@ func TestReaddirSkipsEntryThatCannotBeStatted(t *testing.T) {
 	assert.Equal(t, []string{".hidden", "kept"}, names)
 }
 
+// linkStat is a statter whose Stat follows links and whose Lstat does not.
+type linkStat struct {
+	dangling map[string]bool
+}
+
+func (s linkStat) Stat(name string) (os.FileInfo, error) {
+	if s.dangling[name] {
+		return nil, os.ErrNotExist
+	}
+	return s.Lstat(name)
+}
+
+func (s linkStat) Lstat(name string) (os.FileInfo, error) {
+	return &shared.FileInfo{FName: filepath.Base(name), FMode: os.ModeSymlink | 0o777, FModTime: time.Unix(0, 0)}, nil
+}
+
+// A listing keeps a dangling symlink, as os.File.Readdir does: conf.d readers
+// decide themselves to skip it.
+func TestReaddirKeepsDanglingSymlink(t *testing.T) {
+	run := &fakeRun{stdout: "50-default.conf\n99-sysctl.conf\n"}
+	fs := &Fs{commandRunner: run, statter: linkStat{dangling: map[string]bool{"/d/99-sysctl.conf": true}}}
+
+	infos, err := NewFile(fs, "/d", false).Readdir(-1)
+	require.NoError(t, err)
+	require.Len(t, infos, 2)
+	assert.Equal(t, "99-sysctl.conf", infos[1].Name())
+	assert.NotZero(t, infos[1].Mode()&os.ModeSymlink)
+}
+
 func TestReaddirnamesFailedListing(t *testing.T) {
 	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
 
@@ -272,4 +301,27 @@ func TestReaddirStatsTheDirectoryInOneGo(t *testing.T) {
 	assert.Equal(t, int64(7), infos[0].Size(), "from the batch")
 	assert.Equal(t, "late", infos[1].Name(), "stat'ed on its own")
 	assert.Equal(t, 1, st.calls)
+}
+
+// A file cat cannot read used to read as an empty file: a scan that is not
+// root got "" for /etc/shadow, and an unset /proc/sys stable_secret (EIO)
+// read as an empty parameter. In the base64 pipeline cat's status is lost,
+// so its complaint on stderr is what tells.
+func TestFileReadFailure(t *testing.T) {
+	run := &fakeRun{stderr: "cat: /etc/shadow: Permission denied\n", exit: 1}
+	_, err := io.ReadAll(NewFile(&Fs{commandRunner: run}, "/etc/shadow", false))
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, os.ErrPermission))
+
+	run = &fakeRun{stderr: "cat: /proc/sys/net/ipv6/conf/all/stable_secret: Input/output error\n"}
+	_, err = io.ReadAll(NewFile(&Fs{commandRunner: run}, "/proc/sys/net/ipv6/conf/all/stable_secret", true))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Input/output error")
+	assert.False(t, errors.Is(err, os.ErrNotExist))
+
+	// what sudo prints about itself does not fail the read
+	run = &fakeRun{stdout: base64.StdEncoding.EncodeToString([]byte("root:*:20000::::::\n")) + "\n", stderr: "sudo: unable to resolve host mql: Name or service not known\n"}
+	data, err := io.ReadAll(NewFile(&Fs{commandRunner: run}, "/etc/shadow", true))
+	require.NoError(t, err)
+	assert.Equal(t, "root:*:20000::::::\n", string(data))
 }

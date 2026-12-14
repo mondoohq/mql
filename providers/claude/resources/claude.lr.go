@@ -16,46 +16,80 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceClaude                                string = "claude"
-	ResourceClaudeModel                           string = "claude.model"
-	ResourceClaudeAgent                           string = "claude.agent"
-	ResourceClaudeAgentSkill                      string = "claude.agent.skill"
-	ResourceClaudeAgentToolset                    string = "claude.agent.toolset"
-	ResourceClaudeAgentToolsetTool                string = "claude.agent.toolset.tool"
-	ResourceClaudeAgentCustomTool                 string = "claude.agent.customTool"
-	ResourceClaudeEnvironment                     string = "claude.environment"
-	ResourceClaudeSession                         string = "claude.session"
-	ResourceClaudeFile                            string = "claude.file"
-	ResourceClaudeSkill                           string = "claude.skill"
-	ResourceClaudeVault                           string = "claude.vault"
-	ResourceClaudeVaultCredential                 string = "claude.vault.credential"
-	ResourceClaudeMemoryStore                     string = "claude.memoryStore"
-	ResourceClaudeMessageBatch                    string = "claude.messageBatch"
-	ResourceClaudeUserProfile                     string = "claude.userProfile"
-	ResourceClaudeUserProfileEnforcementAction    string = "claude.userProfile.enforcementAction"
-	ResourceClaudeOrganization                    string = "claude.organization"
-	ResourceClaudeOrganizationWebhook             string = "claude.organization.webhook"
-	ResourceClaudeOrganizationWorkspace           string = "claude.organization.workspace"
-	ResourceClaudeOrganizationWorkspaceMember     string = "claude.organization.workspace.member"
-	ResourceClaudeOrganizationMember              string = "claude.organization.member"
-	ResourceClaudeOrganizationInvite              string = "claude.organization.invite"
-	ResourceClaudeOrganizationApiKey              string = "claude.organization.apiKey"
-	ResourceClaudeOrganizationRateLimit           string = "claude.organization.rateLimit"
-	ResourceClaudeOrganizationUsageEntry          string = "claude.organization.usageEntry"
-	ResourceClaudeOrganizationCostEntry           string = "claude.organization.costEntry"
-	ResourceClaudeOrganizationServiceAccount      string = "claude.organization.serviceAccount"
-	ResourceClaudeOrganizationFederationIssuer    string = "claude.organization.federationIssuer"
-	ResourceClaudeOrganizationFederationRule      string = "claude.organization.federationRule"
-	ResourceClaudeOrganizationActivity            string = "claude.organization.activity"
-	ResourceClaudeOrganizationExternalKey         string = "claude.organization.externalKey"
-	ResourceClaudeOrganizationRbacGroup           string = "claude.organization.rbacGroup"
-	ResourceClaudeOrganizationRbacGroupMember     string = "claude.organization.rbacGroup.member"
-	ResourceClaudeOrganizationRbacRole            string = "claude.organization.rbacRole"
-	ResourceClaudeOrganizationRbacRolePermission  string = "claude.organization.rbacRole.permission"
-	ResourceClaudeOrganizationEffectiveSpendLimit string = "claude.organization.effectiveSpendLimit"
-	ResourceClaudeOrganizationPlugin              string = "claude.organization.plugin"
-	ResourceClaudeOrganizationPluginComponent     string = "claude.organization.plugin.component"
-	ResourceClaudeOrganizationPluginMarketplace   string = "claude.organization.pluginMarketplace"
+	ResourceClaude                                          string = "claude"
+	ResourceClaudeModel                                     string = "claude.model"
+	ResourceClaudeAgent                                     string = "claude.agent"
+	ResourceClaudeAgentVersion                              string = "claude.agentVersion"
+	ResourceClaudeAgentSkill                                string = "claude.agent.skill"
+	ResourceClaudeAgentToolset                              string = "claude.agent.toolset"
+	ResourceClaudeAgentToolsetTool                          string = "claude.agent.toolset.tool"
+	ResourceClaudeAgentCustomTool                           string = "claude.agent.customTool"
+	ResourceClaudeEnvironment                               string = "claude.environment"
+	ResourceClaudeSession                                   string = "claude.session"
+	ResourceClaudeSessionResource                           string = "claude.session.resource"
+	ResourceClaudeDeployment                                string = "claude.deployment"
+	ResourceClaudeDeploymentRun                             string = "claude.deployment.run"
+	ResourceClaudeFile                                      string = "claude.file"
+	ResourceClaudeSkill                                     string = "claude.skill"
+	ResourceClaudeSkillVersion                              string = "claude.skill.version"
+	ResourceClaudeTunnel                                    string = "claude.tunnel"
+	ResourceClaudeTunnelCertificate                         string = "claude.tunnel.certificate"
+	ResourceClaudeVault                                     string = "claude.vault"
+	ResourceClaudeVaultCredential                           string = "claude.vault.credential"
+	ResourceClaudeMemoryStore                               string = "claude.memoryStore"
+	ResourceClaudeMessageBatch                              string = "claude.messageBatch"
+	ResourceClaudeUserProfile                               string = "claude.userProfile"
+	ResourceClaudeUserProfilePolicyAttestation              string = "claude.userProfile.policyAttestation"
+	ResourceClaudeUserProfileEnforcementAction              string = "claude.userProfile.enforcementAction"
+	ResourceClaudeGoogleDataControls                        string = "claude.googleDataControls"
+	ResourceClaudeGoogleDataControlsCmekRegion              string = "claude.googleDataControls.cmekRegion"
+	ResourceClaudeGoogleDataControlsRetiredKey              string = "claude.googleDataControls.retiredKey"
+	ResourceClaudeGoogleDataControlsStorageRegion           string = "claude.googleDataControls.storageRegion"
+	ResourceClaudeGoogleDataControlsFailedCheck             string = "claude.googleDataControls.failedCheck"
+	ResourceClaudeGoogleDataControlsRetiredBucket           string = "claude.googleDataControls.retiredBucket"
+	ResourceClaudeOrganization                              string = "claude.organization"
+	ResourceClaudeOrganizationTelemetryDestination          string = "claude.organization.telemetryDestination"
+	ResourceClaudeOrganizationProjectTagKey                 string = "claude.organization.projectTagKey"
+	ResourceClaudeOrganizationProjectTagValue               string = "claude.organization.projectTagValue"
+	ResourceClaudeOrganizationAnalyticsUsageEntry           string = "claude.organization.analyticsUsageEntry"
+	ResourceClaudeOrganizationAnalyticsCostEntry            string = "claude.organization.analyticsCostEntry"
+	ResourceClaudeOrganizationAnalyticsProjectEntry         string = "claude.organization.analyticsProjectEntry"
+	ResourceClaudeOrganizationComplianceReviewCase          string = "claude.organization.complianceReviewCase"
+	ResourceClaudeOrganizationComplianceReviewNotice        string = "claude.organization.complianceReviewNotice"
+	ResourceClaudeOrganizationSlackWorkspace                string = "claude.organization.slackWorkspace"
+	ResourceClaudeOrganizationSlackWorkspaceChannel         string = "claude.organization.slackWorkspace.channel"
+	ResourceClaudeOrganizationWebhook                       string = "claude.organization.webhook"
+	ResourceClaudeOrganizationWorkspace                     string = "claude.organization.workspace"
+	ResourceClaudeOrganizationWorkspaceServiceAccountMember string = "claude.organization.workspace.serviceAccountMember"
+	ResourceClaudeOrganizationWorkspaceMember               string = "claude.organization.workspace.member"
+	ResourceClaudeOrganizationMember                        string = "claude.organization.member"
+	ResourceClaudeOrganizationInvite                        string = "claude.organization.invite"
+	ResourceClaudeOrganizationApiKey                        string = "claude.organization.apiKey"
+	ResourceClaudeOrganizationRateLimit                     string = "claude.organization.rateLimit"
+	ResourceClaudeOrganizationUsageEntry                    string = "claude.organization.usageEntry"
+	ResourceClaudeOrganizationCostEntry                     string = "claude.organization.costEntry"
+	ResourceClaudeOrganizationServiceAccount                string = "claude.organization.serviceAccount"
+	ResourceClaudeOrganizationFederationIssuer              string = "claude.organization.federationIssuer"
+	ResourceClaudeOrganizationFederationIssuerJwk           string = "claude.organization.federationIssuer.jwk"
+	ResourceClaudeOrganizationFederationRule                string = "claude.organization.federationRule"
+	ResourceClaudeOrganizationActivity                      string = "claude.organization.activity"
+	ResourceClaudeOrganizationExternalKey                   string = "claude.organization.externalKey"
+	ResourceClaudeOrganizationRbacGroup                     string = "claude.organization.rbacGroup"
+	ResourceClaudeOrganizationRbacGroupMember               string = "claude.organization.rbacGroup.member"
+	ResourceClaudeOrganizationRbacRole                      string = "claude.organization.rbacRole"
+	ResourceClaudeOrganizationRbacRolePermission            string = "claude.organization.rbacRole.permission"
+	ResourceClaudeOrganizationEffectiveSpendLimit           string = "claude.organization.effectiveSpendLimit"
+	ResourceClaudeOrganizationSpendLimit                    string = "claude.organization.spendLimit"
+	ResourceClaudeOrganizationSpendLimitIncreaseRequest     string = "claude.organization.spendLimitIncreaseRequest"
+	ResourceClaudeOrganizationExternalStorage               string = "claude.organization.externalStorage"
+	ResourceClaudeOrganizationPlugin                        string = "claude.organization.plugin"
+	ResourceClaudeOrganizationPluginComponent               string = "claude.organization.plugin.component"
+	ResourceClaudeOrganizationPluginShare                   string = "claude.organization.plugin.share"
+	ResourceClaudeOrganizationPluginInstallationSetting     string = "claude.organization.plugin.installationSetting"
+	ResourceClaudeOrganizationPluginVersion                 string = "claude.organization.plugin.version"
+	ResourceClaudeOrganizationPluginMarketplace             string = "claude.organization.pluginMarketplace"
+	ResourceClaudeClaudeCodeManagedSettings                 string = "claude.claudeCodeManagedSettings"
+	ResourceClaudeClaudeCodeManagedSettingsGroup            string = "claude.claudeCodeManagedSettings.group"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -73,6 +107,10 @@ func init() {
 		"claude.agent": {
 			// to override args, implement: initClaudeAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeAgent,
+		},
+		"claude.agentVersion": {
+			// to override args, implement: initClaudeAgentVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeAgentVersion,
 		},
 		"claude.agent.skill": {
 			// to override args, implement: initClaudeAgentSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -98,6 +136,18 @@ func init() {
 			// to override args, implement: initClaudeSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeSession,
 		},
+		"claude.session.resource": {
+			// to override args, implement: initClaudeSessionResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeSessionResource,
+		},
+		"claude.deployment": {
+			// to override args, implement: initClaudeDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeDeployment,
+		},
+		"claude.deployment.run": {
+			// to override args, implement: initClaudeDeploymentRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeDeploymentRun,
+		},
 		"claude.file": {
 			// to override args, implement: initClaudeFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeFile,
@@ -105,6 +155,18 @@ func init() {
 		"claude.skill": {
 			// to override args, implement: initClaudeSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeSkill,
+		},
+		"claude.skill.version": {
+			// to override args, implement: initClaudeSkillVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeSkillVersion,
+		},
+		"claude.tunnel": {
+			// to override args, implement: initClaudeTunnel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeTunnel,
+		},
+		"claude.tunnel.certificate": {
+			// to override args, implement: initClaudeTunnelCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeTunnelCertificate,
 		},
 		"claude.vault": {
 			// to override args, implement: initClaudeVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -126,13 +188,81 @@ func init() {
 			// to override args, implement: initClaudeUserProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeUserProfile,
 		},
+		"claude.userProfile.policyAttestation": {
+			// to override args, implement: initClaudeUserProfilePolicyAttestation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeUserProfilePolicyAttestation,
+		},
 		"claude.userProfile.enforcementAction": {
 			// to override args, implement: initClaudeUserProfileEnforcementAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeUserProfileEnforcementAction,
 		},
+		"claude.googleDataControls": {
+			Init:   initClaudeGoogleDataControls,
+			Create: createClaudeGoogleDataControls,
+		},
+		"claude.googleDataControls.cmekRegion": {
+			// to override args, implement: initClaudeGoogleDataControlsCmekRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeGoogleDataControlsCmekRegion,
+		},
+		"claude.googleDataControls.retiredKey": {
+			// to override args, implement: initClaudeGoogleDataControlsRetiredKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeGoogleDataControlsRetiredKey,
+		},
+		"claude.googleDataControls.storageRegion": {
+			// to override args, implement: initClaudeGoogleDataControlsStorageRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeGoogleDataControlsStorageRegion,
+		},
+		"claude.googleDataControls.failedCheck": {
+			// to override args, implement: initClaudeGoogleDataControlsFailedCheck(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeGoogleDataControlsFailedCheck,
+		},
+		"claude.googleDataControls.retiredBucket": {
+			// to override args, implement: initClaudeGoogleDataControlsRetiredBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeGoogleDataControlsRetiredBucket,
+		},
 		"claude.organization": {
 			Init:   initClaudeOrganization,
 			Create: createClaudeOrganization,
+		},
+		"claude.organization.telemetryDestination": {
+			// to override args, implement: initClaudeOrganizationTelemetryDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationTelemetryDestination,
+		},
+		"claude.organization.projectTagKey": {
+			// to override args, implement: initClaudeOrganizationProjectTagKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationProjectTagKey,
+		},
+		"claude.organization.projectTagValue": {
+			// to override args, implement: initClaudeOrganizationProjectTagValue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationProjectTagValue,
+		},
+		"claude.organization.analyticsUsageEntry": {
+			// to override args, implement: initClaudeOrganizationAnalyticsUsageEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationAnalyticsUsageEntry,
+		},
+		"claude.organization.analyticsCostEntry": {
+			// to override args, implement: initClaudeOrganizationAnalyticsCostEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationAnalyticsCostEntry,
+		},
+		"claude.organization.analyticsProjectEntry": {
+			// to override args, implement: initClaudeOrganizationAnalyticsProjectEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationAnalyticsProjectEntry,
+		},
+		"claude.organization.complianceReviewCase": {
+			// to override args, implement: initClaudeOrganizationComplianceReviewCase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationComplianceReviewCase,
+		},
+		"claude.organization.complianceReviewNotice": {
+			// to override args, implement: initClaudeOrganizationComplianceReviewNotice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationComplianceReviewNotice,
+		},
+		"claude.organization.slackWorkspace": {
+			// to override args, implement: initClaudeOrganizationSlackWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSlackWorkspace,
+		},
+		"claude.organization.slackWorkspace.channel": {
+			// to override args, implement: initClaudeOrganizationSlackWorkspaceChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSlackWorkspaceChannel,
 		},
 		"claude.organization.webhook": {
 			// to override args, implement: initClaudeOrganizationWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -141,6 +271,10 @@ func init() {
 		"claude.organization.workspace": {
 			// to override args, implement: initClaudeOrganizationWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationWorkspace,
+		},
+		"claude.organization.workspace.serviceAccountMember": {
+			// to override args, implement: initClaudeOrganizationWorkspaceServiceAccountMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationWorkspaceServiceAccountMember,
 		},
 		"claude.organization.workspace.member": {
 			// to override args, implement: initClaudeOrganizationWorkspaceMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -178,6 +312,10 @@ func init() {
 			// to override args, implement: initClaudeOrganizationFederationIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationFederationIssuer,
 		},
+		"claude.organization.federationIssuer.jwk": {
+			// to override args, implement: initClaudeOrganizationFederationIssuerJwk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationFederationIssuerJwk,
+		},
 		"claude.organization.federationRule": {
 			// to override args, implement: initClaudeOrganizationFederationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationFederationRule,
@@ -210,6 +348,18 @@ func init() {
 			// to override args, implement: initClaudeOrganizationEffectiveSpendLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationEffectiveSpendLimit,
 		},
+		"claude.organization.spendLimit": {
+			// to override args, implement: initClaudeOrganizationSpendLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSpendLimit,
+		},
+		"claude.organization.spendLimitIncreaseRequest": {
+			// to override args, implement: initClaudeOrganizationSpendLimitIncreaseRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSpendLimitIncreaseRequest,
+		},
+		"claude.organization.externalStorage": {
+			// to override args, implement: initClaudeOrganizationExternalStorage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationExternalStorage,
+		},
 		"claude.organization.plugin": {
 			// to override args, implement: initClaudeOrganizationPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationPlugin,
@@ -218,9 +368,29 @@ func init() {
 			// to override args, implement: initClaudeOrganizationPluginComponent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationPluginComponent,
 		},
+		"claude.organization.plugin.share": {
+			// to override args, implement: initClaudeOrganizationPluginShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationPluginShare,
+		},
+		"claude.organization.plugin.installationSetting": {
+			// to override args, implement: initClaudeOrganizationPluginInstallationSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationPluginInstallationSetting,
+		},
+		"claude.organization.plugin.version": {
+			// to override args, implement: initClaudeOrganizationPluginVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationPluginVersion,
+		},
 		"claude.organization.pluginMarketplace": {
 			// to override args, implement: initClaudeOrganizationPluginMarketplace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationPluginMarketplace,
+		},
+		"claude.claudeCodeManagedSettings": {
+			// to override args, implement: initClaudeClaudeCodeManagedSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeClaudeCodeManagedSettings,
+		},
+		"claude.claudeCodeManagedSettings.group": {
+			// to override args, implement: initClaudeClaudeCodeManagedSettingsGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeClaudeCodeManagedSettingsGroup,
 		},
 	}
 }
@@ -308,11 +478,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.sessions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaude).GetSessions()).ToDataRes(types.Array(types.Resource("claude.session")))
 	},
+	"claude.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaude).GetDeployments()).ToDataRes(types.Array(types.Resource("claude.deployment")))
+	},
 	"claude.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaude).GetFiles()).ToDataRes(types.Array(types.Resource("claude.file")))
 	},
 	"claude.skills": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaude).GetSkills()).ToDataRes(types.Array(types.Resource("claude.skill")))
+	},
+	"claude.tunnels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaude).GetTunnels()).ToDataRes(types.Array(types.Resource("claude.tunnel")))
 	},
 	"claude.vaults": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaude).GetVaults()).ToDataRes(types.Array(types.Resource("claude.vault")))
@@ -371,6 +547,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.model.thinkingSupported": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeModel).GetThinkingSupported()).ToDataRes(types.Bool)
 	},
+	"claude.model.contextManagementSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetContextManagementSupported()).ToDataRes(types.Bool)
+	},
+	"claude.model.contextManagementStrategies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetContextManagementStrategies()).ToDataRes(types.Array(types.String))
+	},
+	"claude.model.effortSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetEffortSupported()).ToDataRes(types.Bool)
+	},
+	"claude.model.effortLevels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetEffortLevels()).ToDataRes(types.Array(types.String))
+	},
+	"claude.model.serverToolsSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetServerToolsSupported()).ToDataRes(types.Bool)
+	},
+	"claude.model.webSearchToolSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetWebSearchToolSupported()).ToDataRes(types.Bool)
+	},
+	"claude.model.codeExecutionToolSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetCodeExecutionToolSupported()).ToDataRes(types.Bool)
+	},
+	"claude.model.lifecycle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetLifecycle()).ToDataRes(types.String)
+	},
+	"claude.model.deprecatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetDeprecatedAt()).ToDataRes(types.Time)
+	},
+	"claude.model.retiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeModel).GetRetiresAt()).ToDataRes(types.Time)
+	},
 	"claude.agent.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgent).GetId()).ToDataRes(types.String)
 	},
@@ -397,6 +603,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.agent.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgent).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.agent.executionIdentityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgent).GetExecutionIdentityType()).ToDataRes(types.String)
+	},
+	"claude.agent.executionRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgent).GetExecutionRoleArn()).ToDataRes(types.String)
 	},
 	"claude.agent.mcpServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgent).GetMcpServers()).ToDataRes(types.Map(types.String, types.String))
@@ -433,6 +645,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.agent.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgent).GetType()).ToDataRes(types.String)
+	},
+	"claude.agent.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgent).GetVersions()).ToDataRes(types.Array(types.Resource("claude.agentVersion")))
+	},
+	"claude.agentVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetVersion()).ToDataRes(types.Int)
+	},
+	"claude.agentVersion.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetName()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetModel()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.system": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetSystem()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.mcpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetMcpServers()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.agentVersion.executionIdentityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetExecutionIdentityType()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.executionRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetExecutionRoleArn()).ToDataRes(types.String)
+	},
+	"claude.agentVersion.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.agentVersion.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.agentVersion.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentVersion).GetArchivedAt()).ToDataRes(types.Time)
 	},
 	"claude.agent.skill.skill": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgentSkill).GetSkill()).ToDataRes(types.Resource("claude.skill"))
@@ -475,6 +723,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.agent.customTool.inputSchema": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgentCustomTool).GetInputSchema()).ToDataRes(types.Dict)
+	},
+	"claude.agent.customTool.permissionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentCustomTool).GetPermissionPolicy()).ToDataRes(types.String)
 	},
 	"claude.environment.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeEnvironment).GetId()).ToDataRes(types.String)
@@ -548,6 +799,69 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.session.environment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSession).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
 	},
+	"claude.session.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetAgent()).ToDataRes(types.Resource("claude.agent"))
+	},
+	"claude.session.deployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetDeployment()).ToDataRes(types.Resource("claude.deployment"))
+	},
+	"claude.session.agentVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetAgentVersion()).ToDataRes(types.Int)
+	},
+	"claude.session.executionIdentityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetExecutionIdentityType()).ToDataRes(types.String)
+	},
+	"claude.session.executionRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetExecutionRoleArn()).ToDataRes(types.String)
+	},
+	"claude.session.vaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetVaults()).ToDataRes(types.Array(types.Resource("claude.vault")))
+	},
+	"claude.session.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetResources()).ToDataRes(types.Array(types.Resource("claude.session.resource")))
+	},
+	"claude.session.asyncTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetAsyncTools()).ToDataRes(types.Bool)
+	},
+	"claude.session.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.session.budgetAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetBudgetAmount()).ToDataRes(types.Int)
+	},
+	"claude.session.budgetCurrency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetBudgetCurrency()).ToDataRes(types.String)
+	},
+	"claude.session.listCost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetListCost()).ToDataRes(types.Int)
+	},
+	"claude.session.listCostCurrency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetListCostCurrency()).ToDataRes(types.String)
+	},
+	"claude.session.inputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.session.outputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"claude.session.cacheReadInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetCacheReadInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.session.cacheCreationInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetCacheCreationInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.session.webSearchRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetWebSearchRequests()).ToDataRes(types.Int)
+	},
+	"claude.session.webFetchRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetWebFetchRequests()).ToDataRes(types.Int)
+	},
+	"claude.session.activeSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetActiveSeconds()).ToDataRes(types.Float)
+	},
+	"claude.session.durationSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetDurationSeconds()).ToDataRes(types.Float)
+	},
 	"claude.session.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSession).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -559,6 +873,123 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.session.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSession).GetType()).ToDataRes(types.String)
+	},
+	"claude.session.resource.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetId()).ToDataRes(types.String)
+	},
+	"claude.session.resource.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetType()).ToDataRes(types.String)
+	},
+	"claude.session.resource.mountPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetMountPath()).ToDataRes(types.String)
+	},
+	"claude.session.resource.repositoryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetRepositoryUrl()).ToDataRes(types.String)
+	},
+	"claude.session.resource.checkoutType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetCheckoutType()).ToDataRes(types.String)
+	},
+	"claude.session.resource.checkoutRef": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetCheckoutRef()).ToDataRes(types.String)
+	},
+	"claude.session.resource.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetFile()).ToDataRes(types.Resource("claude.file"))
+	},
+	"claude.session.resource.memoryStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetMemoryStore()).ToDataRes(types.Resource("claude.memoryStore"))
+	},
+	"claude.session.resource.access": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetAccess()).ToDataRes(types.String)
+	},
+	"claude.session.resource.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.session.resource.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSessionResource).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.deployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetId()).ToDataRes(types.String)
+	},
+	"claude.deployment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetName()).ToDataRes(types.String)
+	},
+	"claude.deployment.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.deployment.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetAgent()).ToDataRes(types.Resource("claude.agent"))
+	},
+	"claude.deployment.agentVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetAgentVersion()).ToDataRes(types.Int)
+	},
+	"claude.deployment.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
+	},
+	"claude.deployment.vaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetVaults()).ToDataRes(types.Array(types.Resource("claude.vault")))
+	},
+	"claude.deployment.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetCronExpression()).ToDataRes(types.String)
+	},
+	"claude.deployment.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetTimezone()).ToDataRes(types.String)
+	},
+	"claude.deployment.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"claude.deployment.upcomingRunsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetUpcomingRunsAt()).ToDataRes(types.Array(types.Time))
+	},
+	"claude.deployment.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.deployment.pausedReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetPausedReason()).ToDataRes(types.String)
+	},
+	"claude.deployment.pausedErrorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetPausedErrorType()).ToDataRes(types.String)
+	},
+	"claude.deployment.asyncTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetAsyncTools()).ToDataRes(types.Bool)
+	},
+	"claude.deployment.budgetAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetBudgetAmount()).ToDataRes(types.Int)
+	},
+	"claude.deployment.budgetCurrency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetBudgetCurrency()).ToDataRes(types.String)
+	},
+	"claude.deployment.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.deployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.deployment.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.deployment.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.deployment.runs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetRuns()).ToDataRes(types.Array(types.Resource("claude.deployment.run")))
+	},
+	"claude.deployment.run.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetId()).ToDataRes(types.String)
+	},
+	"claude.deployment.run.session": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetSession()).ToDataRes(types.Resource("claude.session"))
+	},
+	"claude.deployment.run.triggerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetTriggerType()).ToDataRes(types.String)
+	},
+	"claude.deployment.run.errorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetErrorType()).ToDataRes(types.String)
+	},
+	"claude.deployment.run.agentVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetAgentVersion()).ToDataRes(types.Int)
+	},
+	"claude.deployment.run.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeploymentRun).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"claude.file.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeFile).GetId()).ToDataRes(types.String)
@@ -577,6 +1008,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.file.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeFile).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.file.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeFile).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.file.scopeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeFile).GetScopeType()).ToDataRes(types.String)
+	},
+	"claude.file.session": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeFile).GetSession()).ToDataRes(types.Resource("claude.session"))
 	},
 	"claude.file.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeFile).GetType()).ToDataRes(types.String)
@@ -602,11 +1042,62 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.skill.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSkill).GetType()).ToDataRes(types.String)
 	},
+	"claude.skill.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSkill).GetVersions()).ToDataRes(types.Array(types.Resource("claude.skill.version")))
+	},
+	"claude.skill.version.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSkillVersion).GetId()).ToDataRes(types.String)
+	},
+	"claude.skill.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSkillVersion).GetName()).ToDataRes(types.String)
+	},
+	"claude.skill.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSkillVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.skill.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSkillVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.tunnel.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetId()).ToDataRes(types.String)
+	},
+	"claude.tunnel.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetDisplayName()).ToDataRes(types.String)
+	},
+	"claude.tunnel.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetDomain()).ToDataRes(types.String)
+	},
+	"claude.tunnel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.tunnel.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.tunnel.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnel).GetCertificates()).ToDataRes(types.Array(types.Resource("claude.tunnel.certificate")))
+	},
+	"claude.tunnel.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnelCertificate).GetId()).ToDataRes(types.String)
+	},
+	"claude.tunnel.certificate.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnelCertificate).GetFingerprint()).ToDataRes(types.String)
+	},
+	"claude.tunnel.certificate.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnelCertificate).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.tunnel.certificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnelCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.tunnel.certificate.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeTunnelCertificate).GetArchivedAt()).ToDataRes(types.Time)
+	},
 	"claude.vault.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeVault).GetId()).ToDataRes(types.String)
 	},
 	"claude.vault.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeVault).GetDisplayName()).ToDataRes(types.String)
+	},
+	"claude.vault.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVault).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"claude.vault.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeVault).GetCreatedAt()).ToDataRes(types.Time)
@@ -632,6 +1123,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.vault.credential.vault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeVaultCredential).GetVault()).ToDataRes(types.Resource("claude.vault"))
 	},
+	"claude.vault.credential.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetAuthType()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.mcpServerUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetMcpServerUrl()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.vault.credential.oauthTokenEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetOauthTokenEndpoint()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.oauthClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetOauthClientId()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.oauthScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetOauthScope()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.secretName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetSecretName()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.injectInHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetInjectInHeaders()).ToDataRes(types.Bool)
+	},
+	"claude.vault.credential.injectInBody": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetInjectInBody()).ToDataRes(types.Bool)
+	},
+	"claude.vault.credential.networkingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetNetworkingType()).ToDataRes(types.String)
+	},
+	"claude.vault.credential.allowedHosts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetAllowedHosts()).ToDataRes(types.Array(types.String))
+	},
+	"claude.vault.credential.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeVaultCredential).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"claude.vault.credential.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeVaultCredential).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -652,6 +1179,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.memoryStore.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeMemoryStore).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.memoryStore.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMemoryStore).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"claude.memoryStore.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeMemoryStore).GetCreatedAt()).ToDataRes(types.Time)
@@ -686,6 +1216,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.messageBatch.cancelInitiatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeMessageBatch).GetCancelInitiatedAt()).ToDataRes(types.Time)
 	},
+	"claude.messageBatch.processingRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetProcessingRequests()).ToDataRes(types.Int)
+	},
+	"claude.messageBatch.succeededRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetSucceededRequests()).ToDataRes(types.Int)
+	},
+	"claude.messageBatch.erroredRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetErroredRequests()).ToDataRes(types.Int)
+	},
+	"claude.messageBatch.expiredRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetExpiredRequests()).ToDataRes(types.Int)
+	},
+	"claude.messageBatch.canceledRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetCanceledRequests()).ToDataRes(types.Int)
+	},
+	"claude.messageBatch.resultsUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeMessageBatch).GetResultsUrl()).ToDataRes(types.String)
+	},
 	"claude.messageBatch.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeMessageBatch).GetType()).ToDataRes(types.String)
 	},
@@ -707,6 +1255,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.userProfile.externalUserOnboardedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfile).GetExternalUserOnboardedAt()).ToDataRes(types.Time)
 	},
+	"claude.userProfile.externalAccountStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetExternalAccountStatus()).ToDataRes(types.String)
+	},
+	"claude.userProfile.externalCountry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetExternalCountry()).ToDataRes(types.String)
+	},
+	"claude.userProfile.externalEntityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetExternalEntityType()).ToDataRes(types.String)
+	},
+	"claude.userProfile.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.userProfile.cyberProgramStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetCyberProgramStatus()).ToDataRes(types.String)
+	},
+	"claude.userProfile.cyberProgramTiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetCyberProgramTiers()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"claude.userProfile.efsProgramStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetEfsProgramStatus()).ToDataRes(types.String)
+	},
+	"claude.userProfile.efsProgramFeatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetEfsProgramFeatures()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"claude.userProfile.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfile).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -722,11 +1294,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.userProfile.enforcementActions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfile).GetEnforcementActions()).ToDataRes(types.Array(types.Resource("claude.userProfile.enforcementAction")))
 	},
+	"claude.userProfile.policyAttestations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetPolicyAttestations()).ToDataRes(types.Array(types.Resource("claude.userProfile.policyAttestation")))
+	},
 	"claude.userProfile.workspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfile).GetWorkspaces()).ToDataRes(types.Array(types.Resource("claude.organization.workspace")))
 	},
 	"claude.userProfile.externalKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfile).GetExternalKeys()).ToDataRes(types.Array(types.Resource("claude.organization.externalKey")))
+	},
+	"claude.userProfile.googleDataControls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfile).GetGoogleDataControls()).ToDataRes(types.Resource("claude.googleDataControls"))
+	},
+	"claude.userProfile.policyAttestation.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfilePolicyAttestation).GetKey()).ToDataRes(types.String)
+	},
+	"claude.userProfile.policyAttestation.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfilePolicyAttestation).GetType()).ToDataRes(types.String)
+	},
+	"claude.userProfile.policyAttestation.eligibilityListId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeUserProfilePolicyAttestation).GetEligibilityListId()).ToDataRes(types.String)
 	},
 	"claude.userProfile.enforcementAction.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfileEnforcementAction).GetId()).ToDataRes(types.String)
@@ -745,6 +1332,120 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.userProfile.enforcementAction.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeUserProfileEnforcementAction).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.projectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetProjectNumber()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.userProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetUserProfile()).ToDataRes(types.Resource("claude.userProfile"))
+	},
+	"claude.googleDataControls.bucketLabelValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetBucketLabelValue()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.cmekEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetCmekEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.googleDataControls.cmekRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetCmekRegions()).ToDataRes(types.Array(types.Resource("claude.googleDataControls.cmekRegion")))
+	},
+	"claude.googleDataControls.retiredKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetRetiredKeys()).ToDataRes(types.Array(types.Resource("claude.googleDataControls.retiredKey")))
+	},
+	"claude.googleDataControls.storageEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetStorageEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.googleDataControls.storageRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetStorageRegions()).ToDataRes(types.Array(types.Resource("claude.googleDataControls.storageRegion")))
+	},
+	"claude.googleDataControls.retiredBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControls).GetRetiredBuckets()).ToDataRes(types.Array(types.Resource("claude.googleDataControls.retiredBucket")))
+	},
+	"claude.googleDataControls.cmekRegion.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetRegion()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.cmekRegion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.cmekRegion.externalKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetExternalKey()).ToDataRes(types.Resource("claude.organization.externalKey"))
+	},
+	"claude.googleDataControls.cmekRegion.effectiveExternalKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetEffectiveExternalKey()).ToDataRes(types.Resource("claude.organization.externalKey"))
+	},
+	"claude.googleDataControls.cmekRegion.error": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetError()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.cmekRegion.lastCheckedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetLastCheckedAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.cmekRegion.validatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsCmekRegion).GetValidatedAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.retiredKey.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredKey).GetRegion()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.retiredKey.externalKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredKey).GetExternalKey()).ToDataRes(types.Resource("claude.organization.externalKey"))
+	},
+	"claude.googleDataControls.retiredKey.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredKey).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.storageRegion.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetRegion()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.bucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetBucketName()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.bucketProjectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetBucketProjectNumber()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.bucketProjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetBucketProjectId()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.bucketLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetBucketLocation()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.bucketKmsKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetBucketKmsKeyName()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.effectiveBucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetEffectiveBucketName()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.effectiveBucketProjectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetEffectiveBucketProjectNumber()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.storageRegion.failedChecks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetFailedChecks()).ToDataRes(types.Array(types.Resource("claude.googleDataControls.failedCheck")))
+	},
+	"claude.googleDataControls.storageRegion.validatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsStorageRegion).GetValidatedAt()).ToDataRes(types.Time)
+	},
+	"claude.googleDataControls.failedCheck.check": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsFailedCheck).GetCheck()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.failedCheck.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsFailedCheck).GetMessage()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.failedCheck.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsFailedCheck).GetRole()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.retiredBucket.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredBucket).GetRegion()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.retiredBucket.bucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredBucket).GetBucketName()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.retiredBucket.projectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredBucket).GetProjectNumber()).ToDataRes(types.String)
+	},
+	"claude.googleDataControls.retiredBucket.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeGoogleDataControlsRetiredBucket).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetId()).ToDataRes(types.String)
@@ -791,6 +1492,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.complianceApiState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetComplianceApiState()).ToDataRes(types.String)
 	},
+	"claude.organization.accessTransparencyEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetAccessTransparencyEnabled()).ToDataRes(types.Bool)
+	},
 	"claude.organization.rbacGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetRbacGroups()).ToDataRes(types.Array(types.Resource("claude.organization.rbacGroup")))
 	},
@@ -800,6 +1504,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.effectiveSpendLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetEffectiveSpendLimits()).ToDataRes(types.Array(types.Resource("claude.organization.effectiveSpendLimit")))
 	},
+	"claude.organization.spendLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetSpendLimits()).ToDataRes(types.Array(types.Resource("claude.organization.spendLimit")))
+	},
+	"claude.organization.spendLimitIncreaseRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetSpendLimitIncreaseRequests()).ToDataRes(types.Array(types.Resource("claude.organization.spendLimitIncreaseRequest")))
+	},
+	"claude.organization.externalStorages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetExternalStorages()).ToDataRes(types.Array(types.Resource("claude.organization.externalStorage")))
+	},
 	"claude.organization.plugins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetPlugins()).ToDataRes(types.Array(types.Resource("claude.organization.plugin")))
 	},
@@ -808,6 +1521,360 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.webhooks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetWebhooks()).ToDataRes(types.Array(types.Resource("claude.organization.webhook")))
+	},
+	"claude.organization.telemetryDestinations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetTelemetryDestinations()).ToDataRes(types.Array(types.Resource("claude.organization.telemetryDestination")))
+	},
+	"claude.organization.projectTagKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetProjectTagKeys()).ToDataRes(types.Array(types.Resource("claude.organization.projectTagKey")))
+	},
+	"claude.organization.analyticsUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetAnalyticsUsage()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsUsageEntry")))
+	},
+	"claude.organization.analyticsCost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetAnalyticsCost()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsCostEntry")))
+	},
+	"claude.organization.analyticsProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetAnalyticsProjects()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsProjectEntry")))
+	},
+	"claude.organization.complianceReviewCases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetComplianceReviewCases()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewCase")))
+	},
+	"claude.organization.complianceReviewNotices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetComplianceReviewNotices()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewNotice")))
+	},
+	"claude.organization.slackWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetSlackWorkspaces()).ToDataRes(types.Array(types.Resource("claude.organization.slackWorkspace")))
+	},
+	"claude.organization.claudeCodeManagedSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetClaudeCodeManagedSettings()).ToDataRes(types.Resource("claude.claudeCodeManagedSettings"))
+	},
+	"claude.organization.telemetryDestination.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetDisplayName()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.endpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetEndpointUrl()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.headerNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"claude.organization.telemetryDestination.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetState()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.disabledReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetDisabledReason()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.tracesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.telemetryDestination.tracesContentMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesContentMode()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.tracesEndpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesEndpointUrl()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.maxContentBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetMaxContentBytes()).ToDataRes(types.Int)
+	},
+	"claude.organization.telemetryDestination.workspaceScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetWorkspaceScope()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.workspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetWorkspaces()).ToDataRes(types.Array(types.Resource("claude.organization.workspace")))
+	},
+	"claude.organization.telemetryDestination.lastError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetLastError()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.lastErrorAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetLastErrorAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.lastSuccessAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetLastSuccessAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.tracesLastError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastError()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.tracesLastErrorAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastErrorAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.tracesLastSuccessAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastSuccessAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagKey.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetKey()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagKey.allowAnyValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetAllowAnyValue()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagKey.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetArchived()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagKey.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.values": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetValues()).ToDataRes(types.Array(types.Resource("claude.organization.projectTagValue")))
+	},
+	"claude.organization.projectTagValue.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetValue()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagValue.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetArchived()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagValue.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagValue.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsUsageEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetStartingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsUsageEntry.endingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetEndingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsUsageEntry.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetProduct()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsUsageEntry.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsUsageEntry.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.analyticsUsageEntry.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetAgent()).ToDataRes(types.Resource("claude.agent"))
+	},
+	"claude.organization.analyticsUsageEntry.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.analyticsUsageEntry.uncachedInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetUncachedInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.cacheReadInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetCacheReadInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.cacheCreation5mInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetCacheCreation5mInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.cacheCreation1hInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetCacheCreation1hInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.outputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.totalTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetTotalTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.requests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsUsageEntry.webSearchRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetWebSearchRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsCostEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetStartingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsCostEntry.endingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetEndingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsCostEntry.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetProduct()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsCostEntry.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsCostEntry.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.analyticsCostEntry.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetAgent()).ToDataRes(types.Resource("claude.agent"))
+	},
+	"claude.organization.analyticsCostEntry.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.analyticsCostEntry.amount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetAmount()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsCostEntry.listAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetListAmount()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsCostEntry.currency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetCurrency()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsCostEntry.requests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsProjectEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetStartingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsProjectEntry.endingAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetEndingAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsProjectEntry.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetProjectId()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetName()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetProduct()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.analyticsProjectEntry.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetCreatedBy()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.analyticsProjectEntry.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.analyticsProjectEntry.messageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetMessageCount()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsProjectEntry.sessionCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetSessionCount()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsProjectEntry.userCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetUserCount()).ToDataRes(types.Int)
+	},
+	"claude.organization.analyticsProjectEntry.estimatedOverageSpend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetEstimatedOverageSpend()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.listAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetListAmount()).ToDataRes(types.String)
+	},
+	"claude.organization.analyticsProjectEntry.currency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationAnalyticsProjectEntry).GetCurrency()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.closeReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetCloseReason()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.policyCategories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetPolicyCategories()).ToDataRes(types.Array(types.String))
+	},
+	"claude.organization.complianceReviewCase.enforcementAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetEnforcementAction()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.complianceReviewCase.userProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetUserProfiles()).ToDataRes(types.Array(types.Resource("claude.userProfile")))
+	},
+	"claude.organization.complianceReviewCase.flaggedMessageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetFlaggedMessageCount()).ToDataRes(types.Int)
+	},
+	"claude.organization.complianceReviewCase.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewCase.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewCase.notices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetNotices()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewNotice")))
+	},
+	"claude.organization.complianceReviewNotice.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetKind()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetMessage()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.respondBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetRespondBy()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewNotice.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewNotice.cases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetCases()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewCase")))
+	},
+	"claude.organization.slackWorkspace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.slackWorkspaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetSlackWorkspaceId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.slackWorkspace.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.guestPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetGuestPolicy()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
+	},
+	"claude.organization.slackWorkspace.instructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetInstructions()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.channels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetChannels()).ToDataRes(types.Array(types.Resource("claude.organization.slackWorkspace.channel")))
+	},
+	"claude.organization.slackWorkspace.channel.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.slackChannelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetSlackChannelId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.slackWorkspace.channel.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.guestPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetGuestPolicy()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
+	},
+	"claude.organization.slackWorkspace.channel.instructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetInstructions()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.replyMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetReplyMode()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.channel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.webhook.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWebhook).GetId()).ToDataRes(types.String)
@@ -860,6 +1927,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.workspace.allowedInferenceGeos": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWorkspace).GetAllowedInferenceGeos()).ToDataRes(types.Array(types.String))
 	},
+	"claude.organization.workspace.humanReviewEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspace).GetHumanReviewEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.workspace.safeguardsStorageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspace).GetSafeguardsStorageType()).ToDataRes(types.String)
+	},
+	"claude.organization.workspace.transcriptsStorageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspace).GetTranscriptsStorageType()).ToDataRes(types.String)
+	},
 	"claude.organization.workspace.externalKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWorkspace).GetExternalKeyId()).ToDataRes(types.String)
 	},
@@ -878,8 +1954,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.workspace.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWorkspace).GetMembers()).ToDataRes(types.Array(types.Resource("claude.organization.workspace.member")))
 	},
+	"claude.organization.workspace.serviceAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspace).GetServiceAccounts()).ToDataRes(types.Array(types.Resource("claude.organization.workspace.serviceAccountMember")))
+	},
 	"claude.organization.workspace.rateLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWorkspace).GetRateLimits()).ToDataRes(types.Array(types.Resource("claude.organization.rateLimit")))
+	},
+	"claude.organization.workspace.serviceAccountMember.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).GetServiceAccount()).ToDataRes(types.Resource("claude.organization.serviceAccount"))
+	},
+	"claude.organization.workspace.serviceAccountMember.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.workspace.serviceAccountMember.workspaceRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).GetWorkspaceRole()).ToDataRes(types.String)
+	},
+	"claude.organization.workspace.serviceAccountMember.implicit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).GetImplicit()).ToDataRes(types.Bool)
+	},
+	"claude.organization.workspace.serviceAccountMember.createdByActorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).GetCreatedByActorId()).ToDataRes(types.String)
 	},
 	"claude.organization.workspace.member.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWorkspaceMember).GetUser()).ToDataRes(types.Resource("claude.organization.member"))
@@ -925,6 +2019,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.invite.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationInvite).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.invite.acceptedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationInvite).GetAcceptedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.invite.rbacGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationInvite).GetRbacGroups()).ToDataRes(types.Array(types.Resource("claude.organization.rbacGroup")))
 	},
 	"claude.organization.apiKey.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationApiKey).GetId()).ToDataRes(types.String)
@@ -1010,8 +2110,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.usageEntry.cacheReadInputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheReadInputTokens()).ToDataRes(types.Int)
 	},
+	"claude.organization.usageEntry.cacheCreation5mInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheCreation5mInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.cacheCreation1hInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheCreation1hInputTokens()).ToDataRes(types.Int)
+	},
 	"claude.organization.usageEntry.outputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationUsageEntry).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.webSearchRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetWebSearchRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.contextWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetContextWindow()).ToDataRes(types.String)
+	},
+	"claude.organization.usageEntry.inferenceGeo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetInferenceGeo()).ToDataRes(types.String)
+	},
+	"claude.organization.usageEntry.speed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetSpeed()).ToDataRes(types.String)
 	},
 	"claude.organization.costEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationCostEntry).GetStartingAt()).ToDataRes(types.Time)
@@ -1036,6 +2154,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.costEntry.workspace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationCostEntry).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.costEntry.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetTokenType()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.serviceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetServiceTier()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.contextWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetContextWindow()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.speed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetSpeed()).ToDataRes(types.String)
 	},
 	"claude.organization.serviceAccount.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationServiceAccount).GetId()).ToDataRes(types.String)
@@ -1066,6 +2196,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.serviceAccount.archivedByActorId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationServiceAccount).GetArchivedByActorId()).ToDataRes(types.String)
+	},
+	"claude.organization.serviceAccount.workspaceMemberships": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationServiceAccount).GetWorkspaceMemberships()).ToDataRes(types.Array(types.Resource("claude.organization.workspace.serviceAccountMember")))
 	},
 	"claude.organization.serviceAccount.usageReport": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationServiceAccount).GetUsageReport()).ToDataRes(types.Array(types.Resource("claude.organization.usageEntry")))
@@ -1106,8 +2239,50 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.federationIssuer.createdByActorId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationIssuer).GetCreatedByActorId()).ToDataRes(types.String)
 	},
+	"claude.organization.federationIssuer.updatedByActorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetUpdatedByActorId()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.archivedByActorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetArchivedByActorId()).ToDataRes(types.String)
+	},
 	"claude.organization.federationIssuer.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationIssuer).GetRules()).ToDataRes(types.Array(types.Resource("claude.organization.federationRule")))
+	},
+	"claude.organization.federationIssuer.jwksCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetJwksCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"claude.organization.federationIssuer.jwksKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetJwksKeys()).ToDataRes(types.Array(types.Resource("claude.organization.federationIssuer.jwk")))
+	},
+	"claude.organization.federationIssuer.pollConsecutiveFailures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollConsecutiveFailures()).ToDataRes(types.Int)
+	},
+	"claude.organization.federationIssuer.pollLastFetchedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollLastFetchedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.federationIssuer.pollNextAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollNextAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.federationIssuer.jwk.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeyId()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeyType()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.publicKeyUse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetPublicKeyUse()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.curve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetCurve()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.keySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeySize()).ToDataRes(types.Int)
+	},
+	"claude.organization.federationIssuer.jwk.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"claude.organization.federationRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationRule).GetId()).ToDataRes(types.String)
@@ -1162,6 +2337,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.federationRule.createdByActorId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationRule).GetCreatedByActorId()).ToDataRes(types.String)
+	},
+	"claude.organization.federationRule.updatedByActorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationRule).GetUpdatedByActorId()).ToDataRes(types.String)
+	},
+	"claude.organization.federationRule.archivedByActorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationRule).GetArchivedByActorId()).ToDataRes(types.String)
 	},
 	"claude.organization.activity.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationActivity).GetId()).ToDataRes(types.String)
@@ -1268,6 +2449,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.rbacGroup.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationRbacGroup).GetMembers()).ToDataRes(types.Array(types.Resource("claude.organization.rbacGroup.member")))
 	},
+	"claude.organization.rbacGroup.analyticsUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationRbacGroup).GetAnalyticsUsage()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsUsageEntry")))
+	},
+	"claude.organization.rbacGroup.analyticsCost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationRbacGroup).GetAnalyticsCost()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsCostEntry")))
+	},
+	"claude.organization.rbacGroup.analyticsProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationRbacGroup).GetAnalyticsProjects()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsProjectEntry")))
+	},
 	"claude.organization.rbacGroup.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationRbacGroup).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -1288,6 +2478,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.rbacRole.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationRbacRole).GetName()).ToDataRes(types.String)
+	},
+	"claude.organization.rbacRole.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationRbacRole).GetSourceType()).ToDataRes(types.String)
 	},
 	"claude.organization.rbacRole.permissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationRbacRole).GetPermissions()).ToDataRes(types.Array(types.Resource("claude.organization.rbacRole.permission")))
@@ -1361,6 +2554,129 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.effectiveSpendLimit.spendLimitId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetSpendLimitId()).ToDataRes(types.String)
 	},
+	"claude.organization.effectiveSpendLimit.spendLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetSpendLimit()).ToDataRes(types.Resource("claude.organization.spendLimit"))
+	},
+	"claude.organization.spendLimit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.amount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetAmount()).ToDataRes(types.Int)
+	},
+	"claude.organization.spendLimit.currency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetCurrency()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.spendLimit.period": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetPeriod()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.scopeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetScopeType()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetUser()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.spendLimit.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.spendLimit.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.spendLimit.seatTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetSeatTier()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetService()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.spendLimit.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.spendLimitIncreaseRequest.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.period": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetPeriod()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.requesterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetRequesterType()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.requester": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetRequester()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolverType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetResolverType()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolvedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetResolvedBy()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolvedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetResolvedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.spendLimitIncreaseRequest.limitAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetLimitAmount()).ToDataRes(types.Int)
+	},
+	"claude.organization.spendLimitIncreaseRequest.periodToDateSpend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetPeriodToDateSpend()).ToDataRes(types.Float)
+	},
+	"claude.organization.spendLimitIncreaseRequest.currency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetCurrency()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.externalStorage.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetDisplayName()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetProvider()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.bucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetBucketName()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetRegion()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.awsAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetAwsAccountId()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.gcpProjectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetGcpProjectNumber()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.healthy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetHealthy()).ToDataRes(types.Bool)
+	},
+	"claude.organization.externalStorage.lastCheckedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetLastCheckedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.externalStorage.removalStarted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetRemovalStarted()).ToDataRes(types.Bool)
+	},
+	"claude.organization.externalStorage.setupTemplateVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetSetupTemplateVersion()).ToDataRes(types.String)
+	},
+	"claude.organization.externalStorage.userProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetUserProfile()).ToDataRes(types.Resource("claude.userProfile"))
+	},
+	"claude.organization.externalStorage.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.externalStorage.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationExternalStorage).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"claude.organization.plugin.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPlugin).GetId()).ToDataRes(types.String)
 	},
@@ -1430,6 +2746,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.plugin.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPlugin).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"claude.organization.plugin.shares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPlugin).GetShares()).ToDataRes(types.Array(types.Resource("claude.organization.plugin.share")))
+	},
+	"claude.organization.plugin.installationSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPlugin).GetInstallationSettings()).ToDataRes(types.Array(types.Resource("claude.organization.plugin.installationSetting")))
+	},
+	"claude.organization.plugin.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPlugin).GetVersions()).ToDataRes(types.Array(types.Resource("claude.organization.plugin.version")))
+	},
 	"claude.organization.plugin.component.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPluginComponent).GetName()).ToDataRes(types.String)
 	},
@@ -1438,6 +2763,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.plugin.component.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPluginComponent).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.share.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginShare).GetTargetType()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.share.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginShare).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.plugin.share.member": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginShare).GetMember()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.plugin.share.grantedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginShare).GetGrantedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.plugin.installationSetting.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginInstallationSetting).GetTargetType()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.installationSetting.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginInstallationSetting).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.organization.plugin.installationSetting.installationPreference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginInstallationSetting).GetInstallationPreference()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.installationSetting.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginInstallationSetting).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.plugin.installationSetting.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginInstallationSetting).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.plugin.version.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetDisplayName()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.manifestVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetManifestVersion()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.reach": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetReach()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.releaseNotes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetReleaseNotes()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.contentScanStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetContentScanStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.contentScanAssessment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetContentScanAssessment()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.contentScanReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetContentScanReason()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.createdByType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetCreatedByType()).ToDataRes(types.String)
+	},
+	"claude.organization.plugin.version.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetCreatedBy()).ToDataRes(types.Resource("claude.organization.member"))
+	},
+	"claude.organization.plugin.version.components": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetComponents()).ToDataRes(types.Array(types.Resource("claude.organization.plugin.component")))
+	},
+	"claude.organization.plugin.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationPluginVersion).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.pluginMarketplace.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPluginMarketplace).GetId()).ToDataRes(types.String)
@@ -1471,6 +2862,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.pluginMarketplace.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPluginMarketplace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetMode()).ToDataRes(types.String)
+	},
+	"claude.claudeCodeManagedSettings.modeUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetModeUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.rbacGroupOrder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetRbacGroupOrder()).ToDataRes(types.Array(types.Resource("claude.organization.rbacGroup")))
+	},
+	"claude.claudeCodeManagedSettings.defaultSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetDefaultSettings()).ToDataRes(types.Dict)
+	},
+	"claude.claudeCodeManagedSettings.defaultUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetDefaultUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetGroups()).ToDataRes(types.Array(types.Resource("claude.claudeCodeManagedSettings.group")))
+	},
+	"claude.claudeCodeManagedSettings.group.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.claudeCodeManagedSettings.group.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.claudeCodeManagedSettings.group.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetSettings()).ToDataRes(types.Dict)
+	},
+	"claude.claudeCodeManagedSettings.group.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.group.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 }
 
@@ -1508,12 +2932,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaude).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaude).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaude).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaude).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.tunnels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaude).Tunnels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.vaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1596,6 +3028,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeModel).ThinkingSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"claude.model.contextManagementSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).ContextManagementSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.model.contextManagementStrategies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).ContextManagementStrategies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.model.effortSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).EffortSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.model.effortLevels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).EffortLevels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.model.serverToolsSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).ServerToolsSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.model.webSearchToolSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).WebSearchToolSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.model.codeExecutionToolSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).CodeExecutionToolSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.model.lifecycle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).Lifecycle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.model.deprecatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).DeprecatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.model.retiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeModel).RetiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"claude.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeAgent).__id, ok = v.Value.(string)
 		return
@@ -1634,6 +3106,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.agent.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeAgent).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.agent.executionIdentityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgent).ExecutionIdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agent.executionRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgent).ExecutionRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.agent.mcpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1682,6 +3162,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.agent.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeAgent).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agent.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgent).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.agentVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.system": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).System, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.mcpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).McpServers, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.executionIdentityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).ExecutionIdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.executionRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).ExecutionRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.agentVersion.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentVersion).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.agent.skill.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1754,6 +3286,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.agent.customTool.inputSchema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeAgentCustomTool).InputSchema, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"claude.agent.customTool.permissionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentCustomTool).PermissionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.environment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1860,6 +3396,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeSession).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
 		return
 	},
+	"claude.session.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).Agent, ok = plugin.RawToTValue[*mqlClaudeAgent](v.Value, v.Error)
+		return
+	},
+	"claude.session.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).Deployment, ok = plugin.RawToTValue[*mqlClaudeDeployment](v.Value, v.Error)
+		return
+	},
+	"claude.session.agentVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).AgentVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.executionIdentityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).ExecutionIdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.executionRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).ExecutionRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.vaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).Vaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.session.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.session.asyncTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).AsyncTools, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.session.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.session.budgetAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).BudgetAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.budgetCurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).BudgetCurrency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.listCost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).ListCost, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.listCostCurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).ListCostCurrency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.inputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).InputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.cacheReadInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).CacheReadInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.cacheCreationInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).CacheCreationInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.webSearchRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).WebSearchRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.webFetchRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).WebFetchRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.session.activeSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).ActiveSeconds, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"claude.session.durationSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).DurationSeconds, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
 	"claude.session.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeSession).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -1874,6 +3494,174 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.session.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeSession).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.session.resource.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.mountPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).MountPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.repositoryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).RepositoryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.checkoutType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).CheckoutType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.checkoutRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).CheckoutRef, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).File, ok = plugin.RawToTValue[*mqlClaudeFile](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.memoryStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).MemoryStore, ok = plugin.RawToTValue[*mqlClaudeMemoryStore](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.access": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).Access, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.session.resource.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSessionResource).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.deployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Agent, ok = plugin.RawToTValue[*mqlClaudeAgent](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.agentVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).AgentVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.vaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Vaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.upcomingRunsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).UpcomingRunsAt, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.pausedReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).PausedReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.pausedErrorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).PausedErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.asyncTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).AsyncTools, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.budgetAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).BudgetAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.budgetCurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).BudgetCurrency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.runs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).Runs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.deployment.run.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.session": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).Session, ok = plugin.RawToTValue[*mqlClaudeSession](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.triggerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).TriggerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.errorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).ErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.agentVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).AgentVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.run.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeploymentRun).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1902,6 +3690,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.file.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeFile).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.file.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeFile).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.file.scopeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeFile).ScopeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.file.session": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeFile).Session, ok = plugin.RawToTValue[*mqlClaudeSession](v.Value, v.Error)
 		return
 	},
 	"claude.file.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1940,6 +3740,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeSkill).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"claude.skill.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkill).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.skill.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkillVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.skill.version.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkillVersion).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.skill.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkillVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.skill.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkillVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.skill.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSkillVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.tunnel.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnel).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.tunnel.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificate.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificate.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.tunnel.certificate.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeTunnelCertificate).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"claude.vault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeVault).__id, ok = v.Value.(string)
 		return
@@ -1950,6 +3826,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.vault.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeVault).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVault).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"claude.vault.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1988,6 +3868,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeVaultCredential).Vault, ok = plugin.RawToTValue[*mqlClaudeVault](v.Value, v.Error)
 		return
 	},
+	"claude.vault.credential.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.mcpServerUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).McpServerUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.oauthTokenEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).OauthTokenEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.oauthClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).OauthClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.oauthScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).OauthScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.secretName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).SecretName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.injectInHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).InjectInHeaders, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.injectInBody": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).InjectInBody, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.networkingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).NetworkingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.allowedHosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).AllowedHosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.vault.credential.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeVaultCredential).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"claude.vault.credential.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeVaultCredential).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2018,6 +3946,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.memoryStore.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeMemoryStore).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.memoryStore.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMemoryStore).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"claude.memoryStore.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2068,6 +4000,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeMessageBatch).CancelInitiatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.messageBatch.processingRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).ProcessingRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.messageBatch.succeededRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).SucceededRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.messageBatch.erroredRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).ErroredRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.messageBatch.expiredRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).ExpiredRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.messageBatch.canceledRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).CanceledRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.messageBatch.resultsUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeMessageBatch).ResultsUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"claude.messageBatch.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeMessageBatch).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2100,6 +4056,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeUserProfile).ExternalUserOnboardedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.userProfile.externalAccountStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).ExternalAccountStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.externalCountry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).ExternalCountry, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.externalEntityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).ExternalEntityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.cyberProgramStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).CyberProgramStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.cyberProgramTiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).CyberProgramTiers, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.efsProgramStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).EfsProgramStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.efsProgramFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).EfsProgramFeatures, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"claude.userProfile.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeUserProfile).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2120,12 +4108,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeUserProfile).EnforcementActions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.userProfile.policyAttestations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).PolicyAttestations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.userProfile.workspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeUserProfile).Workspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.userProfile.externalKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeUserProfile).ExternalKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.googleDataControls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfile).GoogleDataControls, ok = plugin.RawToTValue[*mqlClaudeGoogleDataControls](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.policyAttestation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfilePolicyAttestation).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.userProfile.policyAttestation.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfilePolicyAttestation).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.policyAttestation.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfilePolicyAttestation).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.userProfile.policyAttestation.eligibilityListId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeUserProfilePolicyAttestation).EligibilityListId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.userProfile.enforcementAction.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2154,6 +4166,182 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.userProfile.enforcementAction.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeUserProfileEnforcementAction).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.projectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).ProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.userProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).UserProfile, ok = plugin.RawToTValue[*mqlClaudeUserProfile](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.bucketLabelValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).BucketLabelValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).CmekEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).CmekRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).RetiredKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).StorageEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).StorageRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControls).RetiredBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.externalKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).ExternalKey, ok = plugin.RawToTValue[*mqlClaudeOrganizationExternalKey](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.effectiveExternalKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).EffectiveExternalKey, ok = plugin.RawToTValue[*mqlClaudeOrganizationExternalKey](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.error": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).Error, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.lastCheckedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).LastCheckedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.cmekRegion.validatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsCmekRegion).ValidatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredKey).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.retiredKey.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredKey).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredKey.externalKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredKey).ExternalKey, ok = plugin.RawToTValue[*mqlClaudeOrganizationExternalKey](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredKey.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredKey).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.storageRegion.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.bucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).BucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.bucketProjectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).BucketProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.bucketProjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).BucketProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.bucketLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).BucketLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.bucketKmsKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).BucketKmsKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.effectiveBucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).EffectiveBucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.effectiveBucketProjectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).EffectiveBucketProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.failedChecks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).FailedChecks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.storageRegion.validatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsStorageRegion).ValidatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.failedCheck.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsFailedCheck).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.failedCheck.check": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsFailedCheck).Check, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.failedCheck.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsFailedCheck).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.failedCheck.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsFailedCheck).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredBucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredBucket).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.googleDataControls.retiredBucket.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredBucket).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredBucket.bucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredBucket).BucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredBucket.projectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredBucket).ProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.googleDataControls.retiredBucket.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeGoogleDataControlsRetiredBucket).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2220,6 +4408,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganization).ComplianceApiState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"claude.organization.accessTransparencyEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).AccessTransparencyEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"claude.organization.rbacGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganization).RbacGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2232,6 +4424,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganization).EffectiveSpendLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.spendLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).SpendLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).SpendLimitIncreaseRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ExternalStorages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganization).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2242,6 +4446,518 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.webhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganization).Webhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestinations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).TelemetryDestinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ProjectTagKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).AnalyticsUsage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).AnalyticsCost, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).AnalyticsProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ComplianceReviewCases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ComplianceReviewNotices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).SlackWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.claudeCodeManagedSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ClaudeCodeManagedSettings, ok = plugin.RawToTValue[*mqlClaudeClaudeCodeManagedSettings](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.telemetryDestination.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.endpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).EndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.headerNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).HeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.disabledReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).DisabledReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesContentMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesContentMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesEndpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesEndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.maxContentBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).MaxContentBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.workspaceScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).WorkspaceScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.workspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).Workspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.lastError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).LastError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.lastErrorAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).LastErrorAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.lastSuccessAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).LastSuccessAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesLastError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesLastErrorAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastErrorAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesLastSuccessAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastSuccessAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.projectTagKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.allowAnyValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).AllowAnyValue, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.values": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Values, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.projectTagValue.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.startingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).StartingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.endingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).EndingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).Agent, ok = plugin.RawToTValue[*mqlClaudeAgent](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.uncachedInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).UncachedInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.cacheReadInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).CacheReadInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.cacheCreation5mInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).CacheCreation5mInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.cacheCreation1hInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).CacheCreation1hInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.totalTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).TotalTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.requests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).Requests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsUsageEntry.webSearchRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsUsageEntry).WebSearchRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.analyticsCostEntry.startingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).StartingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.endingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).EndingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Agent, ok = plugin.RawToTValue[*mqlClaudeAgent](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.amount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Amount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.listAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).ListAmount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.currency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Currency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsCostEntry.requests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Requests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.startingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).StartingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.endingAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).EndingAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).CreatedBy, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.messageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).MessageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.sessionCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).SessionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.estimatedOverageSpend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).EstimatedOverageSpend, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.listAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).ListAmount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.analyticsProjectEntry.currency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationAnalyticsProjectEntry).Currency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.complianceReviewCase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.closeReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).CloseReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.policyCategories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).PolicyCategories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.enforcementAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).EnforcementAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.userProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).UserProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.flaggedMessageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).FlaggedMessageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.notices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Notices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.complianceReviewNotice.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.respondBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).RespondBy, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.cases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Cases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.slackWorkspace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.slackWorkspaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).SlackWorkspaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.guestPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).GuestPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.instructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Instructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Channels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.slackChannelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).SlackChannelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.guestPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GuestPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.instructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Instructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.replyMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).ReplyMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2320,6 +5036,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationWorkspace).AllowedInferenceGeos, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.workspace.humanReviewEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspace).HumanReviewEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.safeguardsStorageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspace).SafeguardsStorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.transcriptsStorageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspace).TranscriptsStorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"claude.organization.workspace.externalKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationWorkspace).ExternalKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2344,8 +5072,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationWorkspace).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.workspace.serviceAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspace).ServiceAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.workspace.rateLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationWorkspace).RateLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).ServiceAccount, ok = plugin.RawToTValue[*mqlClaudeOrganizationServiceAccount](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.workspaceRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).WorkspaceRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.implicit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).Implicit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.workspace.serviceAccountMember.createdByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationWorkspaceServiceAccountMember).CreatedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.workspace.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2418,6 +5174,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.invite.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationInvite).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.invite.acceptedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationInvite).AcceptedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.invite.rbacGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationInvite).RbacGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.organization.apiKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2544,8 +5308,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationUsageEntry).CacheReadInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"claude.organization.usageEntry.cacheCreation5mInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).CacheCreation5mInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.cacheCreation1hInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).CacheCreation1hInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"claude.organization.usageEntry.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationUsageEntry).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.webSearchRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).WebSearchRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.contextWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).ContextWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.inferenceGeo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).InferenceGeo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.speed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).Speed, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.costEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2582,6 +5370,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.costEntry.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationCostEntry).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.serviceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).ServiceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.contextWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).ContextWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.speed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).Speed, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.serviceAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2626,6 +5430,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.serviceAccount.archivedByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationServiceAccount).ArchivedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.serviceAccount.workspaceMemberships": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationServiceAccount).WorkspaceMemberships, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.organization.serviceAccount.usageReport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2684,8 +5492,68 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationFederationIssuer).CreatedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"claude.organization.federationIssuer.updatedByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).UpdatedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.archivedByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).ArchivedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"claude.organization.federationIssuer.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationFederationIssuer).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwksCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).JwksCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwksKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).JwksKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollConsecutiveFailures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollConsecutiveFailures, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollLastFetchedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollLastFetchedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollNextAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollNextAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.publicKeyUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).PublicKeyUse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.curve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Curve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.organization.federationRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2762,6 +5630,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.federationRule.createdByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationFederationRule).CreatedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationRule.updatedByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationRule).UpdatedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationRule.archivedByActorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationRule).ArchivedByActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.activity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2916,6 +5792,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationRbacGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.rbacGroup.analyticsUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationRbacGroup).AnalyticsUsage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.rbacGroup.analyticsCost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationRbacGroup).AnalyticsCost, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.rbacGroup.analyticsProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationRbacGroup).AnalyticsProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.rbacGroup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationRbacGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2950,6 +5838,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.rbacRole.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationRbacRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.rbacRole.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationRbacRole).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.rbacRole.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3056,6 +5948,182 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationEffectiveSpendLimit).SpendLimitId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"claude.organization.effectiveSpendLimit.spendLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationEffectiveSpendLimit).SpendLimit, ok = plugin.RawToTValue[*mqlClaudeOrganizationSpendLimit](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.spendLimit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.amount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Amount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.currency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Currency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.period": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Period, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.scopeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).ScopeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).User, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.seatTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).SeatTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).Service, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.period": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).Period, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.requesterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).RequesterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.requester": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).Requester, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolverType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).ResolverType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolvedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).ResolvedBy, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolvedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).ResolvedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.limitAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).LimitAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.periodToDateSpend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).PeriodToDateSpend, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.currency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).Currency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.externalStorage.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.bucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).BucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.awsAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).AwsAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.gcpProjectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).GcpProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.healthy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).Healthy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.lastCheckedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).LastCheckedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.removalStarted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).RemovalStarted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.setupTemplateVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).SetupTemplateVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.userProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).UserProfile, ok = plugin.RawToTValue[*mqlClaudeUserProfile](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.externalStorage.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationExternalStorage).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"claude.organization.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationPlugin).__id, ok = v.Value.(string)
 		return
@@ -3152,6 +6220,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationPlugin).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.organization.plugin.shares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPlugin).Shares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPlugin).InstallationSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPlugin).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.plugin.component.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationPluginComponent).__id, ok = v.Value.(string)
 		return
@@ -3166,6 +6246,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.plugin.component.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationPluginComponent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.share.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginShare).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.plugin.share.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginShare).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.share.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginShare).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.share.member": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginShare).Member, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.share.grantedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginShare).GrantedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.plugin.installationSetting.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSetting.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSetting.installationPreference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).InstallationPreference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSetting.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.installationSetting.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginInstallationSetting).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.plugin.version.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.manifestVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).ManifestVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.reach": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).Reach, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.releaseNotes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).ReleaseNotes, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.contentScanStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).ContentScanStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.contentScanAssessment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).ContentScanAssessment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.contentScanReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).ContentScanReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.createdByType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).CreatedByType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).CreatedBy, ok = plugin.RawToTValue[*mqlClaudeOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.components": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).Components, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.plugin.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationPluginVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.pluginMarketplace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3216,6 +6396,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationPluginMarketplace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.claudeCodeManagedSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.claudeCodeManagedSettings.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.modeUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).ModeUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.rbacGroupOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).RbacGroupOrder, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.defaultSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).DefaultSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.defaultUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).DefaultUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3250,8 +6482,10 @@ type mqlClaude struct {
 	Agents         plugin.TValue[[]any]
 	Environments   plugin.TValue[[]any]
 	Sessions       plugin.TValue[[]any]
+	Deployments    plugin.TValue[[]any]
 	Files          plugin.TValue[[]any]
 	Skills         plugin.TValue[[]any]
+	Tunnels        plugin.TValue[[]any]
 	Vaults         plugin.TValue[[]any]
 	MemoryStores   plugin.TValue[[]any]
 	MessageBatches plugin.TValue[[]any]
@@ -3365,6 +6599,22 @@ func (c *mqlClaude) GetSessions() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlClaude) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
 func (c *mqlClaude) GetFiles() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -3394,6 +6644,22 @@ func (c *mqlClaude) GetSkills() *plugin.TValue[[]any] {
 		}
 
 		return c.skills()
+	})
+}
+
+func (c *mqlClaude) GetTunnels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tunnels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude", c.__id, "tunnels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tunnels()
 	})
 }
 
@@ -3466,21 +6732,31 @@ type mqlClaudeModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeModelInternal it will be used here
-	Id                         plugin.TValue[string]
-	DisplayName                plugin.TValue[string]
-	Vendor                     plugin.TValue[string]
-	Family                     plugin.TValue[string]
-	Type                       plugin.TValue[string]
-	CreatedAt                  plugin.TValue[*time.Time]
-	MaxInputTokens             plugin.TValue[int64]
-	MaxTokens                  plugin.TValue[int64]
-	BatchSupported             plugin.TValue[bool]
-	CitationsSupported         plugin.TValue[bool]
-	CodeExecutionSupported     plugin.TValue[bool]
-	ImageInputSupported        plugin.TValue[bool]
-	PdfInputSupported          plugin.TValue[bool]
-	StructuredOutputsSupported plugin.TValue[bool]
-	ThinkingSupported          plugin.TValue[bool]
+	Id                          plugin.TValue[string]
+	DisplayName                 plugin.TValue[string]
+	Vendor                      plugin.TValue[string]
+	Family                      plugin.TValue[string]
+	Type                        plugin.TValue[string]
+	CreatedAt                   plugin.TValue[*time.Time]
+	MaxInputTokens              plugin.TValue[int64]
+	MaxTokens                   plugin.TValue[int64]
+	BatchSupported              plugin.TValue[bool]
+	CitationsSupported          plugin.TValue[bool]
+	CodeExecutionSupported      plugin.TValue[bool]
+	ImageInputSupported         plugin.TValue[bool]
+	PdfInputSupported           plugin.TValue[bool]
+	StructuredOutputsSupported  plugin.TValue[bool]
+	ThinkingSupported           plugin.TValue[bool]
+	ContextManagementSupported  plugin.TValue[bool]
+	ContextManagementStrategies plugin.TValue[[]any]
+	EffortSupported             plugin.TValue[bool]
+	EffortLevels                plugin.TValue[[]any]
+	ServerToolsSupported        plugin.TValue[bool]
+	WebSearchToolSupported      plugin.TValue[bool]
+	CodeExecutionToolSupported  plugin.TValue[bool]
+	Lifecycle                   plugin.TValue[string]
+	DeprecatedAt                plugin.TValue[*time.Time]
+	RetiresAt                   plugin.TValue[*time.Time]
 }
 
 // createClaudeModel creates a new instance of this resource
@@ -3575,32 +6851,75 @@ func (c *mqlClaudeModel) GetThinkingSupported() *plugin.TValue[bool] {
 	return &c.ThinkingSupported
 }
 
+func (c *mqlClaudeModel) GetContextManagementSupported() *plugin.TValue[bool] {
+	return &c.ContextManagementSupported
+}
+
+func (c *mqlClaudeModel) GetContextManagementStrategies() *plugin.TValue[[]any] {
+	return &c.ContextManagementStrategies
+}
+
+func (c *mqlClaudeModel) GetEffortSupported() *plugin.TValue[bool] {
+	return &c.EffortSupported
+}
+
+func (c *mqlClaudeModel) GetEffortLevels() *plugin.TValue[[]any] {
+	return &c.EffortLevels
+}
+
+func (c *mqlClaudeModel) GetServerToolsSupported() *plugin.TValue[bool] {
+	return &c.ServerToolsSupported
+}
+
+func (c *mqlClaudeModel) GetWebSearchToolSupported() *plugin.TValue[bool] {
+	return &c.WebSearchToolSupported
+}
+
+func (c *mqlClaudeModel) GetCodeExecutionToolSupported() *plugin.TValue[bool] {
+	return &c.CodeExecutionToolSupported
+}
+
+func (c *mqlClaudeModel) GetLifecycle() *plugin.TValue[string] {
+	return &c.Lifecycle
+}
+
+func (c *mqlClaudeModel) GetDeprecatedAt() *plugin.TValue[*time.Time] {
+	return &c.DeprecatedAt
+}
+
+func (c *mqlClaudeModel) GetRetiresAt() *plugin.TValue[*time.Time] {
+	return &c.RetiresAt
+}
+
 // mqlClaudeAgent for the claude.agent resource
 type mqlClaudeAgent struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeAgentInternal
-	Id                plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Description       plugin.TValue[string]
-	System            plugin.TValue[string]
-	Model             plugin.TValue[string]
-	ModelEffort       plugin.TValue[string]
-	ModelInferenceGeo plugin.TValue[string]
-	ModelSpeed        plugin.TValue[string]
-	Metadata          plugin.TValue[map[string]any]
-	McpServers        plugin.TValue[map[string]any]
-	Skills            plugin.TValue[[]any]
-	Toolsets          plugin.TValue[[]any]
-	CustomTools       plugin.TValue[[]any]
-	MultiagentType    plugin.TValue[string]
-	Subagents         plugin.TValue[[]any]
-	AdvisorModels     plugin.TValue[[]any]
-	Version           plugin.TValue[int64]
-	CreatedAt         plugin.TValue[*time.Time]
-	UpdatedAt         plugin.TValue[*time.Time]
-	ArchivedAt        plugin.TValue[*time.Time]
-	Type              plugin.TValue[string]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	System                plugin.TValue[string]
+	Model                 plugin.TValue[string]
+	ModelEffort           plugin.TValue[string]
+	ModelInferenceGeo     plugin.TValue[string]
+	ModelSpeed            plugin.TValue[string]
+	Metadata              plugin.TValue[map[string]any]
+	ExecutionIdentityType plugin.TValue[string]
+	ExecutionRoleArn      plugin.TValue[string]
+	McpServers            plugin.TValue[map[string]any]
+	Skills                plugin.TValue[[]any]
+	Toolsets              plugin.TValue[[]any]
+	CustomTools           plugin.TValue[[]any]
+	MultiagentType        plugin.TValue[string]
+	Subagents             plugin.TValue[[]any]
+	AdvisorModels         plugin.TValue[[]any]
+	Version               plugin.TValue[int64]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	ArchivedAt            plugin.TValue[*time.Time]
+	Type                  plugin.TValue[string]
+	Versions              plugin.TValue[[]any]
 }
 
 // createClaudeAgent creates a new instance of this resource
@@ -3671,6 +6990,14 @@ func (c *mqlClaudeAgent) GetMetadata() *plugin.TValue[map[string]any] {
 	return &c.Metadata
 }
 
+func (c *mqlClaudeAgent) GetExecutionIdentityType() *plugin.TValue[string] {
+	return &c.ExecutionIdentityType
+}
+
+func (c *mqlClaudeAgent) GetExecutionRoleArn() *plugin.TValue[string] {
+	return &c.ExecutionRoleArn
+}
+
 func (c *mqlClaudeAgent) GetMcpServers() *plugin.TValue[map[string]any] {
 	return &c.McpServers
 }
@@ -3729,6 +7056,116 @@ func (c *mqlClaudeAgent) GetArchivedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlClaudeAgent) GetType() *plugin.TValue[string] {
 	return &c.Type
+}
+
+func (c *mqlClaudeAgent) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.agent", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlClaudeAgentVersion for the claude.agentVersion resource
+type mqlClaudeAgentVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeAgentVersionInternal it will be used here
+	Version               plugin.TValue[int64]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Model                 plugin.TValue[string]
+	System                plugin.TValue[string]
+	McpServers            plugin.TValue[map[string]any]
+	ExecutionIdentityType plugin.TValue[string]
+	ExecutionRoleArn      plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	ArchivedAt            plugin.TValue[*time.Time]
+}
+
+// createClaudeAgentVersion creates a new instance of this resource
+func createClaudeAgentVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeAgentVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.agentVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeAgentVersion) MqlName() string {
+	return "claude.agentVersion"
+}
+
+func (c *mqlClaudeAgentVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeAgentVersion) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlClaudeAgentVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClaudeAgentVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlClaudeAgentVersion) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeAgentVersion) GetSystem() *plugin.TValue[string] {
+	return &c.System
+}
+
+func (c *mqlClaudeAgentVersion) GetMcpServers() *plugin.TValue[map[string]any] {
+	return &c.McpServers
+}
+
+func (c *mqlClaudeAgentVersion) GetExecutionIdentityType() *plugin.TValue[string] {
+	return &c.ExecutionIdentityType
+}
+
+func (c *mqlClaudeAgentVersion) GetExecutionRoleArn() *plugin.TValue[string] {
+	return &c.ExecutionRoleArn
+}
+
+func (c *mqlClaudeAgentVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeAgentVersion) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeAgentVersion) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
 }
 
 // mqlClaudeAgentSkill for the claude.agent.skill resource
@@ -3920,9 +7357,10 @@ type mqlClaudeAgentCustomTool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeAgentCustomToolInternal it will be used here
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	InputSchema plugin.TValue[any]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	InputSchema      plugin.TValue[any]
+	PermissionPolicy plugin.TValue[string]
 }
 
 // createClaudeAgentCustomTool creates a new instance of this resource
@@ -3967,6 +7405,10 @@ func (c *mqlClaudeAgentCustomTool) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlClaudeAgentCustomTool) GetInputSchema() *plugin.TValue[any] {
 	return &c.InputSchema
+}
+
+func (c *mqlClaudeAgentCustomTool) GetPermissionPolicy() *plugin.TValue[string] {
+	return &c.PermissionPolicy
 }
 
 // mqlClaudeEnvironment for the claude.environment resource
@@ -4113,14 +7555,35 @@ type mqlClaudeSession struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeSessionInternal
-	Id          plugin.TValue[string]
-	Title       plugin.TValue[string]
-	Status      plugin.TValue[string]
-	Environment plugin.TValue[*mqlClaudeEnvironment]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	ArchivedAt  plugin.TValue[*time.Time]
-	Type        plugin.TValue[string]
+	Id                       plugin.TValue[string]
+	Title                    plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Environment              plugin.TValue[*mqlClaudeEnvironment]
+	Agent                    plugin.TValue[*mqlClaudeAgent]
+	Deployment               plugin.TValue[*mqlClaudeDeployment]
+	AgentVersion             plugin.TValue[int64]
+	ExecutionIdentityType    plugin.TValue[string]
+	ExecutionRoleArn         plugin.TValue[string]
+	Vaults                   plugin.TValue[[]any]
+	Resources                plugin.TValue[[]any]
+	AsyncTools               plugin.TValue[bool]
+	Metadata                 plugin.TValue[map[string]any]
+	BudgetAmount             plugin.TValue[int64]
+	BudgetCurrency           plugin.TValue[string]
+	ListCost                 plugin.TValue[int64]
+	ListCostCurrency         plugin.TValue[string]
+	InputTokens              plugin.TValue[int64]
+	OutputTokens             plugin.TValue[int64]
+	CacheReadInputTokens     plugin.TValue[int64]
+	CacheCreationInputTokens plugin.TValue[int64]
+	WebSearchRequests        plugin.TValue[int64]
+	WebFetchRequests         plugin.TValue[int64]
+	ActiveSeconds            plugin.TValue[float64]
+	DurationSeconds          plugin.TValue[float64]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	ArchivedAt               plugin.TValue[*time.Time]
+	Type                     plugin.TValue[string]
 }
 
 // createClaudeSession creates a new instance of this resource
@@ -4183,6 +7646,126 @@ func (c *mqlClaudeSession) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment
 	})
 }
 
+func (c *mqlClaudeSession) GetAgent() *plugin.TValue[*mqlClaudeAgent] {
+	return plugin.GetOrCompute[*mqlClaudeAgent](&c.Agent, func() (*mqlClaudeAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.session", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeAgent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlClaudeSession) GetDeployment() *plugin.TValue[*mqlClaudeDeployment] {
+	return plugin.GetOrCompute[*mqlClaudeDeployment](&c.Deployment, func() (*mqlClaudeDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.session", c.__id, "deployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeDeployment), nil
+			}
+		}
+
+		return c.deployment()
+	})
+}
+
+func (c *mqlClaudeSession) GetAgentVersion() *plugin.TValue[int64] {
+	return &c.AgentVersion
+}
+
+func (c *mqlClaudeSession) GetExecutionIdentityType() *plugin.TValue[string] {
+	return &c.ExecutionIdentityType
+}
+
+func (c *mqlClaudeSession) GetExecutionRoleArn() *plugin.TValue[string] {
+	return &c.ExecutionRoleArn
+}
+
+func (c *mqlClaudeSession) GetVaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.session", c.__id, "vaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vaults()
+	})
+}
+
+func (c *mqlClaudeSession) GetResources() *plugin.TValue[[]any] {
+	return &c.Resources
+}
+
+func (c *mqlClaudeSession) GetAsyncTools() *plugin.TValue[bool] {
+	return &c.AsyncTools
+}
+
+func (c *mqlClaudeSession) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlClaudeSession) GetBudgetAmount() *plugin.TValue[int64] {
+	return &c.BudgetAmount
+}
+
+func (c *mqlClaudeSession) GetBudgetCurrency() *plugin.TValue[string] {
+	return &c.BudgetCurrency
+}
+
+func (c *mqlClaudeSession) GetListCost() *plugin.TValue[int64] {
+	return &c.ListCost
+}
+
+func (c *mqlClaudeSession) GetListCostCurrency() *plugin.TValue[string] {
+	return &c.ListCostCurrency
+}
+
+func (c *mqlClaudeSession) GetInputTokens() *plugin.TValue[int64] {
+	return &c.InputTokens
+}
+
+func (c *mqlClaudeSession) GetOutputTokens() *plugin.TValue[int64] {
+	return &c.OutputTokens
+}
+
+func (c *mqlClaudeSession) GetCacheReadInputTokens() *plugin.TValue[int64] {
+	return &c.CacheReadInputTokens
+}
+
+func (c *mqlClaudeSession) GetCacheCreationInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreationInputTokens
+}
+
+func (c *mqlClaudeSession) GetWebSearchRequests() *plugin.TValue[int64] {
+	return &c.WebSearchRequests
+}
+
+func (c *mqlClaudeSession) GetWebFetchRequests() *plugin.TValue[int64] {
+	return &c.WebFetchRequests
+}
+
+func (c *mqlClaudeSession) GetActiveSeconds() *plugin.TValue[float64] {
+	return &c.ActiveSeconds
+}
+
+func (c *mqlClaudeSession) GetDurationSeconds() *plugin.TValue[float64] {
+	return &c.DurationSeconds
+}
+
 func (c *mqlClaudeSession) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -4199,17 +7782,416 @@ func (c *mqlClaudeSession) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
 
+// mqlClaudeSessionResource for the claude.session.resource resource
+type mqlClaudeSessionResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeSessionResourceInternal
+	Id            plugin.TValue[string]
+	Type          plugin.TValue[string]
+	MountPath     plugin.TValue[string]
+	RepositoryUrl plugin.TValue[string]
+	CheckoutType  plugin.TValue[string]
+	CheckoutRef   plugin.TValue[string]
+	File          plugin.TValue[*mqlClaudeFile]
+	MemoryStore   plugin.TValue[*mqlClaudeMemoryStore]
+	Access        plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+}
+
+// createClaudeSessionResource creates a new instance of this resource
+func createClaudeSessionResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeSessionResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.session.resource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeSessionResource) MqlName() string {
+	return "claude.session.resource"
+}
+
+func (c *mqlClaudeSessionResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeSessionResource) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeSessionResource) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlClaudeSessionResource) GetMountPath() *plugin.TValue[string] {
+	return &c.MountPath
+}
+
+func (c *mqlClaudeSessionResource) GetRepositoryUrl() *plugin.TValue[string] {
+	return &c.RepositoryUrl
+}
+
+func (c *mqlClaudeSessionResource) GetCheckoutType() *plugin.TValue[string] {
+	return &c.CheckoutType
+}
+
+func (c *mqlClaudeSessionResource) GetCheckoutRef() *plugin.TValue[string] {
+	return &c.CheckoutRef
+}
+
+func (c *mqlClaudeSessionResource) GetFile() *plugin.TValue[*mqlClaudeFile] {
+	return plugin.GetOrCompute[*mqlClaudeFile](&c.File, func() (*mqlClaudeFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.session.resource", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlClaudeSessionResource) GetMemoryStore() *plugin.TValue[*mqlClaudeMemoryStore] {
+	return plugin.GetOrCompute[*mqlClaudeMemoryStore](&c.MemoryStore, func() (*mqlClaudeMemoryStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.session.resource", c.__id, "memoryStore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeMemoryStore), nil
+			}
+		}
+
+		return c.memoryStore()
+	})
+}
+
+func (c *mqlClaudeSessionResource) GetAccess() *plugin.TValue[string] {
+	return &c.Access
+}
+
+func (c *mqlClaudeSessionResource) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeSessionResource) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlClaudeDeployment for the claude.deployment resource
+type mqlClaudeDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeDeploymentInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Description     plugin.TValue[string]
+	Agent           plugin.TValue[*mqlClaudeAgent]
+	AgentVersion    plugin.TValue[int64]
+	Environment     plugin.TValue[*mqlClaudeEnvironment]
+	Vaults          plugin.TValue[[]any]
+	CronExpression  plugin.TValue[string]
+	Timezone        plugin.TValue[string]
+	LastRunAt       plugin.TValue[*time.Time]
+	UpcomingRunsAt  plugin.TValue[[]any]
+	Status          plugin.TValue[string]
+	PausedReason    plugin.TValue[string]
+	PausedErrorType plugin.TValue[string]
+	AsyncTools      plugin.TValue[bool]
+	BudgetAmount    plugin.TValue[int64]
+	BudgetCurrency  plugin.TValue[string]
+	Metadata        plugin.TValue[map[string]any]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	ArchivedAt      plugin.TValue[*time.Time]
+	Runs            plugin.TValue[[]any]
+}
+
+// createClaudeDeployment creates a new instance of this resource
+func createClaudeDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeDeployment) MqlName() string {
+	return "claude.deployment"
+}
+
+func (c *mqlClaudeDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeDeployment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClaudeDeployment) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlClaudeDeployment) GetAgent() *plugin.TValue[*mqlClaudeAgent] {
+	return plugin.GetOrCompute[*mqlClaudeAgent](&c.Agent, func() (*mqlClaudeAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.deployment", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeAgent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlClaudeDeployment) GetAgentVersion() *plugin.TValue[int64] {
+	return &c.AgentVersion
+}
+
+func (c *mqlClaudeDeployment) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment] {
+	return plugin.GetOrCompute[*mqlClaudeEnvironment](&c.Environment, func() (*mqlClaudeEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.deployment", c.__id, "environment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeEnvironment), nil
+			}
+		}
+
+		return c.environment()
+	})
+}
+
+func (c *mqlClaudeDeployment) GetVaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.deployment", c.__id, "vaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vaults()
+	})
+}
+
+func (c *mqlClaudeDeployment) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlClaudeDeployment) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+func (c *mqlClaudeDeployment) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlClaudeDeployment) GetUpcomingRunsAt() *plugin.TValue[[]any] {
+	return &c.UpcomingRunsAt
+}
+
+func (c *mqlClaudeDeployment) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeDeployment) GetPausedReason() *plugin.TValue[string] {
+	return &c.PausedReason
+}
+
+func (c *mqlClaudeDeployment) GetPausedErrorType() *plugin.TValue[string] {
+	return &c.PausedErrorType
+}
+
+func (c *mqlClaudeDeployment) GetAsyncTools() *plugin.TValue[bool] {
+	return &c.AsyncTools
+}
+
+func (c *mqlClaudeDeployment) GetBudgetAmount() *plugin.TValue[int64] {
+	return &c.BudgetAmount
+}
+
+func (c *mqlClaudeDeployment) GetBudgetCurrency() *plugin.TValue[string] {
+	return &c.BudgetCurrency
+}
+
+func (c *mqlClaudeDeployment) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlClaudeDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeDeployment) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeDeployment) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeDeployment) GetRuns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Runs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.deployment", c.__id, "runs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.runs()
+	})
+}
+
+// mqlClaudeDeploymentRun for the claude.deployment.run resource
+type mqlClaudeDeploymentRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeDeploymentRunInternal
+	Id           plugin.TValue[string]
+	Session      plugin.TValue[*mqlClaudeSession]
+	TriggerType  plugin.TValue[string]
+	ErrorType    plugin.TValue[string]
+	AgentVersion plugin.TValue[int64]
+	CreatedAt    plugin.TValue[*time.Time]
+}
+
+// createClaudeDeploymentRun creates a new instance of this resource
+func createClaudeDeploymentRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeDeploymentRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.deployment.run", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeDeploymentRun) MqlName() string {
+	return "claude.deployment.run"
+}
+
+func (c *mqlClaudeDeploymentRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeDeploymentRun) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeDeploymentRun) GetSession() *plugin.TValue[*mqlClaudeSession] {
+	return plugin.GetOrCompute[*mqlClaudeSession](&c.Session, func() (*mqlClaudeSession, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.deployment.run", c.__id, "session")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeSession), nil
+			}
+		}
+
+		return c.session()
+	})
+}
+
+func (c *mqlClaudeDeploymentRun) GetTriggerType() *plugin.TValue[string] {
+	return &c.TriggerType
+}
+
+func (c *mqlClaudeDeploymentRun) GetErrorType() *plugin.TValue[string] {
+	return &c.ErrorType
+}
+
+func (c *mqlClaudeDeploymentRun) GetAgentVersion() *plugin.TValue[int64] {
+	return &c.AgentVersion
+}
+
+func (c *mqlClaudeDeploymentRun) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
 // mqlClaudeFile for the claude.file resource
 type mqlClaudeFile struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClaudeFileInternal it will be used here
+	mqlClaudeFileInternal
 	Id           plugin.TValue[string]
 	Filename     plugin.TValue[string]
 	MimeType     plugin.TValue[string]
 	SizeBytes    plugin.TValue[int64]
 	Downloadable plugin.TValue[bool]
 	CreatedAt    plugin.TValue[*time.Time]
+	ExpiresAt    plugin.TValue[*time.Time]
+	ScopeType    plugin.TValue[string]
+	Session      plugin.TValue[*mqlClaudeSession]
 	Type         plugin.TValue[string]
 }
 
@@ -4269,6 +8251,30 @@ func (c *mqlClaudeFile) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
+func (c *mqlClaudeFile) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlClaudeFile) GetScopeType() *plugin.TValue[string] {
+	return &c.ScopeType
+}
+
+func (c *mqlClaudeFile) GetSession() *plugin.TValue[*mqlClaudeSession] {
+	return plugin.GetOrCompute[*mqlClaudeSession](&c.Session, func() (*mqlClaudeSession, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.file", c.__id, "session")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeSession), nil
+			}
+		}
+
+		return c.session()
+	})
+}
+
 func (c *mqlClaudeFile) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
@@ -4285,6 +8291,7 @@ type mqlClaudeSkill struct {
 	CreatedAt     plugin.TValue[*time.Time]
 	UpdatedAt     plugin.TValue[*time.Time]
 	Type          plugin.TValue[string]
+	Versions      plugin.TValue[[]any]
 }
 
 // createClaudeSkill creates a new instance of this resource
@@ -4347,6 +8354,226 @@ func (c *mqlClaudeSkill) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
 
+func (c *mqlClaudeSkill) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.skill", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlClaudeSkillVersion for the claude.skill.version resource
+type mqlClaudeSkillVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeSkillVersionInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+}
+
+// createClaudeSkillVersion creates a new instance of this resource
+func createClaudeSkillVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeSkillVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.skill.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeSkillVersion) MqlName() string {
+	return "claude.skill.version"
+}
+
+func (c *mqlClaudeSkillVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeSkillVersion) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeSkillVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClaudeSkillVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlClaudeSkillVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlClaudeTunnel for the claude.tunnel resource
+type mqlClaudeTunnel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeTunnelInternal it will be used here
+	Id           plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Domain       plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	ArchivedAt   plugin.TValue[*time.Time]
+	Certificates plugin.TValue[[]any]
+}
+
+// createClaudeTunnel creates a new instance of this resource
+func createClaudeTunnel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeTunnel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.tunnel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeTunnel) MqlName() string {
+	return "claude.tunnel"
+}
+
+func (c *mqlClaudeTunnel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeTunnel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeTunnel) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlClaudeTunnel) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlClaudeTunnel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeTunnel) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeTunnel) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.tunnel", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+// mqlClaudeTunnelCertificate for the claude.tunnel.certificate resource
+type mqlClaudeTunnelCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeTunnelCertificateInternal it will be used here
+	Id          plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	ExpiresAt   plugin.TValue[*time.Time]
+	CreatedAt   plugin.TValue[*time.Time]
+	ArchivedAt  plugin.TValue[*time.Time]
+}
+
+// createClaudeTunnelCertificate creates a new instance of this resource
+func createClaudeTunnelCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeTunnelCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.tunnel.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeTunnelCertificate) MqlName() string {
+	return "claude.tunnel.certificate"
+}
+
+func (c *mqlClaudeTunnelCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeTunnelCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeTunnelCertificate) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlClaudeTunnelCertificate) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlClaudeTunnelCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeTunnelCertificate) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
 // mqlClaudeVault for the claude.vault resource
 type mqlClaudeVault struct {
 	MqlRuntime *plugin.Runtime
@@ -4354,6 +8581,7 @@ type mqlClaudeVault struct {
 	// optional: if you define mqlClaudeVaultInternal it will be used here
 	Id          plugin.TValue[string]
 	DisplayName plugin.TValue[string]
+	Metadata    plugin.TValue[map[string]any]
 	CreatedAt   plugin.TValue[*time.Time]
 	UpdatedAt   plugin.TValue[*time.Time]
 	ArchivedAt  plugin.TValue[*time.Time]
@@ -4401,6 +8629,10 @@ func (c *mqlClaudeVault) GetDisplayName() *plugin.TValue[string] {
 	return &c.DisplayName
 }
 
+func (c *mqlClaudeVault) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
 func (c *mqlClaudeVault) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -4438,13 +8670,25 @@ type mqlClaudeVaultCredential struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeVaultCredentialInternal
-	Id          plugin.TValue[string]
-	DisplayName plugin.TValue[string]
-	Vault       plugin.TValue[*mqlClaudeVault]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	ArchivedAt  plugin.TValue[*time.Time]
-	Type        plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	Vault              plugin.TValue[*mqlClaudeVault]
+	AuthType           plugin.TValue[string]
+	McpServerUrl       plugin.TValue[string]
+	ExpiresAt          plugin.TValue[*time.Time]
+	OauthTokenEndpoint plugin.TValue[string]
+	OauthClientId      plugin.TValue[string]
+	OauthScope         plugin.TValue[string]
+	SecretName         plugin.TValue[string]
+	InjectInHeaders    plugin.TValue[bool]
+	InjectInBody       plugin.TValue[bool]
+	NetworkingType     plugin.TValue[string]
+	AllowedHosts       plugin.TValue[[]any]
+	Metadata           plugin.TValue[map[string]any]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	ArchivedAt         plugin.TValue[*time.Time]
+	Type               plugin.TValue[string]
 }
 
 // createClaudeVaultCredential creates a new instance of this resource
@@ -4503,6 +8747,54 @@ func (c *mqlClaudeVaultCredential) GetVault() *plugin.TValue[*mqlClaudeVault] {
 	})
 }
 
+func (c *mqlClaudeVaultCredential) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlClaudeVaultCredential) GetMcpServerUrl() *plugin.TValue[string] {
+	return &c.McpServerUrl
+}
+
+func (c *mqlClaudeVaultCredential) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlClaudeVaultCredential) GetOauthTokenEndpoint() *plugin.TValue[string] {
+	return &c.OauthTokenEndpoint
+}
+
+func (c *mqlClaudeVaultCredential) GetOauthClientId() *plugin.TValue[string] {
+	return &c.OauthClientId
+}
+
+func (c *mqlClaudeVaultCredential) GetOauthScope() *plugin.TValue[string] {
+	return &c.OauthScope
+}
+
+func (c *mqlClaudeVaultCredential) GetSecretName() *plugin.TValue[string] {
+	return &c.SecretName
+}
+
+func (c *mqlClaudeVaultCredential) GetInjectInHeaders() *plugin.TValue[bool] {
+	return &c.InjectInHeaders
+}
+
+func (c *mqlClaudeVaultCredential) GetInjectInBody() *plugin.TValue[bool] {
+	return &c.InjectInBody
+}
+
+func (c *mqlClaudeVaultCredential) GetNetworkingType() *plugin.TValue[string] {
+	return &c.NetworkingType
+}
+
+func (c *mqlClaudeVaultCredential) GetAllowedHosts() *plugin.TValue[[]any] {
+	return &c.AllowedHosts
+}
+
+func (c *mqlClaudeVaultCredential) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
 func (c *mqlClaudeVaultCredential) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -4527,6 +8819,7 @@ type mqlClaudeMemoryStore struct {
 	Id          plugin.TValue[string]
 	Name        plugin.TValue[string]
 	Description plugin.TValue[string]
+	Metadata    plugin.TValue[map[string]any]
 	CreatedAt   plugin.TValue[*time.Time]
 	UpdatedAt   plugin.TValue[*time.Time]
 	ArchivedAt  plugin.TValue[*time.Time]
@@ -4577,6 +8870,10 @@ func (c *mqlClaudeMemoryStore) GetDescription() *plugin.TValue[string] {
 	return &c.Description
 }
 
+func (c *mqlClaudeMemoryStore) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
 func (c *mqlClaudeMemoryStore) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -4598,14 +8895,20 @@ type mqlClaudeMessageBatch struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeMessageBatchInternal it will be used here
-	Id                plugin.TValue[string]
-	ProcessingStatus  plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	EndedAt           plugin.TValue[*time.Time]
-	ExpiresAt         plugin.TValue[*time.Time]
-	ArchivedAt        plugin.TValue[*time.Time]
-	CancelInitiatedAt plugin.TValue[*time.Time]
-	Type              plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	ProcessingStatus   plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	EndedAt            plugin.TValue[*time.Time]
+	ExpiresAt          plugin.TValue[*time.Time]
+	ArchivedAt         plugin.TValue[*time.Time]
+	CancelInitiatedAt  plugin.TValue[*time.Time]
+	ProcessingRequests plugin.TValue[int64]
+	SucceededRequests  plugin.TValue[int64]
+	ErroredRequests    plugin.TValue[int64]
+	ExpiredRequests    plugin.TValue[int64]
+	CanceledRequests   plugin.TValue[int64]
+	ResultsUrl         plugin.TValue[string]
+	Type               plugin.TValue[string]
 }
 
 // createClaudeMessageBatch creates a new instance of this resource
@@ -4668,6 +8971,30 @@ func (c *mqlClaudeMessageBatch) GetCancelInitiatedAt() *plugin.TValue[*time.Time
 	return &c.CancelInitiatedAt
 }
 
+func (c *mqlClaudeMessageBatch) GetProcessingRequests() *plugin.TValue[int64] {
+	return &c.ProcessingRequests
+}
+
+func (c *mqlClaudeMessageBatch) GetSucceededRequests() *plugin.TValue[int64] {
+	return &c.SucceededRequests
+}
+
+func (c *mqlClaudeMessageBatch) GetErroredRequests() *plugin.TValue[int64] {
+	return &c.ErroredRequests
+}
+
+func (c *mqlClaudeMessageBatch) GetExpiredRequests() *plugin.TValue[int64] {
+	return &c.ExpiredRequests
+}
+
+func (c *mqlClaudeMessageBatch) GetCanceledRequests() *plugin.TValue[int64] {
+	return &c.CanceledRequests
+}
+
+func (c *mqlClaudeMessageBatch) GetResultsUrl() *plugin.TValue[string] {
+	return &c.ResultsUrl
+}
+
 func (c *mqlClaudeMessageBatch) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
@@ -4683,13 +9010,23 @@ type mqlClaudeUserProfile struct {
 	Relationship            plugin.TValue[string]
 	AccessType              plugin.TValue[string]
 	ExternalUserOnboardedAt plugin.TValue[*time.Time]
+	ExternalAccountStatus   plugin.TValue[string]
+	ExternalCountry         plugin.TValue[string]
+	ExternalEntityType      plugin.TValue[string]
+	Metadata                plugin.TValue[map[string]any]
+	CyberProgramStatus      plugin.TValue[string]
+	CyberProgramTiers       plugin.TValue[map[string]any]
+	EfsProgramStatus        plugin.TValue[string]
+	EfsProgramFeatures      plugin.TValue[map[string]any]
 	CreatedAt               plugin.TValue[*time.Time]
 	UpdatedAt               plugin.TValue[*time.Time]
 	Type                    plugin.TValue[string]
 	EnforcementStatus       plugin.TValue[string]
 	EnforcementActions      plugin.TValue[[]any]
+	PolicyAttestations      plugin.TValue[[]any]
 	Workspaces              plugin.TValue[[]any]
 	ExternalKeys            plugin.TValue[[]any]
+	GoogleDataControls      plugin.TValue[*mqlClaudeGoogleDataControls]
 }
 
 // createClaudeUserProfile creates a new instance of this resource
@@ -4748,6 +9085,46 @@ func (c *mqlClaudeUserProfile) GetExternalUserOnboardedAt() *plugin.TValue[*time
 	return &c.ExternalUserOnboardedAt
 }
 
+func (c *mqlClaudeUserProfile) GetExternalAccountStatus() *plugin.TValue[string] {
+	return &c.ExternalAccountStatus
+}
+
+func (c *mqlClaudeUserProfile) GetExternalCountry() *plugin.TValue[string] {
+	return &c.ExternalCountry
+}
+
+func (c *mqlClaudeUserProfile) GetExternalEntityType() *plugin.TValue[string] {
+	return &c.ExternalEntityType
+}
+
+func (c *mqlClaudeUserProfile) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlClaudeUserProfile) GetCyberProgramStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CyberProgramStatus, func() (string, error) {
+		return c.cyberProgramStatus()
+	})
+}
+
+func (c *mqlClaudeUserProfile) GetCyberProgramTiers() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.CyberProgramTiers, func() (map[string]any, error) {
+		return c.cyberProgramTiers()
+	})
+}
+
+func (c *mqlClaudeUserProfile) GetEfsProgramStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EfsProgramStatus, func() (string, error) {
+		return c.efsProgramStatus()
+	})
+}
+
+func (c *mqlClaudeUserProfile) GetEfsProgramFeatures() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.EfsProgramFeatures, func() (map[string]any, error) {
+		return c.efsProgramFeatures()
+	})
+}
+
 func (c *mqlClaudeUserProfile) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -4766,6 +9143,22 @@ func (c *mqlClaudeUserProfile) GetEnforcementStatus() *plugin.TValue[string] {
 
 func (c *mqlClaudeUserProfile) GetEnforcementActions() *plugin.TValue[[]any] {
 	return &c.EnforcementActions
+}
+
+func (c *mqlClaudeUserProfile) GetPolicyAttestations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyAttestations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.userProfile", c.__id, "policyAttestations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyAttestations()
+	})
 }
 
 func (c *mqlClaudeUserProfile) GetWorkspaces() *plugin.TValue[[]any] {
@@ -4798,6 +9191,76 @@ func (c *mqlClaudeUserProfile) GetExternalKeys() *plugin.TValue[[]any] {
 
 		return c.externalKeys()
 	})
+}
+
+func (c *mqlClaudeUserProfile) GetGoogleDataControls() *plugin.TValue[*mqlClaudeGoogleDataControls] {
+	return plugin.GetOrCompute[*mqlClaudeGoogleDataControls](&c.GoogleDataControls, func() (*mqlClaudeGoogleDataControls, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.userProfile", c.__id, "googleDataControls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeGoogleDataControls), nil
+			}
+		}
+
+		return c.googleDataControls()
+	})
+}
+
+// mqlClaudeUserProfilePolicyAttestation for the claude.userProfile.policyAttestation resource
+type mqlClaudeUserProfilePolicyAttestation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeUserProfilePolicyAttestationInternal it will be used here
+	Key               plugin.TValue[string]
+	Type              plugin.TValue[string]
+	EligibilityListId plugin.TValue[string]
+}
+
+// createClaudeUserProfilePolicyAttestation creates a new instance of this resource
+func createClaudeUserProfilePolicyAttestation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeUserProfilePolicyAttestation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.userProfile.policyAttestation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeUserProfilePolicyAttestation) MqlName() string {
+	return "claude.userProfile.policyAttestation"
+}
+
+func (c *mqlClaudeUserProfilePolicyAttestation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeUserProfilePolicyAttestation) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlClaudeUserProfilePolicyAttestation) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlClaudeUserProfilePolicyAttestation) GetEligibilityListId() *plugin.TValue[string] {
+	return &c.EligibilityListId
 }
 
 // mqlClaudeUserProfileEnforcementAction for the claude.userProfile.enforcementAction resource
@@ -4869,32 +9332,517 @@ func (c *mqlClaudeUserProfileEnforcementAction) GetExpiresAt() *plugin.TValue[*t
 	return &c.ExpiresAt
 }
 
+// mqlClaudeGoogleDataControls for the claude.googleDataControls resource
+type mqlClaudeGoogleDataControls struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeGoogleDataControlsInternal
+	ProjectNumber    plugin.TValue[string]
+	UserProfile      plugin.TValue[*mqlClaudeUserProfile]
+	BucketLabelValue plugin.TValue[string]
+	UpdatedAt        plugin.TValue[*time.Time]
+	CmekEnabled      plugin.TValue[bool]
+	CmekRegions      plugin.TValue[[]any]
+	RetiredKeys      plugin.TValue[[]any]
+	StorageEnabled   plugin.TValue[bool]
+	StorageRegions   plugin.TValue[[]any]
+	RetiredBuckets   plugin.TValue[[]any]
+}
+
+// createClaudeGoogleDataControls creates a new instance of this resource
+func createClaudeGoogleDataControls(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControls{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControls) MqlName() string {
+	return "claude.googleDataControls"
+}
+
+func (c *mqlClaudeGoogleDataControls) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControls) GetProjectNumber() *plugin.TValue[string] {
+	return &c.ProjectNumber
+}
+
+func (c *mqlClaudeGoogleDataControls) GetUserProfile() *plugin.TValue[*mqlClaudeUserProfile] {
+	return plugin.GetOrCompute[*mqlClaudeUserProfile](&c.UserProfile, func() (*mqlClaudeUserProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.googleDataControls", c.__id, "userProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeUserProfile), nil
+			}
+		}
+
+		return c.userProfile()
+	})
+}
+
+func (c *mqlClaudeGoogleDataControls) GetBucketLabelValue() *plugin.TValue[string] {
+	return &c.BucketLabelValue
+}
+
+func (c *mqlClaudeGoogleDataControls) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeGoogleDataControls) GetCmekEnabled() *plugin.TValue[bool] {
+	return &c.CmekEnabled
+}
+
+func (c *mqlClaudeGoogleDataControls) GetCmekRegions() *plugin.TValue[[]any] {
+	return &c.CmekRegions
+}
+
+func (c *mqlClaudeGoogleDataControls) GetRetiredKeys() *plugin.TValue[[]any] {
+	return &c.RetiredKeys
+}
+
+func (c *mqlClaudeGoogleDataControls) GetStorageEnabled() *plugin.TValue[bool] {
+	return &c.StorageEnabled
+}
+
+func (c *mqlClaudeGoogleDataControls) GetStorageRegions() *plugin.TValue[[]any] {
+	return &c.StorageRegions
+}
+
+func (c *mqlClaudeGoogleDataControls) GetRetiredBuckets() *plugin.TValue[[]any] {
+	return &c.RetiredBuckets
+}
+
+// mqlClaudeGoogleDataControlsCmekRegion for the claude.googleDataControls.cmekRegion resource
+type mqlClaudeGoogleDataControlsCmekRegion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeGoogleDataControlsCmekRegionInternal
+	Region               plugin.TValue[string]
+	Status               plugin.TValue[string]
+	ExternalKey          plugin.TValue[*mqlClaudeOrganizationExternalKey]
+	EffectiveExternalKey plugin.TValue[*mqlClaudeOrganizationExternalKey]
+	Error                plugin.TValue[string]
+	LastCheckedAt        plugin.TValue[*time.Time]
+	ValidatedAt          plugin.TValue[*time.Time]
+}
+
+// createClaudeGoogleDataControlsCmekRegion creates a new instance of this resource
+func createClaudeGoogleDataControlsCmekRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControlsCmekRegion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls.cmekRegion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) MqlName() string {
+	return "claude.googleDataControls.cmekRegion"
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetExternalKey() *plugin.TValue[*mqlClaudeOrganizationExternalKey] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationExternalKey](&c.ExternalKey, func() (*mqlClaudeOrganizationExternalKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.googleDataControls.cmekRegion", c.__id, "externalKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationExternalKey), nil
+			}
+		}
+
+		return c.externalKey()
+	})
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetEffectiveExternalKey() *plugin.TValue[*mqlClaudeOrganizationExternalKey] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationExternalKey](&c.EffectiveExternalKey, func() (*mqlClaudeOrganizationExternalKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.googleDataControls.cmekRegion", c.__id, "effectiveExternalKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationExternalKey), nil
+			}
+		}
+
+		return c.effectiveExternalKey()
+	})
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetError() *plugin.TValue[string] {
+	return &c.Error
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetLastCheckedAt() *plugin.TValue[*time.Time] {
+	return &c.LastCheckedAt
+}
+
+func (c *mqlClaudeGoogleDataControlsCmekRegion) GetValidatedAt() *plugin.TValue[*time.Time] {
+	return &c.ValidatedAt
+}
+
+// mqlClaudeGoogleDataControlsRetiredKey for the claude.googleDataControls.retiredKey resource
+type mqlClaudeGoogleDataControlsRetiredKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeGoogleDataControlsRetiredKeyInternal
+	Region      plugin.TValue[string]
+	ExternalKey plugin.TValue[*mqlClaudeOrganizationExternalKey]
+	ExpiresAt   plugin.TValue[*time.Time]
+}
+
+// createClaudeGoogleDataControlsRetiredKey creates a new instance of this resource
+func createClaudeGoogleDataControlsRetiredKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControlsRetiredKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls.retiredKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredKey) MqlName() string {
+	return "claude.googleDataControls.retiredKey"
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredKey) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredKey) GetExternalKey() *plugin.TValue[*mqlClaudeOrganizationExternalKey] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationExternalKey](&c.ExternalKey, func() (*mqlClaudeOrganizationExternalKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.googleDataControls.retiredKey", c.__id, "externalKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationExternalKey), nil
+			}
+		}
+
+		return c.externalKey()
+	})
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredKey) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlClaudeGoogleDataControlsStorageRegion for the claude.googleDataControls.storageRegion resource
+type mqlClaudeGoogleDataControlsStorageRegion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeGoogleDataControlsStorageRegionInternal it will be used here
+	Region                       plugin.TValue[string]
+	Status                       plugin.TValue[string]
+	BucketName                   plugin.TValue[string]
+	BucketProjectNumber          plugin.TValue[string]
+	BucketProjectId              plugin.TValue[string]
+	BucketLocation               plugin.TValue[string]
+	BucketKmsKeyName             plugin.TValue[string]
+	EffectiveBucketName          plugin.TValue[string]
+	EffectiveBucketProjectNumber plugin.TValue[string]
+	FailedChecks                 plugin.TValue[[]any]
+	ValidatedAt                  plugin.TValue[*time.Time]
+}
+
+// createClaudeGoogleDataControlsStorageRegion creates a new instance of this resource
+func createClaudeGoogleDataControlsStorageRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControlsStorageRegion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls.storageRegion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) MqlName() string {
+	return "claude.googleDataControls.storageRegion"
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetBucketName() *plugin.TValue[string] {
+	return &c.BucketName
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetBucketProjectNumber() *plugin.TValue[string] {
+	return &c.BucketProjectNumber
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetBucketProjectId() *plugin.TValue[string] {
+	return &c.BucketProjectId
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetBucketLocation() *plugin.TValue[string] {
+	return &c.BucketLocation
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetBucketKmsKeyName() *plugin.TValue[string] {
+	return &c.BucketKmsKeyName
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetEffectiveBucketName() *plugin.TValue[string] {
+	return &c.EffectiveBucketName
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetEffectiveBucketProjectNumber() *plugin.TValue[string] {
+	return &c.EffectiveBucketProjectNumber
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetFailedChecks() *plugin.TValue[[]any] {
+	return &c.FailedChecks
+}
+
+func (c *mqlClaudeGoogleDataControlsStorageRegion) GetValidatedAt() *plugin.TValue[*time.Time] {
+	return &c.ValidatedAt
+}
+
+// mqlClaudeGoogleDataControlsFailedCheck for the claude.googleDataControls.failedCheck resource
+type mqlClaudeGoogleDataControlsFailedCheck struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeGoogleDataControlsFailedCheckInternal it will be used here
+	Check   plugin.TValue[string]
+	Message plugin.TValue[string]
+	Role    plugin.TValue[string]
+}
+
+// createClaudeGoogleDataControlsFailedCheck creates a new instance of this resource
+func createClaudeGoogleDataControlsFailedCheck(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControlsFailedCheck{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls.failedCheck", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControlsFailedCheck) MqlName() string {
+	return "claude.googleDataControls.failedCheck"
+}
+
+func (c *mqlClaudeGoogleDataControlsFailedCheck) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControlsFailedCheck) GetCheck() *plugin.TValue[string] {
+	return &c.Check
+}
+
+func (c *mqlClaudeGoogleDataControlsFailedCheck) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlClaudeGoogleDataControlsFailedCheck) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+// mqlClaudeGoogleDataControlsRetiredBucket for the claude.googleDataControls.retiredBucket resource
+type mqlClaudeGoogleDataControlsRetiredBucket struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeGoogleDataControlsRetiredBucketInternal it will be used here
+	Region        plugin.TValue[string]
+	BucketName    plugin.TValue[string]
+	ProjectNumber plugin.TValue[string]
+	ExpiresAt     plugin.TValue[*time.Time]
+}
+
+// createClaudeGoogleDataControlsRetiredBucket creates a new instance of this resource
+func createClaudeGoogleDataControlsRetiredBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeGoogleDataControlsRetiredBucket{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.googleDataControls.retiredBucket", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) MqlName() string {
+	return "claude.googleDataControls.retiredBucket"
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) GetBucketName() *plugin.TValue[string] {
+	return &c.BucketName
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) GetProjectNumber() *plugin.TValue[string] {
+	return &c.ProjectNumber
+}
+
+func (c *mqlClaudeGoogleDataControlsRetiredBucket) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
 // mqlClaudeOrganization for the claude.organization resource
 type mqlClaudeOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClaudeOrganizationInternal it will be used here
-	Id                   plugin.TValue[string]
-	Name                 plugin.TValue[string]
-	Workspaces           plugin.TValue[[]any]
-	Members              plugin.TValue[[]any]
-	Invites              plugin.TValue[[]any]
-	ApiKeys              plugin.TValue[[]any]
-	RateLimits           plugin.TValue[[]any]
-	UsageReport          plugin.TValue[[]any]
-	CostReport           plugin.TValue[[]any]
-	Activities           plugin.TValue[[]any]
-	ServiceAccounts      plugin.TValue[[]any]
-	FederationIssuers    plugin.TValue[[]any]
-	FederationRules      plugin.TValue[[]any]
-	ExternalKeys         plugin.TValue[[]any]
-	ComplianceApiState   plugin.TValue[string]
-	RbacGroups           plugin.TValue[[]any]
-	RbacRoles            plugin.TValue[[]any]
-	EffectiveSpendLimits plugin.TValue[[]any]
-	Plugins              plugin.TValue[[]any]
-	PluginMarketplaces   plugin.TValue[[]any]
-	Webhooks             plugin.TValue[[]any]
+	mqlClaudeOrganizationInternal
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Workspaces                 plugin.TValue[[]any]
+	Members                    plugin.TValue[[]any]
+	Invites                    plugin.TValue[[]any]
+	ApiKeys                    plugin.TValue[[]any]
+	RateLimits                 plugin.TValue[[]any]
+	UsageReport                plugin.TValue[[]any]
+	CostReport                 plugin.TValue[[]any]
+	Activities                 plugin.TValue[[]any]
+	ServiceAccounts            plugin.TValue[[]any]
+	FederationIssuers          plugin.TValue[[]any]
+	FederationRules            plugin.TValue[[]any]
+	ExternalKeys               plugin.TValue[[]any]
+	ComplianceApiState         plugin.TValue[string]
+	AccessTransparencyEnabled  plugin.TValue[bool]
+	RbacGroups                 plugin.TValue[[]any]
+	RbacRoles                  plugin.TValue[[]any]
+	EffectiveSpendLimits       plugin.TValue[[]any]
+	SpendLimits                plugin.TValue[[]any]
+	SpendLimitIncreaseRequests plugin.TValue[[]any]
+	ExternalStorages           plugin.TValue[[]any]
+	Plugins                    plugin.TValue[[]any]
+	PluginMarketplaces         plugin.TValue[[]any]
+	Webhooks                   plugin.TValue[[]any]
+	TelemetryDestinations      plugin.TValue[[]any]
+	ProjectTagKeys             plugin.TValue[[]any]
+	AnalyticsUsage             plugin.TValue[[]any]
+	AnalyticsCost              plugin.TValue[[]any]
+	AnalyticsProjects          plugin.TValue[[]any]
+	ComplianceReviewCases      plugin.TValue[[]any]
+	ComplianceReviewNotices    plugin.TValue[[]any]
+	SlackWorkspaces            plugin.TValue[[]any]
+	ClaudeCodeManagedSettings  plugin.TValue[*mqlClaudeClaudeCodeManagedSettings]
 }
 
 // createClaudeOrganization creates a new instance of this resource
@@ -5135,6 +10083,12 @@ func (c *mqlClaudeOrganization) GetComplianceApiState() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlClaudeOrganization) GetAccessTransparencyEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AccessTransparencyEnabled, func() (bool, error) {
+		return c.accessTransparencyEnabled()
+	})
+}
+
 func (c *mqlClaudeOrganization) GetRbacGroups() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.RbacGroups, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5180,6 +10134,54 @@ func (c *mqlClaudeOrganization) GetEffectiveSpendLimits() *plugin.TValue[[]any] 
 		}
 
 		return c.effectiveSpendLimits()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetSpendLimits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpendLimits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "spendLimits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spendLimits()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetSpendLimitIncreaseRequests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpendLimitIncreaseRequests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "spendLimitIncreaseRequests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spendLimitIncreaseRequests()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetExternalStorages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalStorages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "externalStorages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalStorages()
 	})
 }
 
@@ -5229,6 +10231,1289 @@ func (c *mqlClaudeOrganization) GetWebhooks() *plugin.TValue[[]any] {
 
 		return c.webhooks()
 	})
+}
+
+func (c *mqlClaudeOrganization) GetTelemetryDestinations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TelemetryDestinations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "telemetryDestinations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.telemetryDestinations()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetProjectTagKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProjectTagKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "projectTagKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projectTagKeys()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetAnalyticsUsage() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsUsage, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "analyticsUsage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsUsage()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetAnalyticsCost() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsCost, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "analyticsCost")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsCost()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetAnalyticsProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "analyticsProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsProjects()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetComplianceReviewCases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ComplianceReviewCases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "complianceReviewCases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.complianceReviewCases()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetComplianceReviewNotices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ComplianceReviewNotices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "complianceReviewNotices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.complianceReviewNotices()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetSlackWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SlackWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "slackWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.slackWorkspaces()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetClaudeCodeManagedSettings() *plugin.TValue[*mqlClaudeClaudeCodeManagedSettings] {
+	return plugin.GetOrCompute[*mqlClaudeClaudeCodeManagedSettings](&c.ClaudeCodeManagedSettings, func() (*mqlClaudeClaudeCodeManagedSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "claudeCodeManagedSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeClaudeCodeManagedSettings), nil
+			}
+		}
+
+		return c.claudeCodeManagedSettings()
+	})
+}
+
+// mqlClaudeOrganizationTelemetryDestination for the claude.organization.telemetryDestination resource
+type mqlClaudeOrganizationTelemetryDestination struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationTelemetryDestinationInternal
+	Id                  plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	EndpointUrl         plugin.TValue[string]
+	HeaderNames         plugin.TValue[[]any]
+	State               plugin.TValue[string]
+	DisabledReason      plugin.TValue[string]
+	TracesEnabled       plugin.TValue[bool]
+	TracesContentMode   plugin.TValue[string]
+	TracesEndpointUrl   plugin.TValue[string]
+	MaxContentBytes     plugin.TValue[int64]
+	WorkspaceScope      plugin.TValue[string]
+	Workspaces          plugin.TValue[[]any]
+	LastError           plugin.TValue[string]
+	LastErrorAt         plugin.TValue[*time.Time]
+	LastSuccessAt       plugin.TValue[*time.Time]
+	TracesLastError     plugin.TValue[string]
+	TracesLastErrorAt   plugin.TValue[*time.Time]
+	TracesLastSuccessAt plugin.TValue[*time.Time]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationTelemetryDestination creates a new instance of this resource
+func createClaudeOrganizationTelemetryDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationTelemetryDestination{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.telemetryDestination", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) MqlName() string {
+	return "claude.organization.telemetryDestination"
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetEndpointUrl() *plugin.TValue[string] {
+	return &c.EndpointUrl
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetHeaderNames() *plugin.TValue[[]any] {
+	return &c.HeaderNames
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetDisabledReason() *plugin.TValue[string] {
+	return &c.DisabledReason
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesEnabled() *plugin.TValue[bool] {
+	return &c.TracesEnabled
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesContentMode() *plugin.TValue[string] {
+	return &c.TracesContentMode
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesEndpointUrl() *plugin.TValue[string] {
+	return &c.TracesEndpointUrl
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetMaxContentBytes() *plugin.TValue[int64] {
+	return &c.MaxContentBytes
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetWorkspaceScope() *plugin.TValue[string] {
+	return &c.WorkspaceScope
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Workspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.telemetryDestination", c.__id, "workspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workspaces()
+	})
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetLastError() *plugin.TValue[string] {
+	return &c.LastError
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetLastErrorAt() *plugin.TValue[*time.Time] {
+	return &c.LastErrorAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetLastSuccessAt() *plugin.TValue[*time.Time] {
+	return &c.LastSuccessAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastError() *plugin.TValue[string] {
+	return &c.TracesLastError
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastErrorAt() *plugin.TValue[*time.Time] {
+	return &c.TracesLastErrorAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastSuccessAt() *plugin.TValue[*time.Time] {
+	return &c.TracesLastSuccessAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlClaudeOrganizationProjectTagKey for the claude.organization.projectTagKey resource
+type mqlClaudeOrganizationProjectTagKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeOrganizationProjectTagKeyInternal it will be used here
+	Id            plugin.TValue[string]
+	Key           plugin.TValue[string]
+	AllowAnyValue plugin.TValue[bool]
+	Archived      plugin.TValue[bool]
+	ArchivedAt    plugin.TValue[*time.Time]
+	CreatedAt     plugin.TValue[*time.Time]
+	Values        plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationProjectTagKey creates a new instance of this resource
+func createClaudeOrganizationProjectTagKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationProjectTagKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.projectTagKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) MqlName() string {
+	return "claude.organization.projectTagKey"
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetAllowAnyValue() *plugin.TValue[bool] {
+	return &c.AllowAnyValue
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetValues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Values, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.projectTagKey", c.__id, "values")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.values()
+	})
+}
+
+// mqlClaudeOrganizationProjectTagValue for the claude.organization.projectTagValue resource
+type mqlClaudeOrganizationProjectTagValue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeOrganizationProjectTagValueInternal it will be used here
+	Value      plugin.TValue[string]
+	Archived   plugin.TValue[bool]
+	ArchivedAt plugin.TValue[*time.Time]
+	CreatedAt  plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationProjectTagValue creates a new instance of this resource
+func createClaudeOrganizationProjectTagValue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationProjectTagValue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.projectTagValue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) MqlName() string {
+	return "claude.organization.projectTagValue"
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlClaudeOrganizationAnalyticsUsageEntry for the claude.organization.analyticsUsageEntry resource
+type mqlClaudeOrganizationAnalyticsUsageEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationAnalyticsUsageEntryInternal
+	StartingAt                 plugin.TValue[*time.Time]
+	EndingAt                   plugin.TValue[*time.Time]
+	Product                    plugin.TValue[string]
+	Model                      plugin.TValue[string]
+	Workspace                  plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	Agent                      plugin.TValue[*mqlClaudeAgent]
+	RbacGroup                  plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	UncachedInputTokens        plugin.TValue[int64]
+	CacheReadInputTokens       plugin.TValue[int64]
+	CacheCreation5mInputTokens plugin.TValue[int64]
+	CacheCreation1hInputTokens plugin.TValue[int64]
+	OutputTokens               plugin.TValue[int64]
+	TotalTokens                plugin.TValue[int64]
+	Requests                   plugin.TValue[int64]
+	WebSearchRequests          plugin.TValue[int64]
+}
+
+// createClaudeOrganizationAnalyticsUsageEntry creates a new instance of this resource
+func createClaudeOrganizationAnalyticsUsageEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationAnalyticsUsageEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.analyticsUsageEntry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) MqlName() string {
+	return "claude.organization.analyticsUsageEntry"
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetStartingAt() *plugin.TValue[*time.Time] {
+	return &c.StartingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetEndingAt() *plugin.TValue[*time.Time] {
+	return &c.EndingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetProduct() *plugin.TValue[string] {
+	return &c.Product
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsUsageEntry", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetAgent() *plugin.TValue[*mqlClaudeAgent] {
+	return plugin.GetOrCompute[*mqlClaudeAgent](&c.Agent, func() (*mqlClaudeAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsUsageEntry", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeAgent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsUsageEntry", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetUncachedInputTokens() *plugin.TValue[int64] {
+	return &c.UncachedInputTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetCacheReadInputTokens() *plugin.TValue[int64] {
+	return &c.CacheReadInputTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetCacheCreation5mInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation5mInputTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetCacheCreation1hInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation1hInputTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetOutputTokens() *plugin.TValue[int64] {
+	return &c.OutputTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetTotalTokens() *plugin.TValue[int64] {
+	return &c.TotalTokens
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetRequests() *plugin.TValue[int64] {
+	return &c.Requests
+}
+
+func (c *mqlClaudeOrganizationAnalyticsUsageEntry) GetWebSearchRequests() *plugin.TValue[int64] {
+	return &c.WebSearchRequests
+}
+
+// mqlClaudeOrganizationAnalyticsCostEntry for the claude.organization.analyticsCostEntry resource
+type mqlClaudeOrganizationAnalyticsCostEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationAnalyticsCostEntryInternal
+	StartingAt plugin.TValue[*time.Time]
+	EndingAt   plugin.TValue[*time.Time]
+	Product    plugin.TValue[string]
+	Model      plugin.TValue[string]
+	Workspace  plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	Agent      plugin.TValue[*mqlClaudeAgent]
+	RbacGroup  plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Amount     plugin.TValue[string]
+	ListAmount plugin.TValue[string]
+	Currency   plugin.TValue[string]
+	Requests   plugin.TValue[int64]
+}
+
+// createClaudeOrganizationAnalyticsCostEntry creates a new instance of this resource
+func createClaudeOrganizationAnalyticsCostEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationAnalyticsCostEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.analyticsCostEntry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) MqlName() string {
+	return "claude.organization.analyticsCostEntry"
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetStartingAt() *plugin.TValue[*time.Time] {
+	return &c.StartingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetEndingAt() *plugin.TValue[*time.Time] {
+	return &c.EndingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetProduct() *plugin.TValue[string] {
+	return &c.Product
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsCostEntry", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetAgent() *plugin.TValue[*mqlClaudeAgent] {
+	return plugin.GetOrCompute[*mqlClaudeAgent](&c.Agent, func() (*mqlClaudeAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsCostEntry", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeAgent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsCostEntry", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetAmount() *plugin.TValue[string] {
+	return &c.Amount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetListAmount() *plugin.TValue[string] {
+	return &c.ListAmount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetCurrency() *plugin.TValue[string] {
+	return &c.Currency
+}
+
+func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetRequests() *plugin.TValue[int64] {
+	return &c.Requests
+}
+
+// mqlClaudeOrganizationAnalyticsProjectEntry for the claude.organization.analyticsProjectEntry resource
+type mqlClaudeOrganizationAnalyticsProjectEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationAnalyticsProjectEntryInternal
+	StartingAt            plugin.TValue[*time.Time]
+	EndingAt              plugin.TValue[*time.Time]
+	ProjectId             plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	Product               plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	CreatedBy             plugin.TValue[*mqlClaudeOrganizationMember]
+	RbacGroup             plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	MessageCount          plugin.TValue[int64]
+	SessionCount          plugin.TValue[int64]
+	UserCount             plugin.TValue[int64]
+	EstimatedOverageSpend plugin.TValue[string]
+	ListAmount            plugin.TValue[string]
+	Currency              plugin.TValue[string]
+}
+
+// createClaudeOrganizationAnalyticsProjectEntry creates a new instance of this resource
+func createClaudeOrganizationAnalyticsProjectEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationAnalyticsProjectEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.analyticsProjectEntry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) MqlName() string {
+	return "claude.organization.analyticsProjectEntry"
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetStartingAt() *plugin.TValue[*time.Time] {
+	return &c.StartingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetEndingAt() *plugin.TValue[*time.Time] {
+	return &c.EndingAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetProduct() *plugin.TValue[string] {
+	return &c.Product
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetCreatedBy() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.CreatedBy, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsProjectEntry", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.analyticsProjectEntry", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetMessageCount() *plugin.TValue[int64] {
+	return &c.MessageCount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetSessionCount() *plugin.TValue[int64] {
+	return &c.SessionCount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetUserCount() *plugin.TValue[int64] {
+	return &c.UserCount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetEstimatedOverageSpend() *plugin.TValue[string] {
+	return &c.EstimatedOverageSpend
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetListAmount() *plugin.TValue[string] {
+	return &c.ListAmount
+}
+
+func (c *mqlClaudeOrganizationAnalyticsProjectEntry) GetCurrency() *plugin.TValue[string] {
+	return &c.Currency
+}
+
+// mqlClaudeOrganizationComplianceReviewCase for the claude.organization.complianceReviewCase resource
+type mqlClaudeOrganizationComplianceReviewCase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationComplianceReviewCaseInternal
+	Id                  plugin.TValue[string]
+	Status              plugin.TValue[string]
+	CloseReason         plugin.TValue[string]
+	PolicyCategories    plugin.TValue[[]any]
+	EnforcementAction   plugin.TValue[string]
+	Workspace           plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	UserProfiles        plugin.TValue[[]any]
+	FlaggedMessageCount plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	Notices             plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationComplianceReviewCase creates a new instance of this resource
+func createClaudeOrganizationComplianceReviewCase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationComplianceReviewCase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.complianceReviewCase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) MqlName() string {
+	return "claude.organization.complianceReviewCase"
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetCloseReason() *plugin.TValue[string] {
+	return &c.CloseReason
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetPolicyCategories() *plugin.TValue[[]any] {
+	return &c.PolicyCategories
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetEnforcementAction() *plugin.TValue[string] {
+	return &c.EnforcementAction
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetUserProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "userProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userProfiles()
+	})
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetFlaggedMessageCount() *plugin.TValue[int64] {
+	return &c.FlaggedMessageCount
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetNotices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Notices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "notices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notices()
+	})
+}
+
+// mqlClaudeOrganizationComplianceReviewNotice for the claude.organization.complianceReviewNotice resource
+type mqlClaudeOrganizationComplianceReviewNotice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationComplianceReviewNoticeInternal
+	Id        plugin.TValue[string]
+	Kind      plugin.TValue[string]
+	Message   plugin.TValue[string]
+	RespondBy plugin.TValue[*time.Time]
+	CreatedAt plugin.TValue[*time.Time]
+	Cases     plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationComplianceReviewNotice creates a new instance of this resource
+func createClaudeOrganizationComplianceReviewNotice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationComplianceReviewNotice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.complianceReviewNotice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) MqlName() string {
+	return "claude.organization.complianceReviewNotice"
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetRespondBy() *plugin.TValue[*time.Time] {
+	return &c.RespondBy
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetCases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Cases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewNotice", c.__id, "cases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cases()
+	})
+}
+
+// mqlClaudeOrganizationSlackWorkspace for the claude.organization.slackWorkspace resource
+type mqlClaudeOrganizationSlackWorkspace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSlackWorkspaceInternal
+	Id               plugin.TValue[string]
+	SlackWorkspaceId plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	Model            plugin.TValue[string]
+	GuestPolicy      plugin.TValue[string]
+	Environment      plugin.TValue[*mqlClaudeEnvironment]
+	Instructions     plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	Channels         plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationSlackWorkspace creates a new instance of this resource
+func createClaudeOrganizationSlackWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSlackWorkspace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.slackWorkspace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) MqlName() string {
+	return "claude.organization.slackWorkspace"
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetSlackWorkspaceId() *plugin.TValue[string] {
+	return &c.SlackWorkspaceId
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetGuestPolicy() *plugin.TValue[string] {
+	return &c.GuestPolicy
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment] {
+	return plugin.GetOrCompute[*mqlClaudeEnvironment](&c.Environment, func() (*mqlClaudeEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace", c.__id, "environment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeEnvironment), nil
+			}
+		}
+
+		return c.environment()
+	})
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetInstructions() *plugin.TValue[string] {
+	return &c.Instructions
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetChannels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Channels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace", c.__id, "channels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.channels()
+	})
+}
+
+// mqlClaudeOrganizationSlackWorkspaceChannel for the claude.organization.slackWorkspace.channel resource
+type mqlClaudeOrganizationSlackWorkspaceChannel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSlackWorkspaceChannelInternal
+	Id             plugin.TValue[string]
+	SlackChannelId plugin.TValue[string]
+	Enabled        plugin.TValue[bool]
+	Model          plugin.TValue[string]
+	GuestPolicy    plugin.TValue[string]
+	Environment    plugin.TValue[*mqlClaudeEnvironment]
+	Instructions   plugin.TValue[string]
+	ReplyMode      plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	UpdatedAt      plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationSlackWorkspaceChannel creates a new instance of this resource
+func createClaudeOrganizationSlackWorkspaceChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSlackWorkspaceChannel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.slackWorkspace.channel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) MqlName() string {
+	return "claude.organization.slackWorkspace.channel"
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetSlackChannelId() *plugin.TValue[string] {
+	return &c.SlackChannelId
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetGuestPolicy() *plugin.TValue[string] {
+	return &c.GuestPolicy
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment] {
+	return plugin.GetOrCompute[*mqlClaudeEnvironment](&c.Environment, func() (*mqlClaudeEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace.channel", c.__id, "environment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeEnvironment), nil
+			}
+		}
+
+		return c.environment()
+	})
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetInstructions() *plugin.TValue[string] {
+	return &c.Instructions
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetReplyMode() *plugin.TValue[string] {
+	return &c.ReplyMode
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlClaudeOrganizationWebhook for the claude.organization.webhook resource
@@ -5320,21 +11605,25 @@ type mqlClaudeOrganizationWorkspace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationWorkspaceInternal
-	Id                   plugin.TValue[string]
-	Name                 plugin.TValue[string]
-	DisplayColor         plugin.TValue[string]
-	CreatedAt            plugin.TValue[*time.Time]
-	ArchivedAt           plugin.TValue[*time.Time]
-	WorkspaceGeo         plugin.TValue[string]
-	DefaultInferenceGeo  plugin.TValue[string]
-	AllowedInferenceGeos plugin.TValue[[]any]
-	ExternalKeyId        plugin.TValue[string]
-	ExternalKey          plugin.TValue[*mqlClaudeOrganizationExternalKey]
-	CompartmentId        plugin.TValue[string]
-	Tags                 plugin.TValue[map[string]any]
-	UserProfile          plugin.TValue[*mqlClaudeUserProfile]
-	Members              plugin.TValue[[]any]
-	RateLimits           plugin.TValue[[]any]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	DisplayColor           plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	ArchivedAt             plugin.TValue[*time.Time]
+	WorkspaceGeo           plugin.TValue[string]
+	DefaultInferenceGeo    plugin.TValue[string]
+	AllowedInferenceGeos   plugin.TValue[[]any]
+	HumanReviewEnabled     plugin.TValue[bool]
+	SafeguardsStorageType  plugin.TValue[string]
+	TranscriptsStorageType plugin.TValue[string]
+	ExternalKeyId          plugin.TValue[string]
+	ExternalKey            plugin.TValue[*mqlClaudeOrganizationExternalKey]
+	CompartmentId          plugin.TValue[string]
+	Tags                   plugin.TValue[map[string]any]
+	UserProfile            plugin.TValue[*mqlClaudeUserProfile]
+	Members                plugin.TValue[[]any]
+	ServiceAccounts        plugin.TValue[[]any]
+	RateLimits             plugin.TValue[[]any]
 }
 
 // createClaudeOrganizationWorkspace creates a new instance of this resource
@@ -5401,6 +11690,24 @@ func (c *mqlClaudeOrganizationWorkspace) GetAllowedInferenceGeos() *plugin.TValu
 	return &c.AllowedInferenceGeos
 }
 
+func (c *mqlClaudeOrganizationWorkspace) GetHumanReviewEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HumanReviewEnabled, func() (bool, error) {
+		return c.humanReviewEnabled()
+	})
+}
+
+func (c *mqlClaudeOrganizationWorkspace) GetSafeguardsStorageType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SafeguardsStorageType, func() (string, error) {
+		return c.safeguardsStorageType()
+	})
+}
+
+func (c *mqlClaudeOrganizationWorkspace) GetTranscriptsStorageType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TranscriptsStorageType, func() (string, error) {
+		return c.transcriptsStorageType()
+	})
+}
+
 func (c *mqlClaudeOrganizationWorkspace) GetExternalKeyId() *plugin.TValue[string] {
 	return &c.ExternalKeyId
 }
@@ -5461,6 +11768,22 @@ func (c *mqlClaudeOrganizationWorkspace) GetMembers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlClaudeOrganizationWorkspace) GetServiceAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.workspace", c.__id, "serviceAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccounts()
+	})
+}
+
 func (c *mqlClaudeOrganizationWorkspace) GetRateLimits() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.RateLimits, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5475,6 +11798,94 @@ func (c *mqlClaudeOrganizationWorkspace) GetRateLimits() *plugin.TValue[[]any] {
 
 		return c.rateLimits()
 	})
+}
+
+// mqlClaudeOrganizationWorkspaceServiceAccountMember for the claude.organization.workspace.serviceAccountMember resource
+type mqlClaudeOrganizationWorkspaceServiceAccountMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationWorkspaceServiceAccountMemberInternal
+	ServiceAccount   plugin.TValue[*mqlClaudeOrganizationServiceAccount]
+	Workspace        plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	WorkspaceRole    plugin.TValue[string]
+	Implicit         plugin.TValue[bool]
+	CreatedByActorId plugin.TValue[string]
+}
+
+// createClaudeOrganizationWorkspaceServiceAccountMember creates a new instance of this resource
+func createClaudeOrganizationWorkspaceServiceAccountMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationWorkspaceServiceAccountMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.workspace.serviceAccountMember", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) MqlName() string {
+	return "claude.organization.workspace.serviceAccountMember"
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) GetServiceAccount() *plugin.TValue[*mqlClaudeOrganizationServiceAccount] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationServiceAccount](&c.ServiceAccount, func() (*mqlClaudeOrganizationServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.workspace.serviceAccountMember", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.workspace.serviceAccountMember", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) GetWorkspaceRole() *plugin.TValue[string] {
+	return &c.WorkspaceRole
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) GetImplicit() *plugin.TValue[bool] {
+	return &c.Implicit
+}
+
+func (c *mqlClaudeOrganizationWorkspaceServiceAccountMember) GetCreatedByActorId() *plugin.TValue[string] {
+	return &c.CreatedByActorId
 }
 
 // mqlClaudeOrganizationWorkspaceMember for the claude.organization.workspace.member resource
@@ -5640,13 +12051,15 @@ func (c *mqlClaudeOrganizationMember) GetUsageReport() *plugin.TValue[[]any] {
 type mqlClaudeOrganizationInvite struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClaudeOrganizationInviteInternal it will be used here
-	Id        plugin.TValue[string]
-	Email     plugin.TValue[string]
-	Role      plugin.TValue[string]
-	Status    plugin.TValue[string]
-	InvitedAt plugin.TValue[*time.Time]
-	ExpiresAt plugin.TValue[*time.Time]
+	mqlClaudeOrganizationInviteInternal
+	Id         plugin.TValue[string]
+	Email      plugin.TValue[string]
+	Role       plugin.TValue[string]
+	Status     plugin.TValue[string]
+	InvitedAt  plugin.TValue[*time.Time]
+	ExpiresAt  plugin.TValue[*time.Time]
+	AcceptedAt plugin.TValue[*time.Time]
+	RbacGroups plugin.TValue[[]any]
 }
 
 // createClaudeOrganizationInvite creates a new instance of this resource
@@ -5703,6 +12116,26 @@ func (c *mqlClaudeOrganizationInvite) GetInvitedAt() *plugin.TValue[*time.Time] 
 
 func (c *mqlClaudeOrganizationInvite) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlClaudeOrganizationInvite) GetAcceptedAt() *plugin.TValue[*time.Time] {
+	return &c.AcceptedAt
+}
+
+func (c *mqlClaudeOrganizationInvite) GetRbacGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RbacGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.invite", c.__id, "rbacGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rbacGroups()
+	})
 }
 
 // mqlClaudeOrganizationApiKey for the claude.organization.apiKey resource
@@ -5938,17 +12371,23 @@ type mqlClaudeOrganizationUsageEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationUsageEntryInternal
-	StartingAt           plugin.TValue[*time.Time]
-	EndingAt             plugin.TValue[*time.Time]
-	Model                plugin.TValue[string]
-	Workspace            plugin.TValue[*mqlClaudeOrganizationWorkspace]
-	ServiceTier          plugin.TValue[string]
-	ApiKey               plugin.TValue[*mqlClaudeOrganizationApiKey]
-	User                 plugin.TValue[*mqlClaudeOrganizationMember]
-	ServiceAccount       plugin.TValue[*mqlClaudeOrganizationServiceAccount]
-	UncachedInputTokens  plugin.TValue[int64]
-	CacheReadInputTokens plugin.TValue[int64]
-	OutputTokens         plugin.TValue[int64]
+	StartingAt                 plugin.TValue[*time.Time]
+	EndingAt                   plugin.TValue[*time.Time]
+	Model                      plugin.TValue[string]
+	Workspace                  plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	ServiceTier                plugin.TValue[string]
+	ApiKey                     plugin.TValue[*mqlClaudeOrganizationApiKey]
+	User                       plugin.TValue[*mqlClaudeOrganizationMember]
+	ServiceAccount             plugin.TValue[*mqlClaudeOrganizationServiceAccount]
+	UncachedInputTokens        plugin.TValue[int64]
+	CacheReadInputTokens       plugin.TValue[int64]
+	CacheCreation5mInputTokens plugin.TValue[int64]
+	CacheCreation1hInputTokens plugin.TValue[int64]
+	OutputTokens               plugin.TValue[int64]
+	WebSearchRequests          plugin.TValue[int64]
+	ContextWindow              plugin.TValue[string]
+	InferenceGeo               plugin.TValue[string]
+	Speed                      plugin.TValue[string]
 }
 
 // createClaudeOrganizationUsageEntry creates a new instance of this resource
@@ -6071,8 +12510,32 @@ func (c *mqlClaudeOrganizationUsageEntry) GetCacheReadInputTokens() *plugin.TVal
 	return &c.CacheReadInputTokens
 }
 
+func (c *mqlClaudeOrganizationUsageEntry) GetCacheCreation5mInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation5mInputTokens
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetCacheCreation1hInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation1hInputTokens
+}
+
 func (c *mqlClaudeOrganizationUsageEntry) GetOutputTokens() *plugin.TValue[int64] {
 	return &c.OutputTokens
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetWebSearchRequests() *plugin.TValue[int64] {
+	return &c.WebSearchRequests
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetContextWindow() *plugin.TValue[string] {
+	return &c.ContextWindow
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetInferenceGeo() *plugin.TValue[string] {
+	return &c.InferenceGeo
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetSpeed() *plugin.TValue[string] {
+	return &c.Speed
 }
 
 // mqlClaudeOrganizationCostEntry for the claude.organization.costEntry resource
@@ -6080,14 +12543,18 @@ type mqlClaudeOrganizationCostEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationCostEntryInternal
-	StartingAt  plugin.TValue[*time.Time]
-	EndingAt    plugin.TValue[*time.Time]
-	Amount      plugin.TValue[string]
-	Currency    plugin.TValue[string]
-	CostType    plugin.TValue[string]
-	Model       plugin.TValue[string]
-	Description plugin.TValue[string]
-	Workspace   plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	StartingAt    plugin.TValue[*time.Time]
+	EndingAt      plugin.TValue[*time.Time]
+	Amount        plugin.TValue[string]
+	Currency      plugin.TValue[string]
+	CostType      plugin.TValue[string]
+	Model         plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Workspace     plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	TokenType     plugin.TValue[string]
+	ServiceTier   plugin.TValue[string]
+	ContextWindow plugin.TValue[string]
+	Speed         plugin.TValue[string]
 }
 
 // createClaudeOrganizationCostEntry creates a new instance of this resource
@@ -6166,22 +12633,39 @@ func (c *mqlClaudeOrganizationCostEntry) GetWorkspace() *plugin.TValue[*mqlClaud
 	})
 }
 
+func (c *mqlClaudeOrganizationCostEntry) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetServiceTier() *plugin.TValue[string] {
+	return &c.ServiceTier
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetContextWindow() *plugin.TValue[string] {
+	return &c.ContextWindow
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetSpeed() *plugin.TValue[string] {
+	return &c.Speed
+}
+
 // mqlClaudeOrganizationServiceAccount for the claude.organization.serviceAccount resource
 type mqlClaudeOrganizationServiceAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeOrganizationServiceAccountInternal it will be used here
-	Id                plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Description       plugin.TValue[string]
-	OrganizationRole  plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	UpdatedAt         plugin.TValue[*time.Time]
-	ArchivedAt        plugin.TValue[*time.Time]
-	CreatedByActorId  plugin.TValue[string]
-	UpdatedByActorId  plugin.TValue[string]
-	ArchivedByActorId plugin.TValue[string]
-	UsageReport       plugin.TValue[[]any]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	OrganizationRole     plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	ArchivedAt           plugin.TValue[*time.Time]
+	CreatedByActorId     plugin.TValue[string]
+	UpdatedByActorId     plugin.TValue[string]
+	ArchivedByActorId    plugin.TValue[string]
+	WorkspaceMemberships plugin.TValue[[]any]
+	UsageReport          plugin.TValue[[]any]
 }
 
 // createClaudeOrganizationServiceAccount creates a new instance of this resource
@@ -6256,6 +12740,22 @@ func (c *mqlClaudeOrganizationServiceAccount) GetArchivedByActorId() *plugin.TVa
 	return &c.ArchivedByActorId
 }
 
+func (c *mqlClaudeOrganizationServiceAccount) GetWorkspaceMemberships() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkspaceMemberships, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.serviceAccount", c.__id, "workspaceMemberships")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workspaceMemberships()
+	})
+}
+
 func (c *mqlClaudeOrganizationServiceAccount) GetUsageReport() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.UsageReport, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -6276,20 +12776,27 @@ func (c *mqlClaudeOrganizationServiceAccount) GetUsageReport() *plugin.TValue[[]
 type mqlClaudeOrganizationFederationIssuer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClaudeOrganizationFederationIssuerInternal it will be used here
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	IssuerUrl             plugin.TValue[string]
-	CheckJti              plugin.TValue[bool]
-	MaxJwtLifetimeSeconds plugin.TValue[int64]
-	JwksPollingDisabledAt plugin.TValue[*time.Time]
-	PollStatus            plugin.TValue[any]
-	Jwks                  plugin.TValue[any]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
-	ArchivedAt            plugin.TValue[*time.Time]
-	CreatedByActorId      plugin.TValue[string]
-	Rules                 plugin.TValue[[]any]
+	mqlClaudeOrganizationFederationIssuerInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	IssuerUrl               plugin.TValue[string]
+	CheckJti                plugin.TValue[bool]
+	MaxJwtLifetimeSeconds   plugin.TValue[int64]
+	JwksPollingDisabledAt   plugin.TValue[*time.Time]
+	PollStatus              plugin.TValue[any]
+	Jwks                    plugin.TValue[any]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	ArchivedAt              plugin.TValue[*time.Time]
+	CreatedByActorId        plugin.TValue[string]
+	UpdatedByActorId        plugin.TValue[string]
+	ArchivedByActorId       plugin.TValue[string]
+	Rules                   plugin.TValue[[]any]
+	JwksCaCertificates      plugin.TValue[[]any]
+	JwksKeys                plugin.TValue[[]any]
+	PollConsecutiveFailures plugin.TValue[int64]
+	PollLastFetchedAt       plugin.TValue[*time.Time]
+	PollNextAt              plugin.TValue[*time.Time]
 }
 
 // createClaudeOrganizationFederationIssuer creates a new instance of this resource
@@ -6372,6 +12879,14 @@ func (c *mqlClaudeOrganizationFederationIssuer) GetCreatedByActorId() *plugin.TV
 	return &c.CreatedByActorId
 }
 
+func (c *mqlClaudeOrganizationFederationIssuer) GetUpdatedByActorId() *plugin.TValue[string] {
+	return &c.UpdatedByActorId
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetArchivedByActorId() *plugin.TValue[string] {
+	return &c.ArchivedByActorId
+}
+
 func (c *mqlClaudeOrganizationFederationIssuer) GetRules() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -6385,6 +12900,136 @@ func (c *mqlClaudeOrganizationFederationIssuer) GetRules() *plugin.TValue[[]any]
 		}
 
 		return c.rules()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetJwksCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwksCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer", c.__id, "jwksCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwksCaCertificates()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetJwksKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwksKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer", c.__id, "jwksKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwksKeys()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollConsecutiveFailures() *plugin.TValue[int64] {
+	return &c.PollConsecutiveFailures
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollLastFetchedAt() *plugin.TValue[*time.Time] {
+	return &c.PollLastFetchedAt
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollNextAt() *plugin.TValue[*time.Time] {
+	return &c.PollNextAt
+}
+
+// mqlClaudeOrganizationFederationIssuerJwk for the claude.organization.federationIssuer.jwk resource
+type mqlClaudeOrganizationFederationIssuerJwk struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationFederationIssuerJwkInternal
+	KeyId        plugin.TValue[string]
+	KeyType      plugin.TValue[string]
+	Algorithm    plugin.TValue[string]
+	PublicKeyUse plugin.TValue[string]
+	Curve        plugin.TValue[string]
+	KeySize      plugin.TValue[int64]
+	Certificates plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationFederationIssuerJwk creates a new instance of this resource
+func createClaudeOrganizationFederationIssuerJwk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationFederationIssuerJwk{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.federationIssuer.jwk", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) MqlName() string {
+	return "claude.organization.federationIssuer.jwk"
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetPublicKeyUse() *plugin.TValue[string] {
+	return &c.PublicKeyUse
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetCurve() *plugin.TValue[string] {
+	return &c.Curve
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeySize() *plugin.TValue[int64] {
+	return &c.KeySize
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer.jwk", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -6411,6 +13056,8 @@ type mqlClaudeOrganizationFederationRule struct {
 	UpdatedAt              plugin.TValue[*time.Time]
 	ArchivedAt             plugin.TValue[*time.Time]
 	CreatedByActorId       plugin.TValue[string]
+	UpdatedByActorId       plugin.TValue[string]
+	ArchivedByActorId      plugin.TValue[string]
 }
 
 // createClaudeOrganizationFederationRule creates a new instance of this resource
@@ -6551,6 +13198,14 @@ func (c *mqlClaudeOrganizationFederationRule) GetArchivedAt() *plugin.TValue[*ti
 
 func (c *mqlClaudeOrganizationFederationRule) GetCreatedByActorId() *plugin.TValue[string] {
 	return &c.CreatedByActorId
+}
+
+func (c *mqlClaudeOrganizationFederationRule) GetUpdatedByActorId() *plugin.TValue[string] {
+	return &c.UpdatedByActorId
+}
+
+func (c *mqlClaudeOrganizationFederationRule) GetArchivedByActorId() *plugin.TValue[string] {
+	return &c.ArchivedByActorId
 }
 
 // mqlClaudeOrganizationActivity for the claude.organization.activity resource
@@ -6822,13 +13477,16 @@ type mqlClaudeOrganizationRbacGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationRbacGroupInternal
-	Id         plugin.TValue[string]
-	Name       plugin.TValue[string]
-	SourceType plugin.TValue[string]
-	Roles      plugin.TValue[[]any]
-	Members    plugin.TValue[[]any]
-	CreatedAt  plugin.TValue[*time.Time]
-	UpdatedAt  plugin.TValue[*time.Time]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	SourceType        plugin.TValue[string]
+	Roles             plugin.TValue[[]any]
+	Members           plugin.TValue[[]any]
+	AnalyticsUsage    plugin.TValue[[]any]
+	AnalyticsCost     plugin.TValue[[]any]
+	AnalyticsProjects plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
 }
 
 // createClaudeOrganizationRbacGroup creates a new instance of this resource
@@ -6904,6 +13562,54 @@ func (c *mqlClaudeOrganizationRbacGroup) GetMembers() *plugin.TValue[[]any] {
 		}
 
 		return c.members()
+	})
+}
+
+func (c *mqlClaudeOrganizationRbacGroup) GetAnalyticsUsage() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsUsage, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.rbacGroup", c.__id, "analyticsUsage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsUsage()
+	})
+}
+
+func (c *mqlClaudeOrganizationRbacGroup) GetAnalyticsCost() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsCost, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.rbacGroup", c.__id, "analyticsCost")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsCost()
+	})
+}
+
+func (c *mqlClaudeOrganizationRbacGroup) GetAnalyticsProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalyticsProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.rbacGroup", c.__id, "analyticsProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyticsProjects()
 	})
 }
 
@@ -6988,6 +13694,7 @@ type mqlClaudeOrganizationRbacRole struct {
 	// optional: if you define mqlClaudeOrganizationRbacRoleInternal it will be used here
 	Id          plugin.TValue[string]
 	Name        plugin.TValue[string]
+	SourceType  plugin.TValue[string]
 	Permissions plugin.TValue[[]any]
 	Groups      plugin.TValue[[]any]
 	CreatedAt   plugin.TValue[*time.Time]
@@ -7032,6 +13739,10 @@ func (c *mqlClaudeOrganizationRbacRole) GetId() *plugin.TValue[string] {
 
 func (c *mqlClaudeOrganizationRbacRole) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlClaudeOrganizationRbacRole) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
 }
 
 func (c *mqlClaudeOrganizationRbacRole) GetPermissions() *plugin.TValue[[]any] {
@@ -7158,6 +13869,7 @@ type mqlClaudeOrganizationEffectiveSpendLimit struct {
 	SourceRbacGroup   plugin.TValue[*mqlClaudeOrganizationRbacGroup]
 	SourceWorkspace   plugin.TValue[*mqlClaudeOrganizationWorkspace]
 	SpendLimitId      plugin.TValue[string]
+	SpendLimit        plugin.TValue[*mqlClaudeOrganizationSpendLimit]
 }
 
 // createClaudeOrganizationEffectiveSpendLimit creates a new instance of this resource
@@ -7288,6 +14000,411 @@ func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetSpendLimitId() *plugin.TVa
 	return &c.SpendLimitId
 }
 
+func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetSpendLimit() *plugin.TValue[*mqlClaudeOrganizationSpendLimit] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationSpendLimit](&c.SpendLimit, func() (*mqlClaudeOrganizationSpendLimit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.effectiveSpendLimit", c.__id, "spendLimit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationSpendLimit), nil
+			}
+		}
+
+		return c.spendLimit()
+	})
+}
+
+// mqlClaudeOrganizationSpendLimit for the claude.organization.spendLimit resource
+type mqlClaudeOrganizationSpendLimit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSpendLimitInternal
+	Id        plugin.TValue[string]
+	Amount    plugin.TValue[int64]
+	Currency  plugin.TValue[string]
+	Enabled   plugin.TValue[bool]
+	Period    plugin.TValue[string]
+	ScopeType plugin.TValue[string]
+	User      plugin.TValue[*mqlClaudeOrganizationMember]
+	RbacGroup plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Workspace plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	SeatTier  plugin.TValue[string]
+	Service   plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationSpendLimit creates a new instance of this resource
+func createClaudeOrganizationSpendLimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSpendLimit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.spendLimit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) MqlName() string {
+	return "claude.organization.spendLimit"
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetAmount() *plugin.TValue[int64] {
+	return &c.Amount
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetCurrency() *plugin.TValue[string] {
+	return &c.Currency
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetPeriod() *plugin.TValue[string] {
+	return &c.Period
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetScopeType() *plugin.TValue[string] {
+	return &c.ScopeType
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetUser() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.User, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimit", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimit", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimit", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetSeatTier() *plugin.TValue[string] {
+	return &c.SeatTier
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetService() *plugin.TValue[string] {
+	return &c.Service
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlClaudeOrganizationSpendLimitIncreaseRequest for the claude.organization.spendLimitIncreaseRequest resource
+type mqlClaudeOrganizationSpendLimitIncreaseRequest struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSpendLimitIncreaseRequestInternal
+	Id                plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Period            plugin.TValue[string]
+	RequesterType     plugin.TValue[string]
+	Requester         plugin.TValue[*mqlClaudeOrganizationMember]
+	ResolverType      plugin.TValue[string]
+	ResolvedBy        plugin.TValue[*mqlClaudeOrganizationMember]
+	ResolvedAt        plugin.TValue[*time.Time]
+	LimitAmount       plugin.TValue[int64]
+	PeriodToDateSpend plugin.TValue[float64]
+	Currency          plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationSpendLimitIncreaseRequest creates a new instance of this resource
+func createClaudeOrganizationSpendLimitIncreaseRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSpendLimitIncreaseRequest{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.spendLimitIncreaseRequest", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) MqlName() string {
+	return "claude.organization.spendLimitIncreaseRequest"
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetPeriod() *plugin.TValue[string] {
+	return &c.Period
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetRequesterType() *plugin.TValue[string] {
+	return &c.RequesterType
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetRequester() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.Requester, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimitIncreaseRequest", c.__id, "requester")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.requester()
+	})
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolverType() *plugin.TValue[string] {
+	return &c.ResolverType
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolvedBy() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.ResolvedBy, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimitIncreaseRequest", c.__id, "resolvedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.resolvedBy()
+	})
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolvedAt() *plugin.TValue[*time.Time] {
+	return &c.ResolvedAt
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetLimitAmount() *plugin.TValue[int64] {
+	return &c.LimitAmount
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetPeriodToDateSpend() *plugin.TValue[float64] {
+	return &c.PeriodToDateSpend
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetCurrency() *plugin.TValue[string] {
+	return &c.Currency
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlClaudeOrganizationExternalStorage for the claude.organization.externalStorage resource
+type mqlClaudeOrganizationExternalStorage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationExternalStorageInternal
+	Id                   plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	Provider             plugin.TValue[string]
+	BucketName           plugin.TValue[string]
+	Region               plugin.TValue[string]
+	AwsAccountId         plugin.TValue[string]
+	GcpProjectNumber     plugin.TValue[string]
+	Status               plugin.TValue[string]
+	Healthy              plugin.TValue[bool]
+	LastCheckedAt        plugin.TValue[*time.Time]
+	RemovalStarted       plugin.TValue[bool]
+	SetupTemplateVersion plugin.TValue[string]
+	UserProfile          plugin.TValue[*mqlClaudeUserProfile]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationExternalStorage creates a new instance of this resource
+func createClaudeOrganizationExternalStorage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationExternalStorage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.externalStorage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) MqlName() string {
+	return "claude.organization.externalStorage"
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetBucketName() *plugin.TValue[string] {
+	return &c.BucketName
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetAwsAccountId() *plugin.TValue[string] {
+	return &c.AwsAccountId
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetGcpProjectNumber() *plugin.TValue[string] {
+	return &c.GcpProjectNumber
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetHealthy() *plugin.TValue[bool] {
+	return &c.Healthy
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetLastCheckedAt() *plugin.TValue[*time.Time] {
+	return &c.LastCheckedAt
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetRemovalStarted() *plugin.TValue[bool] {
+	return &c.RemovalStarted
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetSetupTemplateVersion() *plugin.TValue[string] {
+	return &c.SetupTemplateVersion
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetUserProfile() *plugin.TValue[*mqlClaudeUserProfile] {
+	return plugin.GetOrCompute[*mqlClaudeUserProfile](&c.UserProfile, func() (*mqlClaudeUserProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.externalStorage", c.__id, "userProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeUserProfile), nil
+			}
+		}
+
+		return c.userProfile()
+	})
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationExternalStorage) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 // mqlClaudeOrganizationPlugin for the claude.organization.plugin resource
 type mqlClaudeOrganizationPlugin struct {
 	MqlRuntime *plugin.Runtime
@@ -7316,6 +14433,9 @@ type mqlClaudeOrganizationPlugin struct {
 	CreatedByApiKey                 plugin.TValue[*mqlClaudeOrganizationApiKey]
 	CreatedAt                       plugin.TValue[*time.Time]
 	UpdatedAt                       plugin.TValue[*time.Time]
+	Shares                          plugin.TValue[[]any]
+	InstallationSettings            plugin.TValue[[]any]
+	Versions                        plugin.TValue[[]any]
 }
 
 // createClaudeOrganizationPlugin creates a new instance of this resource
@@ -7502,6 +14622,54 @@ func (c *mqlClaudeOrganizationPlugin) GetUpdatedAt() *plugin.TValue[*time.Time] 
 	return &c.UpdatedAt
 }
 
+func (c *mqlClaudeOrganizationPlugin) GetShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Shares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin", c.__id, "shares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shares()
+	})
+}
+
+func (c *mqlClaudeOrganizationPlugin) GetInstallationSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstallationSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin", c.__id, "installationSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.installationSettings()
+	})
+}
+
+func (c *mqlClaudeOrganizationPlugin) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
 // mqlClaudeOrganizationPluginComponent for the claude.organization.plugin.component resource
 type mqlClaudeOrganizationPluginComponent struct {
 	MqlRuntime *plugin.Runtime
@@ -7554,6 +14722,293 @@ func (c *mqlClaudeOrganizationPluginComponent) GetType() *plugin.TValue[string] 
 
 func (c *mqlClaudeOrganizationPluginComponent) GetDescription() *plugin.TValue[string] {
 	return &c.Description
+}
+
+// mqlClaudeOrganizationPluginShare for the claude.organization.plugin.share resource
+type mqlClaudeOrganizationPluginShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationPluginShareInternal
+	TargetType plugin.TValue[string]
+	RbacGroup  plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Member     plugin.TValue[*mqlClaudeOrganizationMember]
+	GrantedAt  plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationPluginShare creates a new instance of this resource
+func createClaudeOrganizationPluginShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationPluginShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.plugin.share", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationPluginShare) MqlName() string {
+	return "claude.organization.plugin.share"
+}
+
+func (c *mqlClaudeOrganizationPluginShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationPluginShare) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlClaudeOrganizationPluginShare) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin.share", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationPluginShare) GetMember() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.Member, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin.share", c.__id, "member")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.member()
+	})
+}
+
+func (c *mqlClaudeOrganizationPluginShare) GetGrantedAt() *plugin.TValue[*time.Time] {
+	return &c.GrantedAt
+}
+
+// mqlClaudeOrganizationPluginInstallationSetting for the claude.organization.plugin.installationSetting resource
+type mqlClaudeOrganizationPluginInstallationSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationPluginInstallationSettingInternal
+	TargetType             plugin.TValue[string]
+	RbacGroup              plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	InstallationPreference plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationPluginInstallationSetting creates a new instance of this resource
+func createClaudeOrganizationPluginInstallationSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationPluginInstallationSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.plugin.installationSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) MqlName() string {
+	return "claude.organization.plugin.installationSetting"
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin.installationSetting", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) GetInstallationPreference() *plugin.TValue[string] {
+	return &c.InstallationPreference
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationPluginInstallationSetting) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlClaudeOrganizationPluginVersion for the claude.organization.plugin.version resource
+type mqlClaudeOrganizationPluginVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationPluginVersionInternal
+	Id                    plugin.TValue[string]
+	DisplayName           plugin.TValue[string]
+	Description           plugin.TValue[string]
+	ManifestVersion       plugin.TValue[string]
+	Reach                 plugin.TValue[string]
+	ReleaseNotes          plugin.TValue[string]
+	ContentScanStatus     plugin.TValue[string]
+	ContentScanAssessment plugin.TValue[string]
+	ContentScanReason     plugin.TValue[string]
+	CreatedByType         plugin.TValue[string]
+	CreatedBy             plugin.TValue[*mqlClaudeOrganizationMember]
+	Components            plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationPluginVersion creates a new instance of this resource
+func createClaudeOrganizationPluginVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationPluginVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.plugin.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) MqlName() string {
+	return "claude.organization.plugin.version"
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetManifestVersion() *plugin.TValue[string] {
+	return &c.ManifestVersion
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetReach() *plugin.TValue[string] {
+	return &c.Reach
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetReleaseNotes() *plugin.TValue[string] {
+	return &c.ReleaseNotes
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetContentScanStatus() *plugin.TValue[string] {
+	return &c.ContentScanStatus
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetContentScanAssessment() *plugin.TValue[string] {
+	return &c.ContentScanAssessment
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetContentScanReason() *plugin.TValue[string] {
+	return &c.ContentScanReason
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetCreatedByType() *plugin.TValue[string] {
+	return &c.CreatedByType
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetCreatedBy() *plugin.TValue[*mqlClaudeOrganizationMember] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationMember](&c.CreatedBy, func() (*mqlClaudeOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin.version", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationMember), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetComponents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Components, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.plugin.version", c.__id, "components")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.components()
+	})
+}
+
+func (c *mqlClaudeOrganizationPluginVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlClaudeOrganizationPluginMarketplace for the claude.organization.pluginMarketplace resource
@@ -7672,4 +15127,179 @@ func (c *mqlClaudeOrganizationPluginMarketplace) GetPlugins() *plugin.TValue[[]a
 
 func (c *mqlClaudeOrganizationPluginMarketplace) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+// mqlClaudeClaudeCodeManagedSettings for the claude.claudeCodeManagedSettings resource
+type mqlClaudeClaudeCodeManagedSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeClaudeCodeManagedSettingsInternal
+	Mode             plugin.TValue[string]
+	ModeUpdatedAt    plugin.TValue[*time.Time]
+	RbacGroupOrder   plugin.TValue[[]any]
+	DefaultSettings  plugin.TValue[any]
+	DefaultUpdatedAt plugin.TValue[*time.Time]
+	Groups           plugin.TValue[[]any]
+}
+
+// createClaudeClaudeCodeManagedSettings creates a new instance of this resource
+func createClaudeClaudeCodeManagedSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeClaudeCodeManagedSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.claudeCodeManagedSettings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) MqlName() string {
+	return "claude.claudeCodeManagedSettings"
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetModeUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.ModeUpdatedAt
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetRbacGroupOrder() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RbacGroupOrder, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings", c.__id, "rbacGroupOrder")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rbacGroupOrder()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetDefaultSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.DefaultSettings, func() (any, error) {
+		return c.defaultSettings()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetDefaultUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.DefaultUpdatedAt, func() (*time.Time, error) {
+		return c.defaultUpdatedAt()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlClaudeClaudeCodeManagedSettingsGroup for the claude.claudeCodeManagedSettings.group resource
+type mqlClaudeClaudeCodeManagedSettingsGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeClaudeCodeManagedSettingsGroupInternal
+	RbacGroup plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Status    plugin.TValue[string]
+	Settings  plugin.TValue[any]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createClaudeClaudeCodeManagedSettingsGroup creates a new instance of this resource
+func createClaudeClaudeCodeManagedSettingsGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeClaudeCodeManagedSettingsGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.claudeCodeManagedSettings.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) MqlName() string {
+	return "claude.claudeCodeManagedSettings.group"
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings.group", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Settings, func() (any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

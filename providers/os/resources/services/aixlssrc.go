@@ -158,7 +158,8 @@ var (
 
 // aixBootStarts collects what AIX starts at boot: startsrc in an inittab
 // entry, the uncommented start lines of /etc/rc.tcpip and /etc/rc.nfs when
-// inittab runs them, and startsrc in the S scripts of /etc/rc.d/rc<level>.d.
+// inittab runs them, startsrc in the S scripts of /etc/rc.d/rc<level>.d, and
+// startsrc in any other /etc/rc* script inittab runs at boot (/etc/rc.vnet).
 // Commenting out its start line is how a daemon is kept from starting at
 // boot. Some start lines are conditional (nfsd and rpc.mountd only start
 // when /etc/exports exists); they count as enabled.
@@ -166,7 +167,7 @@ func aixBootStarts(fs afero.Fs, inittab []aixInittabEntry) aixBoot {
 	boot := aixBoot{subsystems: map[string]bool{}, groups: map[string]bool{}}
 	for _, e := range aixBootEntries(inittab) {
 		addStartsrc(boot, e.Command)
-		program, _, _ := strings.Cut(e.Command, " ")
+		program := aixInittabProgram(e.Command)
 		switch {
 		case program == "/etc/rc.tcpip" || program == "/etc/rc.nfs":
 			if data, err := afero.ReadFile(fs, program); err == nil {
@@ -190,9 +191,33 @@ func aixBootStarts(fs afero.Fs, inittab []aixInittabEntry) aixBoot {
 					}
 				}
 			}
+		case strings.HasPrefix(program, "/etc/rc") && aixBootActions[e.Action]:
+			// any other boot script, such as /etc/rc.vnet, which runs
+			// startsrc -s lldpd and startsrc -s ecpvdpd
+			if data, err := afero.ReadFile(fs, program); err == nil {
+				for _, line := range uncommentedLines(string(data)) {
+					addStartsrc(boot, line)
+				}
+			}
 		}
 	}
 	return boot
+}
+
+// aixBootActions are the inittab actions that run their command while the
+// system boots, unlike powerfail, powerwait and ondemand.
+var aixBootActions = map[string]bool{
+	"boot": true, "bootwait": true, "once": true, "wait": true, "respawn": true, "sysinit": true,
+}
+
+// aixInittabProgram returns the program an inittab command runs. A
+// redirection may follow it without a space: /etc/rc.vnet> /dev/console.
+func aixInittabProgram(command string) string {
+	command = strings.TrimSpace(command)
+	if i := strings.IndexAny(command, " \t<>|;&"); i >= 0 {
+		return command[:i]
+	}
+	return command
 }
 
 func addStartsrc(boot aixBoot, line string) {

@@ -41,7 +41,7 @@ func (k *mqlK8s) jobs() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -117,7 +117,7 @@ func (k *mqlK8sJob) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, j.Spec.Selector, j.Namespace)
+	return workloadPods(k.MqlRuntime, j.Spec.Selector, j.Namespace, directOwners(j.UID))
 }
 
 func (k *mqlK8sJob) parallelism() (int64, error) {
@@ -137,12 +137,16 @@ func (k *mqlK8sJob) completions() (int64, error) {
 		return 0, err
 	}
 	if j.Spec.Completions == nil {
-		// nil means "one per parallelism value"; mirror that so audits don't
-		// see a misleading 0.
-		if j.Spec.Parallelism != nil {
-			return int64(*j.Spec.Parallelism), nil
+		// The API server defaults a job with neither completions nor
+		// parallelism to one completion, so a manifest without both reads as
+		// the stored job does.
+		if j.Spec.Parallelism == nil {
+			return 1, nil
 		}
-		return 1, nil
+		// A work-queue job: any one pod's success completes it, there is no
+		// completion count.
+		k.Completions.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
 	}
 	return int64(*j.Spec.Completions), nil
 }
@@ -356,4 +360,42 @@ func (k *mqlK8sJob) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sJob) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// cronJobOwner is the controller kind that creates Jobs on a schedule.
+var cronJobOwner = ownerKind{group: "batch", kind: "CronJob"}
+
+func jobObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sJob)
+	if !ok {
+		return nil
+	}
+	j, err := r.getJob()
+	if err != nil {
+		return nil
+	}
+	return j
+}
+
+// cronJob returns the CronJob that controls the Job, or null when none does or
+// it is gone.
+func (k *mqlK8sJob) cronJob() (*mqlK8sCronjob, error) {
+	j, err := k.getJob()
+	if err != nil {
+		return nil, err
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := controllingObject(root, "cronjobs by name", func() *plugin.TValue[[]any] { return root.GetCronjobs() },
+		cronJobObject, cronJobOwner, j)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
+		k.CronJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return owner.(*mqlK8sCronjob), nil
 }

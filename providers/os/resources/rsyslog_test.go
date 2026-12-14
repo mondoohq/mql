@@ -887,7 +887,7 @@ func TestRsyslogConf_UnreadableFileIsRefused(t *testing.T) {
 	for _, a := range actions.Data {
 		targets = append(targets, a.(*mqlRsyslogAction).Target.Data)
 	}
-	assert.Contains(t, targets, "192.0.2.97:514")
+	assert.Contains(t, targets, "192.0.2.97")
 
 	// the resource is keyed on its file list, so the refusal surfaces as soon
 	// as rsyslog.conf is built, before any field is read
@@ -904,4 +904,34 @@ func TestRsyslogConf_UnreadableFileIsRefused(t *testing.T) {
 	files := conf.GetFiles()
 	require.NoError(t, files.Error)
 	assert.Len(t, files.Data, 4)
+}
+
+// A ruleset, rule, action or input queried on its own (`rsyslog.ruleset.inputs`)
+// has no parsed configuration behind it. Its fields are null, not a panic.
+// Measured: AIX 7.1, 7.2, 7.3 and macOS 27, 2026-12-05: each of these panicked
+// the os provider with a nil pointer dereference.
+func TestRsyslogBareResourcesAreNull(t *testing.T) {
+	ruleset := &mqlRsyslogRuleset{}
+	actions, err := ruleset.actions()
+	require.NoError(t, err)
+	assert.Nil(t, actions)
+	inputs, err := ruleset.inputs()
+	require.NoError(t, err)
+	assert.Nil(t, inputs)
+
+	rules, err := (&mqlRsyslogAction{}).rules()
+	require.NoError(t, err)
+	assert.Nil(t, rules)
+
+	rule := &mqlRsyslogRule{}
+	action, err := rule.action()
+	require.NoError(t, err)
+	assert.Nil(t, action)
+	assert.True(t, rule.Action.IsNull())
+
+	input := &mqlRsyslogInput{}
+	bound, err := input.boundRuleset()
+	require.NoError(t, err)
+	assert.Nil(t, bound)
+	assert.True(t, input.BoundRuleset.IsNull())
 }

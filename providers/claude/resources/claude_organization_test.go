@@ -441,6 +441,21 @@ func TestCostEntryID(t *testing.T) {
 	defaultWs := input
 	defaultWs.WorkspaceID = ""
 	assert.NotEqual(t, costEntryID("2025-08-01T00:00:00Z", input), costEntryID("2025-08-01T00:00:00Z", defaultWs))
+
+	// Synthetic: rows sharing a description that differ only in token type,
+	// service tier, context window or speed are separate rows.
+	priced := input
+	priced.TokenType, priced.ServiceTier, priced.ContextWindow, priced.Speed = "uncached_input_tokens", "standard", "0-200k", "standard"
+	for name, change := range map[string]func(*connection.AdminCostResult){
+		"tokenType":     func(r *connection.AdminCostResult) { r.TokenType = "cache_read_input_tokens" },
+		"serviceTier":   func(r *connection.AdminCostResult) { r.ServiceTier = "batch" },
+		"contextWindow": func(r *connection.AdminCostResult) { r.ContextWindow = "200k-1M" },
+		"speed":         func(r *connection.AdminCostResult) { r.Speed = "fast" },
+	} {
+		other := priced
+		change(&other)
+		assert.NotEqual(t, costEntryID("2025-08-01T00:00:00Z", priced), costEntryID("2025-08-01T00:00:00Z", other), name)
+	}
 }
 
 func TestUsageEntryID(t *testing.T) {
@@ -453,6 +468,9 @@ func TestUsageEntryID(t *testing.T) {
 		APIKeyID:         "apikey_01Rj2N8SVvo6BePZj99NhmiT",
 		AccountID:        "user_01WCz1FkmYMm4gnmykNKUu3Q",
 		ServiceAccountID: "svac_01Hk3R9TWxq7CfQak00OiVw4",
+		ContextWindow:    "0-200k",
+		InferenceGeo:     "global",
+		Speed:            "standard",
 	}
 	const day = "2025-08-01T00:00:00Z"
 
@@ -477,6 +495,18 @@ func TestUsageEntryID(t *testing.T) {
 	assert.NotEqual(t, usageEntryID(day, byKey), usageEntryID(day, console))
 
 	assert.NotEqual(t, usageEntryID(day, byKey), usageEntryID("2025-08-02T00:00:00Z", byKey))
+
+	// Synthetic: rows that differ only in context window, inference geo or
+	// speed are separate rows.
+	longCtx := byKey
+	longCtx.ContextWindow = "200k-1M"
+	assert.NotEqual(t, usageEntryID(day, byKey), usageEntryID(day, longCtx))
+	usGeo := byKey
+	usGeo.InferenceGeo = "us"
+	assert.NotEqual(t, usageEntryID(day, byKey), usageEntryID(day, usGeo))
+	fast := byKey
+	fast.Speed = "fast"
+	assert.NotEqual(t, usageEntryID(day, byKey), usageEntryID(day, fast))
 }
 
 func TestUsageEntriesFor(t *testing.T) {
@@ -511,4 +541,47 @@ func TestUsageEntriesFor(t *testing.T) {
 
 	// Synthetic: a caller with no id never claims the rows that have none.
 	assert.Empty(t, usageEntriesFor(all, "", byKey))
+}
+
+func decodeBetaWorkspace(t *testing.T, payload string) anthropic.BetaWorkspace {
+	t.Helper()
+	var w anthropic.BetaWorkspace
+	require.NoError(t, json.Unmarshal([]byte(payload), &w))
+	return w
+}
+
+// Synthetic: a workspace with every inference data privacy setting present,
+// shaped after the Admin API reference; no live organization was enabled for
+// these settings.
+func TestWorkspacePrivacySettings_Present(t *testing.T) {
+	w := decodeBetaWorkspace(t, `{
+		"id": "wrkspc_01",
+		"inference_data_privacy": {
+			"human_review": {"type": "disabled"},
+			"safeguards_storage": {"type": "external", "external_storage_id": "extstor_01"},
+			"transcripts_storage": {"type": "internal"}
+		}
+	}`)
+
+	humanReview, safeguards, transcripts := workspacePrivacySettings(w.InferenceDataPrivacy)
+	require.NotNil(t, humanReview)
+	assert.False(t, *humanReview)
+	require.NotNil(t, safeguards)
+	assert.Equal(t, "external", *safeguards)
+	require.NotNil(t, transcripts)
+	assert.Equal(t, "internal", *transcripts)
+}
+
+// Synthetic: an organization not enabled for the settings, where the API
+// omits them; no live organization was checked.
+//
+// Omitted settings must read as null. Human review in particular must not
+// read as false, which would claim it is off.
+func TestWorkspacePrivacySettings_Omitted(t *testing.T) {
+	w := decodeBetaWorkspace(t, `{"id": "wrkspc_01"}`)
+
+	humanReview, safeguards, transcripts := workspacePrivacySettings(w.InferenceDataPrivacy)
+	assert.Nil(t, humanReview)
+	assert.Nil(t, safeguards)
+	assert.Nil(t, transcripts)
 }

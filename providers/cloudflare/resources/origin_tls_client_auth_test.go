@@ -59,7 +59,8 @@ func TestAuthenticatedOriginPullsZoneCertificates(t *testing.T) {
 			"signature":"SHA256WithRSA",
 			"status":"active",
 			"expires_on":"2033-02-20T20:54:00Z",
-			"uploaded_on":"2023-02-20T20:54:00Z"
+			"uploaded_on":"2023-02-20T20:54:00Z",
+			"certificate":"-----BEGIN CERTIFICATE-----\nMIIGAjCCA\n-----END CERTIFICATE-----"
 		}],"result_info":{"page":1,"per_page":100,"total_pages":1}}`)
 	})
 
@@ -77,6 +78,7 @@ func TestAuthenticatedOriginPullsZoneCertificates(t *testing.T) {
 	assert.Equal(t, "active", cert.Status.Data)
 	require.NotNil(t, cert.ExpiresOn.Data)
 	assert.Equal(t, 2033, cert.ExpiresOn.Data.Year())
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIGAjCCA\n-----END CERTIFICATE-----", cert.cachePem)
 }
 
 // The per-hostname binding resolves its certificate through the parent's
@@ -100,7 +102,7 @@ func TestAuthenticatedOriginPullsHostnameCertificateResolves(t *testing.T) {
 	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/origin_tls_client_auth/hostnames/certificates", testZoneID), func(w http.ResponseWriter, r *http.Request) {
 		certListCalls.Add(1)
 		jsonResponse(w, `{"success":true,"result":[
-			{"id":"cert-1","issuer":"GlobalSign","serial_number":"123","signature":"SHA256WithRSA","status":"active","expires_on":"2033-02-20T20:54:00Z"},
+			{"id":"cert-1","issuer":"GlobalSign","serial_number":"123","signature":"SHA256WithRSA","status":"active","expires_on":"2033-02-20T20:54:00Z","certificate":"-----BEGIN CERTIFICATE-----\nMIIC1\n-----END CERTIFICATE-----"},
 			{"id":"cert-2","issuer":"DigiCert","serial_number":"456","signature":"SHA256WithRSA","status":"active"}
 		],"result_info":{"page":1,"per_page":100,"total_pages":1}}`)
 	})
@@ -121,6 +123,7 @@ func TestAuthenticatedOriginPullsHostnameCertificateResolves(t *testing.T) {
 	require.NotNil(t, cert, "a bound hostname must resolve its certificate")
 	assert.Equal(t, "cert-1", cert.Id.Data)
 	assert.Equal(t, "GlobalSign", cert.Issuer.Data)
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIC1\n-----END CERTIFICATE-----", cert.cachePem)
 
 	// A hostname can be opted out while the zone-wide setting is on.
 	second := hostnames[1].(*mqlCloudflareZoneAuthenticatedOriginPullsHostname)
@@ -129,6 +132,11 @@ func TestAuthenticatedOriginPullsHostnameCertificateResolves(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, secondCert)
 	assert.Equal(t, "DigiCert", secondCert.Issuer.Data)
+	// A certificate the API returns without a PEM has no parsed certificate.
+	parsed, err := secondCert.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, parsed)
+	assert.True(t, secondCert.Certificate.IsNull())
 
 	// A hostname with no binding reads as null rather than erroring.
 	third := hostnames[2].(*mqlCloudflareZoneAuthenticatedOriginPullsHostname)

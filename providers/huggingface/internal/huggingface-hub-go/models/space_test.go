@@ -200,3 +200,26 @@ func TestSpaceListReportsArrayError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "likes")
 }
+
+// Measured: GET https://huggingface.co/api/spaces?author=huggingface&limit=1
+// with expand[] set to cardData, resourceGroup and runtime, 2026-12-03
+// (runtime trimmed). A public Space sends no resourceGroup.
+func TestSpaceDecodeCardData(t *testing.T) {
+	raw := `[{"_id":"6ac907290fdd3575a69e0c14","id":"huggingface/moe-blogpost",
+		"cardData":{"title":"The Ultimate MoE Training Handbook","emoji":"🧩","sdk":"docker","app_port":8080,"pinned":false},
+		"trendingScore":35,"runtime":{"stage":"RUNNING","hardware":{"current":"cpu-upgrade","requested":"cpu-upgrade"}}}]`
+	var sl SpaceList
+	require.NoError(t, json.Unmarshal([]byte(raw), &sl))
+	require.Len(t, sl.Spaces, 1)
+	sp := sl.Spaces[0]
+	assert.Equal(t, "docker", sp.CardData["sdk"])
+	assert.Equal(t, float64(8080), sp.CardData["app_port"])
+	assert.Nil(t, sp.ResourceGroup)
+
+	// Synthetic: a Space in an organization resource group, shaped after the
+	// Hub OpenAPI document; no public Space has one.
+	var grouped Space
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"acme/demo","resourceGroup":{"id":"6650b7e5d2a1c3f4e5a6b7c8","name":"research"}}`), &grouped))
+	require.NotNil(t, grouped.ResourceGroup)
+	assert.Equal(t, "research", grouped.ResourceGroup.Name)
+}

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -25,7 +26,7 @@ func (k *mqlK8s) gateways() ([]any, error) {
 	// Gateway API ships as CRDs, so a cluster that never installed them has no
 	// such kind. That is a cluster with no Gateways, not a failed scan, so the
 	// list degrades to empty rather than erroring.
-	return k8sOptionalResourceToMql(k.MqlRuntime, gvkString(gatewayv1.SchemeGroupVersion.WithKind("gateways")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k.optionalResourcesToMql(gvkString(gatewayv1.SchemeGroupVersion.WithKind("gateways")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		gw, ok := resource.(*gatewayv1.Gateway)
@@ -76,7 +77,7 @@ func (k *mqlK8s) gateways() ([]any, error) {
 			"name":             llx.StringData(obj.GetName()),
 			"namespace":        llx.StringData(obj.GetNamespace()),
 			"kind":             llx.StringData(objT.GetKind()),
-			"created":          llx.TimeData(ts.Time),
+			"created":          creationTimestampData(ts),
 			"gatewayClassName": llx.StringData(string(gw.Spec.GatewayClassName)),
 			"listeners":        llx.ArrayData(listeners, types.Dict),
 			"addresses":        llx.ArrayData(addresses, types.Dict),
@@ -149,4 +150,62 @@ func (k *mqlK8sGateway) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sGateway) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// services returns the Services that implement the Gateway's data plane:
+// Services in the Gateway's namespace whose gateway.networking.k8s.io/gateway-name
+// label names the Gateway, which Gateway API implementations set on the
+// Services they create, followed by Services in any namespace that are reached
+// at one of the Gateway's status addresses. Each Service is listed once.
+func (k *mqlK8sGateway) services() ([]any, error) {
+	gw := k.obj
+	if gw == nil {
+		return []any{}, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "services by gateway name label", func() (map[string][]any, error) {
+		services := root.GetServices()
+		if services.Error != nil {
+			return nil, services.Error
+		}
+		return groupBy(services.Data, func(s *mqlK8sService) []string {
+			svc, err := s.getService()
+			if err != nil {
+				return nil
+			}
+			name := svc.Labels[gatewayv1.GatewayNameLabelKey]
+			if name == "" {
+				return nil
+			}
+			return []string{svc.Namespace + "/" + name}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := indexLookup(idx, gw.Namespace+"/"+gw.Name)
+
+	byAddress, err := servicesByExternalAddress(k.MqlRuntime, gatewayStatusAddresses(gw))
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range byAddress {
+		if !slices.Contains(out, item) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// gatewayStatusAddresses lists the values of the Gateway's status.addresses,
+// once each, leaving out empty values.
+func gatewayStatusAddresses(gw *gatewayv1.Gateway) []string {
+	out := []string{}
+	for _, a := range gw.Status.Addresses {
+		out = append(out, a.Value)
+	}
+	return sortedUniqueStrings(out)
 }

@@ -24,6 +24,9 @@ type mqlApparmorInternal struct {
 	status  *apparmorStatus
 	fetched bool
 	lock    sync.Mutex
+	// processesLock guards reading the confined processes from the kernel,
+	// which only the processes field needs.
+	processesLock sync.Mutex
 }
 
 const apparmorProfilesPath = "/sys/kernel/security/apparmor/profiles"
@@ -56,6 +59,10 @@ type apparmorStatus struct {
 	// versionKnown is false when the status was read from the kernel rather
 	// than from aa-status, which is the only source of a status version.
 	versionKnown bool
+	// processesRead is false until Processes holds the confined processes.
+	// aa-status reports them with the profiles; the kernel listing reads
+	// them only when they are asked for.
+	processesRead bool
 }
 
 type apparmorProcInfo struct {
@@ -162,6 +169,7 @@ func parseApparmorStatusJSON(data string) (*apparmorStatus, error) {
 		}
 	}
 	status.versionKnown = true
+	status.processesRead = true
 	return &status, nil
 }
 
@@ -301,19 +309,103 @@ func (a *mqlApparmor) fetchStatusFromKernel() (*apparmorStatus, error) {
 		return nil, fmt.Errorf("apparmor profiles at %s could not be read: %w", apparmorProfilesPath, profilesErr)
 	}
 
-	// AppArmor is here, so the confined processes are part of the answer and a
-	// failure to enumerate them is a failure to report.
+	// The confined processes are read by confinedProcesses, only for the
+	// processes field: over SSH that is a process listing plus the label of
+	// every process, and installed and profiles need neither.
+	return &apparmorStatus{Profiles: profiles}, nil
+}
+
+// confinedProcesses returns the confined processes of the status, reading
+// them from the kernel the first time when aa-status did not report them.
+// AppArmor is here, so a failure to enumerate them is a failure to report.
+func (a *mqlApparmor) confinedProcesses(status *apparmorStatus) (map[string][]apparmorProcInfo, error) {
+	a.processesLock.Lock()
+	defer a.processesLock.Unlock()
+	if status.processesRead {
+		return status.Processes, nil
+	}
+
+	conn, ok := a.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("connection does not support filesystem access")
+	}
 	procs, err := a.listProcesses()
 	if err != nil {
 		return nil, err
 	}
 
-	status := &apparmorStatus{
-		Profiles:  profiles,
-		Processes: readApparmorProcessesFromFS(conn.FileSystem(), procs),
+	var processes map[string][]apparmorProcInfo
+	if labels, ok := a.readApparmorLabelsWithCommand(conn); ok {
+		processes = apparmorProcessesFromLabels(procs, labels)
+	} else {
+		processes = readApparmorProcessesFromFS(conn.FileSystem(), procs)
 	}
+	status.Processes = processes
+	status.processesRead = true
+	return processes, nil
+}
 
-	return status, nil
+// apparmorLabelsScript prints "<pid>\t<attr/apparmor/current>\t<attr/current>"
+// for every process, with shell builtins only, so a host with a thousand
+// processes costs one command instead of several file reads per process.
+const apparmorLabelsScript = `for p in /proc/[0-9]*; do a=; c=; read -r a < "$p/attr/apparmor/current"; read -r c < "$p/attr/current"; printf '%s\t%s\t%s\n' "${p#/proc/}" "$a" "$c"; done 2>/dev/null`
+
+// apparmorLabel is a process's AppArmor label: its profile and mode.
+type apparmorLabel struct {
+	profile string
+	status  string
+}
+
+// readApparmorLabelsWithCommand reads every process's label with one
+// command. ok is false when the connection cannot run commands or the
+// command fails, and the labels are then read file by file.
+func (a *mqlApparmor) readApparmorLabelsWithCommand(conn shared.Connection) (map[int64]apparmorLabel, bool) {
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return nil, false
+	}
+	// Run through sh -c so that --sudo elevates the loop as one command.
+	o, err := CreateResource(a.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData("sh -c " + shellQuote(apparmorLabelsScript)),
+	})
+	if err != nil {
+		return nil, false
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil || exit.Data != 0 {
+		return nil, false
+	}
+	stdout := cmd.GetStdout()
+	if stdout.Error != nil {
+		return nil, false
+	}
+	return parseApparmorLabelListing(stdout.Data), true
+}
+
+// parseApparmorLabelListing reads the lines apparmorLabelsScript prints. The
+// AppArmor-specific attr/apparmor/current is preferred over attr/current,
+// which holds another LSM's label when several are stacked. A line without
+// a label in either file (the process exited, or the file was not readable)
+// is skipped.
+func parseApparmorLabelListing(out string) map[int64]apparmorLabel {
+	labels := map[int64]apparmorLabel{}
+	for line := range strings.SplitSeq(out, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 2 {
+			continue
+		}
+		pid, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil {
+			continue
+		}
+		for _, raw := range fields[1:] {
+			if profile, status, ok := parseApparmorCurrentLabel(raw); ok {
+				labels[pid] = apparmorLabel{profile: profile, status: status}
+				break
+			}
+		}
+	}
+	return labels
 }
 
 // readApparmorProfilesFromFS reads the kernel's loaded-profile list. The error
@@ -338,9 +430,23 @@ func readApparmorProfilesFromFS(fs afero.Fs) (map[string]string, error) {
 }
 
 func readApparmorProcessesFromFS(fs afero.Fs, procs []*processmgr.OSProcess) map[string][]apparmorProcInfo {
+	labels := make(map[int64]apparmorLabel, len(procs))
+	for _, proc := range procs {
+		if profile, status, ok := readApparmorCurrentForProcess(fs, proc.Pid); ok {
+			labels[proc.Pid] = apparmorLabel{profile: profile, status: status}
+		}
+	}
+	return apparmorProcessesFromLabels(procs, labels)
+}
+
+// apparmorProcessesFromLabels groups the confined processes by executable.
+// A listed process without a label (it exited) is dropped, and so is a
+// label whose process is not listed (it started after the listing).
+func apparmorProcessesFromLabels(procs []*processmgr.OSProcess, labels map[int64]apparmorLabel) map[string][]apparmorProcInfo {
 	processes := map[string][]apparmorProcInfo{}
 	for _, proc := range procs {
-		profile, status, ok := readApparmorCurrentForProcess(fs, proc.Pid)
+		label, ok := labels[proc.Pid]
+		profile, status := label.profile, label.status
 		// A process without a profile is not confined, and aa-status does
 		// not list it either. A process whose profile is in unconfined mode
 		// carries a "<profile> (unconfined)" label and is kept.
@@ -498,8 +604,13 @@ func (a *mqlApparmor) processes() ([]any, error) {
 		return nil, err
 	}
 
+	confined, err := a.confinedProcesses(status)
+	if err != nil {
+		return nil, err
+	}
+
 	var res []any
-	for executable, procs := range status.Processes {
+	for executable, procs := range confined {
 		for _, p := range procs {
 			pid, err := strconv.Atoi(p.PID)
 			if err != nil {

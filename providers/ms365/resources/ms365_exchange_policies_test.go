@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -146,4 +147,75 @@ func TestParseQuarantinePermissions_Malformed(t *testing.T) {
 	assert.Empty(t, parseQuarantinePermissions("[]"))
 	assert.Equal(t, map[string]bool{"PermissionToDelete": true},
 		parseQuarantinePermissions("PermissionToDelete: True\nPermissionToPreview: maybe\ngarbage"))
+}
+
+func TestDkimSigningConfigArgs(t *testing.T) {
+	t.Run("full record", func(t *testing.T) {
+		// Synthetic: property names and values follow the Get-DkimSigningConfig
+		// output documented by Microsoft; the test tenant has no DKIM
+		// signing configuration to measure.
+		raw := []any{map[string]any{
+			"Identity":                   "contoso.com",
+			"Domain":                     "contoso.com",
+			"Enabled":                    true,
+			"Status":                     "Valid",
+			"Selector1KeySize":           2048,
+			"Selector2KeySize":           1024,
+			"Selector1CNAME":             "selector1-contoso-com._domainkey.contoso.n-v1.dkim.mail.microsoft",
+			"Selector2CNAME":             "selector2-contoso-com._domainkey.contoso.n-v1.dkim.mail.microsoft",
+			"Algorithm":                  "RsaSHA256",
+			"BodyCanonicalization":       "Relaxed",
+			"HeaderCanonicalization":     "Simple",
+			"KeyCreationTime":            "2024-03-01T10:00:00Z",
+			"RotateOnDate":               "/Date(1717200000000)/",
+			"SelectorBeforeRotateOnDate": "selector2",
+			"SelectorAfterRotateOnDate":  "selector1",
+			"LastChecked":                "2024-06-02T08:30:00+00:00",
+		}}
+		configs, err := decodeExchangeList[ExchangeDkimSigningConfig](raw)
+		require.NoError(t, err)
+		require.Len(t, configs, 1)
+		args := dkimSigningConfigArgs(configs[0])
+
+		assert.Equal(t, int64(2048), args["selector1KeySize"].Value)
+		assert.Equal(t, int64(1024), args["selector2KeySize"].Value)
+		assert.Equal(t, "selector1-contoso-com._domainkey.contoso.n-v1.dkim.mail.microsoft", args["selector1Cname"].Value)
+		assert.Equal(t, "selector2-contoso-com._domainkey.contoso.n-v1.dkim.mail.microsoft", args["selector2Cname"].Value)
+		assert.Equal(t, "RsaSHA256", args["algorithm"].Value)
+		assert.Equal(t, "Relaxed", args["bodyCanonicalization"].Value)
+		assert.Equal(t, "Simple", args["headerCanonicalization"].Value)
+		assert.Equal(t, "selector2", args["selectorBeforeRotateOnDate"].Value)
+		assert.Equal(t, "selector1", args["selectorAfterRotateOnDate"].Value)
+		assert.Equal(t, time.Date(2024, 3, 1, 10, 0, 0, 0, time.UTC), args["keyCreationTime"].Value.(*time.Time).UTC())
+		assert.Equal(t, time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC), args["rotateOnDate"].Value.(*time.Time).UTC())
+		assert.Equal(t, time.Date(2024, 6, 2, 8, 30, 0, 0, time.UTC), args["lastChecked"].Value.(*time.Time).UTC())
+		assert.Equal(t, true, args["enabled"].Value)
+		assert.Equal(t, "Valid", args["status"].Value)
+	})
+
+	t.Run("absent and odd shapes read as null", func(t *testing.T) {
+		// Synthetic: an enum serialized as its number, a key size as a
+		// string, and absent dates; no target showed this.
+		raw := []any{map[string]any{
+			"Identity":         "fabrikam.com",
+			"Domain":           "fabrikam.com",
+			"Selector1KeySize": "2048",
+			"Selector2KeySize": nil,
+			"Algorithm":        1,
+			"KeyCreationTime":  nil,
+			"RotateOnDate":     "not a date",
+		}}
+		configs, err := decodeExchangeList[ExchangeDkimSigningConfig](raw)
+		require.NoError(t, err)
+		require.Len(t, configs, 1)
+		args := dkimSigningConfigArgs(configs[0])
+
+		assert.Equal(t, int64(2048), args["selector1KeySize"].Value)
+		assert.Nil(t, args["selector2KeySize"].Value)
+		assert.Nil(t, args["algorithm"].Value)
+		assert.Nil(t, args["selector1Cname"].Value)
+		assert.Nil(t, args["keyCreationTime"].Value)
+		assert.Nil(t, args["rotateOnDate"].Value)
+		assert.Nil(t, args["lastChecked"].Value)
+	})
 }

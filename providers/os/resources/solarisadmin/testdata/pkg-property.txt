@@ -1,0 +1,15 @@
+be-policy                      when-required
+be-use-suggested-name          True
+ca-path                        /etc/openssl/certs
+check-certificate-revocation   False
+content-update-policy          default
+dehydrated                     []
+flush-content-cache-on-success True
+mirror-discovery               False
+preferred-authority            
+publisher-search-order         ['solaris']
+send-uuid                      True
+signature-policy               verify
+signature-required-names       []
+trust-anchor-directory         etc/certs/CA
+use-system-repo                False

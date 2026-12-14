@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestL2tpServerArgs(t *testing.T) {
@@ -33,6 +34,15 @@ func TestL2tpServerArgs(t *testing.T) {
 	assert.Equal(t, []any{"mschap2", "mschap1", "chap", "pap"}, args["authentication"].Value)
 	assert.Equal(t, int64(1450), args["maxMtu"].Value)
 	assert.Equal(t, int64(0), args["maxSessions"].Value)
+}
+
+func TestL2tpServerArgsUnlimitedSessions(t *testing.T) {
+	// Measured: RouterOS 7.23.2 CHR default, which reports
+	// max-sessions=unlimited. Unlimited is not a limit of 0 sessions.
+	args := l2tpServerArgs(liveRows(t, "interface-l2tp-server-server.json")[0])
+
+	assert.Nil(t, args["maxSessions"].Value)
+	assert.Equal(t, int64(1450), args["maxMtu"].Value)
 }
 
 func TestL2tpServerArgsWithIpsec(t *testing.T) {
@@ -152,4 +162,23 @@ func TestOvpnServerArgsAbsentMenu(t *testing.T) {
 	assert.Nil(t, args["requireClientCertificate"].Value)
 	assert.Nil(t, args["ciphers"].Value)
 	assert.Nil(t, args["auth"].Value)
+}
+
+// TestOvpnServerArgsNamedServers covers releases that hold several named
+// OpenVPN servers, each row carrying `disabled` rather than `enabled`.
+func TestOvpnServerArgsNamedServers(t *testing.T) {
+	rows := liveRows(t, "interface-ovpn-server-server-7.25.json")
+	require.Len(t, rows, 2)
+
+	first := ovpnServerArgs(rows[0])
+	assert.Equal(t, "ovpn1", first["name"].Value)
+	assert.Equal(t, true, first["enabled"].Value)
+	assert.Equal(t, "any", first["tlsVersion"].Value)
+
+	second := ovpnServerArgs(rows[1])
+	assert.Equal(t, "ovpn2", second["name"].Value)
+	assert.Equal(t, false, second["enabled"].Value)
+
+	// the two servers must not collapse onto one cache entry
+	assert.NotEqual(t, first["__id"].Value, second["__id"].Value)
 }

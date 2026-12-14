@@ -30,7 +30,7 @@ $ErrorActionPreference = "Stop"
 $graphToken= '%s'
 $teamsToken = '%s'
 
-Install-Module -Name MicrosoftTeams -Scope CurrentUser -Force
+if (-not (Get-Module -ListAvailable -Name MicrosoftTeams)) { Install-Module -Name MicrosoftTeams -Scope CurrentUser -Force }
 Import-Module MicrosoftTeams
 Connect-MicrosoftTeams -AccessTokens @("$graphToken", "$teamsToken")
 

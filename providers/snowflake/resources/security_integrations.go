@@ -155,6 +155,22 @@ func (r *mqlSnowflakeSecurityIntegration) saml2ForceAuthn() (bool, error) {
 	return parseSnowflakeBool(props["SAML2_FORCE_AUTHN"]), nil
 }
 
+func (r *mqlSnowflakeSecurityIntegration) saml2SignatureMethodsUsed() ([]any, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	return listProperty(props, "SAML2_SIGNATURE_METHODS_USED", &r.Saml2SignatureMethodsUsed)
+}
+
+func (r *mqlSnowflakeSecurityIntegration) saml2DigestMethodsUsed() ([]any, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	return listProperty(props, "SAML2_DIGEST_METHODS_USED", &r.Saml2DigestMethodsUsed)
+}
+
 // parseSnowflakeBool handles the common rendering of bool properties from
 // DESCRIBE results. Snowflake returns "true"/"false" (lowercase) for most
 // booleans but parseBool tolerates uppercase variants.
@@ -459,4 +475,36 @@ func (r *mqlSnowflakeSecurityIntegration) networkPolicy() (*mqlSnowflakeNetworkP
 		return nil, nil
 	}
 	return policy, nil
+}
+
+func (r *mqlSnowflakeSecurityIntegration) saml2Certificate() (plugin.Resource, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	cert, err := firstCertificate(r.MqlRuntime, props["SAML2_X509_CERT"])
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Saml2Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+func (r *mqlSnowflakeSecurityIntegration) saml2SnowflakeCertificate() (plugin.Resource, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	cert, err := firstCertificate(r.MqlRuntime, props["SAML2_SNOWFLAKE_X509_CERT"])
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Saml2SnowflakeCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

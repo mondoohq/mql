@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -118,4 +119,96 @@ func TestDockerImageRefsDropsNonePlaceholders(t *testing.T) {
 	assert.Equal(t,
 		[]any{"alpine@sha256:0a4eaa0eecf5f8c050e5bba433f58c052be7587ee8af3e8b3910ef9ab5fbe9f5"},
 		dockerImageRefs([]string{"alpine@sha256:0a4eaa0eecf5f8c050e5bba433f58c052be7587ee8af3e8b3910ef9ab5fbe9f5"}, dockerNoneDigest))
+}
+
+func testDockerContainer(id string, names ...string) *mqlDockerContainer {
+	ns := make([]any, len(names))
+	for i, n := range names {
+		ns[i] = n
+	}
+	return &mqlDockerContainer{
+		Id:    plugin.TValue[string]{Data: id, State: plugin.StateIsSet},
+		Names: plugin.TValue[[]any]{Data: ns, State: plugin.StateIsSet},
+	}
+}
+
+func TestMatchDockerContainer(t *testing.T) {
+	web := testDockerContainer("93a5a846c3e5f1d2", "web")
+	db := testDockerContainer("93b7c0ffee000000", "db")
+	// A name that looks like an ID prefix of no container.
+	cache := testDockerContainer("1c2d3e4f5a6b7c8d", "cafe")
+	all := []*mqlDockerContainer{web, db, cache}
+
+	c, err := matchDockerContainer(all, "93a5a846c3e5f1d2")
+	require.NoError(t, err)
+	assert.Same(t, web, c)
+
+	c, err = matchDockerContainer(all, "93a5")
+	require.NoError(t, err)
+	assert.Same(t, web, c)
+
+	c, err = matchDockerContainer(all, "db")
+	require.NoError(t, err)
+	assert.Same(t, db, c)
+
+	c, err = matchDockerContainer(all, "cafe")
+	require.NoError(t, err)
+	assert.Same(t, cache, c)
+
+	_, err = matchDockerContainer(all, "93")
+	assert.EqualError(t, err, `docker.container id "93" is ambiguous, 2 ids start with it`)
+
+	_, err = matchDockerContainer(all, "missing")
+	assert.EqualError(t, err, `docker.container with id "missing" not found`)
+	assert.ErrorIs(t, err, llx.ErrNotFound)
+
+	// A name wins over an ID prefix, as the daemon checks names first.
+	named := testDockerContainer("5e6f000000000000", "93b7")
+	c, err = matchDockerContainer(append(all, named), "93b7")
+	require.NoError(t, err)
+	assert.Same(t, named, c)
+}
+
+func testDockerImage(id string) *mqlDockerImage {
+	return &mqlDockerImage{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+}
+
+func TestMatchDockerImage(t *testing.T) {
+	// Measured: image ids GET /images/json returned on Docker Desktop (Docker
+	// 29.10.1), 2026-12-04: alpine:3.22, quay.io/frrouting/frr:10.4.1 and
+	// postgres:17, whose ids both start with 97.
+	alpine := testDockerImage("sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f")
+	frr := testDockerImage("sha256:97a281a1473cae1f762ceab87cbcc53a2e102053877421e8b4606422aae45442")
+	postgres := testDockerImage("sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9")
+	all := []*mqlDockerImage{alpine, frr, postgres}
+
+	for _, want := range []string{
+		"sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+		"49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+		"49340b346798",
+		"sha256:49340b346798",
+	} {
+		img, err := matchDockerImage(all, want)
+		require.NoError(t, err, want)
+		assert.Same(t, alpine, img, want)
+	}
+
+	img, err := matchDockerImage(all, "97a")
+	require.NoError(t, err)
+	assert.Same(t, frr, img)
+
+	_, err = matchDockerImage(all, "97")
+	assert.EqualError(t, err, `docker.image id "97" is ambiguous, 2 ids start with it`)
+
+	_, err = matchDockerImage(all, "sha256:ffff")
+	assert.EqualError(t, err, `docker.image with id "sha256:ffff" not found`)
+	assert.ErrorIs(t, err, llx.ErrNotFound)
+}
+
+func TestDockerEngineName(t *testing.T) {
+	// The component names Docker Engine and Podman's
+	// Docker-compatible API report.
+	assert.Equal(t, "Docker", dockerEngineName([]string{"Engine", "containerd", "runc", "docker-init"}))
+	assert.Equal(t, "Podman", dockerEngineName([]string{"Podman Engine", "Conmon", "OCI Runtime (crun)"}))
+	assert.Equal(t, "Docker", dockerEngineName(nil))
 }

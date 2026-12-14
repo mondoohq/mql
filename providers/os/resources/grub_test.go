@@ -288,6 +288,128 @@ func TestParseGrubCfgEntriesLinuxefi(t *testing.T) {
 	assert.Contains(t, entries[0].Initrd, "initramfs-6.2.0")
 }
 
+func TestParseGrubCfgEntriesLinuxVariable(t *testing.T) {
+	type wantEntry struct {
+		Title, Kernel, Initrd, Kind string
+		Params                      map[string]string
+		Classes                     []string
+	}
+	tests := []struct {
+		name  string
+		input string
+		want  []wantEntry
+	}{
+		{
+			// Measured: SLES 15 SP4 and SP5 cloud images, grub.cfg excerpt
+			// from mondoohq/mql#12288. KIWI writes the header and rewrites
+			// every linux and initrd command to the variables.
+			name: "kiwi header and $linux entries",
+			input: `set linux=linux
+set initrd=initrd
+if [ "${grub_cpu}" = "x86_64" -o "${grub_cpu}" = "i386" ]; then
+  if [ "${grub_platform}" = "efi" ]; then
+    set linux=linuxefi
+    set initrd=initrdefi
+  fi
+fi
+menuentry 'SLES 15-SP4' --class sles --class gnu-linux --class gnu --class os {
+	$linux	/boot/vmlinuz-5.14.21-150400.24.225-default root=LABEL=ROOT
+	$initrd	/boot/initrd-5.14.21-150400.24.225-default
+}
+`,
+			want: []wantEntry{{
+				Title:   "SLES 15-SP4",
+				Kernel:  "/boot/vmlinuz-5.14.21-150400.24.225-default",
+				Initrd:  "/boot/initrd-5.14.21-150400.24.225-default",
+				Kind:    BootEntryNormal,
+				Params:  map[string]string{"root": "LABEL=ROOT"},
+				Classes: []string{"sles", "gnu-linux", "gnu", "os"},
+			}},
+		},
+		{
+			// Synthetic: the braced form of the variables, which GRUB expands
+			// the same way; no generator seen writes it.
+			name: "braced ${linux}",
+			input: `menuentry 'SLES' {
+	${linux} /boot/vmlinuz-6.4.0-150600.23.25-default root=/dev/sda3 audit=1
+	${initrd} /boot/initrd-6.4.0-150600.23.25-default
+}
+`,
+			want: []wantEntry{{
+				Title:  "SLES",
+				Kernel: "/boot/vmlinuz-6.4.0-150600.23.25-default",
+				Initrd: "/boot/initrd-6.4.0-150600.23.25-default",
+				Kind:   BootEntryNormal,
+				Params: map[string]string{"root": "/dev/sda3", "audit": "1"},
+			}},
+		},
+		{
+			// Synthetic: a menu mixing variable and literal loaders, as after
+			// a custom entry is added by hand to a KIWI grub.cfg, next to an
+			// entry that boots no kernel and a variable that only begins with
+			// "linux", which is not a loader.
+			name: "mixed entries",
+			input: `menuentry 'variable' {
+	$linux /boot/vmlinuz-a root=/dev/sda3 quiet
+	$initrd /boot/initrd-a
+}
+menuentry 'literal' {
+	linuxefi /boot/vmlinuz-b root=/dev/sda3 single
+	initrdefi /boot/initrd-b
+}
+menuentry 'not a loader' {
+	$linux_args /boot/vmlinuz-c root=/dev/sda3
+}
+menuentry 'UEFI Firmware Settings' {
+	fwsetup
+}
+`,
+			want: []wantEntry{
+				{Title: "variable", Kernel: "/boot/vmlinuz-a", Initrd: "/boot/initrd-a", Kind: BootEntryNormal, Params: map[string]string{"root": "/dev/sda3"}},
+				{Title: "literal", Kernel: "/boot/vmlinuz-b", Initrd: "/boot/initrd-b", Kind: BootEntryRecovery, Params: map[string]string{"root": "/dev/sda3"}},
+				{Title: "not a loader", Kind: BootEntryOther},
+				{Title: "UEFI Firmware Settings", Kind: BootEntryOther},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			entries, err := ParseGrubCfgEntries(strings.NewReader(tc.input))
+			require.NoError(t, err)
+			finalizeEntries(entries, "/boot/grub2/grub.cfg", nil)
+			require.Len(t, entries, len(tc.want))
+
+			for i, want := range tc.want {
+				got := entries[i]
+				assert.Equal(t, want.Title, got.Title)
+				assert.Equal(t, want.Kernel, got.Kernel, "%q kernel", want.Title)
+				assert.Equal(t, want.Initrd, got.Initrd, "%q initrd", want.Title)
+				assert.Equal(t, want.Kind, got.Kind, "%q kind", want.Title)
+				assert.Equal(t, want.Kind == BootEntryNormal || want.Kind == BootEntryRecovery, got.Bootable, "%q bootable", want.Title)
+				for k, v := range want.Params {
+					assert.Equal(t, v, got.Parameters[k], "%q parameter %s", want.Title, k)
+				}
+				if want.Classes != nil {
+					assert.Equal(t, want.Classes, got.Classes)
+				}
+			}
+		})
+	}
+}
+
+// A grub.cfg whose entries load the kernel through $linux holds entries of its
+// own, so it is not a stub even where it also sources another file.
+func TestIsGrubCfgStubLinuxVariable(t *testing.T) {
+	// Synthetic: a KIWI grub.cfg that sources a custom file, which is what
+	// makes it a stub candidate at all.
+	cfg := []byte("source ${config_directory}/custom.cfg\n\t$linux /boot/vmlinuz root=/dev/sda3\n")
+	assert.False(t, isGrubCfgStub(cfg))
+
+	// Synthetic: the same file without the kernel line chains and is a stub.
+	assert.True(t, isGrubCfgStub([]byte("source ${config_directory}/custom.cfg\n")))
+}
+
 func TestParseGrubCfgEntriesBraceOnNextLine(t *testing.T) {
 	input := `menuentry 'Test Entry'
 {

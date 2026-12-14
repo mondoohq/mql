@@ -7,8 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	iofs "io/fs"
+	"maps"
+	"path"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -33,7 +37,10 @@ type kernelSysctls struct {
 	// denied holds the parameters the running kernel has but the scan was
 	// not permitted to read.
 	denied map[string]bool
-	config *kernel.SysctlConfig
+	// deniedCommands holds the AIX tunable commands (vmo, ioo, schedo,
+	// raso) the scan was not permitted to run. Their tunables are unknown.
+	deniedCommands map[string]bool
+	config         *kernel.SysctlConfig
 	// exists reports whether the running kernel has a parameter that is
 	// neither live nor denied, such as one sysctl could not read for
 	// another reason.
@@ -48,22 +55,23 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 	k.sysctlOnce.Do(func() {
 		conn := k.MqlRuntime.Connection.(shared.Connection)
 
-		live, denied, observable, err := readLiveSysctls(conn)
+		live, denied, deniedCommands, observable, err := readLiveSysctls(conn)
 		if err != nil {
 			k.sysctlErr = err
 			return
 		}
-		config, err := readSysctlConfig(k.MqlRuntime, conn)
+		config, err := readSysctlConfig(k.MqlRuntime, conn, sysctlKernelRelease(conn, live, observable))
 		if err != nil {
 			k.sysctlErr = err
 			return
 		}
 		k.sysctlState = &kernelSysctls{
-			live:       live,
-			denied:     denied,
-			observable: observable,
-			config:     config,
-			exists:     procSysExists(conn),
+			live:           live,
+			denied:         denied,
+			deniedCommands: deniedCommands,
+			observable:     observable,
+			config:         config,
+			exists:         procSysExists(conn),
 		}
 	})
 	return k.sysctlState, k.sysctlErr
@@ -78,31 +86,36 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 // rather than reported as "no kernel". A running Linux, macOS or BSD kernel
 // exposes hundreds of parameters, so an empty result also means nothing was
 // read: on Linux the /proc/sys walk skips entries it can't read rather than
-// failing. Those it was not permitted to read are returned as denied.
-func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool, bool, error) {
+// failing. Those it was not permitted to read are returned as denied, and
+// on AIX the tunable commands it was not permitted to run as denied
+// commands.
+func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool, map[string]bool, bool, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		if _, err := conn.FileSystem().Stat("/proc/sys"); err != nil {
-			return map[string]string{}, nil, false, nil
+			return map[string]string{}, nil, nil, false, nil
 		}
 	}
 
 	mm, err := kernel.ResolveManager(conn)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, false, err
 	}
 
 	var params map[string]string
-	var deniedNames []string
-	if lm, ok := mm.(*kernel.LinuxKernelManager); ok {
-		params, deniedNames, err = lm.ParametersWithDenied()
-	} else {
+	var deniedNames, deniedCmds []string
+	switch m := mm.(type) {
+	case *kernel.LinuxKernelManager:
+		params, deniedNames, err = m.ParametersWithDenied()
+	case *kernel.AixKernelManager:
+		params, deniedCmds, err = m.ParametersWithDenied()
+	default:
 		params, err = mm.Parameters()
 	}
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, false, err
 	}
 	if len(params) == 0 {
-		return map[string]string{}, nil, false, nil
+		return map[string]string{}, nil, nil, false, nil
 	}
 
 	live := make(map[string]string, len(params))
@@ -113,7 +126,11 @@ func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool
 	for _, name := range deniedNames {
 		denied[kernel.NormalizeSysctlName(name)] = true
 	}
-	return live, denied, true, nil
+	deniedCommands := make(map[string]bool, len(deniedCmds))
+	for _, c := range deniedCmds {
+		deniedCommands[c] = true
+	}
+	return live, denied, deniedCommands, true, nil
 }
 
 // procSysExists returns a function that reports whether a Linux kernel has
@@ -159,13 +176,13 @@ func systemdSysctlFeatures(conn shared.Connection, binary string) kernel.SysctlF
 // the order it applies them. A file that exists but can't be read is an
 // error: leaving it out would report a configured value that isn't the one
 // the system applies.
-func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.SysctlConfig, error) {
+func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection, release string) (*kernel.SysctlConfig, error) {
 	// listConfDFiles returns the files it could list alongside the error for
 	// a directory it couldn't. modprobe uses that partial list; here it is
 	// rejected, because a missing directory can hide the file whose
 	// assignment wins, and configured would name a value the system does
 	// not apply.
-	files, err := sysctlConfigFiles(runtime, conn)
+	files, err := sysctlConfigFiles(runtime, conn, release)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +192,8 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.
 	if conn.Asset().Platform.IsFamily("linux") {
 		if bins := existingRegularFiles(fs, kernel.SystemdSysctlBinaries...); len(bins) > 0 {
 			config.Features = systemdSysctlFeatures(conn, bins[0])
+		} else if sysctlIsBusybox(conn) {
+			config.Features = kernel.BusyboxSysctlFeatures
 		}
 	}
 	for _, path := range files {
@@ -195,6 +214,25 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.
 	return config, nil
 }
 
+// sysctlKernelRelease returns the release of the kernel whose per-kernel
+// sysctl file a SUSE host applies, or "" on another platform. It is the
+// running kernel's kernel.osrelease, the release `uname -r` prints. Without a
+// running kernel, such as on an image scan, it is the one release that has a
+// per-kernel file, since that is the kernel the image boots; with several
+// there is no telling which one boots, and it is "".
+func sysctlKernelRelease(conn shared.Connection, live map[string]string, observable bool) string {
+	if !conn.Asset().Platform.IsFamily("suse") {
+		return ""
+	}
+	if observable {
+		return live["kernel.osrelease"]
+	}
+	if releases := kernel.SuseKernelSysctlReleases(conn.FileSystem()); len(releases) == 1 {
+		return releases[0]
+	}
+	return ""
+}
+
 // sysctlConfigFiles returns the sysctl configuration files the platform
 // applies at boot, in order.
 //
@@ -202,8 +240,12 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.
 // at boot on a systemd host, does not read /etc/sysctl.conf; distributions
 // link it in as /etc/sysctl.d/99-sysctl.conf, so it is applied in that
 // position. Without systemd-sysctl, procps `sysctl --system` is what applies
-// them, and it reads /etc/sysctl.conf after every sysctl.d file.
-func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]string, error) {
+// them, and it reads /etc/sysctl.conf after every sysctl.d file. On Alpine,
+// OpenRC's sysctl script applies them in an order of its own
+// (kernel.OpenRCSysctlFiles). On SUSE the
+// per-kernel sysctl file of the kernel release comes first: it is applied
+// before systemd-sysctl, so every sysctl.d file overrides it.
+func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release string) ([]string, error) {
 	fs := conn.FileSystem()
 	platform := conn.Asset().Platform
 
@@ -211,7 +253,9 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]strin
 	case platform.Name == "solaris":
 		return nil, nil
 	case platform.Name == "aix":
-		return existingRegularFiles(fs, kernel.AixNextbootFile), nil
+		return aixNextbootFiles(fs)
+	case platform.IsFamily("linux") && openrcAppliesSysctlFiles(fs):
+		return kernel.OpenRCSysctlFiles(fs)
 	case platform.IsFamily("linux"):
 		files, err := listConfDFiles(runtime, kernel.SysctlDirs)
 		if err != nil {
@@ -220,6 +264,11 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]strin
 		if !anyRegularFile(fs, kernel.SystemdSysctlBinaries...) {
 			files = append(files, existingRegularFiles(fs, kernel.SysctlConf)...)
 		}
+		if platform.IsFamily("suse") {
+			if f := kernel.SuseKernelSysctlFile(fs, release); f != "" {
+				files = append([]string{f}, files...)
+			}
+		}
 		return files, nil
 	case platform.Name == "freebsd":
 		return existingRegularFiles(fs, kernel.SysctlConf, "/etc/sysctl.conf.local"), nil
@@ -227,6 +276,40 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]strin
 		return existingRegularFiles(fs, kernel.SysctlConf), nil
 	}
 	return nil, nil
+}
+
+// openrcAppliesSysctlFiles reports whether OpenRC's sysctl init script, not
+// systemd-sysctl, applies the sysctl configuration at boot, and does so file
+// by file in its own order (Alpine) rather than with `sysctl --system`.
+func openrcAppliesSysctlFiles(fs afero.Fs) bool {
+	if anyRegularFile(fs, kernel.SystemdSysctlBinaries...) {
+		return false
+	}
+	script, err := afero.ReadFile(fs, kernel.OpenRCSysctlScript)
+	if err != nil {
+		return false
+	}
+	return kernel.OpenRCSysctlScriptAppliesFiles(string(script))
+}
+
+// sysctlPaths are where the sysctl that applies configuration files lives.
+// The first one that exists is the one on the PATH of an init script.
+var sysctlPaths = []string{"/sbin/sysctl", "/usr/sbin/sysctl"}
+
+// sysctlIsBusybox reports whether the host's sysctl is BusyBox's applet, a
+// symlink to the busybox binary. procps-ng replaces the link with its own
+// binary.
+func sysctlIsBusybox(conn shared.Connection) bool {
+	bins := existingRegularFiles(conn.FileSystem(), sysctlPaths...)
+	if len(bins) == 0 {
+		return false
+	}
+	targets, err := readSymlinkTargets(conn, bins[:1])
+	if err != nil {
+		return false
+	}
+	target, ok := targets[bins[0]]
+	return ok && path.Base(target) == "busybox"
 }
 
 // existingRegularFiles returns the paths that exist and are not directories,
@@ -241,6 +324,24 @@ func existingRegularFiles(fs afero.Fs, paths ...string) []string {
 	return res
 }
 
+// aixNextbootFiles returns /etc/tunables/nextboot when it exists. Its
+// directory is mode 0700 root, so a scan that is not root can't even tell
+// whether it exists. With StructuredErrors that is a refusal; reading it as
+// absent would make every tunable look not configured.
+func aixNextbootFiles(fs afero.Fs) ([]string, error) {
+	fi, err := fs.Stat(kernel.AixNextbootFile)
+	if err != nil {
+		if errors.Is(err, iofs.ErrPermission) && plugin.StructuredErrors() {
+			return nil, llx.Forbidden(fmt.Errorf("cannot read %s: %w", kernel.AixNextbootFile, err))
+		}
+		return nil, nil
+	}
+	if fi.IsDir() {
+		return nil, nil
+	}
+	return []string{kernel.AixNextbootFile}, nil
+}
+
 func anyRegularFile(fs afero.Fs, paths ...string) bool {
 	return len(existingRegularFiles(fs, paths...)) > 0
 }
@@ -251,31 +352,9 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 		return nil, err
 	}
 
-	names := make(map[string]struct{}, len(state.live))
-	for name := range state.live {
-		names[name] = struct{}{}
-	}
-	for _, name := range state.config.Names() {
-		if _, ok := names[name]; ok {
-			continue
-		}
-		// A glob takes part through the live parameters it matches. Only
-		// one that matches none is listed under its pattern, so that no
-		// configured setting goes missing from the list.
-		if state.config.IsGlob(name) && globMatchesAny(name, state.live) {
-			continue
-		}
-		names[name] = struct{}{}
-	}
-
-	sorted := make([]string, 0, len(names))
-	for name := range names {
-		sorted = append(sorted, name)
-	}
-	sort.Strings(sorted)
-
-	res := make([]any, 0, len(sorted))
-	for _, name := range sorted {
+	names := sysctlNames(state, plugin.StructuredErrors())
+	res := make([]any, 0, len(names))
+	for _, name := range names {
 		args, err := kernelParameterArgs(k.MqlRuntime, state, name)
 		if err != nil {
 			return nil, err
@@ -286,11 +365,70 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 		}
 		res = append(res, p)
 	}
-	return res, nil
+	return res, deniedCommandsGap(state.deniedCommands)
 }
 
-func globMatchesAny(pattern string, live map[string]string) bool {
-	for name := range live {
+// deniedCommandsGap returns, with StructuredErrors, a Forbidden partial
+// result naming the AIX tunable commands the scan was not permitted to run:
+// their tunables are missing from the list, which would otherwise look
+// complete.
+func deniedCommandsGap(denied map[string]bool) error {
+	if len(denied) == 0 || !plugin.StructuredErrors() {
+		return nil
+	}
+	return llx.Partial(llx.Forbidden(fmt.Errorf("permission denied reading kernel parameters %s", strings.Join(deniedCommandPatterns(denied), ", "))))
+}
+
+// deniedCommandPatterns names the tunables of each denied command, sorted:
+// vmo.*, ioo.*.
+func deniedCommandPatterns(denied map[string]bool) []string {
+	res := make([]string, 0, len(denied))
+	for c := range denied {
+		res = append(res, c+".*")
+	}
+	sort.Strings(res)
+	return res
+}
+
+// sysctlNames returns the sorted names kernel.sysctls lists: every live
+// parameter and every configured one. With includeDenied, the parameters the
+// scan was not permitted to read are listed too, so their value is a
+// refusal; leaving them out would let a check over the list pass on a
+// parameter nobody read.
+func sysctlNames(state *kernelSysctls, includeDenied bool) []string {
+	kernelNames := make(map[string]struct{}, len(state.live))
+	for name := range state.live {
+		kernelNames[name] = struct{}{}
+	}
+	if includeDenied {
+		for name := range state.denied {
+			kernelNames[name] = struct{}{}
+		}
+	}
+	names := maps.Clone(kernelNames)
+	for _, name := range state.config.Names() {
+		if _, ok := names[name]; ok {
+			continue
+		}
+		// A glob takes part through the kernel parameters it matches. Only
+		// one that matches none is listed under its pattern, so that no
+		// configured setting goes missing from the list.
+		if state.config.IsGlob(name) && globMatchesAny(name, kernelNames) {
+			continue
+		}
+		names[name] = struct{}{}
+	}
+
+	sorted := make([]string, 0, len(names))
+	for name := range names {
+		sorted = append(sorted, name)
+	}
+	sort.Strings(sorted)
+	return sorted
+}
+
+func globMatchesAny(pattern string, names map[string]struct{}) bool {
+	for name := range names {
 		if kernel.MatchSysctlGlob(pattern, name) {
 			return true
 		}
@@ -383,6 +521,12 @@ func liveParameter(state *kernelSysctls, name string) (*llx.RawData, *llx.RawDat
 	}
 	if !kernel.IsSysctlGlob(name) && state.exists != nil && state.exists(name) {
 		return llx.BoolData(true), llx.NilData
+	}
+	// an AIX tunable whose command the scan may not run: whether it exists
+	// is as unknown as its value
+	if command, _, ok := strings.Cut(name, "."); ok && state.deniedCommands[command] && plugin.StructuredErrors() {
+		err := llx.Forbidden(fmt.Errorf("permission denied running %s to read kernel parameter %s", command, name))
+		return &llx.RawData{Type: types.Bool, Error: err}, &llx.RawData{Type: types.String, Error: err}
 	}
 	return llx.BoolData(false), llx.NilData
 }

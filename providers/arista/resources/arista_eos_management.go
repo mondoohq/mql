@@ -42,12 +42,45 @@ func (a *mqlAristaEos) consoleSettings() (*mqlAristaEosConsoleSettings, error) {
 // arista.eos.eapi containment
 // =====================================================================
 
+// mqlAristaEosEapiInternal keeps the routing instances, TLS versions and
+// FIPS state `show management api http-commands` reported, each nil when the
+// device left it out.
+type mqlAristaEosEapiInternal struct {
+	cacheVrfs        []string
+	cacheTlsProtocol []string
+	cacheFipsEnabled *bool
+}
+
+// vrfs prefers the device's own list of the instances eAPI answers in, which
+// states the effective answer, and falls back to reading the running-config
+// on a release whose response carries no such list.
 func (a *mqlAristaEosEapi) vrfs() ([]any, error) {
+	if a.cacheVrfs != nil {
+		return stringSliceToAny(a.cacheVrfs), nil
+	}
 	rc, err := fetchRunningConfig(a.MqlRuntime)
 	if err != nil {
 		return nil, err
 	}
 	return stringSliceToAny(eos.ParseEapiContainment(rc).Vrfs), nil
+}
+
+// tlsVersions is null, not empty, on a release whose response carries no
+// `tlsProtocol` key: an empty list would read as "accepts no version".
+func (a *mqlAristaEosEapi) tlsVersions() ([]any, error) {
+	if a.cacheTlsProtocol == nil {
+		a.TlsVersions.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringSliceToAny(a.cacheTlsProtocol), nil
+}
+
+func (a *mqlAristaEosEapi) fipsEnabled() (bool, error) {
+	if a.cacheFipsEnabled == nil {
+		a.FipsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *a.cacheFipsEnabled, nil
 }
 
 func (a *mqlAristaEosEapi) sessionTimeout() (int64, error) {
@@ -560,10 +593,13 @@ func (a *mqlAristaEosSnmpSetting) contact() (string, error) {
 	return cfg.Contact, nil
 }
 
+// chassisId is the identifier the device reports over SNMP, which is the
+// serial number when `snmp-server chassis-id` is left unset. The configured
+// value is passed along for devices that cannot report it themselves.
 func (a *mqlAristaEosSnmpSetting) chassisId() (string, error) {
 	cfg, err := snmpConfig(a.MqlRuntime)
 	if err != nil {
 		return "", err
 	}
-	return cfg.ChassisID, nil
+	return aristaClient(a.MqlRuntime).SnmpChassisID(cfg.ChassisID)
 }

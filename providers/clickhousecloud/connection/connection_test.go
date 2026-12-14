@@ -4,8 +4,11 @@
 package connection
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -97,5 +100,102 @@ func TestGetBadCredentials(t *testing.T) {
 	var out []any
 	if err := c.Get(c.Context(), "/services", &out); !IsPermissionError(err) {
 		t.Errorf("expected PermissionError for 401, got %v", err)
+	}
+}
+
+func TestPermissionErrorCarriesStatus(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+		}))
+		c, _ := newTestConn(t, srv.URL, "org1", "k", "s")
+		var out []any
+		err := c.Get(c.Context(), "/services", &out)
+		srv.Close()
+		var pe *PermissionError
+		if !errors.As(err, &pe) || pe.StatusCode != code {
+			t.Errorf("HTTP %d: got %v", code, err)
+		}
+	}
+}
+
+// Synthetic: cursor paging as the OpenAPI spec of the ClickPipes list
+// describes it (result, nextCursor, `cursor` query parameter); no live
+// organization was read.
+func TestGetPagesFollowsCursor(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("cursor") {
+		case "":
+			_, _ = w.Write([]byte(`{"result":[{"id":"p1"},{"id":"p2"}],"nextCursor":"c2"}`))
+		case "c2":
+			_, _ = w.Write([]byte(`{"result":[{"id":"p3"}],"nextCursor":null}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	c, _ := newTestConn(t, srv.URL, "org1", "k", "s")
+
+	var ids []string
+	err := c.GetPages(c.Context(), "/services/s1/clickpipes", func(result json.RawMessage) error {
+		var page []struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(result, &page); err != nil {
+			return err
+		}
+		for _, p := range page {
+			ids = append(ids, p.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("GetPages: %v", err)
+	}
+	if strings.Join(ids, ",") != "p1,p2,p3" {
+		t.Errorf("ids = %v, want p1,p2,p3", ids)
+	}
+}
+
+// Synthetic: an API that keeps answering with the same cursor.
+func TestGetPagesStopsOnRepeatedCursor(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"result":[],"nextCursor":"same"}`))
+	}))
+	defer srv.Close()
+	c, _ := newTestConn(t, srv.URL, "org1", "k", "s")
+
+	err := c.GetPages(c.Context(), "/x", func(json.RawMessage) error { return nil })
+	if err == nil {
+		t.Fatal("expected an error for a repeated cursor")
+	}
+	if calls != 2 {
+		t.Errorf("calls = %d, want 2", calls)
+	}
+}
+
+// Synthetic: the Postgres CA endpoint answers with application/x-pem-file, not
+// a JSON envelope.
+func TestGetPEMReturnsBody(t *testing.T) {
+	const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/organizations/org1/postgres/pg1/caCertificates" || r.Header.Get("Accept") != "application/x-pem-file" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		_, _ = w.Write([]byte(pem))
+	}))
+	defer srv.Close()
+	c, _ := newTestConn(t, srv.URL, "org1", "k", "s")
+
+	got, err := c.GetPEM(c.Context(), "/postgres/pg1/caCertificates")
+	if err != nil {
+		t.Fatalf("GetPEM: %v", err)
+	}
+	if got != pem {
+		t.Errorf("GetPEM = %q, want %q", got, pem)
 	}
 }

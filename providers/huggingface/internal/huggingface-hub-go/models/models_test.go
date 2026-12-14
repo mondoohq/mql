@@ -139,3 +139,107 @@ func TestWebhookListUnmarshal(t *testing.T) {
 	require.Len(t, obj, 1)
 	assert.Equal(t, "w1", obj[0].ID)
 }
+
+// Measured: GET https://huggingface.co/api/models?search=Llama-3.1-8B-Instruct&author=meta-llama&limit=1
+// with expand[] set to inferenceProviderMapping and baseModels, 2026-12-03
+// (trimmed to two providers). The list sends the provider mapping as an array.
+func TestModelListDecodeProviderMappingArray(t *testing.T) {
+	raw := `[{"_id":"6698d8a0653e4babe21e1e7d","id":"meta-llama/Llama-3.1-8B-Instruct",
+		"baseModels":{"relation":"finetune","models":[{"_id":"66944f1fe0c5c2e493a804f5","id":"meta-llama/Llama-3.1-8B"}]},
+		"inferenceProviderMapping":[
+			{"provider":"amazon-bedrock","providerId":"meta-llama/llama-3.1-8b-instruct","status":"live","task":"conversational","type":"single-model","isModelAuthor":false},
+			{"provider":"coreweave","providerId":"meta-llama/llama-3.1-8b-instruct","status":"live","task":"conversational","type":"single-model","isModelAuthor":false}],
+		"trendingScore":21}]`
+	var ml ModelList
+	require.NoError(t, json.Unmarshal([]byte(raw), &ml))
+	require.Len(t, ml.Models, 1)
+	m := ml.Models[0]
+	require.Len(t, m.InferenceProviderMapping, 2)
+	assert.Equal(t, "amazon-bedrock", m.InferenceProviderMapping[0].Provider)
+	assert.Equal(t, "meta-llama/llama-3.1-8b-instruct", m.InferenceProviderMapping[0].ProviderID)
+	assert.Equal(t, "live", m.InferenceProviderMapping[0].Status)
+	assert.Equal(t, "conversational", m.InferenceProviderMapping[0].Task)
+	require.NotNil(t, m.InferenceProviderMapping[0].IsModelAuthor)
+	assert.False(t, *m.InferenceProviderMapping[0].IsModelAuthor)
+	require.NotNil(t, m.BaseModels)
+	assert.Equal(t, "finetune", m.BaseModels.Relation)
+	assert.Equal(t, []RepoIDRef{{ID: "meta-llama/Llama-3.1-8B"}}, m.BaseModels.Models)
+}
+
+// Measured: GET https://huggingface.co/api/models/meta-llama/Llama-3.1-8B-Instruct
+// with expand[] set to inferenceProviderMapping, safetensors and baseModels,
+// 2026-12-03 (trimmed). The detail sends the provider mapping as an object
+// keyed by provider; both shapes have to decode to the same list.
+func TestModelDecodeProviderMappingObject(t *testing.T) {
+	raw := `{"_id":"6698d8a0653e4babe21e1e7d","id":"meta-llama/Llama-3.1-8B-Instruct",
+		"safetensors":{"parameters":{"BF16":8030261248},"total":8030261248},
+		"inferenceProviderMapping":{
+			"deepinfra":{"status":"live","providerId":"meta-llama/llama-3.1-8b-instruct","task":"conversational","isModelAuthor":false},
+			"amazon-bedrock":{"status":"live","providerId":"meta-llama/llama-3.1-8b-instruct","task":"conversational","isModelAuthor":false}}}`
+	var m Model
+	require.NoError(t, json.Unmarshal([]byte(raw), &m))
+	require.Len(t, m.InferenceProviderMapping, 2)
+	assert.Equal(t, "amazon-bedrock", m.InferenceProviderMapping[0].Provider)
+	assert.Equal(t, "deepinfra", m.InferenceProviderMapping[1].Provider)
+	assert.Equal(t, "live", m.InferenceProviderMapping[1].Status)
+	require.NotNil(t, m.Safetensors)
+	assert.Equal(t, map[string]int64{"BF16": 8030261248}, m.Safetensors.Parameters)
+	require.NotNil(t, m.Safetensors.Total)
+	assert.Equal(t, int64(8030261248), *m.Safetensors.Total)
+	assert.Nil(t, m.BaseModels)
+	assert.Nil(t, m.GGUF)
+}
+
+// Measured: GET https://huggingface.co/api/models?author=openai-community&limit=2
+// with expand[] set to inferenceProviderMapping, safetensors, cardData and
+// the rest, 2026-12-03 (first entry). A model no provider serves sends an
+// empty array, and its card's language is a string, not a list: a typed card
+// field would have failed the whole list.
+func TestModelListDecodeGPT2(t *testing.T) {
+	raw := `[{"_id":"621ffdc036468d709f17434d","id":"openai-community/gpt2",
+		"cardData":{"language":"en","tags":["exbert"],"license":"mit"},
+		"inferenceProviderMapping":[],"trendingScore":9,
+		"safetensors":{"parameters":{"F32":137022720},"total":137022720}}]`
+	var ml ModelList
+	require.NoError(t, json.Unmarshal([]byte(raw), &ml))
+	m := ml.Models[0]
+	assert.Equal(t, "mit", m.CardData["license"])
+	assert.Equal(t, "en", m.CardData["language"])
+	assert.NotNil(t, m.InferenceProviderMapping)
+	assert.Empty(t, m.InferenceProviderMapping)
+	assert.Equal(t, int64(137022720), *m.Safetensors.Total)
+	assert.Nil(t, m.ResourceGroup)
+	assert.Nil(t, m.UsedStorage)
+}
+
+// Measured: GET https://huggingface.co/api/models/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF
+// with expand[] set to gguf and baseModels, and GET
+// https://huggingface.co/api/models/openai-community/gpt2?expand[]=usedStorage,
+// 2026-12-03 (chat template shortened).
+func TestModelDecodeGGUFAndStorage(t *testing.T) {
+	raw := `{"_id":"669fce02988201fd4f9ceddc","id":"bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+		"gguf":{"total":8030261312,"architecture":"llama","context_length":131072,"chat_template":"{{- bos_token }}","bos_token":"<|begin_of_text|>","eos_token":"<|eot_id|>","totalFileSize":32128885888},
+		"baseModels":{"relation":"quantized","models":[{"_id":"6698d8a0653e4babe21e1e7d","id":"meta-llama/Llama-3.1-8B-Instruct"}]}}`
+	var m Model
+	require.NoError(t, json.Unmarshal([]byte(raw), &m))
+	require.NotNil(t, m.GGUF)
+	assert.Equal(t, "llama", m.GGUF.Architecture)
+	assert.Equal(t, int64(8030261312), *m.GGUF.Total)
+	assert.Equal(t, int64(131072), *m.GGUF.ContextLength)
+	assert.Equal(t, int64(32128885888), *m.GGUF.TotalFileSize)
+	assert.Equal(t, "quantized", m.BaseModels.Relation)
+	assert.Nil(t, m.InferenceProviderMapping)
+
+	var gpt2 Model
+	require.NoError(t, json.Unmarshal([]byte(`{"_id":"621ffdc036468d709f17434d","id":"openai-community/gpt2","usedStorage":11977009063}`), &gpt2))
+	require.NotNil(t, gpt2.UsedStorage)
+	assert.Equal(t, int64(11977009063), *gpt2.UsedStorage)
+
+	// Synthetic: a repository in an organization resource group, shaped after
+	// the Hub OpenAPI document; no public repository has one.
+	var grouped Model
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"acme/llm","resourceGroup":{"id":"6650b7e5d2a1c3f4e5a6b7c8","name":"research","numUsers":4}}`), &grouped))
+	require.NotNil(t, grouped.ResourceGroup)
+	assert.Equal(t, "research", grouped.ResourceGroup.Name)
+	assert.Equal(t, "6650b7e5d2a1c3f4e5a6b7c8", grouped.ResourceGroup.ID)
+}

@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestClaudeDesktopConfigDir(t *testing.T) {
@@ -112,4 +114,41 @@ func TestReadClaudeDesktopExtensionsMissingAndMalformed(t *testing.T) {
 	writeTestFile(t, dir, claudeDesktopExtensionsFile, `{"extensions": [`)
 	_, _, err = readClaudeDesktopExtensions(testAfero(), dir)
 	assert.Error(t, err)
+}
+
+// Measured: the skills-plugin/<id>/<id>/skills/<name>/SKILL.md layout and the
+// manifest.json beside it were observed on a macOS host. SKILL.md content is synthetic.
+func TestClaudeDesktopSkills(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	cfg := "/Users/a/Library/Application Support/Claude"
+	base := filepath.Join(cfg, "local-agent-mode-sessions", "skills-plugin", "org", "acct")
+	require.NoError(t, afs.WriteFile(filepath.Join(base, "manifest.json"), []byte(`{}`), 0o644))
+	require.NoError(t, afs.WriteFile(filepath.Join(base, "skills", "daily-qa", "SKILL.md"),
+		[]byte("---\nname: daily-qa\ndescription: run QA\n---\nbody\n"), 0o644))
+	// A skill directory without SKILL.md is skipped.
+	require.NoError(t, afs.MkdirAll(filepath.Join(base, "skills", "empty"), 0o755))
+
+	dirs := claudeDesktopSkillsDirs(afs, cfg)
+	assert.Equal(t, []string{filepath.Join(base, "skills")}, dirs)
+
+	skills := collectSkillFiles(afs, dirs)
+	require.Len(t, skills, 1)
+	assert.Equal(t, "daily-qa", skills[0].name)
+	assert.Equal(t, "run QA", skills[0].description)
+
+	assert.Empty(t, claudeDesktopSkillsDirs(afs, "/nowhere"))
+}
+
+func TestClaudeDesktopChildrenPerUser(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, perUserFiles(map[string]string{
+		"/home/{u}/.config/Claude/claude_desktop_config.json": `{"mcpServers":{"fs":{"command":"{u}-cmd"}}}`,
+	}))
+	assertPerUser(t, childValues(t, rt, "claude.desktop", ".config/Claude", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlClaudeDesktop).GetMcpServers()
+		s, err := only[*mqlClaudeDesktopMcpServer](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Command.Data, nil
+	}), "%s-cmd")
 }

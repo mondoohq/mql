@@ -122,6 +122,27 @@ func (c *mqlMssqlServer) regReadInt(key, valueName string) (int64, bool) {
 	return v.Int64, true
 }
 
+// regReadString reads a string registry value through xp_instance_regread,
+// with the same ok semantics as regReadInt.
+func (c *mqlMssqlServer) regReadString(key, valueName string) (string, bool) {
+	client, err := mssqlClient(c.MqlRuntime)
+	if err != nil {
+		return "", false
+	}
+	const q = `DECLARE @v NVARCHAR(512);
+		EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE', @p1, @p2, @v OUTPUT;
+		SELECT @v`
+	var v sql.NullString
+	if err := client.QueryRowContext(mssqlContext(), q,
+		sql.Named("p1", key), sql.Named("p2", valueName)).Scan(&v); err != nil {
+		return "", false
+	}
+	if !v.Valid {
+		return "", false
+	}
+	return v.String, true
+}
+
 const superSocketNetLib = `Software\Microsoft\MSSQLServer\MSSQLServer\SuperSocketNetLib`
 const mssqlServerKey = `Software\Microsoft\MSSQLServer\MSSQLServer`
 

@@ -6,6 +6,7 @@ package resources
 import (
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -395,4 +396,54 @@ func TestLvmCommandFailure(t *testing.T) {
 	err = lvmCommandFailure("vgs", 5, "", "  Volume group \"vg0\" not found\n")
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, llx.ErrForbidden)
+}
+
+// sysBlockDm writes /sys/block/dm-*/dm/{name,uuid} as rows of
+// "dm-N", name, uuid.
+func sysBlockDm(t *testing.T, rows [][3]string) afero.Fs {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for _, r := range rows {
+		require.NoError(t, afero.WriteFile(fs, "/sys/block/"+r[0]+"/dm/name", []byte(r[1]+"\n"), 0o444))
+		require.NoError(t, afero.WriteFile(fs, "/sys/block/"+r[0]+"/dm/uuid", []byte(r[2]+"\n"), 0o444))
+	}
+	return fs
+}
+
+// Measured: /sys/block/dm-*/dm on SLES 16.1, 2026-12-05: VG vg-data with a
+// linear LV and its snapshot, a thin pool with one thin volume, and a LUKS
+// mapping that is not LVM.
+var sysBlockDmSles161 = [][3]string{
+	{"dm-0", "vg--data-lv--lin", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wfHj3BSR5O7BHI3b7gWgERC8ahTySpVD8"},
+	{"dm-1", "vg--data-lv--lin-real", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wfHj3BSR5O7BHI3b7gWgERC8ahTySpVD8-real"},
+	{"dm-2", "vg--data-snap1-cow", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3w3GNjsWXYsVKhS0LToRNUhR4LzY5ZqEjS-cow"},
+	{"dm-3", "vg--data-snap1", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3w3GNjsWXYsVKhS0LToRNUhR4LzY5ZqEjS"},
+	{"dm-4", "vg--data-tpool_tmeta", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wzYr6njJn7SbBV28VdM3XHX5B9E7ihd1j-tmeta"},
+	{"dm-5", "vg--data-tpool_tdata", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wN5j4rSDnsowV9oIKfhUZo7QW2r9RoJ22-tdata"},
+	{"dm-6", "vg--data-tpool-tpool", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wmDGjxYPZL64wdSmqng9e0pHqF15GwpiB-tpool"},
+	{"dm-7", "vg--data-tpool", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3wmDGjxYPZL64wdSmqng9e0pHqF15GwpiB-pool"},
+	{"dm-8", "vg--data-thinvol", "LVM-Sr3ZaBiV7d4esMHNPHSI3iDKA3dibd3whIwFR4kXVgMS5yfkvTymgS48ZM2unj73"},
+	{"dm-9", "g05crypt", "CRYPT-LUKS2-c6cd2cfacce74651bb77b94c36f01a76-g05crypt"},
+}
+
+func TestKernelLvmVolumes(t *testing.T) {
+	got := kernelLvmVolumes(sysBlockDm(t, sysBlockDmSles161))
+	assert.ElementsMatch(t, []string{"vg--data-lv--lin", "vg--data-snap1", "vg--data-thinvol"}, got)
+
+	// the LUKS mapping alone is not LVM
+	assert.Empty(t, kernelLvmVolumes(sysBlockDm(t, sysBlockDmSles161[9:])))
+	// Synthetic: no device-mapper devices, or a container, is no volumes.
+	assert.Empty(t, kernelLvmVolumes(afero.NewMemMapFs()))
+	assert.Empty(t, kernelLvmVolumes(nil))
+}
+
+// With /usr/sbin/lvm renamed on SLES 16.1, lvm.volumeGroups was [] although
+// vg-data's volumes were active and mounted.
+func TestLvmMissing(t *testing.T) {
+	err := lvmMissing(sysBlockDm(t, sysBlockDmSles161))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "lvm is not installed")
+	assert.Contains(t, err.Error(), "vg--data-lv--lin")
+
+	assert.NoError(t, lvmMissing(afero.NewMemMapFs()))
 }

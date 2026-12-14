@@ -1,0 +1,15 @@
+{
+  "request_id": "291697cc-0121-8ec4-22f1-67d406e5ba49",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "app"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "kubernetes"
+}

@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/arista/connection"
 	"go.mondoo.com/mql/providers/arista/resources/eos"
 	"go.mondoo.com/mql/types"
@@ -216,27 +217,83 @@ func (a *mqlAristaEos) systemConfig() (map[string]any, error) {
 }
 
 func (a *mqlAristaEos) users() ([]any, error) {
-	eos := aristaClient(a.MqlRuntime)
-	users := eos.Users()
+	rc, err := fetchRunningConfig(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	users := eos.ParseUsers(rc)
 
 	mqlUsers := make([]any, len(users))
 	for i, user := range users {
 		mqlUser, err := CreateResource(a.MqlRuntime, "arista.eos.user", map[string]*llx.RawData{
-			"name":       llx.StringData(user.UserName()),
-			"privilege":  llx.StringData(user.Privilege()),
-			"role":       llx.StringData(user.Role()),
-			"nopassword": llx.StringData(user.Nopassword()),
-			"format":     llx.StringData(user.Format()),
-			"secret":     llx.StringData(user.Secret()),
-			"sshkey":     llx.StringData(user.SSHKey()),
+			"name":       llx.StringData(user.Name),
+			"privilege":  llx.StringData(user.Privilege),
+			"role":       llx.StringData(user.Role),
+			"nopassword": llx.StringData(strconv.FormatBool(user.NoPassword)),
+			"format":     llx.StringData(user.SecretFormat),
+			"secret":     llx.StringData(user.Secret),
+			"sshkey":     llx.StringData(user.SSHKey),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlUser.(*mqlAristaEosUser).cacheSecondarySSHKeys = user.SecondarySSHKeys
 		mqlUsers[i] = mqlUser
 	}
 
 	return mqlUsers, nil
+}
+
+type mqlAristaEosUserInternal struct {
+	// cacheSecondarySSHKeys holds the keys from `ssh-key secondary` lines,
+	// which the sshkey field leaves out.
+	cacheSecondarySSHKeys []string
+}
+
+// authorizedKeyArgs returns the fields of one arista.eos.user.authorizedKey.
+// A key that cannot be parsed keeps its configured text with an empty
+// algorithm and 0 bits, so it stays visible to an audit.
+func authorizedKeyArgs(userID, publicKey string, secondary bool) map[string]*llx.RawData {
+	algorithm, bits, comment, _ := sshutil.ParseAuthorizedKey(publicKey)
+	kind := "primary"
+	if secondary {
+		kind = "secondary"
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(userID + "/ssh-key/" + kind + "/" + publicKey),
+		"publicKey": llx.StringData(publicKey),
+		"algorithm": llx.StringData(algorithm),
+		"bits":      llx.IntData(bits),
+		"comment":   llx.StringData(comment),
+		"secondary": llx.BoolData(secondary),
+	}
+}
+
+func (a *mqlAristaEosUser) sshKeys() ([]any, error) {
+	if a.Sshkey.Error != nil {
+		return nil, a.Sshkey.Error
+	}
+	userID, err := a.id()
+	if err != nil {
+		return nil, err
+	}
+	var argsList []map[string]*llx.RawData
+	if a.Sshkey.Data != "" {
+		argsList = append(argsList, authorizedKeyArgs(userID, a.Sshkey.Data, false))
+	}
+	for _, key := range a.cacheSecondarySSHKeys {
+		argsList = append(argsList, authorizedKeyArgs(userID, key, true))
+	}
+
+	res := make([]any, 0, len(argsList))
+	for _, args := range argsList {
+		key, err := CreateResource(a.MqlRuntime, "arista.eos.user.authorizedKey", args)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, key)
+	}
+	return res, nil
 }
 
 func (a *mqlAristaEosUser) locked() (bool, error) {
@@ -254,7 +311,9 @@ func (a *mqlAristaEosUser) locked() (bool, error) {
 	// The field carries the string "true" or "false", not the keyword itself.
 	hasNoPassword := a.Nopassword.Data == "true"
 	hasSecret := a.Secret.Data != ""
-	hasSSHKey := a.Sshkey.Data != ""
+	// A key from an `ssh-key secondary` line authenticates as well as the
+	// primary one.
+	hasSSHKey := a.Sshkey.Data != "" || len(a.cacheSecondarySSHKeys) > 0
 
 	// User is locked if they explicitly have nopassword and no SSH key
 	return hasNoPassword && !hasSecret && !hasSSHKey, nil
@@ -308,6 +367,23 @@ func (a *mqlAristaEos) ntp() (*mqlAristaEosNtp, error) {
 
 func (v *mqlAristaEosNtp) id() (string, error) {
 	return "arista.eos.ntp", nil
+}
+
+// initAristaEosNtp fills status when the resource is created on its own.
+// arista.eos.ntp is a public resource with the same name as the root field
+// that returns it, so the dotted path `arista.eos.ntp.status` builds the
+// resource directly rather than calling that field, and without this the
+// status would never be set.
+func initAristaEosNtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["status"]; ok {
+		return args, nil, nil
+	}
+	ntp, err := aristaClient(runtime).NtpStatus()
+	if err != nil {
+		return nil, nil, err
+	}
+	args["status"] = llx.StringData(ntp.Status)
+	return args, nil, nil
 }
 
 func (a *mqlAristaEos) snmp() (*mqlAristaEosSnmpSetting, error) {
@@ -1001,6 +1077,22 @@ func (a *mqlAristaEos) bgp() (*mqlAristaEosBgp, error) {
 func (a *mqlAristaEosBgp) vrfs() ([]any, error) {
 	eosClient := aristaClient(a.MqlRuntime)
 
+	// The operational view says whether a session is up; the configured view
+	// says whether it is protected. Both are needed to describe a peer.
+	rc, err := fetchRunningConfig(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
+	// A device without a `router bgp` block has no BGP VRFs. From EOS 4.31
+	// on, `show ip bgp summary vrf all` fails on such a device ("BGP
+	// inactive") instead of returning no VRFs, which made this field, and
+	// every check that reads it, an error on every switch that does not run
+	// BGP.
+	if !eos.ParseBlockAdminState(rc, "router bgp ").Configured {
+		return []any{}, nil
+	}
+
 	summary, err := eosClient.BGPSummary()
 	if err != nil {
 		return nil, err
@@ -1012,12 +1104,6 @@ func (a *mqlAristaEosBgp) vrfs() ([]any, error) {
 		neighbors = nil
 	}
 
-	// The operational view says whether a session is up; the configured view
-	// says whether it is protected. Both are needed to describe a peer.
-	rc, err := fetchRunningConfig(a.MqlRuntime)
-	if err != nil {
-		return nil, err
-	}
 	configuredPeers := map[string]eos.BgpNeighborConfig{}
 	for _, n := range eos.ParseBgpConfig(rc).Neighbors {
 		configuredPeers[n.VRF+"/"+n.PeerAddress] = n
@@ -1134,57 +1220,34 @@ func (v *mqlAristaEosMlag) id() (string, error) {
 	return "arista.eos.mlag", nil
 }
 
-type mqlAristaEosMlagInternal struct {
-	configFetched bool
-	mlagConfig    *module.MlagConfig
-	lock          sync.Mutex
-}
-
-func (a *mqlAristaEosMlag) fetchConfig() *module.MlagConfig {
-	if a.configFetched {
-		return a.mlagConfig
+// parsedConfig reads the peering settings from the running-config. See
+// eos.ParseMlagConfig for why goeapi's parse of the same block is not used.
+func (a *mqlAristaEosMlag) parsedConfig() (eos.MlagConfig, error) {
+	rc, err := fetchRunningConfig(a.MqlRuntime)
+	if err != nil {
+		return eos.MlagConfig{}, err
 	}
-	a.lock.Lock()
-	defer a.lock.Unlock()
-	if a.configFetched {
-		return a.mlagConfig
-	}
-	eosClient := aristaClient(a.MqlRuntime)
-	a.mlagConfig = eosClient.MlagConfig()
-	a.configFetched = true
-	return a.mlagConfig
+	return eos.ParseMlagConfig(rc), nil
 }
 
 func (a *mqlAristaEosMlag) domainId() (string, error) {
-	cfg := a.fetchConfig()
-	if cfg == nil {
-		return "", nil
-	}
-	return cfg.DomainID(), nil
+	cfg, err := a.parsedConfig()
+	return cfg.DomainID, err
 }
 
 func (a *mqlAristaEosMlag) localInterface() (string, error) {
-	cfg := a.fetchConfig()
-	if cfg == nil {
-		return "", nil
-	}
-	return cfg.LocalInterface(), nil
+	cfg, err := a.parsedConfig()
+	return cfg.LocalInterface, err
 }
 
 func (a *mqlAristaEosMlag) peerAddress() (string, error) {
-	cfg := a.fetchConfig()
-	if cfg == nil {
-		return "", nil
-	}
-	return cfg.PeerAddress(), nil
+	cfg, err := a.parsedConfig()
+	return cfg.PeerAddress, err
 }
 
 func (a *mqlAristaEosMlag) peerLink() (string, error) {
-	cfg := a.fetchConfig()
-	if cfg == nil {
-		return "", nil
-	}
-	return cfg.PeerLink(), nil
+	cfg, err := a.parsedConfig()
+	return cfg.PeerLink, err
 }
 
 // shutdown reports whether MLAG is administratively down. See bgp.enabled for

@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -243,7 +244,7 @@ func newMqlRedshiftServerlessNamespace(runtime *plugin.Runtime, region string, n
 	for _, l := range ns.LogExports {
 		logExports = append(logExports, string(l))
 	}
-	res, err := CreateResource(runtime, ResourceAwsRedshiftserverlessNamespace, map[string]*llx.RawData{
+	nsArgs := map[string]*llx.RawData{
 		"__id":          llx.StringDataPtr(ns.NamespaceArn),
 		"arn":           llx.StringDataPtr(ns.NamespaceArn),
 		"id":            llx.StringDataPtr(ns.NamespaceId),
@@ -254,7 +255,9 @@ func newMqlRedshiftServerlessNamespace(runtime *plugin.Runtime, region string, n
 		"adminUsername": llx.StringDataPtr(ns.AdminUsername),
 		"logExports":    llx.ArrayData(logExports, types.String),
 		"createdAt":     llx.TimeDataPtr(ns.CreationDate),
-	})
+	}
+	maps.Copy(nsArgs, redshiftServerlessIdentityConfig(ns.IdentityConfiguration).args())
+	res, err := CreateResource(runtime, ResourceAwsRedshiftserverlessNamespace, nsArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -361,4 +364,21 @@ func (a *mqlAwsRedshiftserverlessNamespace) defaultIamRole() (*mqlAwsIamRole, er
 
 func (a *mqlAwsRedshiftserverlessNamespace) tags() (map[string]any, error) {
 	return redshiftServerlessTags(a.MqlRuntime, a.Region.Data, a.Arn.Data, &a.Tags)
+}
+
+func redshiftServerlessIdentityConfig(cfg *rsstypes.IdentityConfiguration) redshiftIdentityConfig {
+	res := redshiftIdentityConfig{}
+	if cfg == nil {
+		return res
+	}
+	if f := cfg.IdentityFederation; f != nil {
+		res.federationMode = nonEmptyEnum(f.Mode)
+		res.federationInherited = f.Inherited
+	}
+	if s := cfg.SystemRolesFederation; s != nil {
+		res.systemRoles = s.Roles
+		res.systemRolesSet = true
+		res.systemRolesInherit = s.Inherited
+	}
+	return res
 }

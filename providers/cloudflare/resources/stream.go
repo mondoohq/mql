@@ -37,6 +37,10 @@ type streamVideo struct {
 	Thumbnail             string     `json:"thumbnail"`
 	ThumbnailTimestampPct float64    `json:"thumbnailTimestampPct"`
 	Uploaded              *time.Time `json:"uploaded"`
+	// EncodingMode and PreviewStatus are nil when the video does not report
+	// them; previewStatus is null whenever encodingMode is `default`.
+	EncodingMode  *string `json:"encodingMode"`
+	PreviewStatus *string `json:"previewStatus"`
 }
 
 func (c *mqlCloudflareStreamsLiveInput) id() (string, error) {
@@ -140,6 +144,8 @@ func fetchVideos(runtime *plugin.Runtime, accountID string) ([]any, error) {
 			"thumbnail":             llx.StringData(video.Thumbnail),
 			"thumbnailTimestampPct": llx.FloatData(video.ThumbnailTimestampPct),
 			"uploaded":              llx.TimeDataPtr(video.Uploaded),
+			"encodingMode":          stringPtrOrNil(video.EncodingMode),
+			"previewStatus":         stringPtrOrNil(video.PreviewStatus),
 		})
 		if err != nil {
 			return nil, err

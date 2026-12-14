@@ -41,7 +41,7 @@ var (
 		"author", "cardData", "datasets", "disabled", "lastModified", "createdAt",
 		"likes", "private", "region", "runtime", "sdk", "siblings", "sha",
 		"subdomain", "tags", "trendingScore", "models", "resourceGroup",
-		"xetEnabled",
+		"visibility", "xetEnabled",
 	}
 )
 

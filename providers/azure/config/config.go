@@ -14,8 +14,13 @@ import (
 var Config = plugin.Provider{
 	Name:      "azure",
 	ID:        "go.mondoo.com/mql/providers/azure",
-	Version:   "14.6.2",
+	Version:   "14.24.0",
 	Platforms: resources.Platforms,
+	Requires: []plugin.ProviderDep{
+		// Queries read `asset`, which core owns (ADR 042).
+		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
+	},
 	ConnectionTypes: []string{
 		provider.ConnectionType,
 		string(azureinstancesnapshot.SnapshotConnectionType),
@@ -62,6 +67,8 @@ Examples run in the Azure CLI:
 				resources.DiscoveryCosmosDb,
 				resources.DiscoveryVirtualNetworks,
 				resources.DiscoveryCognitiveServices,
+				resources.DiscoveryMachineLearningWorkspaces,
+				resources.DiscoveryHybridMachines,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -175,6 +182,8 @@ Examples run in the Azure CLI:
 								"keyvault":          nil,
 								"cosmosdb":          nil,
 								"cognitiveservices": nil,
+								"machinelearning":   nil,
+								"hybridcompute":     nil,
 							},
 						},
 					},

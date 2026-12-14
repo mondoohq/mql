@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
+	"go.mondoo.com/mql/types"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -31,7 +33,7 @@ func (k *mqlK8sPod) getPod() (*corev1.Pod, error) {
 }
 
 func (k *mqlK8s) pods() ([]any, error) {
-	return k8sResourceToMql(k.MqlRuntime, gvkString(corev1.SchemeGroupVersion.WithKind("pods")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k.resourcesToMql(gvkString(corev1.SchemeGroupVersion.WithKind("pods")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.pod", map[string]*llx.RawData{
@@ -42,7 +44,7 @@ func (k *mqlK8s) pods() ([]any, error) {
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"apiVersion":      llx.StringData(objT.GetAPIVersion()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -157,6 +159,9 @@ func (k *mqlK8sPod) containerStatuses() ([]any, error) {
 				"state":        llx.DictData(state),
 				"lastState":    llx.DictData(lastState),
 				"resources":    llx.DictData(statusResources),
+			}
+			for k, v := range containerStatusUserArgs(c.User) {
+				args[k] = v
 			}
 			mqlContainer, err := CreateResource(k.MqlRuntime, ResourceK8sContainerStatus, args)
 			if err != nil {
@@ -377,28 +382,8 @@ func (k *mqlK8sPod) serviceAccountName() (string, error) {
 }
 
 func (k *mqlK8sPod) serviceAccount() (*mqlK8sServiceaccount, error) {
-	pod, err := k.getPod()
-	if err != nil {
-		return nil, err
-	}
-	if pod.Spec.ServiceAccountName == "" {
-		k.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	sa, err := NewResource(k.MqlRuntime, "k8s.serviceaccount", map[string]*llx.RawData{
-		"name":      llx.StringData(pod.Spec.ServiceAccountName),
-		"namespace": llx.StringData(pod.Namespace),
-	})
-	if err != nil {
-		// A referenced ServiceAccount may have been deleted. Resolve to
-		// null; surface other errors.
-		if errors.Is(err, ErrResourceNotFound) {
-			k.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return sa.(*mqlK8sServiceaccount), nil
+	spec, err := k.podSpecTyped()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
 }
 
 func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
@@ -407,6 +392,16 @@ func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
 		return false, err
 	}
 	return effectiveAutomountServiceAccountToken(k.MqlRuntime, spec, k.Namespace.Data), nil
+}
+
+// usesAzureWorkloadIdentity reports the pod's opt-in label. The webhook
+// matches the value "true" exactly.
+func (k *mqlK8sPod) usesAzureWorkloadIdentity() (bool, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return false, err
+	}
+	return pod.GetLabels()[labelAzureWorkloadIdentityUse] == "true", nil
 }
 
 func (k *mqlK8sPod) hostNetwork() (bool, error) {
@@ -489,7 +484,7 @@ func (k *mqlK8sPod) hostAliases() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return convert.JsonToDictSlice(spec.HostAliases)
+	return specHostAliases(spec)
 }
 
 func (k *mqlK8sPod) restartPolicy() (string, error) {
@@ -672,134 +667,202 @@ func (k *mqlK8sPod) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
 
-// ownerOfKind looks up the first owner reference matching kind and returns the
-// (namespace, name) pair, or empty strings if not found.
-func (k *mqlK8sPod) ownerOfKind(kind string) (string, string, bool) {
+// Controller kinds that create pods directly. A pod's owner accessors match the
+// controller reference by API group as well as kind, so an object of the same
+// kind and name from another API group (an operator's own StatefulSet or Job)
+// is not mistaken for the built-in one.
+var (
+	replicaSetOwner            = ownerKind{group: "apps", kind: "ReplicaSet"}
+	statefulSetOwner           = ownerKind{group: "apps", kind: "StatefulSet"}
+	daemonSetOwner             = ownerKind{group: "apps", kind: "DaemonSet"}
+	jobOwner                   = ownerKind{group: "batch", kind: "Job"}
+	replicationControllerOwner = ownerKind{group: "", kind: "ReplicationController"}
+)
+
+func statefulSetObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sStatefulset)
+	if !ok {
+		return nil
+	}
+	s, err := r.getStatefulSet()
+	if err != nil {
+		return nil
+	}
+	return s
+}
+
+func daemonSetObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sDaemonset)
+	if !ok {
+		return nil
+	}
+	ds, err := r.getDaemonSet()
+	if err != nil {
+		return nil
+	}
+	return ds
+}
+
+func replicationControllerObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sReplicationcontroller)
+	if !ok || r.obj == nil {
+		return nil
+	}
+	return r.obj
+}
+
+// controller returns the object of the given kind that controls the pod, or
+// nil when the pod has no controller of that kind or it is gone. The pod's
+// controller reference must name the owner and, when both carry one, its UID.
+func (k *mqlK8sPod) controller(indexName string, list func(*mqlK8s) *plugin.TValue[[]any],
+	objOf func(any) metav1.Object, kind ownerKind,
+) (any, error) {
 	pod, err := k.getPod()
 	if err != nil {
-		return "", "", false
+		return nil, err
 	}
-	for _, o := range pod.OwnerReferences {
-		if o.Kind == kind {
-			return pod.Namespace, o.Name, true
-		}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
 	}
-	return "", "", false
+	return controllingObject(root, indexName, func() *plugin.TValue[[]any] { return list(root) }, objOf, kind, pod)
 }
 
 func (k *mqlK8sPod) replicaSet() (*mqlK8sReplicaset, error) {
-	ns, name, ok := k.ownerOfKind("ReplicaSet")
-	if !ok {
+	owner, err := k.controller("replicasets by name", func(r *mqlK8s) *plugin.TValue[[]any] { return r.GetReplicasets() },
+		replicaSetObject, replicaSetOwner)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
 		k.ReplicaSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := NewResource(k.MqlRuntime, "k8s.replicaset", map[string]*llx.RawData{
-		"name":      llx.StringData(name),
-		"namespace": llx.StringData(ns),
-	})
-	if err != nil {
-		// Pods can survive their owner mid-deletion or be re-parented to a
-		// new ReplicaSet. Resolve to null; surface other errors.
-		if errors.Is(err, ErrResourceNotFound) {
-			k.ReplicaSet.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return r.(*mqlK8sReplicaset), nil
+	return owner.(*mqlK8sReplicaset), nil
 }
 
 func (k *mqlK8sPod) statefulSet() (*mqlK8sStatefulset, error) {
-	ns, name, ok := k.ownerOfKind("StatefulSet")
-	if !ok {
+	owner, err := k.controller("statefulsets by name", func(r *mqlK8s) *plugin.TValue[[]any] { return r.GetStatefulsets() },
+		statefulSetObject, statefulSetOwner)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
 		k.StatefulSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := NewResource(k.MqlRuntime, "k8s.statefulset", map[string]*llx.RawData{
-		"name":      llx.StringData(name),
-		"namespace": llx.StringData(ns),
-	})
-	if err != nil {
-		if errors.Is(err, ErrResourceNotFound) {
-			k.StatefulSet.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return r.(*mqlK8sStatefulset), nil
+	return owner.(*mqlK8sStatefulset), nil
 }
 
 func (k *mqlK8sPod) daemonSet() (*mqlK8sDaemonset, error) {
-	ns, name, ok := k.ownerOfKind("DaemonSet")
-	if !ok {
+	owner, err := k.controller("daemonsets by name", func(r *mqlK8s) *plugin.TValue[[]any] { return r.GetDaemonsets() },
+		daemonSetObject, daemonSetOwner)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
 		k.DaemonSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := NewResource(k.MqlRuntime, "k8s.daemonset", map[string]*llx.RawData{
-		"name":      llx.StringData(name),
-		"namespace": llx.StringData(ns),
-	})
-	if err != nil {
-		if errors.Is(err, ErrResourceNotFound) {
-			k.DaemonSet.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return r.(*mqlK8sDaemonset), nil
+	return owner.(*mqlK8sDaemonset), nil
 }
 
 func (k *mqlK8sPod) job() (*mqlK8sJob, error) {
-	ns, name, ok := k.ownerOfKind("Job")
-	if !ok {
+	owner, err := k.controller("jobs by name", func(r *mqlK8s) *plugin.TValue[[]any] { return r.GetJobs() },
+		jobObject, jobOwner)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
 		k.Job.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := NewResource(k.MqlRuntime, "k8s.job", map[string]*llx.RawData{
-		"name":      llx.StringData(name),
-		"namespace": llx.StringData(ns),
-	})
-	if err != nil {
-		if errors.Is(err, ErrResourceNotFound) {
-			k.Job.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return r.(*mqlK8sJob), nil
+	return owner.(*mqlK8sJob), nil
 }
 
+// deployment returns the Deployment that controls the pod's ReplicaSet, or
+// null when the pod has no such ReplicaSet or the ReplicaSet no Deployment.
 func (k *mqlK8sPod) deployment() (*mqlK8sDeployment, error) {
-	// Pods are owned by a ReplicaSet, which is owned by a Deployment.
-	rs, err := k.replicaSet()
-	if err != nil || rs == nil {
-		k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, err
+	rs := k.GetReplicaSet()
+	if rs.Error != nil {
+		return nil, rs.Error
 	}
-	rsTyped, err := rs.getReplicaSet()
+	if rs.Data == nil {
+		k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	d := rs.Data.GetDeployment()
+	if d.Error != nil {
+		return nil, d.Error
+	}
+	if d.Data == nil {
+		k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return d.Data, nil
+}
+
+// containerStatusUserArgs reads the identity the runtime reports for a
+// container's first process. A node that does not report it leaves the fields
+// null rather than 0, which would read as root.
+func containerStatusUserArgs(user *corev1.ContainerUser) map[string]*llx.RawData {
+	if user == nil || user.Linux == nil {
+		return map[string]*llx.RawData{
+			"userUid":                llx.NilData,
+			"userGid":                llx.NilData,
+			"userSupplementalGroups": llx.NilData,
+		}
+	}
+	groups := make([]any, 0, len(user.Linux.SupplementalGroups))
+	for _, g := range user.Linux.SupplementalGroups {
+		groups = append(groups, g)
+	}
+	return map[string]*llx.RawData{
+		"userUid":                llx.IntData(user.Linux.UID),
+		"userGid":                llx.IntData(user.Linux.GID),
+		"userSupplementalGroups": llx.ArrayData(groups, types.Int),
+	}
+}
+
+// persistentVolumeClaims resolves the claims the pod's volumes use through the
+// namespace/name index over the already-fetched claim list.
+func (k *mqlK8sPod) persistentVolumeClaims() ([]any, error) {
+	pod, err := k.getPod()
 	if err != nil {
 		return nil, err
 	}
-	for _, o := range rsTyped.OwnerReferences {
-		if o.Kind == "Deployment" {
-			r, err := NewResource(k.MqlRuntime, "k8s.deployment", map[string]*llx.RawData{
-				"name":      llx.StringData(o.Name),
-				"namespace": llx.StringData(rsTyped.Namespace),
-			})
-			if err != nil {
-				// A Deployment can be deleted while its ReplicaSet and
-				// pods are still mid-cleanup. Resolve to null; surface
-				// other errors (per PR #7884, type-assertion failures
-				// inside getReplicaSet() above still propagate).
-				if errors.Is(err, ErrResourceNotFound) {
-					k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
-					return nil, nil
-				}
-				return nil, err
-			}
-			return r.(*mqlK8sDeployment), nil
+	return resolveNamespaced[*mqlK8sPersistentvolumeclaim](
+		k.MqlRuntime, k.Namespace.Data, podClaimNames(pod),
+		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetPersistentVolumeClaims() })
+}
+
+// resourceClaims resolves the ResourceClaims the pod uses through the
+// namespace/name index over the already-fetched claim list.
+func (k *mqlK8sPod) resourceClaims() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return resolveNamespaced[*mqlK8sResourceclaim](
+		k.MqlRuntime, k.Namespace.Data, podResourceClaimNames(pod),
+		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetResourceClaims() })
+}
+
+// podResourceClaimNames returns the ResourceClaims a pod uses: those its spec
+// names directly, then those Kubernetes generated for it from a
+// ResourceClaimTemplate, which only the status records. A status entry with no
+// claim name means no claim was needed.
+func podResourceClaimNames(pod *corev1.Pod) []string {
+	out := []string{}
+	for _, c := range pod.Spec.ResourceClaims {
+		if c.ResourceClaimName != nil && *c.ResourceClaimName != "" {
+			out = append(out, *c.ResourceClaimName)
 		}
 	}
-	k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	for _, s := range pod.Status.ResourceClaimStatuses {
+		if s.ResourceClaimName != nil && *s.ResourceClaimName != "" && !slices.Contains(out, *s.ResourceClaimName) {
+			out = append(out, *s.ResourceClaimName)
+		}
+	}
+	return out
 }

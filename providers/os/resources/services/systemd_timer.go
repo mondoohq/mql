@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -26,10 +27,44 @@ type SystemdTimer struct {
 // SystemdTimerManager queries systemd for timer units via systemctl commands.
 type SystemdTimerManager struct {
 	conn shared.Connection
+
+	answeringOnce sync.Once
+	answering     bool
 }
 
 func NewSystemdTimerManager(conn shared.Connection) *SystemdTimerManager {
 	return &SystemdTimerManager{conn: conn}
+}
+
+func (m *SystemdTimerManager) systemdAnswering() bool {
+	m.answeringOnce.Do(func() {
+		m.answering = systemdAnswering(m.conn)
+	})
+	return m.answering
+}
+
+// TimerGetLists reports whether mgr's Get reads every timer unit to find one,
+// for the same reasons as SocketGetLists.
+func TimerGetLists(mgr SystemdTimerLister) bool {
+	switch m := mgr.(type) {
+	case *SystemdFSTimerManager:
+		return true
+	case *SystemdTimerManager:
+		return !m.systemdAnswering()
+	}
+	return false
+}
+
+// FindSystemdTimer returns the timer that name refers to, with or without its
+// .timer suffix, as systemctl show resolves it.
+func FindSystemdTimer(timers []*SystemdTimer, name string) (*SystemdTimer, error) {
+	lookup := normalizeSystemdTimerName(name)
+	for _, t := range timers {
+		if t.Name == lookup {
+			return t, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 }
 
 // fsFallback reads the timer unit files off disk. `systemctl list-units` and
@@ -83,11 +118,17 @@ func (m *SystemdTimerManager) listViaSystemctl() ([]*SystemdTimer, error) {
 	}
 
 	// Step 3: Merge
-	unloaded := map[string]*string{}
+	unloaded := map[string]unloadedUnitRow{}
 	for _, timer := range timers {
 		unitState, ok := unitStates[timer.Name]
 		if !ok {
-			unloaded[ensureSystemdTimerUnit(timer.Name)] = &timer.Description
+			unloaded[ensureSystemdTimerUnit(timer.Name)] = unloadedUnitRow{
+				description: &timer.Description,
+				running:     &timer.Running,
+				enabled:     &timer.Enabled,
+				masked:      &timer.Masked,
+				static:      &timer.Static,
+			}
 			continue
 		}
 		timer.Description = unitState.Description
@@ -97,7 +138,7 @@ func (m *SystemdTimerManager) listViaSystemctl() ([]*SystemdTimer, error) {
 		}
 	}
 
-	describeUnloadedUnits(m.conn, unloaded)
+	resolveUnloadedUnitRows(m.conn, unloaded)
 
 	// Step 4: Add the units only list-units names, such as the instances of a
 	// template. A failed show keeps what list-units told about them.

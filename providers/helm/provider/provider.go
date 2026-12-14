@@ -173,13 +173,17 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 }
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.HelmConnection) error {
-	asset.Id = conn.Conf.Type
-	asset.Name = conn.Conf.Host
-
 	asset.Platform = &inventory.Platform{
 		TechnologyUrlSegments: []string{"iac", "helm", "chart"},
 	}
 	PlatformByName("helm").Apply(asset.Platform)
+	// The version of a single chart is the chart's own version. A directory of
+	// several charts has no one version.
+	if conn != nil {
+		if charts := conn.Charts(); len(charts) == 1 && charts[0].Chart != nil && charts[0].Chart.Metadata != nil {
+			asset.Platform.Version = charts[0].Chart.Metadata.Version
+		}
+	}
 
 	// When discovered from a git repository (e.g. by the GitHub provider) prefer
 	// the repo (org/repo) for the name and platform ID. The local path is a
@@ -198,24 +202,74 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.HelmConnection
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
-			asset.Name = "Helm Chart " + name
+			if root := conn.CloneRoot(); root != "" {
+				if gc, found := plugin.ReadGitCheckout(root); found {
+					gc.SetLabels(asset)
+				}
+			}
+			// Only name an asset that has no name. A caller who passed --asset-name
+			// has already named this asset, and detection running afterwards must not
+			// take that back; identity still comes from the platform ID above.
+			if asset.Name == "" {
+				asset.Name = "Helm Chart " + name
+			}
 			return nil
 		}
 	}
 
 	projectPath, ok := asset.Connections[0].Options["path"]
+	// A chart fetched from a registry, a URL or a repository is identified by
+	// where it was fetched from. The path is not a file on disk, so it must
+	// not be made absolute against the working directory.
+	if loc := connection.RemoteChartLocation(projectPath, asset.Connections[0].Options); ok && loc != "" {
+		h := sha256.Sum256([]byte(loc))
+		platformID := "//platformid.api.mondoo.app/runtime/helm/hash/" + hex.EncodeToString(h[:])
+		asset.Id = platformID
+		asset.Connections[0].PlatformId = platformID
+		asset.PlatformIds = []string{platformID}
+		if asset.Name == "" {
+			asset.Name = "Helm Chart " + parseNameFromPath(projectPath)
+		}
+		return nil
+	}
 	if ok {
-		absPath, _ := filepath.Abs(projectPath)
+		absPath, err := filepath.Abs(projectPath)
+		if err != nil {
+			return err
+		}
+		// A cloned repository holds the chart at its repository-relative
+		// path, inside the clone.
+		gitPath := absPath
+		if root := conn.CloneRoot(); root != "" {
+			gitPath = filepath.Join(root, projectPath)
+		}
 		h := sha256.New()
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/helm/hash/" + hash
+		name := parseNameFromPath(projectPath)
+		// A path inside a git checkout is identified by the repository it
+		// belongs to, not by where the checkout sits on disk, so the same
+		// repository checked out on two CI runners stays one asset.
+		if gc, found := plugin.ReadGitCheckout(gitPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("helm"), gc.Name()
+			}
+			gc.SetLabels(asset)
+		}
+		asset.Id = platformID
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
-		asset.Name = "Helm Chart " + parseNameFromPath(projectPath)
+		if asset.Name == "" {
+			asset.Name = "Helm Chart " + name
+		}
 		return nil
 	}
 
+	asset.Id = conn.Conf.Type
+	if asset.Name == "" {
+		asset.Name = conn.Conf.Host
+	}
 	return nil
 }
 

@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -30,7 +32,21 @@ const (
 	// Prometheus endpoint is enabled at all.
 	cacheConfigMetricName = "vllm:cache_config_info"
 
+	// Per-model serving series. vLLM exposes its counters with the _total
+	// suffix, under the same name since the original engine. The KV-cache
+	// usage gauge was called vllm:gpu_cache_usage_perc until v0.10, kept as a
+	// hidden alias for a few releases after vllm:kv_cache_usage_perc replaced
+	// it, and then removed.
+	promptTokensMetricName     = "vllm:prompt_tokens_total"
+	generationTokensMetricName = "vllm:generation_tokens_total"
+	requestSuccessMetricName   = "vllm:request_success_total"
+	requestsRunningMetricName  = "vllm:num_requests_running"
+	requestsWaitingMetricName  = "vllm:num_requests_waiting"
+	kvCacheUsageMetricName     = "vllm:kv_cache_usage_perc"
+	gpuCacheUsageMetricName    = "vllm:gpu_cache_usage_perc"
+
 	labelModelName          = "model_name"
+	labelFinishedReason     = "finished_reason"
 	labelRunningLoraAdapter = "running_lora_adapters"
 	labelWaitingLoraAdapter = "waiting_lora_adapters"
 )
@@ -53,6 +69,28 @@ type MetricsSnapshot struct {
 	CacheConfig  map[string]string
 	ModelNames   []string
 	LoraAdapters []string
+	// ModelStats holds the serving counters of every served model the scrape
+	// carried them for, keyed by the model name label.
+	ModelStats map[string]*ModelStats
+}
+
+// ModelStats are the serving counters and gauges vLLM reports for one served
+// model. A server running several engine cores reports each series once per
+// core: counters and queue lengths are summed across them, and the KV-cache
+// usage is the highest any core reports. A nil value means the scrape did not
+// carry that series for the model.
+type ModelStats struct {
+	PromptTokens     *int64
+	GenerationTokens *int64
+	RequestsRunning  *int64
+	RequestsWaiting  *int64
+	KVCacheUsage     *float64
+	// RequestSuccess counts finished requests by the reason they finished
+	// (stop, length, abort, ...). Nil when the series was absent.
+	RequestSuccess map[string]int64
+
+	kvCacheUsage  *float64
+	gpuCacheUsage *float64
 }
 
 // MetricsSnapshot scrapes /metrics once per connection. The scrape is
@@ -89,9 +127,14 @@ func (c *VllmConnection) MetricsSnapshot(ctx context.Context) (*MetricsSnapshot,
 }
 
 // ParseMetrics harvests the identifying labels out of a Prometheus text
-// exposition body. It reads label sets only; no sample value is retained.
+// exposition body, and the sample values of the per-model serving series. No
+// other sample value is retained.
 func ParseMetrics(raw []byte) *MetricsSnapshot {
-	snapshot := &MetricsSnapshot{Fetched: true, CacheConfig: map[string]string{}}
+	snapshot := &MetricsSnapshot{
+		Fetched:     true,
+		CacheConfig: map[string]string{},
+		ModelStats:  map[string]*ModelStats{},
+	}
 
 	models := map[string]struct{}{}
 	adapters := map[string]struct{}{}
@@ -116,6 +159,7 @@ func ParseMetrics(raw []byte) *MetricsSnapshot {
 		}
 		if model := strings.TrimSpace(labels[labelModelName]); model != "" {
 			models[model] = struct{}{}
+			addModelSample(snapshot.ModelStats, model, name, labels, line)
 		}
 		if name == loraMetricName {
 			for _, label := range []string{labelRunningLoraAdapter, labelWaitingLoraAdapter} {
@@ -131,7 +175,94 @@ func ParseMetrics(raw []byte) *MetricsSnapshot {
 
 	snapshot.ModelNames = sortedKeys(models)
 	snapshot.LoraAdapters = sortedKeys(adapters)
+	for _, stats := range snapshot.ModelStats {
+		stats.KVCacheUsage = stats.kvCacheUsage
+		if stats.KVCacheUsage == nil {
+			stats.KVCacheUsage = stats.gpuCacheUsage
+		}
+	}
 	return snapshot
+}
+
+// addModelSample folds one sample of a per-model serving series into that
+// model's stats. Samples of any other series, and samples whose value does not
+// parse, are ignored.
+func addModelSample(all map[string]*ModelStats, model, name string, labels map[string]string, line string) {
+	var target **int64
+	var gauge **float64
+	stats := all[model]
+	if stats == nil {
+		stats = &ModelStats{}
+	}
+	switch name {
+	case promptTokensMetricName:
+		target = &stats.PromptTokens
+	case generationTokensMetricName:
+		target = &stats.GenerationTokens
+	case requestsRunningMetricName:
+		target = &stats.RequestsRunning
+	case requestsWaitingMetricName:
+		target = &stats.RequestsWaiting
+	case kvCacheUsageMetricName:
+		gauge = &stats.kvCacheUsage
+	case gpuCacheUsageMetricName:
+		gauge = &stats.gpuCacheUsage
+	case requestSuccessMetricName:
+	default:
+		return
+	}
+	value, ok := sampleValue(line)
+	if !ok {
+		return
+	}
+	all[model] = stats
+	switch {
+	case target != nil:
+		sum := int64(0)
+		if *target != nil {
+			sum = **target
+		}
+		sum += int64(value)
+		*target = &sum
+	case gauge != nil:
+		if *gauge == nil || value > **gauge {
+			*gauge = &value
+		}
+	default:
+		reason := labels[labelFinishedReason]
+		if reason == "" {
+			return
+		}
+		if stats.RequestSuccess == nil {
+			stats.RequestSuccess = map[string]int64{}
+		}
+		stats.RequestSuccess[reason] += int64(value)
+	}
+}
+
+// sampleValue reads the value of one exposition sample: the first field after
+// the label set, or after the metric name when the sample has no labels. A
+// label value may itself hold a closing brace, but nothing after the label set
+// does, so the last one ends it. NaN and infinite values are not counts and are
+// rejected.
+func sampleValue(line string) (float64, bool) {
+	rest := line
+	if i := strings.LastIndex(line, "}"); i >= 0 {
+		rest = line[i+1:]
+	} else if _, after, ok := strings.Cut(line, " "); ok {
+		rest = after
+	} else {
+		return 0, false
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return v, true
 }
 
 func sortedKeys(set map[string]struct{}) []string {

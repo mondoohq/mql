@@ -32,11 +32,11 @@ func (r *mqlMongodbatlas) flexClusters() ([]any, error) {
 			// not read it has established nothing, and an empty list would put
 			// the project back to looking Flex-free, which is the exact blind
 			// spot this accessor exists to close. Render null instead.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.FlexClusters.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

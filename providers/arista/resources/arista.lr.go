@@ -19,6 +19,7 @@ const (
 	ResourceAristaEosRunningConfig         string = "arista.eos.runningConfig"
 	ResourceAristaEosRunningConfigSection  string = "arista.eos.runningConfig.section"
 	ResourceAristaEosUser                  string = "arista.eos.user"
+	ResourceAristaEosUserAuthorizedKey     string = "arista.eos.user.authorizedKey"
 	ResourceAristaEosRole                  string = "arista.eos.role"
 	ResourceAristaEosSnmpSetting           string = "arista.eos.snmpSetting"
 	ResourceAristaEosSnmpHost              string = "arista.eos.snmpHost"
@@ -65,6 +66,9 @@ const (
 	ResourceAristaEosControlPlanePolicer   string = "arista.eos.controlPlanePolicer"
 	ResourceAristaEosPortSecurity          string = "arista.eos.portSecurity"
 	ResourceAristaEosEapi                  string = "arista.eos.eapi"
+	ResourceAristaEosSslProfile            string = "arista.eos.sslProfile"
+	ResourceAristaEosMacsec                string = "arista.eos.macsec"
+	ResourceAristaEosMacsecProfile         string = "arista.eos.macsec.profile"
 	ResourceAristaEosVrrp                  string = "arista.eos.vrrp"
 	ResourceAristaEosVrrpGroup             string = "arista.eos.vrrp.group"
 	ResourceAristaEosDot1x                 string = "arista.eos.dot1x"
@@ -104,6 +108,10 @@ func init() {
 			// to override args, implement: initAristaEosUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAristaEosUser,
 		},
+		"arista.eos.user.authorizedKey": {
+			// to override args, implement: initAristaEosUserAuthorizedKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAristaEosUserAuthorizedKey,
+		},
 		"arista.eos.role": {
 			// to override args, implement: initAristaEosRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAristaEosRole,
@@ -133,7 +141,7 @@ func init() {
 			Create: createAristaEosStormControl,
 		},
 		"arista.eos.ntp": {
-			// to override args, implement: initAristaEosNtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAristaEosNtp,
 			Create: createAristaEosNtp,
 		},
 		"arista.eos.ntp.server": {
@@ -287,6 +295,18 @@ func init() {
 		"arista.eos.eapi": {
 			// to override args, implement: initAristaEosEapi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAristaEosEapi,
+		},
+		"arista.eos.sslProfile": {
+			// to override args, implement: initAristaEosSslProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAristaEosSslProfile,
+		},
+		"arista.eos.macsec": {
+			// to override args, implement: initAristaEosMacsec(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAristaEosMacsec,
+		},
+		"arista.eos.macsec.profile": {
+			// to override args, implement: initAristaEosMacsecProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAristaEosMacsecProfile,
 		},
 		"arista.eos.vrrp": {
 			// to override args, implement: initAristaEosVrrp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -553,6 +573,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"arista.eos.eapi": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEos).GetEapi()).ToDataRes(types.Resource("arista.eos.eapi"))
 	},
+	"arista.eos.sslProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEos).GetSslProfiles()).ToDataRes(types.Array(types.Resource("arista.eos.sslProfile")))
+	},
+	"arista.eos.macsec": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEos).GetMacsec()).ToDataRes(types.Resource("arista.eos.macsec"))
+	},
 	"arista.eos.vrrp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEos).GetVrrp()).ToDataRes(types.Resource("arista.eos.vrrp"))
 	},
@@ -609,6 +635,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"arista.eos.user.roleRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEosUser).GetRoleRef()).ToDataRes(types.Resource("arista.eos.role"))
+	},
+	"arista.eos.user.sshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUser).GetSshKeys()).ToDataRes(types.Array(types.Resource("arista.eos.user.authorizedKey")))
+	},
+	"arista.eos.user.authorizedKey.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUserAuthorizedKey).GetPublicKey()).ToDataRes(types.String)
+	},
+	"arista.eos.user.authorizedKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUserAuthorizedKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"arista.eos.user.authorizedKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUserAuthorizedKey).GetBits()).ToDataRes(types.Int)
+	},
+	"arista.eos.user.authorizedKey.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUserAuthorizedKey).GetComment()).ToDataRes(types.String)
+	},
+	"arista.eos.user.authorizedKey.secondary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosUserAuthorizedKey).GetSecondary()).ToDataRes(types.Bool)
 	},
 	"arista.eos.role.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEosRole).GetName()).ToDataRes(types.String)
@@ -1669,6 +1713,90 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"arista.eos.eapi.sessionTimeout": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEosEapi).GetSessionTimeout()).ToDataRes(types.Int)
 	},
+	"arista.eos.eapi.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosEapi).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.eapi.fipsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosEapi).GetFipsEnabled()).ToDataRes(types.Bool)
+	},
+	"arista.eos.eapi.sslProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosEapi).GetSslProfile()).ToDataRes(types.Resource("arista.eos.sslProfile"))
+	},
+	"arista.eos.sslProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetName()).ToDataRes(types.String)
+	},
+	"arista.eos.sslProfile.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.sslProfile.cipherList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetCipherList()).ToDataRes(types.String)
+	},
+	"arista.eos.sslProfile.tls13CipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetTls13CipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.sslProfile.fipsRestrictions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetFipsRestrictions()).ToDataRes(types.Bool)
+	},
+	"arista.eos.sslProfile.certificateFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetCertificateFile()).ToDataRes(types.String)
+	},
+	"arista.eos.sslProfile.keyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetKeyFile()).ToDataRes(types.String)
+	},
+	"arista.eos.sslProfile.trustedCertificateFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetTrustedCertificateFiles()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.sslProfile.chainCertificateFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetChainCertificateFiles()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.sslProfile.crlFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetCrlFiles()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.sslProfile.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"arista.eos.sslProfile.trustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetTrustedCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"arista.eos.sslProfile.chainCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosSslProfile).GetChainCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"arista.eos.macsec.fipsRestrictions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsec).GetFipsRestrictions()).ToDataRes(types.Bool)
+	},
+	"arista.eos.macsec.profiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsec).GetProfiles()).ToDataRes(types.Array(types.Resource("arista.eos.macsec.profile")))
+	},
+	"arista.eos.macsec.profile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetName()).ToDataRes(types.String)
+	},
+	"arista.eos.macsec.profile.cipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetCipher()).ToDataRes(types.String)
+	},
+	"arista.eos.macsec.profile.keyNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetKeyNames()).ToDataRes(types.Array(types.String))
+	},
+	"arista.eos.macsec.profile.fallbackKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetFallbackKeyName()).ToDataRes(types.String)
+	},
+	"arista.eos.macsec.profile.keySource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetKeySource()).ToDataRes(types.String)
+	},
+	"arista.eos.macsec.profile.keyServerPriority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetKeyServerPriority()).ToDataRes(types.Int)
+	},
+	"arista.eos.macsec.profile.rekeyPeriod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetRekeyPeriod()).ToDataRes(types.Int)
+	},
+	"arista.eos.macsec.profile.includeSci": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetIncludeSci()).ToDataRes(types.Bool)
+	},
+	"arista.eos.macsec.profile.trafficUnprotected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetTrafficUnprotected()).ToDataRes(types.String)
+	},
+	"arista.eos.macsec.profile.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAristaEosMacsecProfile).GetInterfaces()).ToDataRes(types.Array(types.Resource("arista.eos.interface")))
+	},
 	"arista.eos.vrrp.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAristaEosVrrp).GetGroups()).ToDataRes(types.Array(types.Resource("arista.eos.vrrp.group")))
 	},
@@ -2138,6 +2266,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAristaEos).Eapi, ok = plugin.RawToTValue[*mqlAristaEosEapi](v.Value, v.Error)
 		return
 	},
+	"arista.eos.sslProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEos).SslProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEos).Macsec, ok = plugin.RawToTValue[*mqlAristaEosMacsec](v.Value, v.Error)
+		return
+	},
 	"arista.eos.vrrp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAristaEos).Vrrp, ok = plugin.RawToTValue[*mqlAristaEosVrrp](v.Value, v.Error)
 		return
@@ -2224,6 +2360,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"arista.eos.user.roleRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAristaEosUser).RoleRef, ok = plugin.RawToTValue[*mqlAristaEosRole](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUser).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.authorizedKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).__id, ok = v.Value.(string)
+		return
+	},
+	"arista.eos.user.authorizedKey.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.authorizedKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.authorizedKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.authorizedKey.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.user.authorizedKey.secondary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosUserAuthorizedKey).Secondary, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"arista.eos.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3822,6 +3986,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAristaEosEapi).SessionTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"arista.eos.eapi.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosEapi).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.eapi.fipsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosEapi).FipsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"arista.eos.eapi.sslProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosEapi).SslProfile, ok = plugin.RawToTValue[*mqlAristaEosSslProfile](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"arista.eos.sslProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.cipherList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).CipherList, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.tls13CipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).Tls13CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.fipsRestrictions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).FipsRestrictions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.certificateFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).CertificateFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.keyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).KeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.trustedCertificateFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).TrustedCertificateFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.chainCertificateFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).ChainCertificateFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.crlFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).CrlFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.trustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).TrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.sslProfile.chainCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosSslProfile).ChainCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsec).__id, ok = v.Value.(string)
+		return
+	},
+	"arista.eos.macsec.fipsRestrictions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsec).FipsRestrictions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsec).Profiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"arista.eos.macsec.profile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.cipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).Cipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.keyNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).KeyNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.fallbackKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).FallbackKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.keySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).KeySource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.keyServerPriority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).KeyServerPriority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.rekeyPeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).RekeyPeriod, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.includeSci": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).IncludeSci, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.trafficUnprotected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).TrafficUnprotected, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"arista.eos.macsec.profile.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAristaEosMacsecProfile).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"arista.eos.vrrp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAristaEosVrrp).__id, ok = v.Value.(string)
 		return
@@ -4341,6 +4629,8 @@ type mqlAristaEos struct {
 	PortSecurity         plugin.TValue[[]any]
 	StormControls        plugin.TValue[[]any]
 	Eapi                 plugin.TValue[*mqlAristaEosEapi]
+	SslProfiles          plugin.TValue[[]any]
+	Macsec               plugin.TValue[*mqlAristaEosMacsec]
 	Vrrp                 plugin.TValue[*mqlAristaEosVrrp]
 	Logging              plugin.TValue[*mqlAristaEosLogging]
 	Dot1x                plugin.TValue[*mqlAristaEosDot1x]
@@ -4999,6 +5289,38 @@ func (c *mqlAristaEos) GetEapi() *plugin.TValue[*mqlAristaEosEapi] {
 	})
 }
 
+func (c *mqlAristaEos) GetSslProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos", c.__id, "sslProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslProfiles()
+	})
+}
+
+func (c *mqlAristaEos) GetMacsec() *plugin.TValue[*mqlAristaEosMacsec] {
+	return plugin.GetOrCompute[*mqlAristaEosMacsec](&c.Macsec, func() (*mqlAristaEosMacsec, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos", c.__id, "macsec")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAristaEosMacsec), nil
+			}
+		}
+
+		return c.macsec()
+	})
+}
+
 func (c *mqlAristaEos) GetVrrp() *plugin.TValue[*mqlAristaEosVrrp] {
 	return plugin.GetOrCompute[*mqlAristaEosVrrp](&c.Vrrp, func() (*mqlAristaEosVrrp, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5202,7 +5524,7 @@ func (c *mqlAristaEosRunningConfigSection) GetContent() *plugin.TValue[string] {
 type mqlAristaEosUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAristaEosUserInternal it will be used here
+	mqlAristaEosUserInternal
 	Name       plugin.TValue[string]
 	Privilege  plugin.TValue[string]
 	Role       plugin.TValue[string]
@@ -5212,6 +5534,7 @@ type mqlAristaEosUser struct {
 	Sshkey     plugin.TValue[string]
 	Locked     plugin.TValue[bool]
 	RoleRef    plugin.TValue[*mqlAristaEosRole]
+	SshKeys    plugin.TValue[[]any]
 }
 
 // createAristaEosUser creates a new instance of this resource
@@ -5299,6 +5622,86 @@ func (c *mqlAristaEosUser) GetRoleRef() *plugin.TValue[*mqlAristaEosRole] {
 
 		return c.roleRef()
 	})
+}
+
+func (c *mqlAristaEosUser) GetSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.user", c.__id, "sshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshKeys()
+	})
+}
+
+// mqlAristaEosUserAuthorizedKey for the arista.eos.user.authorizedKey resource
+type mqlAristaEosUserAuthorizedKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAristaEosUserAuthorizedKeyInternal it will be used here
+	PublicKey plugin.TValue[string]
+	Algorithm plugin.TValue[string]
+	Bits      plugin.TValue[int64]
+	Comment   plugin.TValue[string]
+	Secondary plugin.TValue[bool]
+}
+
+// createAristaEosUserAuthorizedKey creates a new instance of this resource
+func createAristaEosUserAuthorizedKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAristaEosUserAuthorizedKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("arista.eos.user.authorizedKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) MqlName() string {
+	return "arista.eos.user.authorizedKey"
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlAristaEosUserAuthorizedKey) GetSecondary() *plugin.TValue[bool] {
+	return &c.Secondary
 }
 
 // mqlAristaEosRole for the arista.eos.role resource
@@ -7518,7 +7921,7 @@ func (c *mqlAristaEosPrefixListEntry) GetLe() *plugin.TValue[int64] {
 type mqlAristaEosMlag struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	mqlAristaEosMlagInternal
+	// optional: if you define mqlAristaEosMlagInternal it will be used here
 	DomainId       plugin.TValue[string]
 	LocalInterface plugin.TValue[string]
 	PeerAddress    plugin.TValue[string]
@@ -8688,7 +9091,7 @@ func (c *mqlAristaEosAaaServerGroup) GetServers() *plugin.TValue[[]any] {
 type mqlAristaEosSshSettings struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAristaEosSshSettingsInternal it will be used here
+	mqlAristaEosSshSettingsInternal
 	Enabled                plugin.TValue[bool]
 	ProtocolVersion        plugin.TValue[string]
 	IdleTimeout            plugin.TValue[int64]
@@ -8767,19 +9170,27 @@ func (c *mqlAristaEosSshSettings) GetAuthenticationMode() *plugin.TValue[string]
 }
 
 func (c *mqlAristaEosSshSettings) GetCiphers() *plugin.TValue[[]any] {
-	return &c.Ciphers
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		return c.ciphers()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetKeyExchange() *plugin.TValue[[]any] {
-	return &c.KeyExchange
+	return plugin.GetOrCompute[[]any](&c.KeyExchange, func() ([]any, error) {
+		return c.keyExchange()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetMacs() *plugin.TValue[[]any] {
-	return &c.Macs
+	return plugin.GetOrCompute[[]any](&c.Macs, func() ([]any, error) {
+		return c.macs()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetHostkeyAlgorithms() *plugin.TValue[[]any] {
-	return &c.HostkeyAlgorithms
+	return plugin.GetOrCompute[[]any](&c.HostkeyAlgorithms, func() ([]any, error) {
+		return c.hostkeyAlgorithms()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetFipsRestrictions() *plugin.TValue[bool] {
@@ -8811,11 +9222,15 @@ func (c *mqlAristaEosSshSettings) GetLogLevel() *plugin.TValue[string] {
 }
 
 func (c *mqlAristaEosSshSettings) GetClientAliveInterval() *plugin.TValue[int64] {
-	return &c.ClientAliveInterval
+	return plugin.GetOrCompute[int64](&c.ClientAliveInterval, func() (int64, error) {
+		return c.clientAliveInterval()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetClientAliveCountMax() *plugin.TValue[int64] {
-	return &c.ClientAliveCountMax
+	return plugin.GetOrCompute[int64](&c.ClientAliveCountMax, func() (int64, error) {
+		return c.clientAliveCountMax()
+	})
 }
 
 // mqlAristaEosSnmpCommunity for the arista.eos.snmpCommunity resource
@@ -9386,7 +9801,7 @@ func (c *mqlAristaEosPortSecurity) GetStickyLearning() *plugin.TValue[bool] {
 type mqlAristaEosEapi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAristaEosEapiInternal it will be used here
+	mqlAristaEosEapiInternal
 	Enabled                    plugin.TValue[bool]
 	HttpServerConfigured       plugin.TValue[bool]
 	HttpServerRunning          plugin.TValue[bool]
@@ -9401,6 +9816,9 @@ type mqlAristaEosEapi struct {
 	UnixSocketServerRunning    plugin.TValue[bool]
 	Vrfs                       plugin.TValue[[]any]
 	SessionTimeout             plugin.TValue[int64]
+	TlsVersions                plugin.TValue[[]any]
+	FipsEnabled                plugin.TValue[bool]
+	SslProfile                 plugin.TValue[*mqlAristaEosSslProfile]
 }
 
 // createAristaEosEapi creates a new instance of this resource
@@ -9497,6 +9915,336 @@ func (c *mqlAristaEosEapi) GetVrfs() *plugin.TValue[[]any] {
 func (c *mqlAristaEosEapi) GetSessionTimeout() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.SessionTimeout, func() (int64, error) {
 		return c.sessionTimeout()
+	})
+}
+
+func (c *mqlAristaEosEapi) GetTlsVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsVersions, func() ([]any, error) {
+		return c.tlsVersions()
+	})
+}
+
+func (c *mqlAristaEosEapi) GetFipsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FipsEnabled, func() (bool, error) {
+		return c.fipsEnabled()
+	})
+}
+
+func (c *mqlAristaEosEapi) GetSslProfile() *plugin.TValue[*mqlAristaEosSslProfile] {
+	return plugin.GetOrCompute[*mqlAristaEosSslProfile](&c.SslProfile, func() (*mqlAristaEosSslProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.eapi", c.__id, "sslProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAristaEosSslProfile), nil
+			}
+		}
+
+		return c.sslProfile()
+	})
+}
+
+// mqlAristaEosSslProfile for the arista.eos.sslProfile resource
+type mqlAristaEosSslProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAristaEosSslProfileInternal it will be used here
+	Name                    plugin.TValue[string]
+	TlsVersions             plugin.TValue[[]any]
+	CipherList              plugin.TValue[string]
+	Tls13CipherSuites       plugin.TValue[[]any]
+	FipsRestrictions        plugin.TValue[bool]
+	CertificateFile         plugin.TValue[string]
+	KeyFile                 plugin.TValue[string]
+	TrustedCertificateFiles plugin.TValue[[]any]
+	ChainCertificateFiles   plugin.TValue[[]any]
+	CrlFiles                plugin.TValue[[]any]
+	Certificate             plugin.TValue[plugin.Resource]
+	TrustedCertificates     plugin.TValue[[]any]
+	ChainCertificates       plugin.TValue[[]any]
+}
+
+// createAristaEosSslProfile creates a new instance of this resource
+func createAristaEosSslProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAristaEosSslProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("arista.eos.sslProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAristaEosSslProfile) MqlName() string {
+	return "arista.eos.sslProfile"
+}
+
+func (c *mqlAristaEosSslProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAristaEosSslProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAristaEosSslProfile) GetTlsVersions() *plugin.TValue[[]any] {
+	return &c.TlsVersions
+}
+
+func (c *mqlAristaEosSslProfile) GetCipherList() *plugin.TValue[string] {
+	return &c.CipherList
+}
+
+func (c *mqlAristaEosSslProfile) GetTls13CipherSuites() *plugin.TValue[[]any] {
+	return &c.Tls13CipherSuites
+}
+
+func (c *mqlAristaEosSslProfile) GetFipsRestrictions() *plugin.TValue[bool] {
+	return &c.FipsRestrictions
+}
+
+func (c *mqlAristaEosSslProfile) GetCertificateFile() *plugin.TValue[string] {
+	return &c.CertificateFile
+}
+
+func (c *mqlAristaEosSslProfile) GetKeyFile() *plugin.TValue[string] {
+	return &c.KeyFile
+}
+
+func (c *mqlAristaEosSslProfile) GetTrustedCertificateFiles() *plugin.TValue[[]any] {
+	return &c.TrustedCertificateFiles
+}
+
+func (c *mqlAristaEosSslProfile) GetChainCertificateFiles() *plugin.TValue[[]any] {
+	return &c.ChainCertificateFiles
+}
+
+func (c *mqlAristaEosSslProfile) GetCrlFiles() *plugin.TValue[[]any] {
+	return &c.CrlFiles
+}
+
+func (c *mqlAristaEosSslProfile) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.sslProfile", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAristaEosSslProfile) GetTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.sslProfile", c.__id, "trustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedCertificates()
+	})
+}
+
+func (c *mqlAristaEosSslProfile) GetChainCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ChainCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.sslProfile", c.__id, "chainCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.chainCertificates()
+	})
+}
+
+// mqlAristaEosMacsec for the arista.eos.macsec resource
+type mqlAristaEosMacsec struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAristaEosMacsecInternal it will be used here
+	FipsRestrictions plugin.TValue[bool]
+	Profiles         plugin.TValue[[]any]
+}
+
+// createAristaEosMacsec creates a new instance of this resource
+func createAristaEosMacsec(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAristaEosMacsec{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("arista.eos.macsec", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAristaEosMacsec) MqlName() string {
+	return "arista.eos.macsec"
+}
+
+func (c *mqlAristaEosMacsec) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAristaEosMacsec) GetFipsRestrictions() *plugin.TValue[bool] {
+	return &c.FipsRestrictions
+}
+
+func (c *mqlAristaEosMacsec) GetProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Profiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.macsec", c.__id, "profiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.profiles()
+	})
+}
+
+// mqlAristaEosMacsecProfile for the arista.eos.macsec.profile resource
+type mqlAristaEosMacsecProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAristaEosMacsecProfileInternal it will be used here
+	Name               plugin.TValue[string]
+	Cipher             plugin.TValue[string]
+	KeyNames           plugin.TValue[[]any]
+	FallbackKeyName    plugin.TValue[string]
+	KeySource          plugin.TValue[string]
+	KeyServerPriority  plugin.TValue[int64]
+	RekeyPeriod        plugin.TValue[int64]
+	IncludeSci         plugin.TValue[bool]
+	TrafficUnprotected plugin.TValue[string]
+	Interfaces         plugin.TValue[[]any]
+}
+
+// createAristaEosMacsecProfile creates a new instance of this resource
+func createAristaEosMacsecProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAristaEosMacsecProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("arista.eos.macsec.profile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAristaEosMacsecProfile) MqlName() string {
+	return "arista.eos.macsec.profile"
+}
+
+func (c *mqlAristaEosMacsecProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAristaEosMacsecProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAristaEosMacsecProfile) GetCipher() *plugin.TValue[string] {
+	return &c.Cipher
+}
+
+func (c *mqlAristaEosMacsecProfile) GetKeyNames() *plugin.TValue[[]any] {
+	return &c.KeyNames
+}
+
+func (c *mqlAristaEosMacsecProfile) GetFallbackKeyName() *plugin.TValue[string] {
+	return &c.FallbackKeyName
+}
+
+func (c *mqlAristaEosMacsecProfile) GetKeySource() *plugin.TValue[string] {
+	return &c.KeySource
+}
+
+func (c *mqlAristaEosMacsecProfile) GetKeyServerPriority() *plugin.TValue[int64] {
+	return &c.KeyServerPriority
+}
+
+func (c *mqlAristaEosMacsecProfile) GetRekeyPeriod() *plugin.TValue[int64] {
+	return &c.RekeyPeriod
+}
+
+func (c *mqlAristaEosMacsecProfile) GetIncludeSci() *plugin.TValue[bool] {
+	return &c.IncludeSci
+}
+
+func (c *mqlAristaEosMacsecProfile) GetTrafficUnprotected() *plugin.TValue[string] {
+	return &c.TrafficUnprotected
+}
+
+func (c *mqlAristaEosMacsecProfile) GetInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Interfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("arista.eos.macsec.profile", c.__id, "interfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interfaces()
 	})
 }
 
@@ -10650,7 +11398,9 @@ func (c *mqlAristaEosLogging) GetConsoleSeverity() *plugin.TValue[string] {
 }
 
 func (c *mqlAristaEosLogging) GetMonitorSeverity() *plugin.TValue[string] {
-	return &c.MonitorSeverity
+	return plugin.GetOrCompute[string](&c.MonitorSeverity, func() (string, error) {
+		return c.monitorSeverity()
+	})
 }
 
 func (c *mqlAristaEosLogging) GetBufferedSeverity() *plugin.TValue[string] {

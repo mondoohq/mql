@@ -30,7 +30,7 @@ func TestParseServiceSystemDUnitFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := mock.RunCommand("systemctl list-unit-files --type service --all")
+	c, err := mock.RunCommand("systemctl list-unit-files --type service --all '*.service'")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestParseServiceSystemDUnitFilesPhoton(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := mock.RunCommand("systemctl list-unit-files --type service --all")
+	c, err := mock.RunCommand("systemctl list-unit-files --type service --all '*.service'")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func TestParseServiceSystemDShowMergedRecords(t *testing.T) {
 }
 
 func TestSystemDServiceManagerListUsesListUnits(t *testing.T) {
-	const listFilesCmd = "systemctl list-unit-files --type service --all"
+	const listFilesCmd = "systemctl list-unit-files --type service --all '*.service'"
 	const listUnitsCmd = "systemctl list-units --type service --all"
 	const showGammaCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description gamma.service"
 
@@ -580,11 +580,11 @@ func TestSystemDServiceManagerGetWithoutRunningSystemd(t *testing.T) {
 		Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
 	}, mock.WithData(&mock.TomlData{
 		Commands: map[string]*mock.Command{
-			show("ssh.service"):                              {Stderr: systemdNotBooted, ExitStatus: 1},
-			show("sudo.service"):                             {Stderr: systemdNotBooted, ExitStatus: 1},
-			show("missing.service"):                          {Stderr: systemdNotBooted, ExitStatus: 1},
-			"systemctl list-unit-files --type service --all": {Stdout: string(unitFiles)},
-			"systemctl list-units --type service --all":      {Stderr: systemdNotBooted, ExitStatus: 1},
+			show("ssh.service"):     {Stderr: systemdNotBooted, ExitStatus: 1},
+			show("sudo.service"):    {Stderr: systemdNotBooted, ExitStatus: 1},
+			show("missing.service"): {Stderr: systemdNotBooted, ExitStatus: 1},
+			"systemctl list-unit-files --type service --all '*.service'": {Stdout: string(unitFiles)},
+			"systemctl list-units --type service --all":                  {Stderr: systemdNotBooted, ExitStatus: 1},
 		},
 	}))
 	require.NoError(t, err)

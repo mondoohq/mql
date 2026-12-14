@@ -230,6 +230,47 @@ func kubeletDropInFiles(names []string) []string {
 	return res
 }
 
+// readTargetFile reads a file on the target through the file resource, so it
+// uses sudo where the scan does. A missing file reads as "". Any other
+// failure is an error, and a refusal (EACCES, EPERM) is classified as
+// forbidden. Through v14, without structured errors, a refusal reads as ""
+// as it did in v13 (ADR 046 §9).
+func readTargetFile(runtime *plugin.Runtime, p string) (string, error) {
+	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return "", err
+	}
+	file := f.(*mqlFile)
+	exists := file.GetExists()
+	if exists.Error == nil && !exists.Data {
+		return "", nil
+	}
+	err = exists.Error
+	if err == nil {
+		content := file.GetContent()
+		if content.Error == nil {
+			return content.Data, nil
+		}
+		err = content.Error
+	}
+	if isAbsentPath(err) {
+		return "", nil
+	}
+	err = classifyFsError(err)
+	if isLegacyRefusal(err) {
+		return "", nil
+	}
+	return "", err
+}
+
+// isLegacyRefusal reports whether err is a refusal that, without structured
+// errors, reads as the empty value v13 returned for it (ADR 046 §9).
+func isLegacyRefusal(err error) bool {
+	return !plugin.StructuredErrors() && llx.KindOf(err) == llx.ErrorKind_ERROR_KIND_FORBIDDEN
+}
+
 // readKubeletFile reads a file on the target through the file resource, so
 // it uses sudo where the scan does. A missing or unreadable file reads as "".
 func readKubeletFile(runtime *plugin.Runtime, p string) string {

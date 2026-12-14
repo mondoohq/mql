@@ -127,6 +127,7 @@ func newMqlAwsWorkspacesDirectory(runtime *plugin.Runtime, region string, dir wo
 			"ipGroupIds":                     llx.ArrayData(toInterfaceArr(dir.IpGroupIds), types.String),
 			"selfservicePermissions":         llx.MapData(selfservicePerms, types.Any),
 			"iamRoleId":                      llx.StringDataPtr(dir.IamRoleId),
+			"workspaceOsUserMode":            llx.StringDataPtr(nonEmptyEnum(dir.WorkspaceOsUserMode)),
 			"region":                         llx.StringData(region),
 		})
 	if err != nil {
@@ -330,6 +331,7 @@ func newMqlAwsWorkspacesWorkspace(runtime *plugin.Runtime, region string, ws wor
 			"volumeEncryptionKey":         llx.StringDataPtr(ws.VolumeEncryptionKey),
 			"errorCode":                   llx.StringDataPtr(ws.ErrorCode),
 			"errorMessage":                llx.StringDataPtr(ws.ErrorMessage),
+			"workspaceCategory":           llx.StringDataPtr(nonEmptyEnum(ws.WorkspaceCategory)),
 			"region":                      llx.StringData(region),
 		})
 	if err != nil {

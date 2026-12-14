@@ -6,6 +6,8 @@ package resources
 import (
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	cbtypes "github.com/aws/aws-sdk-go-v2/service/codebuild/types"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -29,6 +31,77 @@ func TestCodebuildBucketName(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, codebuildBucketName(tc.in))
+		})
+	}
+}
+
+func TestCodebuildSourceAuth(t *testing.T) {
+	secretArn := "arn:aws:secretsmanager:us-east-1:123456789012:secret:mqlv-cb-auth-secret-5bvmCt"
+	connArn := "arn:aws:codeconnections:us-east-1:123456789012:connection/b644327f-265a-4574-a5e3-27bb636d96b6"
+	cases := []struct {
+		name         string
+		src          *cbtypes.ProjectSource
+		wantType     string
+		wantResource string
+		wantSecret   string
+	}{
+		{
+			// Measured: GITHUB project with SECRETS_MANAGER auth, us-east-1, 2026-12-04.
+			name: "secrets manager",
+			src: &cbtypes.ProjectSource{Type: cbtypes.SourceTypeGithub, Auth: &cbtypes.SourceAuth{
+				Type: cbtypes.SourceAuthTypeSecretsManager, Resource: aws.String(secretArn),
+			}},
+			wantType: "SECRETS_MANAGER", wantResource: secretArn, wantSecret: secretArn,
+		},
+		{
+			// Measured: NO_SOURCE project, us-east-1, 2026-12-04. The API returns no Auth.
+			name:     "no auth",
+			src:      &cbtypes.ProjectSource{Type: cbtypes.SourceTypeNoSource},
+			wantType: "", wantResource: "", wantSecret: "",
+		},
+		{
+			// Synthetic: CODECONNECTIONS auth; CodeBuild rejects a PENDING connection, so no target showed this.
+			name: "codeconnections",
+			src: &cbtypes.ProjectSource{Type: cbtypes.SourceTypeGithub, Auth: &cbtypes.SourceAuth{
+				Type: cbtypes.SourceAuthTypeCodeconnections, Resource: aws.String(connArn),
+			}},
+			wantType: "CODECONNECTIONS", wantResource: connArn, wantSecret: "",
+		},
+		{
+			// Synthetic: OAUTH auth without a resource; no target showed this.
+			name:     "oauth without resource",
+			src:      &cbtypes.ProjectSource{Type: cbtypes.SourceTypeGithub, Auth: &cbtypes.SourceAuth{Type: cbtypes.SourceAuthTypeOauth}},
+			wantType: "OAUTH", wantResource: "", wantSecret: "",
+		},
+		{
+			// Synthetic: SECRETS_MANAGER auth whose resource is not an ARN; no target showed this.
+			name: "secrets manager with non-arn resource",
+			src: &cbtypes.ProjectSource{Type: cbtypes.SourceTypeGithub, Auth: &cbtypes.SourceAuth{
+				Type: cbtypes.SourceAuthTypeSecretsManager, Resource: aws.String("my-secret"),
+			}},
+			wantType: "SECRETS_MANAGER", wantResource: "my-secret", wantSecret: "",
+		},
+		{
+			// Synthetic: SECRETS_MANAGER auth pointing at an ARN of another service; no target showed this.
+			name: "secrets manager with connection arn",
+			src: &cbtypes.ProjectSource{Type: cbtypes.SourceTypeGithub, Auth: &cbtypes.SourceAuth{
+				Type: cbtypes.SourceAuthTypeSecretsManager, Resource: aws.String(connArn),
+			}},
+			wantType: "SECRETS_MANAGER", wantResource: connArn, wantSecret: "",
+		},
+		{
+			// Synthetic: project without a source; no target showed this.
+			name:     "nil source",
+			src:      nil,
+			wantType: "", wantResource: "", wantSecret: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotType, gotResource := codebuildSourceAuth(tc.src)
+			assert.Equal(t, tc.wantType, gotType)
+			assert.Equal(t, tc.wantResource, gotResource)
+			assert.Equal(t, tc.wantSecret, codebuildSourceAuthSecretArn(gotType, gotResource))
 		})
 	}
 }

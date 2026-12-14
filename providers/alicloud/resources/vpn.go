@@ -357,6 +357,11 @@ func newVpnConnection(runtime *plugin.Runtime, region string, c *vpcclient.Descr
 		"ipsecPfs":                     llx.StringDataPtr(ipsecPfs),
 		"ipsecLifetime":                llx.IntDataPtr(ipsecLifetime),
 		"createTime":                   llx.TimeDataPtr(configEpochMillis(c.CreateTime)),
+		"adminStatus":                  llx.StringDataPtr(c.AdminStatus),
+		"autoRecoverTime":              llx.TimeDataPtr(configEpochMillis(c.AutoRecoverAfter)),
+		"tunnelInsideIpVersion":        llx.StringDataPtr(c.TunnelInsideIpVersion),
+		"localIpv6Subnet":              llx.StringDataPtr(c.LocalIpv6Subnet),
+		"remoteIpv6Subnet":             llx.StringDataPtr(c.RemoteIpv6Subnet),
 		"tunnels":                      llx.ArrayData(tunnels, types.Resource("alicloud.vpc.vpnConnection.tunnel")),
 	})
 	if err != nil {

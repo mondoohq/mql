@@ -84,7 +84,9 @@ func ifCallV2(e *blockExecutor, f *Function, ref uint64) (*RawData, uint64, erro
 			return res, dref, err
 		}
 		if res.Error != nil {
-			return NilData, 0, res.Error
+			// The error is part of the value: a value without one would be
+			// reported as an if with no answer, and the error dropped.
+			return &RawData{Type: types.Nil, Error: res.Error}, 0, res.Error
 		}
 
 		if truthy, _ := res.IsTruthy(); truthy {

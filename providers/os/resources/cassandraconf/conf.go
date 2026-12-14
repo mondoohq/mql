@@ -15,6 +15,9 @@
 package cassandraconf
 
 import (
+	"path"
+	"strings"
+
 	"go.mondoo.com/mql/providers/os/resources/yamlconf"
 )
 
@@ -226,4 +229,27 @@ func InternodeEncryption(params map[string]any) string {
 		return "none"
 	}
 	return v
+}
+
+// ---------------------------------------------------------------------------
+// keystores
+// ---------------------------------------------------------------------------
+
+// StorePath returns the keystore or trust store file that key of the
+// encryption section names (client_encryption_options or
+// server_encryption_options). It returns "" when the option is unset, when
+// the path is relative, or when the section's ssl_context_factory is
+// PEMBasedSslContextFactory, whose stores are PEM files rather than Java
+// keystores. The server opens a relative path from the working directory it
+// was started in, which the configuration does not record.
+func StorePath(params map[string]any, section, key string) string {
+	p := yamlconf.String(params, section, key)
+	if p == "" || !path.IsAbs(p) {
+		return ""
+	}
+	factory := ClassName(params, "", section, "ssl_context_factory")
+	if strings.HasSuffix(factory, "PEMBasedSslContextFactory") {
+		return ""
+	}
+	return path.Clean(p)
 }

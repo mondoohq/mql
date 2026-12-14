@@ -321,6 +321,19 @@ func laterTime(a, b *time.Time) *time.Time {
 
 // readWUAResults runs WINDOWS_QUERY_WUA_RESULTS and parses its output.
 func (w *mqlWindowsUpdate) readWUAResults(conn shared.Connection) (*windows.WUAResults, error) {
+	// On a local Windows scan with the native readers on: COM and the event
+	// log from Go, no PowerShell. On error, the script as before.
+	if shared.WindowsNative(conn) {
+		res, err := windows.NativeWUAResults()
+		if err == nil {
+			log.Debug().Msg("windows.update.config> read Windows Update Agent results natively")
+			return res, nil
+		}
+		log.Debug().Err(err).Msg("windows.update.config> native Windows Update Agent read failed, falling back to PowerShell")
+	} else {
+		log.Debug().Msg("windows.update.config> reading Windows Update Agent results with PowerShell")
+	}
+
 	cmd, err := conn.RunCommand(powershell.Encode(windows.WINDOWS_QUERY_WUA_RESULTS))
 	if err != nil {
 		return nil, err
@@ -447,7 +460,7 @@ func (w *mqlWindowsUpdate) installedFromWUA(conn shared.Connection) ([]any, erro
 	}
 	if cmd.ExitStatus != 0 {
 		stderr, _ := io.ReadAll(cmd.Stderr)
-		return nil, fmt.Errorf("failed to retrieve update history: %s", string(stderr))
+		return nil, updateHistoryError(string(stderr))
 	}
 
 	history, err := windows.ParseWindowsUpdateHistory(cmd.Stdout)
@@ -463,7 +476,7 @@ func (w *mqlWindowsUpdate) installedFromWUA(conn shared.Connection) ([]any, erro
 			"updateId":       llx.StringData(e.UpdateID),
 			"kbId":           llx.StringData(windows.ParseKBID(e.Title)),
 			"title":          llx.StringData(e.Title),
-			"classification": llx.StringData(windows.ClassifyUpdate(e.Classification, e.Title)),
+			"classification": llx.StringData(windows.ClassifyUpdate(e.Classification, e.Title, e.CBSReleaseType)),
 			"severity":       llx.StringData(""),
 			"supportUrl":     llx.StringData(e.SupportUrl),
 			"cveIds":         llx.ArrayData([]any{}, types.String),
@@ -475,9 +488,33 @@ func (w *mqlWindowsUpdate) installedFromWUA(conn shared.Connection) ([]any, erro
 		if err != nil {
 			return nil, err
 		}
+		mqlEntry.cbsPackage = e.CBSPackage
+		mqlEntry.cbsReleaseType = e.CBSReleaseType
 		res = append(res, mqlEntry)
 	}
 	return res, nil
+}
+
+// mqlWindowsUpdateEntryInternal keeps what the history query found about an
+// installed entry's servicing package. It is not part of the schema: it is the
+// language-neutral signal os.lastUpdate uses to tell an operating system update
+// from a localized title (see windows.IsOperatingSystemUpdate).
+type mqlWindowsUpdateEntryInternal struct {
+	cbsPackage     string
+	cbsReleaseType string
+}
+
+// updateHistoryError builds the error for a failed history query from its
+// stderr. The agent refusing the caller (a standard user on Windows 11) is
+// E_ACCESSDENIED; the message around the HRESULT is localized ("Zugriff
+// verweigert (Ausnahme von HRESULT: 0x80070005 (E_ACCESSDENIED))"), so the
+// HRESULT is what is matched.
+func updateHistoryError(stderr string) error {
+	err := fmt.Errorf("failed to retrieve update history: %s", stderr)
+	if strings.Contains(strings.ToLower(stderr), "0x80070005") {
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 // installedFromCBS enumerates installed updates from the Component Based
@@ -530,7 +567,7 @@ func cbsEntryArgs(u windows.CBSUpdate) map[string]*llx.RawData {
 		"updateId":       llx.StringData(u.PackageName),
 		"kbId":           llx.StringData(u.KB),
 		"title":          llx.StringData(title),
-		"classification": llx.StringData(windows.ClassifyUpdate("", title)),
+		"classification": llx.StringData(windows.ClassifyUpdate("", title, "")),
 		"severity":       llx.StringData(""),
 		"supportUrl":     llx.StringData(""),
 		"cveIds":         llx.ArrayData([]any{}, types.String),
@@ -581,7 +618,7 @@ func (w *mqlWindowsUpdate) available() ([]any, error) {
 			"updateId":       llx.StringData(u.UpdateID),
 			"kbId":           llx.StringData(kbID),
 			"title":          llx.StringData(u.Title),
-			"classification": llx.StringData(windows.ClassifyUpdate(u.Classification, u.Title)),
+			"classification": llx.StringData(windows.ClassifyUpdate(u.Classification, u.Title, "")),
 			"severity":       llx.StringData(u.MsrcSeverity),
 			"supportUrl":     llx.StringData(u.SupportUrl),
 			"cveIds":         llx.ArrayData(strSliceToAny(u.CveIDs), types.String),

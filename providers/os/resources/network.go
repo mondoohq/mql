@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -17,12 +19,68 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+type mqlNetworkInternal struct {
+	detectOnce sync.Once
+	detected   []networki.Interface
+	detectErr  error
+}
+
+// errNoRunningNetwork answers the network fields of an asset that is a
+// filesystem with no running system behind it, see hasNoRunningSystem.
+var errNoRunningNetwork = llx.NotApplicable(errors.New("the network needs a running system, and this asset is a filesystem without one"))
+
+// detectInterfaces runs interface detection once for interfaces and routes.
+func (c *mqlNetwork) detectInterfaces() ([]networki.Interface, error) {
+	c.detectOnce.Do(func() {
+		conn := c.MqlRuntime.Connection.(shared.Connection)
+		c.detected, c.detectErr = networki.Interfaces(conn, conn.Asset().Platform)
+	})
+	return c.detected, c.detectErr
+}
+
+// noRunningNetwork answers a network field that v13 read as null when
+// detection failed, for an asset without a running system.
+func noRunningNetwork(field *plugin.TValue[[]any]) ([]any, error) {
+	if !plugin.StructuredErrors() {
+		*field = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
+	return nil, errNoRunningNetwork
+}
+
+// interfaceMAC is an interface's hardware address. One the system withheld
+// is a refusal: an error with structured errors, null before them.
+func interfaceMAC(iface networki.Interface) *llx.RawData {
+	if iface.MACErr != nil {
+		return withheldString(iface.MACErr)
+	}
+	return llx.StringData(iface.MACAddress)
+}
+
+// interfaceVendor is derived from the hardware address, so it is unknown
+// whenever the address is.
+func interfaceVendor(iface networki.Interface) *llx.RawData {
+	if iface.MACErr != nil {
+		return withheldString(iface.MACErr)
+	}
+	return llx.StringData(iface.Vendor)
+}
+
+func withheldString(err error) *llx.RawData {
+	if !plugin.StructuredErrors() {
+		return llx.NilData
+	}
+	return &llx.RawData{Type: types.String, Error: llx.Forbidden(err)}
+}
+
 func (c *mqlNetwork) interfaces() ([]any, error) {
 	log.Debug().Msg("os.network> interfaces")
-	conn := c.MqlRuntime.Connection.(shared.Connection)
-	platform := conn.Asset().Platform
 
-	interfaces, err := networki.Interfaces(conn, platform)
+	if hasNoRunningSystem(c.MqlRuntime.Connection.(shared.Connection)) {
+		return noRunningNetwork(&c.Interfaces)
+	}
+
+	interfaces, err := c.detectInterfaces()
 	if err != nil {
 		log.Error().Err(err).Msg("unable to detect network interfaces")
 		c.Interfaces = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
@@ -53,15 +111,16 @@ func (c *mqlNetwork) interfaces() ([]any, error) {
 			}
 
 			resource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
-				"__id":    llx.StringData(neti.Name + "/" + neti.MACAddress),
-				"name":    llx.StringData(neti.Name),
-				"mac":     llx.StringData(neti.MACAddress),
-				"mtu":     llx.IntData(neti.MTU),
-				"active":  llx.BoolDataPtr(neti.Active),
-				"virtual": llx.BoolDataPtr(neti.Virtual),
-				"vendor":  llx.StringData(neti.Vendor),
-				"flags":   llx.ArrayData(convert.SliceAnyToInterface(neti.Flags), types.String),
-				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
+				"__id":        llx.StringData(neti.Name + "/" + neti.MACAddress),
+				"name":        llx.StringData(neti.Name),
+				"displayName": llx.StringData(neti.DisplayName),
+				"mac":         interfaceMAC(neti),
+				"mtu":         llx.IntData(neti.MTU),
+				"active":      llx.BoolDataPtr(neti.Active),
+				"virtual":     llx.BoolDataPtr(neti.Virtual),
+				"vendor":      interfaceVendor(neti),
+				"flags":       llx.ArrayData(convert.SliceAnyToInterface(neti.Flags), types.String),
+				"ips":         llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
 			if err != nil {
 				return resources, nil
@@ -227,9 +286,20 @@ func (c *mqlNetwork) primaryIPv6() (llx.RawIP, error) {
 func (c *mqlNetwork) neighbors() ([]any, error) {
 	log.Debug().Msg("os.network> neighbors")
 	conn := c.MqlRuntime.Connection.(shared.Connection)
+	if hasNoRunningSystem(conn) {
+		return noRunningNetwork(&c.Neighbors)
+	}
 	platform := conn.Asset().Platform
 
 	neighbors, err := networki.Neighbors(conn, platform)
+	if err != nil && errors.Is(err, networki.ErrLinkLayerRedacted) {
+		if plugin.StructuredErrors() {
+			return nil, llx.Forbidden(err)
+		}
+		log.Warn().Msg(err.Error())
+		c.Neighbors = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("unable to detect network neighbors")
 		c.Neighbors = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
@@ -259,6 +329,9 @@ func (c *mqlNetwork) neighbors() ([]any, error) {
 func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 	log.Debug().Msg("os.network> routes")
 	conn := c.MqlRuntime.Connection.(shared.Connection)
+	if hasNoRunningSystem(conn) {
+		return nil, errNoRunningNetwork
+	}
 	platform := conn.Asset().Platform
 
 	routes, err := networkinterface.Routes(conn, platform)
@@ -267,7 +340,7 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 		return nil, err
 	}
 
-	interfaces, err := networki.Interfaces(conn, platform)
+	interfaces, err := c.detectInterfaces()
 	if err != nil {
 		log.Error().Err(err).Msg("unable to get interfaces for routes")
 		interfaces = []networki.Interface{}
@@ -305,15 +378,16 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			}
 
 			ifaceResource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
-				"__id":    llx.StringData(iface.Name + "/" + iface.MACAddress),
-				"name":    llx.StringData(iface.Name),
-				"mac":     llx.StringData(iface.MACAddress),
-				"mtu":     llx.IntData(iface.MTU),
-				"active":  llx.BoolDataPtr(iface.Active),
-				"virtual": llx.BoolDataPtr(iface.Virtual),
-				"vendor":  llx.StringData(iface.Vendor),
-				"flags":   llx.ArrayData(convert.SliceAnyToInterface(iface.Flags), types.String),
-				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
+				"__id":        llx.StringData(iface.Name + "/" + iface.MACAddress),
+				"name":        llx.StringData(iface.Name),
+				"displayName": llx.StringData(iface.DisplayName),
+				"mac":         interfaceMAC(iface),
+				"mtu":         llx.IntData(iface.MTU),
+				"active":      llx.BoolDataPtr(iface.Active),
+				"virtual":     llx.BoolDataPtr(iface.Virtual),
+				"vendor":      interfaceVendor(iface),
+				"flags":       llx.ArrayData(convert.SliceAnyToInterface(iface.Flags), types.String),
+				"ips":         llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
 			if err != nil {
 				log.Debug().Err(err).Str("iface", route.Interface).Msg("unable to create networkInterface resource")
@@ -334,12 +408,12 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			"gateway":     llx.StringData(route.Gateway),
 			"flags":       llx.ArrayData(convert.SliceAnyToInterface(route.Flags), types.String),
 			"iface":       llx.ResourceData(ifaceResource, "networkInterface"),
-			"table":       llx.StringData(route.Table),
-			"protocol":    llx.StringData(route.Protocol),
-			"scope":       llx.StringData(route.Scope),
+			"table":       routeDetailData(route.Table),
+			"protocol":    routeDetailData(route.Protocol),
+			"scope":       routeDetailData(route.Scope),
 			"metric":      llx.IntData(route.Metric),
-			"source":      llx.StringData(route.Source),
-			"type":        llx.StringData(route.Type),
+			"source":      routeDetailData(route.Source),
+			"type":        routeDetailData(route.Type),
 			"device":      llx.StringData(route.Interface),
 		})
 		if err != nil {
@@ -368,6 +442,18 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 	}
 
 	return routesRes.(*mqlNetworkRoutes), nil
+}
+
+// routeDetailData returns null for a route detail the source did not report.
+// Most route sources (the proc fs on Linux, netstat, Windows) report no
+// protocol, scope, preferred source or type, and Linux reports no table for
+// an IPv6 route read from the proc fs; an empty string there would read as a
+// value that matches nothing.
+func routeDetailData(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
 
 func (c *mqlNetworkRoutes) list() ([]any, error) {

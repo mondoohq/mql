@@ -77,6 +77,37 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"aoscx": {
+		Provider: &plugin.Provider{
+			Name:            "aoscx",
+			ID:              "go.mondoo.com/mql/providers/aoscx",
+			ConnectionTypes: []string{"aoscx"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "aoscx",
+					Use:   "aoscx",
+					Short: "a remote HPE Aruba Networking AOS-CX switch",
+				},
+			},
+		},
+	},
+
+	"apic": {
+		Provider: &plugin.Provider{
+			Name:            "apic",
+			ID:              "go.mondoo.com/mql/providers/apic",
+			ConnectionTypes: []string{"apic"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "apic",
+					Use:   "apic",
+					Short: "a Cisco APIC controller and the ACI fabric it manages",
+				},
+			},
+		},
+	},
+
 	"arista": {
 		Provider: &plugin.Provider{
 			Name:            "arista",
@@ -365,6 +396,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"codesphere": {
+		Provider: &plugin.Provider{
+			Name:            "codesphere",
+			ID:              "go.mondoo.com/mql/providers/codesphere",
+			ConnectionTypes: []string{"codesphere"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "codesphere",
+					Use:   "codesphere",
+					Short: "a Codesphere installation",
+				},
+			},
+		},
+	},
+
 	"core": {
 		Provider: &plugin.Provider{
 			Name:            "core",
@@ -501,6 +548,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"fastly": {
+		Provider: &plugin.Provider{
+			Name:            "fastly",
+			ID:              "go.mondoo.com/mql/providers/fastly",
+			ConnectionTypes: []string{"fastly"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "fastly",
+					Use:   "fastly",
+					Short: "a Fastly account",
+				},
+			},
+		},
+	},
+
 	"fortios": {
 		Provider: &plugin.Provider{
 			Name:            "fortios",
@@ -552,7 +614,7 @@ var DefaultProviders Providers = map[string]*Provider{
 		Provider: &plugin.Provider{
 			Name:            "gitlab",
 			ID:              "go.mondoo.com/mql/providers/gitlab",
-			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project"},
+			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project", "gitlab-instance"},
 			Connectors: []plugin.Connector{
 
 				{
@@ -689,6 +751,38 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "ibm",
 					Use:   "ibm",
 					Short: "an IBM Cloud account",
+				},
+			},
+		},
+	},
+
+	"ibmi": {
+		Provider: &plugin.Provider{
+			Name:            "ibmi",
+			ID:              "go.mondoo.com/mql/providers/ibmi",
+			ConnectionTypes: []string{"ibmi"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmi",
+					Use:   "ibmi [host]",
+					Short: "a remote IBM i (IBM Power) system",
+				},
+			},
+		},
+	},
+
+	"ibmz": {
+		Provider: &plugin.Provider{
+			Name:            "ibmz",
+			ID:              "go.mondoo.com/mql/providers/ibmz",
+			ConnectionTypes: []string{"ibmz"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmz",
+					Use:   "ibmz [host]",
+					Short: "a remote IBM Z (z/OS) system",
 				},
 			},
 		},
@@ -835,6 +929,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "kustomize",
 					Use:   "kustomize PATH",
 					Short: "a Kustomize overlay directory",
+				},
+			},
+		},
+	},
+
+	"meraki": {
+		Provider: &plugin.Provider{
+			Name:            "meraki",
+			ID:              "go.mondoo.com/mql/providers/meraki",
+			ConnectionTypes: []string{"meraki"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "meraki",
+					Use:   "meraki",
+					Short: "a Cisco Meraki organization",
 				},
 			},
 		},
@@ -1054,6 +1163,11 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/networkdevices",
 			ConnectionTypes: []string{"nd-ssh", "ciscocatalyst"},
 			Connectors: []plugin.Connector{
+				{
+					Name:  "cisco",
+					Use:   "cisco user@host",
+					Short: "a Cisco IOS XE, IOS XR or NX-OS device over SSH",
+				},
 				{
 					Name:  "ciscocatalyst",
 					Use:   "ciscocatalyst hostname",
@@ -1493,6 +1607,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"supabase": {
+		Provider: &plugin.Provider{
+			Name:            "supabase",
+			ID:              "go.mondoo.com/mql/providers/supabase",
+			ConnectionTypes: []string{"supabase"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "supabase",
+					Use:   "supabase",
+					Short: "a Supabase organization or project",
+				},
+			},
+		},
+	},
+
 	"tailscale": {
 		Provider: &plugin.Provider{
 			Name:            "tailscale",
@@ -1509,6 +1639,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"talos": {
+		Provider: &plugin.Provider{
+			Name:            "talos",
+			ID:              "go.mondoo.com/mql/providers/talos",
+			ConnectionTypes: []string{"talos"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "talos",
+					Use:   "talos [node]",
+					Short: "a Talos Linux node",
+				},
+			},
+		},
+	},
+
 	"terraform": {
 		Provider: &plugin.Provider{
 			Name:            "terraform",
@@ -1518,9 +1664,10 @@ var DefaultProviders Providers = map[string]*Provider{
 			Connectors: []plugin.Connector{
 
 				{
-					Name:  "terraform",
-					Use:   "terraform PATH",
-					Short: "Terraform HCL configurations, plan files, and state files",
+					Name:    "terraform",
+					Use:     "terraform PATH",
+					Short:   "Terraform HCL configurations, plan files, and state files",
+					Aliases: []string{"tf"},
 				},
 
 				{
@@ -1558,7 +1705,23 @@ var DefaultProviders Providers = map[string]*Provider{
 				{
 					Name:  "unifi",
 					Use:   "unifi",
-					Short: "a UniFi network controller",
+					Short: "a Ubiquiti UniFi network controller",
+				},
+			},
+		},
+	},
+
+	"vault": {
+		Provider: &plugin.Provider{
+			Name:            "vault",
+			ID:              "go.mondoo.com/mql/providers/vault",
+			ConnectionTypes: []string{"vault"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "vault",
+					Use:   "vault ADDRESS",
+					Short: "a HashiCorp Vault cluster",
 				},
 			},
 		},
@@ -1650,6 +1813,22 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/yara",
 			ConnectionTypes: []string(nil),
 			Connectors:      []plugin.Connector{},
+		},
+	},
+
+	"yugabyte": {
+		Provider: &plugin.Provider{
+			Name:            "yugabyte",
+			ID:              "go.mondoo.com/mql/providers/yugabyte",
+			ConnectionTypes: []string{"yugabyte"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "yugabyte",
+					Use:   "yugabyte [host]",
+					Short: "a YugabyteDB cluster",
+				},
+			},
 		},
 	},
 

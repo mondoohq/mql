@@ -306,7 +306,12 @@ func listGoFiles(dir string) []string {
 // where they differ from the Go package name.
 var awsServiceNameOverrides = map[string]string{
 	"bedrockagent":             "bedrock",
+	"qconnect":                 "wisdom",
 	"bedrockagentcorecontrol":  "bedrock-agentcore",
+	"bedrockdataautomation":    "bedrock",
+	"novaact":                  "nova-act",
+	"agentregistrycontrol":     "agent-registry",
+	"lexmodelsv2":              "lex",
 	"cloudhsmv2":               "cloudhsm",
 	"cloudwatchlogs":           "logs",
 	"configservice":            "config",
@@ -389,6 +394,7 @@ var awsPermissionOverrides = map[string]string{
 	"apigateway:GetApiKeys":           "apigateway:GET",
 	"apigateway:GetApis":              "apigateway:GET",
 	"apigateway:GetAuthorizers":       "apigateway:GET",
+	"apigateway:GetBasePathMappings":  "apigateway:GET",
 	"apigateway:GetDeployments":       "apigateway:GET",
 	"apigateway:GetResources":         "apigateway:GET",
 	"apigateway:GetDomainNames":       "apigateway:GET",
@@ -449,6 +455,18 @@ var awsPermissionOverrides = map[string]string{
 	"ec2:GetClientVpnEndpointAuthorizationPolicy": "",
 	"ec2:GetImageFindings":                        "",
 	"glue:GetDataCatalogExportConfiguration":      "",
+
+	// EC2 secondary network ACLs (ec2 SDK v1.351.0, 2026-11-30): the API ships
+	// before its IAM actions; AWS's Service Reference has no
+	// DescribeSecondaryNetworkAcl* action yet (checked 2026-12-01).
+	"ec2:DescribeSecondaryNetworkAclAssociations": "",
+	"ec2:DescribeSecondaryNetworkAclEntries":      "",
+	"ec2:DescribeSecondaryNetworkAcls":            "",
+
+	// EC2 integration with AWS Organizations (ec2 SDK v1.354.0): AWS's Service
+	// Reference lists the GetAwsOrganizationsFeatureState operation but maps it
+	// to no action, and has no action of that name (checked 2026-12-11).
+	"ec2:GetAwsOrganizationsFeatureState": "",
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against
@@ -768,6 +786,9 @@ func awsConnectionMethodToService(method string) string {
 		"timestreaminfluxdb":       "timestreaminfluxdb",
 		"workdocs":                 "workdocs",
 		"workspaces":               "workspaces",
+		"translate":                "translate",
+		"polly":                    "polly",
+		"textract":                 "textract",
 		"workspacesweb":            "workspacesweb",
 		"codeartifact":             "codeartifact",
 		"codedeploy":               "codedeploy",
@@ -780,11 +801,28 @@ func awsConnectionMethodToService(method string) string {
 		"bedrock":                  "bedrock",
 		"bedrockagent":             "bedrockagent",
 		"qbusiness":                "qbusiness",
+		"qconnect":                 "qconnect",
+		"s3vectors":                "s3vectors",
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
+		"bedrockdataautomation":    "bedrockdataautomation",
+		"novaact":                  "novaact",
+		"agentregistrycontrol":     "agentregistrycontrol",
+		"lexmodelsv2":              "lexmodelsv2",
+		"kendra":                   "kendra",
+		"comprehend":               "comprehend",
+		"quicksight":               "quicksight",
+		"connect":                  "connect",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",
+		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
+		"rekognition":              "rekognition",
+		"iot":                      "iot",
+		"ram":                      "ram",
+		"transfer":                 "transfer",
+		"osis":                     "osis",
+		"transcribe":               "transcribe",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc
@@ -967,6 +1005,7 @@ var gcpServiceNameMap = map[string]string{
 	"dataplex":             "dataplex",
 	"orgpolicy":            "orgpolicy",
 	"asset":                "cloudasset",
+	"translate":            "cloudtranslate",
 }
 
 func gcpServiceName(pkg string) string {
@@ -1242,8 +1281,22 @@ func hasGCPPermissionOverride(service, clientType, method string) bool {
 // gcpPermissionOverrides maps (service, method) to the correct IAM permission
 // for cases where the automatic derivation produces incorrect results.
 var gcpPermissionOverrides = map[string]map[string]string{
+	"tpu": {
+		// Cloud TPU permissions are all lower case (roles/tpu.viewer grants
+		// tpu.acceleratortypes.list and tpu.runtimeversions.list), and
+		// queuedResources.list is gated on tpu.nodes.list: no
+		// tpu.queuedresources.* permission exists.
+		"AcceleratorTypes.List": "tpu.acceleratortypes.list",
+		"RuntimeVersions.List":  "tpu.runtimeversions.list",
+		"QueuedResources.List":  "tpu.nodes.list",
+	},
 	"accessapproval": {
 		"GetAccessApprovalSettings": "accessapproval.settings.get",
+	},
+	"alloydb": {
+		// AlloyDB permissions are plural (alloydb.backups.get); the derived
+		// singular "alloydb.backup.get" does not exist.
+		"GetBackup": "alloydb.backups.get",
 	},
 	"assuredworkloads": {
 		// The workload permissions are singular (roles/assuredworkloads.reader
@@ -1252,8 +1305,44 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"Workloads.List": "assuredworkloads.workload.list",
 		"Workloads.Get":  "assuredworkloads.workload.get",
 	},
+	"bigquery": {
+		// The connection client's GetIamPolicy reads a connection's policy;
+		// reservation assignments and the BI Engine reservation have IAM
+		// names that differ from the RPC names.
+		"GetIamPolicy":     "bigquery.connections.getIamPolicy",
+		"ListAssignments":  "bigquery.reservationAssignments.list",
+		"GetBiReservation": "bigquery.bireservations.get",
+	},
 	"binaryauthorization": {
 		"GetSystemPolicy": "binaryauthorization.policy.get",
+	},
+	"ces": {
+		// App versions are governed by ces.appVersions.*; no ces.versions.*
+		// exists.
+		"Versions.List": "ces.appVersions.list",
+	},
+	"cloudtranslate": {
+		// Custom AutoML translation models are governed by
+		// cloudtranslate.customModels.*; no cloudtranslate.models.* exists.
+		"Models.List": "cloudtranslate.customModels.list",
+	},
+	"contactcenterinsights": {
+		// Settings and the encryption spec are read through methods on the
+		// location; their permissions are named after the resource read.
+		"Locations.GetSettings":       "contactcenterinsights.settings.get",
+		"Locations.GetEncryptionSpec": "contactcenterinsights.encryptionSpecs.get",
+		// Scorecard revisions are governed by qaScorecardRevisions.*.
+		"Revisions.List": "contactcenterinsights.qaScorecardRevisions.list",
+	},
+	"cloudbilling": {
+		// Reading a project's billing link is gated on the project itself;
+		// no cloudbilling.projects.* permission exists.
+		"Projects.GetBillingInfo": "resourcemanager.projects.get",
+	},
+	"container": {
+		// FetchClusterUpgradeInfo starts with none of the derivable verbs, so
+		// without an entry it is dropped. It reads the cluster.
+		"FetchClusterUpgradeInfo": "container.clusters.get",
 	},
 	"cloudkms": {
 		"GetCryptoKey": "cloudkms.cryptoKeys.get",
@@ -1345,6 +1434,9 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "compute.projects.getxpnhost".
 		"Projects.GetXpnHost":      "compute.projects.get",
 		"Projects.GetXpnResources": "compute.projects.get",
+		// The generic derivation lowercases the method name into
+		// "compute.instances.geteffectivefirewalls".
+		"Instances.GetEffectiveFirewalls": "compute.instances.getEffectiveFirewalls",
 	},
 	"recommender": {
 		// recommender.recommendations.list is not a real permission; the Recommender
@@ -1381,6 +1473,10 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"ListBuildTriggers": "cloudbuild.builds.list",
 		// WorkerPools IAM permission uses lowercase 'p'
 		"ListWorkerPools": "cloudbuild.workerpools.list",
+		// GitHub Enterprise and Bitbucket Server host configs are governed by
+		// the integrations permissions
+		"ListGitHubEnterpriseConfigs": "cloudbuild.integrations.list",
+		"ListBitbucketServerConfigs":  "cloudbuild.integrations.list",
 	},
 	"iap": {
 		// IAP brands are accessed via project settings, not a dedicated brands permission
@@ -1424,10 +1520,41 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// GetIamPolicy is called on a queue; the real permission is queue-scoped.
 		"GetIamPolicy": "cloudtasks.queues.getIamPolicy",
 	},
+	"dialogflow": {
+		// Dialogflow publishes no generativeSettings permission; generative
+		// settings are part of the agent and read with dialogflow.agents.get.
+		"GetGenerativeSettings": "dialogflow.agents.get",
+		// Dialogflow publishes no dialogflow.locations.* permission, so the
+		// Locations mixin needs none.
+		"ListLocations": "",
+	},
 	"discoveryengine": {
 		// GetDataStore → singular "dataStore" by default; the real IAM permission
 		// is the plural form.
 		"GetDataStore": "discoveryengine.dataStores.get",
+		// Same singular-vs-plural derivation for widget configs.
+		"GetWidgetConfig": "discoveryengine.widgetConfigs.get",
+		// GetIamPolicy is the google.iam.v1 mixin on EngineClient; it reads
+		// the app's own policy.
+		"Engine.GetIamPolicy": "discoveryengine.engines.getIamPolicy",
+		// The google.iam.v1 mixin on DataStoreClient and CollectionClient reads
+		// the data store's or the connector collection's own policy.
+		"DataStore.GetIamPolicy":  "discoveryengine.dataStores.getIamPolicy",
+		"Collection.GetIamPolicy": "discoveryengine.collections.getIamPolicy",
+		// Singular-vs-plural derivation for the remaining Get methods.
+		"GetAclConfig":            "discoveryengine.aclConfigs.get",
+		"GetUserStore":            "discoveryengine.userStores.get",
+		"GetIdentityMappingStore": "discoveryengine.identityMappingStores.get",
+		"GetDataConnector":        "discoveryengine.dataConnectors.get",
+		"GetEngine":               "discoveryengine.engines.get",
+		// User licenses and their usage statistics are read through the
+		// parent user store's permission; there is no userLicenses permission.
+		"ListUserLicenses":             "discoveryengine.userStores.listUserLicenses",
+		"ListLicenseConfigsUsageStats": "discoveryengine.userStores.listUserLicenses",
+		// Custom tuning models are listed through the data store.
+		"ListCustomModels": "discoveryengine.dataStores.listCustomModels",
+		// FetchSitemaps does not start with a recognized verb.
+		"FetchSitemaps": "discoveryengine.sitemaps.fetch",
 	},
 	"cloudidentity": {
 		// The Cloud Identity Groups API is not governed by project/org IAM
@@ -1446,6 +1573,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// Discovery configs are governed by the jobTriggers permission; there is
 		// no dlp.discoveryConfigs.* permission.
 		"ListDiscoveryConfigs": "dlp.jobTriggers.list",
+		// The singular Get derives "contentPolicy"; the permission is plural.
+		"GetContentPolicy": "dlp.contentPolicies.get",
+		// Same singular derivation for the inspect and de-identify templates.
+		"GetInspectTemplate":    "dlp.inspectTemplates.get",
+		"GetDeidentifyTemplate": "dlp.deidentifyTemplates.get",
 	},
 	"memorystore": {
 		"GetInstance":         "memorystore.instances.get",
@@ -1458,6 +1590,23 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// manifest, so map both onto the documented instance permission.
 		"ListTokenAuthUsers": "memorystore.instances.get",
 		"ListAuthTokens":     "memorystore.instances.get",
+		// The certificate authority of an instance is read with read access
+		// on the instance, and the regional shared one with read access on
+		// the location; GCP publishes no certificateAuthority permission.
+		"GetCertificateAuthority":               "memorystore.instances.get",
+		"GetSharedRegionalCertificateAuthority": "memorystore.locations.get",
+	},
+	"redis": {
+		// Memorystore for Redis Cluster documents downloading a cluster's
+		// certificate authority under redis.clusters.get; the regional shared
+		// authority is a location sub-resource.
+		"GetClusterCertificateAuthority":        "redis.clusters.get",
+		"GetSharedRegionalCertificateAuthority": "redis.locations.get",
+	},
+	"cloudsql": {
+		// The derivation lower-cases the camelCase verb.
+		"Instances.ListServerCas":          "cloudsql.instances.listServerCas",
+		"Instances.ListServerCertificates": "cloudsql.instances.listServerCertificates",
 	},
 	"memcache": {
 		// CloudMemcacheClient.GetInstance → singular "instance" by default;
@@ -1482,6 +1631,13 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "notebookRuntimeTemplate" by default; the real IAM permission is the
 		// plural form (matching aiplatform.notebookRuntimeTemplates.list).
 		"GetNotebookRuntimeTemplate": "aiplatform.notebookRuntimeTemplates.get",
+		// NotebookClient.GetNotebookRuntime, IndexEndpointClient.GetIndexEndpoint
+		// and ReasoningEngineClient.GetReasoningEngine derive the singular form
+		// by default; the real IAM permissions are the plural forms (matching
+		// their .list permissions).
+		"GetNotebookRuntime": "aiplatform.notebookRuntimes.get",
+		"GetIndexEndpoint":   "aiplatform.indexEndpoints.get",
+		"GetReasoningEngine": "aiplatform.reasoningEngines.get",
 		// ScheduleClient.GetSchedule → singular "schedule" by default; the real
 		// IAM permission is the plural form (matching
 		// aiplatform.schedules.list).
@@ -1497,6 +1653,19 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// never grant.
 		"Model.GetIamPolicy":    "",
 		"Notebook.GetIamPolicy": "aiplatform.notebookRuntimeTemplates.getIamPolicy",
+		// The same mixin on the endpoint, reasoning engine, feature online
+		// store and feature registry clients reads the policy of the
+		// resource each client manages.
+		"Endpoint.GetIamPolicy":                "aiplatform.endpoints.getIamPolicy",
+		"ReasoningEngine.GetIamPolicy":         "aiplatform.reasoningEngines.getIamPolicy",
+		"FeatureOnlineStoreAdmin.GetIamPolicy": "aiplatform.featureOnlineStores.getIamPolicy",
+		"FeatureRegistry.GetIamPolicy":         "aiplatform.featureGroups.getIamPolicy",
+		// The serving client (FeatureOnlineStoreService) serves feature
+		// views, and its mixin reads a feature view's policy.
+		"FeatureOnlineStore.GetIamPolicy": "aiplatform.featureViews.getIamPolicy",
+		// VertexRagDataClient.GetRagEngineConfig → singular "ragEngineConfig"
+		// by default; the real IAM permission is the plural form.
+		"GetRagEngineConfig": "aiplatform.ragEngineConfigs.get",
 	},
 	"documentai": {
 		// DocumentProcessorClient.GetProcessorVersion → singular "processorVersion"
@@ -1818,6 +1987,13 @@ var azurePathOperationOverrides = map[string]string{
 	// config at backupconfig/vaultconfig.
 	"microsoft.insights/eventtypes/management/values/read":            "Microsoft.Insights/eventtypes/values/Read",
 	"microsoft.recoveryservices/vaults/backupconfig/vaultconfig/read": "Microsoft.RecoveryServices/Vaults/backupconfig/read",
+	// The workspace Entra admin is read at administrators/activeDirectory;
+	// Synapse registers the operation without the activeDirectory segment.
+	"microsoft.synapse/workspaces/administrators/activedirectory/read": "Microsoft.Synapse/workspaces/administrators/read",
+	// The tenant's subscription policy is read at policies/default; the
+	// path convention drops the "default" singleton segment, the registered
+	// name keeps it.
+	"microsoft.subscription/policies/read": "Microsoft.Subscription/Policies/default/read",
 }
 
 // azureUnregisteredOperations lists, lower-cased, the operations the provider
@@ -2108,7 +2284,9 @@ func isAzureReadMethod(name string) bool {
 		// getting their strings right is separate work from this one.
 		"NewGetInSubscriptionPager",
 		// Non-paged list variants (some SDKs return the full list in one call)
-		"ListByServer", "ListBySubscription",
+		"ListByServer", "ListBySubscription", "ListByIotHub",
+		// The tenant's subscription policy, a singleton read.
+		"GetPolicyForTenant",
 	}
 	if slices.Contains(readMethods, name) {
 		return true

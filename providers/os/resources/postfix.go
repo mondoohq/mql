@@ -381,3 +381,63 @@ func parseMasterCf(content string) []masterCfEntry {
 	}
 	return entries
 }
+
+func (p *mqlPostfix) smtpdCertificates() ([]any, error) {
+	return p.tlsCertificates("smtpd")
+}
+
+func (p *mqlPostfix) smtpCertificates() ([]any, error) {
+	return p.tlsCertificates("smtp")
+}
+
+func (p *mqlPostfix) tlsCertificates(prefix string) ([]any, error) {
+	params := p.GetParams()
+	if params.Error != nil {
+		return nil, params.Error
+	}
+	return certificatesFromFiles(p.MqlRuntime, postfixCertificateFiles(params.Data, prefix))
+}
+
+// postfixCertificateFiles returns the certificate files the Postfix server
+// (prefix smtpd) or client (prefix smtp) loads: <prefix>_tls_chain_files when
+// set, which Postfix 3.4 and later prefer, otherwise the RSA, ECDSA and DSA
+// certificate files. `$name` references are expanded against params. A path
+// that is not absolute after expansion is left out.
+func postfixCertificateFiles(params map[string]any, prefix string) []string {
+	names := []string{prefix + "_tls_cert_file", prefix + "_tls_eccert_file", prefix + "_tls_dcert_file"}
+	if postfixExpand(params, prefix+"_tls_chain_files") != "" {
+		names = []string{prefix + "_tls_chain_files"}
+	}
+	var res []string
+	for _, name := range names {
+		for _, tok := range splitPostfixList(postfixExpand(params, name)) {
+			f := tok.(string)
+			if strings.HasPrefix(f, "/") {
+				res = append(res, f)
+			}
+		}
+	}
+	return res
+}
+
+// postfixExpand returns a parameter with its `$name` and `${name}`
+// references expanded, as Postfix does. postconf prints values unexpanded.
+// Expansion stops after a fixed depth so a reference cycle cannot loop.
+func postfixExpand(params map[string]any, name string) string {
+	v, _ := params[name].(string)
+	for range 10 {
+		if !strings.Contains(v, "$") {
+			break
+		}
+		v = postfixVarRe.ReplaceAllStringFunc(v, func(match string) string {
+			sub := postfixVarRe.FindStringSubmatch(match)
+			ref := sub[1]
+			if ref == "" {
+				ref = sub[2]
+			}
+			s, _ := params[ref].(string)
+			return s
+		})
+	}
+	return strings.TrimSpace(v)
+}

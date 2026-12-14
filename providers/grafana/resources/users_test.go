@@ -15,7 +15,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/grafana/connection"
 )
@@ -37,6 +40,72 @@ func newTestConn(t *testing.T, baseURL string) *connection.GrafanaConnection {
 	return conn
 }
 
+// setStructuredErrors turns the ADR 046 flag on or off for one test.
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+// newTestRuntime wires a plugin runtime around a test connection, so resource
+// methods and CreateResource can run.
+func newTestRuntime(t *testing.T, baseURL string) *plugin.Runtime {
+	t.Helper()
+	return plugin.NewRuntime(newTestConn(t, baseURL), nil, false, nil, nil, nil, nil, nil)
+}
+
+// statusServer answers every request with status and body.
+func statusServer(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Measured: grafana/grafana 13.4.0 (Docker), 2026-12-09, GET /api/users/1
+// with a Viewer service account token.
+const usersReadDenied = `{"accessErrorId":"ACE5323334231","message":"You'll need additional permissions to perform this action. Permissions needed: users:read","title":"Access denied"}`
+
+// assertForbidden checks that err is a refusal naming the permission.
+func assertForbidden(t *testing.T, err error, permission string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	var e *llx.Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, []string{permission}, e.Permissions)
+}
+
+func TestForbiddenError(t *testing.T) {
+	t.Run("keeps Grafana's message", func(t *testing.T) {
+		srv := statusServer(t, http.StatusForbidden, usersReadDenied)
+		resp, err := http.Get(srv.URL)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		ferr := forbiddenError(resp, "/api/users/1", "users:read")
+		assertForbidden(t, ferr, "users:read")
+		assert.Contains(t, ferr.Error(), "GET /api/users/1 returned status 403: ")
+		assert.Contains(t, ferr.Error(), "Permissions needed: users:read")
+	})
+	t.Run("body without a message", func(t *testing.T) {
+		// Synthetic: a proxy in front of Grafana answering 403 with plain text.
+		srv := statusServer(t, http.StatusForbidden, "denied")
+		resp, err := http.Get(srv.URL)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		ferr := forbiddenError(resp, "/api/users/1", "users:read")
+		assertForbidden(t, ferr, "users:read")
+		assert.Equal(t, "grafana: GET /api/users/1 returned status 403", ferr.Error())
+	})
+}
+
 func TestFetchUserDetail(t *testing.T) {
 	t.Run("200 OK decodes detail", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,19 +124,30 @@ func TestFetchUserDetail(t *testing.T) {
 		assert.Equal(t, []string{"OAuth"}, d.AuthLabels)
 	})
 
-	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
-		t.Run(fmt.Sprintf("%d tolerated", status), func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(status)
-			}))
-			t.Cleanup(srv.Close)
-
-			conn := newTestConn(t, srv.URL)
-			d, err := fetchUserDetail(context.Background(), conn, 42)
-			require.NoError(t, err, "403/404 must not propagate")
-			assert.Equal(t, 0, d.ID, "zero-value detail expected on tolerated status")
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("404 is a deleted user, structured errors %v", on), func(t *testing.T) {
+			setStructuredErrors(t, on)
+			srv := statusServer(t, http.StatusNotFound, `{"message":"user not found"}`)
+			d, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
+			require.NoError(t, err)
+			assert.Equal(t, 0, d.ID)
 		})
 	}
+
+	t.Run("403 without structured errors returns zero detail", func(t *testing.T) {
+		setStructuredErrors(t, false)
+		srv := statusServer(t, http.StatusForbidden, usersReadDenied)
+		d, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
+		require.NoError(t, err)
+		assert.Equal(t, 0, d.ID)
+	})
+
+	t.Run("403 with structured errors is forbidden", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusForbidden, usersReadDenied)
+		_, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
+		assertForbidden(t, err, "users:read")
+	})
 
 	t.Run("500 returns error", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -112,20 +192,39 @@ func TestFetchUserPermissions(t *testing.T) {
 		assert.Equal(t, []any{}, perms["users:write"])
 	})
 
-	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
-		t.Run(fmt.Sprintf("%d returns non-nil empty map", status), func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(status)
-			}))
-			t.Cleanup(srv.Close)
-
-			conn := newTestConn(t, srv.URL)
-			perms, err := fetchUserPermissions(context.Background(), conn, 7)
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("404 returns non-nil empty map, structured errors %v", on), func(t *testing.T) {
+			setStructuredErrors(t, on)
+			// Measured: grafana/grafana 13.4.0 (Docker, OSS), 2026-12-09: the
+			// endpoint does not exist and answers 404.
+			srv := statusServer(t, http.StatusNotFound, `{"message":"Not found"}`)
+			perms, err := fetchUserPermissions(context.Background(), newTestConn(t, srv.URL), 7)
 			require.NoError(t, err)
 			require.NotNil(t, perms, "must return empty map so MQL iteration is safe")
 			assert.Empty(t, perms)
 		})
 	}
+
+	// Synthetic: Enterprise denies the endpoint with the same body shape OSS
+	// uses for users:read; no Enterprise target was available.
+	permsDenied := `{"message":"You'll need additional permissions to perform this action. Permissions needed: users.permissions:read","title":"Access denied"}`
+
+	t.Run("403 without structured errors returns non-nil empty map", func(t *testing.T) {
+		setStructuredErrors(t, false)
+		srv := statusServer(t, http.StatusForbidden, permsDenied)
+		perms, err := fetchUserPermissions(context.Background(), newTestConn(t, srv.URL), 7)
+		require.NoError(t, err)
+		require.NotNil(t, perms)
+		assert.Empty(t, perms)
+	})
+
+	t.Run("403 with structured errors is forbidden", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusForbidden, permsDenied)
+		perms, err := fetchUserPermissions(context.Background(), newTestConn(t, srv.URL), 7)
+		assertForbidden(t, err, "users.permissions:read")
+		assert.Nil(t, perms)
+	})
 }
 
 // TestUserPrefetchGroup_DeduplicatesRequests asserts that the bulk fan-out and

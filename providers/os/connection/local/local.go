@@ -208,7 +208,7 @@ func (p *LocalConnection) FileInfo(path string) (shared.FileInfoDetails, error) 
 		}, nil
 	}
 
-	// Fallback for filesystems without Lstat (e.g. cat).
+	// Fallback for filesystems without Lstat.
 	stat, err := afs.Stat(path)
 	if err != nil {
 		return shared.FileInfoDetails{}, err
@@ -255,7 +255,11 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 		shellCommand, shellArgs := c.Shell[0], c.Shell[1:]
 		cmd = shellCommand
 		cmdArgs = append(cmdArgs, shellArgs...)
-		cmdArgs = append(cmdArgs, usercmd)
+		if isPowershell(shellCommand) {
+			cmdArgs = append(cmdArgs, powershell.UTF8Output+usercmd)
+		} else {
+			cmdArgs = append(cmdArgs, usercmd)
+		}
 	} else {
 		cmd = usercmd
 	}
@@ -264,6 +268,7 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 	// this only stores the user command, not the shell
 	c.Command.Command = usercmd + " " + strings.Join(args, " ")
 	c.cmdExecutor = exec.CommandContext(ctx, cmd, cmdArgs...)
+	c.cmdExecutor.Env = commandEnv(os.Environ())
 	// A command's descendants may keep inherited output pipes open after its
 	// main process exits. Bound that drain as well as the process itself.
 	c.cmdExecutor.WaitDelay = time.Second
@@ -321,19 +326,63 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 	return &c.Command, err
 }
 
+// pluginHandshakeEnv names the variables the mql host sets on a provider
+// process to run the go-plugin handshake (hashicorp/go-plugin client.go and
+// constants.go, plus the magic cookie key from plugin.Handshake). They describe
+// the provider process, not the scanned system, and PLUGIN_CLIENT_CERT holds
+// the certificate the host presents to this provider.
+var pluginHandshakeEnv = map[string]struct{}{
+	plugin.Handshake.MagicCookieKey: {},
+	"PLUGIN_CLIENT_CERT":            {},
+	"PLUGIN_MIN_PORT":               {},
+	"PLUGIN_MAX_PORT":               {},
+	"PLUGIN_PROTOCOL_VERSIONS":      {},
+	"PLUGIN_MULTIPLEX_GRPC":         {},
+	"PLUGIN_UNIX_SOCKET_DIR":        {},
+	"PLUGIN_UNIX_SOCKET_GROUP":      {},
+}
+
+// commandEnv returns the environment for a command run on the local system:
+// the provider's own environment without the go-plugin handshake variables, so
+// commands (and os.env) see what the user who started the scan has.
+func commandEnv(environ []string) []string {
+	res := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		key, _, _ := strings.Cut(kv, "=")
+		if runtime.GOOS == "windows" {
+			key = strings.ToUpper(key)
+		}
+		if _, ok := pluginHandshakeEnv[key]; ok {
+			continue
+		}
+		res = append(res, kv)
+	}
+	return res
+}
+
 // unnestPowershell returns the argv to run usercmd directly, without wrapping
 // it in the shell, when both the shell and the command are PowerShell. This
 // avoids spawning powershell.exe inside powershell.exe. It only fires for the
 // PowerShell shell (Windows local default) so unix `sh -c` behavior and plain
 // commands (e.g. `hostname`) are untouched.
+//
+// The script then writes its output as UTF-8 (powershell.WithUTF8Output), as
+// commands run through the shell do.
 func unnestPowershell(shell []string, usercmd string) ([]string, bool) {
-	if len(shell) == 0 {
+	if len(shell) == 0 || !isPowershell(shell[0]) {
 		return nil, false
 	}
-	switch strings.ToLower(shell[0]) {
+	if utf8cmd, ok := powershell.WithUTF8Output(usercmd); ok {
+		usercmd = utf8cmd
+	}
+	return powershell.SplitInvocation(usercmd)
+}
+
+func isPowershell(shell string) bool {
+	switch strings.ToLower(shell) {
 	case "powershell", "powershell.exe", "pwsh", "pwsh.exe":
-		return powershell.SplitInvocation(usercmd)
+		return true
 	default:
-		return nil, false
+		return false
 	}
 }

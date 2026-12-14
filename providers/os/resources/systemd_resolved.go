@@ -5,6 +5,8 @@ package resources
 
 import (
 	"bufio"
+	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +43,39 @@ type resolvedGlobal struct {
 	// whatever the configuration says
 	dnsOverTlsUnsupported   bool
 	multicastDnsUnsupported bool
+
+	// notInstalled is set when the host has no systemd-resolved, so no
+	// setting applies, whatever resolved.conf and its drop-ins say
+	notInstalled bool
+}
+
+// resolvedInstallPaths are the systemd-resolved daemon and its unit file, in
+// the merged-/usr and the older /lib layouts. A host without systemd-resolved
+// has none of them: on CentOS Stream 10 it is a separate package that is not
+// installed by default, while /etc/systemd/resolved.conf.d can still exist.
+var resolvedInstallPaths = []string{
+	"/usr/lib/systemd/systemd-resolved",
+	"/lib/systemd/systemd-resolved",
+	"/etc/systemd/system/systemd-resolved.service",
+	"/usr/lib/systemd/system/systemd-resolved.service",
+	"/lib/systemd/system/systemd-resolved.service",
+}
+
+// resolvedInstalled reports whether systemd-resolved is installed, by its
+// daemon binary or unit file. A path that cannot be checked for another
+// reason than its absence counts as installed, as does a connection without
+// a file system.
+func resolvedInstalled(conn shared.Connection) bool {
+	fs := conn.FileSystem()
+	if fs == nil {
+		return true
+	}
+	for _, p := range resolvedInstallPaths {
+		if _, err := fs.Stat(p); err == nil || !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // resolvedSettingSince is the systemd release that taught systemd-resolved
@@ -86,6 +121,14 @@ func (r *mqlSystemdResolved) resolveGlobal() (*resolvedGlobal, error) {
 		return nil, err
 	}
 	g := &resolvedGlobal{}
+	if !running {
+		if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok && !resolvedInstalled(conn) {
+			g.notInstalled = true
+			r.fetched = true
+			r.cachedGlobal = g
+			return g, nil
+		}
+	}
 	if running {
 		// resolvectl arrived in systemd 239. Ubuntu 18.04 (systemd 237) has
 		// the same report as `systemd-resolve --status`; systemd 229 (Ubuntu
@@ -331,6 +374,10 @@ func (r *mqlSystemdResolved) dns() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if g.notInstalled {
+		r.Dns.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return stringsToAny(g.dns), nil
 }
 
@@ -338,6 +385,10 @@ func (r *mqlSystemdResolved) currentDnsServer() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.CurrentDnsServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	return g.currentDnsServer, nil
 }
@@ -347,6 +398,10 @@ func (r *mqlSystemdResolved) fallbackDns() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if g.notInstalled {
+		r.FallbackDns.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return stringsToAny(g.fallbackDns), nil
 }
 
@@ -354,6 +409,10 @@ func (r *mqlSystemdResolved) domains() ([]any, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return nil, err
+	}
+	if g.notInstalled {
+		r.Domains.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return stringsToAny(g.domains), nil
 }
@@ -363,6 +422,10 @@ func (r *mqlSystemdResolved) dnssec() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if g.notInstalled {
+		r.Dnssec.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	return g.dnssec, nil
 }
 
@@ -370,6 +433,10 @@ func (r *mqlSystemdResolved) dnsOverTls() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.DnsOverTls.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	if g.dnsOverTlsUnsupported {
 		r.DnsOverTls.State = plugin.StateIsSet | plugin.StateIsNull
@@ -383,6 +450,10 @@ func (r *mqlSystemdResolved) llmnr() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if g.notInstalled {
+		r.Llmnr.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	return g.llmnr, nil
 }
 
@@ -390,6 +461,10 @@ func (r *mqlSystemdResolved) multicastDns() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.MulticastDns.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	if g.multicastDnsUnsupported {
 		r.MulticastDns.State = plugin.StateIsSet | plugin.StateIsNull
@@ -402,6 +477,10 @@ func (r *mqlSystemdResolved) resolvConfMode() (string, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return "", err
+	}
+	if g.notInstalled {
+		r.ResolvConfMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
 	}
 	// systemd before 240 does not report the mode, and a resolved that is not
 	// running is not asked for it
@@ -416,6 +495,10 @@ func (r *mqlSystemdResolved) cache() (bool, error) {
 	g, err := r.resolveGlobal()
 	if err != nil {
 		return false, err
+	}
+	if g.notInstalled {
+		r.Cache.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	return g.cache, nil
 }

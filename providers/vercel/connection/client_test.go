@@ -367,3 +367,27 @@ func TestErrorClassifiersRejectTransportErrors(t *testing.T) {
 		t.Error("a transport error must not classify as not found")
 	}
 }
+
+func TestIsPaymentRequired(t *testing.T) {
+	// The bypass endpoint answers a Hobby team with 402 payment_required.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPaymentRequired)
+		io.WriteString(w, `{"error":{"code":"payment_required","message":"IP Bypass is unavailable for team t. Pro and Enterprise plans include it."}}`)
+	}))
+	defer srv.Close()
+
+	var out struct{}
+	err := testConn(srv).Get(context.Background(), "/v1/security/firewall/bypass", nil, &out)
+	if !IsPaymentRequired(err) {
+		t.Fatalf("expected IsPaymentRequired on a 402, got %v", err)
+	}
+	if !IsPaymentRequired(fmt.Errorf("wrapped: %w", err)) {
+		t.Error("IsPaymentRequired should unwrap a wrapped 402")
+	}
+	if IsForbidden(err) || IsNotFound(err) {
+		t.Error("a 402 is neither forbidden nor not found")
+	}
+	if IsPaymentRequired(&APIError{StatusCode: http.StatusForbidden}) {
+		t.Error("IsPaymentRequired should be false for a 403")
+	}
+}

@@ -1893,6 +1893,36 @@ func TestCompiler_ResourceWithNamedArgs(t *testing.T) {
 	})
 }
 
+// An init parameter that is not a field can be passed by name. sudoers and
+// logindefs declare init(path) but no path field; the named call must compile
+// to the same arguments as the positional one.
+func TestCompiler_ResourceWithNamedInitArgs(t *testing.T) {
+	for _, name := range []string{"sudoers", "logindefs", "pam.conf"} {
+		t.Run(name, func(t *testing.T) {
+			compileT(t, name+"(path: \"/path\")", func(res *llx.CodeBundle) {
+				assertFunction(t, name, &llx.Function{
+					Type:    string(types.Resource(name)),
+					Binding: 0,
+					Args: []*llx.Primitive{
+						llx.StringPrimitive("path"),
+						llx.StringPrimitive("/path"),
+					},
+				}, res.CodeV2.Blocks[0].Chunks[0])
+			})
+		})
+	}
+
+	t.Run("wrong type", func(t *testing.T) {
+		compileErroneous(t, "logindefs(path: 123)",
+			errors.New("Wrong type for field path in resource logindefs: expected string, got int"), nil)
+	})
+
+	t.Run("unknown name", func(t *testing.T) {
+		compileErroneous(t, "logindefs(nope: \"/path\")",
+			errors.New("resource logindefs does not have a field named nope"), nil)
+	})
+}
+
 func TestCompiler_LongResourceWithUnnamedArgs(t *testing.T) {
 	compileT(t, "sshd.config(\"/path\")", func(res *llx.CodeBundle) {
 		assertFunction(t, "sshd.config", &llx.Function{
@@ -2404,11 +2434,11 @@ func TestSuggestions(t *testing.T) {
 			// so offering both is redundant. `os.unix.sshd` used to appear here
 			// and `sshd` covers it. Without that filter, attaching the os
 			// surface to its asset roots (ADR 031) put one rooted alias per
-			// resource in the pool and `ssh` started suggesting
+			// resource in the pool and a misspelled `sshd` started suggesting
 			// `os.base.apache2`.
-			"ssh",
-			[]string{"macos.sharing", "postgresql.hba", "sshd", "sshd.config", "windows.powershell", "windows.schannel", "windows.security.health"},
-			errors.New("cannot find resource for identifier 'ssh'"),
+			"shd",
+			[]string{"macos.authorizationdb", "macos.authorizationdb.right", "macos.hardware", "shadow", "shadow.entry", "sshd", "sshd.config", "windows.defender.threatIdAction"},
+			errors.New("cannot find resource for identifier 'shd'"),
 			nil,
 		},
 		{
@@ -2828,4 +2858,32 @@ func TestCompiler_PrivateResourcePathPrefersField(t *testing.T) {
 			})
 		})
 	}
+}
+
+// `empty` is not a value that has fields or elements. Asking for one is an
+// error the compiler reports; it used to be a panic.
+func TestCompiler_NothingIsCalledOnEmpty(t *testing.T) {
+	for _, query := range []string{
+		`1 == empty.length`,
+		`empty.length`,
+		`empty[0]`,
+		`mondoo.version == empty.length == 0`,
+		// A line that starts with [ goes on with the line before it.
+		"mondoo.version == empty\n[1]",
+	} {
+		t.Run(query, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() {
+				_, err = mqlc.Compile(query, nil, conf)
+			})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "`empty`")
+		})
+	}
+
+	// And on its own it is what it was.
+	_, err := mqlc.Compile(`mondoo.version == empty`, nil, conf)
+	require.NoError(t, err)
+	_, err = mqlc.Compile(`mondoo.version != empty`, nil, conf)
+	require.NoError(t, err)
 }

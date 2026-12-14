@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 func (r *mqlClickhousedbInstance) users() ([]any, error) {
@@ -55,21 +57,21 @@ func (r *mqlClickhousedbInstance) users() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.user", map[string]*llx.RawData{
 			"__id":               llx.StringData(serverID + "/user/" + name),
 			"name":               llx.StringData(name),
-			"authTypes":          llx.ArrayData(toAnySlice(authTypes), "string"),
+			"authTypes":          llx.ArrayData(toAnySlice(authTypes), types.String),
 			"hasPassword":        hasPassword,
 			"anyHost":            llx.BoolData(allowsAnyHost(hostIps, hostNamesRegexp, hostNamesLike)),
 			"storage":            llx.StringData(storage),
-			"hostIps":            llx.ArrayData(toAnySlice(hostIps), "string"),
-			"hostNames":          llx.ArrayData(toAnySlice(hostNames), "string"),
-			"hostNamesRegexp":    llx.ArrayData(toAnySlice(hostNamesRegexp), "string"),
-			"hostNamesLike":      llx.ArrayData(toAnySlice(hostNamesLike), "string"),
+			"hostIps":            llx.ArrayData(toAnySlice(hostIps), types.String),
+			"hostNames":          llx.ArrayData(toAnySlice(hostNames), types.String),
+			"hostNamesRegexp":    llx.ArrayData(toAnySlice(hostNamesRegexp), types.String),
+			"hostNamesLike":      llx.ArrayData(toAnySlice(hostNamesLike), types.String),
 			"defaultRolesAll":    llx.BoolData(defaultRolesAll != 0),
-			"defaultRoles":       llx.ArrayData(toAnySlice(defaultRoles), "string"),
-			"defaultRolesExcept": llx.ArrayData(toAnySlice(defaultRolesExcept), "string"),
+			"defaultRoles":       llx.ArrayData(toAnySlice(defaultRoles), types.String),
+			"defaultRolesExcept": llx.ArrayData(toAnySlice(defaultRolesExcept), types.String),
 			"defaultDatabase":    llx.StringData(defaultDatabase),
 			"granteesAny":        llx.BoolData(granteesAny != 0),
-			"granteesList":       llx.ArrayData(toAnySlice(granteesList), "string"),
-			"granteesExcept":     llx.ArrayData(toAnySlice(granteesExcept), "string"),
+			"granteesList":       llx.ArrayData(toAnySlice(granteesList), types.String),
+			"granteesExcept":     llx.ArrayData(toAnySlice(granteesExcept), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -146,11 +148,14 @@ func requiresCredential(authTypes []string) bool {
 // the LIKE pattern "%.%", or a regular expression covering one domain) is a
 // real restriction and is left alone, so this stays a statement about being
 // open to the world rather than about being weakly restricted.
+//
+// The host_ip entries are judged together: ranges that between them hold every
+// IPv4 or every IPv6 address admit any origin just as "::/0" does. An
+// IPv4-mapped IPv6 range ("::ffff:0.0.0.0/96") is read as the IPv4 range it
+// maps.
 func allowsAnyHost(hostIps, hostNamesRegexp, hostNamesLike []string) bool {
-	for _, ip := range hostIps {
-		if ip == "::/0" || ip == "0.0.0.0/0" {
-			return true
-		}
+	if set, _ := netx.ParseAddressSet(hostIps, netx.ParseOptions{}); set.ContainsAllAddresses() {
+		return true
 	}
 	if slices.ContainsFunc(hostNamesRegexp, matchesAnyHostName) {
 		return true

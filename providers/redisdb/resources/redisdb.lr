@@ -76,6 +76,40 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   // "yes" requires and verifies a client certificate (mutual TLS); "no" does
   // not enforce one.
   tlsAuthClients string
+  // TLS protocol versions the server accepts
+  //
+  // The tls-protocols setting, for example ["TLSv1.2", "TLSv1.3"]. An empty
+  // list means the setting is unset and the server accepts the versions its
+  // TLS library enables by default. Null on servers without TLS settings
+  // (before 6.0).
+  tlsProtocols []string
+  // TLS 1.2 and earlier cipher list
+  //
+  // The tls-ciphers setting split into its entries, for example
+  // ["ECDHE-RSA-AES256-GCM-SHA384", "!aNULL"]. Entries are OpenSSL cipher
+  // names, aliases, or exclusions as written. An empty list means the TLS
+  // library's default cipher list.
+  tlsCiphers []string
+  // TLS 1.3 cipher suites
+  //
+  // The tls-ciphersuites setting split into its entries, for example
+  // ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]. An empty list
+  // means the TLS library's default TLS 1.3 suites.
+  tlsCiphersuites []string
+  // Whether the server's cipher order takes precedence over the client's
+  tlsPreferServerCiphers bool
+  // Whether replication links to and from replicas use TLS
+  //
+  // The tls-replication setting. When false, a replica connects to its
+  // primary over plaintext and the full dataset travels unencrypted.
+  tlsReplication bool
+  // Whether the cluster bus between cluster nodes uses TLS
+  tlsCluster bool
+  // Path to the Diffie-Hellman parameters file on the server host
+  //
+  // The tls-dh-params-file setting. Non-empty when finite-field DHE key
+  // exchange is configured with explicit parameters; empty otherwise.
+  tlsDhParamsFile string
   // Path to the external ACL file, or empty when access-control rules are inline
   aclFile string
   // Default pub/sub permission granted to newly created access-control users

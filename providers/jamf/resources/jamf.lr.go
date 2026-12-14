@@ -16,19 +16,20 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceJamf                   string = "jamf"
-	ResourceJamfUserByName         string = "jamf.userByName"
-	ResourceJamfComputerGroup      string = "jamf.computerGroup"
-	ResourceJamfComputer           string = "jamf.computer"
-	ResourceJamfLocalUserAccount   string = "jamf.localUserAccount"
-	ResourceJamfSsoSettings        string = "jamf.ssoSettings"
-	ResourceJamfUser               string = "jamf.user"
-	ResourceJamfPackage            string = "jamf.package"
-	ResourceJamfScript             string = "jamf.script"
-	ResourceJamfRestrictedSoftware string = "jamf.restrictedSoftware"
-	ResourceJamfPolicy             string = "jamf.policy"
-	ResourceJamfPolicyPackage      string = "jamf.policy.package"
-	ResourceJamfPolicyScript       string = "jamf.policy.script"
+	ResourceJamf                     string = "jamf"
+	ResourceJamfUserByName           string = "jamf.userByName"
+	ResourceJamfComputerGroup        string = "jamf.computerGroup"
+	ResourceJamfComputer             string = "jamf.computer"
+	ResourceJamfLocalUserAccount     string = "jamf.localUserAccount"
+	ResourceJamfSsoSettings          string = "jamf.ssoSettings"
+	ResourceJamfCertificateAuthority string = "jamf.certificateAuthority"
+	ResourceJamfUser                 string = "jamf.user"
+	ResourceJamfPackage              string = "jamf.package"
+	ResourceJamfScript               string = "jamf.script"
+	ResourceJamfRestrictedSoftware   string = "jamf.restrictedSoftware"
+	ResourceJamfPolicy               string = "jamf.policy"
+	ResourceJamfPolicyPackage        string = "jamf.policy.package"
+	ResourceJamfPolicyScript         string = "jamf.policy.script"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -58,6 +59,10 @@ func init() {
 		"jamf.ssoSettings": {
 			// to override args, implement: initJamfSsoSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createJamfSsoSettings,
+		},
+		"jamf.certificateAuthority": {
+			// to override args, implement: initJamfCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfCertificateAuthority,
 		},
 		"jamf.user": {
 			// to override args, implement: initJamfUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -187,6 +192,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jamf.restrictedSoftware": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamf).GetRestrictedSoftware()).ToDataRes(types.Array(types.Resource("jamf.restrictedSoftware")))
+	},
+	"jamf.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetCertificateAuthority()).ToDataRes(types.Resource("jamf.certificateAuthority"))
 	},
 	"jamf.userByName.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfUserByName).GetId()).ToDataRes(types.Int)
@@ -397,6 +405,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jamf.ssoSettings.oidcUsernameAttributeClaimMapping": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfSsoSettings).GetOidcUsernameAttributeClaimMapping()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetSubject()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetIssuer()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"jamf.certificateAuthority.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"jamf.certificateAuthority.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.signatureAlgorithmOid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetSignatureAlgorithmOid()).ToDataRes(types.String)
+	},
+	"jamf.certificateAuthority.keyUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetKeyUsage()).ToDataRes(types.Array(types.String))
+	},
+	"jamf.certificateAuthority.extendedKeyUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetExtendedKeyUsage()).ToDataRes(types.Array(types.String))
+	},
+	"jamf.certificateAuthority.sha256Fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfCertificateAuthority).GetSha256Fingerprint()).ToDataRes(types.String)
 	},
 	"jamf.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfUser).GetId()).ToDataRes(types.Int)
@@ -730,6 +768,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJamf).RestrictedSoftware, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"jamf.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).CertificateAuthority, ok = plugin.RawToTValue[*mqlJamfCertificateAuthority](v.Value, v.Error)
+		return
+	},
 	"jamf.userByName.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJamfUserByName).__id, ok = v.Value.(string)
 		return
@@ -1028,6 +1070,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jamf.ssoSettings.oidcUsernameAttributeClaimMapping": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJamfSsoSettings).OidcUsernameAttributeClaimMapping, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.certificateAuthority.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.signatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.signatureAlgorithmOid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).SignatureAlgorithmOid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.keyUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).KeyUsage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.extendedKeyUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).ExtendedKeyUsage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.certificateAuthority.sha256Fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfCertificateAuthority).Sha256Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"jamf.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1465,6 +1551,7 @@ type mqlJamf struct {
 	Policies               plugin.TValue[[]any]
 	Scripts                plugin.TValue[[]any]
 	RestrictedSoftware     plugin.TValue[[]any]
+	CertificateAuthority   plugin.TValue[*mqlJamfCertificateAuthority]
 }
 
 // createJamf creates a new instance of this resource
@@ -1641,6 +1728,22 @@ func (c *mqlJamf) GetRestrictedSoftware() *plugin.TValue[[]any] {
 		}
 
 		return c.restrictedSoftware()
+	})
+}
+
+func (c *mqlJamf) GetCertificateAuthority() *plugin.TValue[*mqlJamfCertificateAuthority] {
+	return plugin.GetOrCompute[*mqlJamfCertificateAuthority](&c.CertificateAuthority, func() (*mqlJamfCertificateAuthority, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "certificateAuthority")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfCertificateAuthority), nil
+			}
+		}
+
+		return c.certificateAuthority()
 	})
 }
 
@@ -2219,6 +2322,100 @@ func (c *mqlJamfSsoSettings) GetOidcJamfIdAuthenticationEnabled() *plugin.TValue
 
 func (c *mqlJamfSsoSettings) GetOidcUsernameAttributeClaimMapping() *plugin.TValue[string] {
 	return &c.OidcUsernameAttributeClaimMapping
+}
+
+// mqlJamfCertificateAuthority for the jamf.certificateAuthority resource
+type mqlJamfCertificateAuthority struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJamfCertificateAuthorityInternal it will be used here
+	Subject               plugin.TValue[string]
+	Issuer                plugin.TValue[string]
+	SerialNumber          plugin.TValue[string]
+	NotBefore             plugin.TValue[*time.Time]
+	NotAfter              plugin.TValue[*time.Time]
+	SignatureAlgorithm    plugin.TValue[string]
+	SignatureAlgorithmOid plugin.TValue[string]
+	KeyUsage              plugin.TValue[[]any]
+	ExtendedKeyUsage      plugin.TValue[[]any]
+	Sha256Fingerprint     plugin.TValue[string]
+}
+
+// createJamfCertificateAuthority creates a new instance of this resource
+func createJamfCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfCertificateAuthority{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.certificateAuthority", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfCertificateAuthority) MqlName() string {
+	return "jamf.certificateAuthority"
+}
+
+func (c *mqlJamfCertificateAuthority) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfCertificateAuthority) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlJamfCertificateAuthority) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlJamfCertificateAuthority) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlJamfCertificateAuthority) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlJamfCertificateAuthority) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlJamfCertificateAuthority) GetSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SignatureAlgorithm
+}
+
+func (c *mqlJamfCertificateAuthority) GetSignatureAlgorithmOid() *plugin.TValue[string] {
+	return &c.SignatureAlgorithmOid
+}
+
+func (c *mqlJamfCertificateAuthority) GetKeyUsage() *plugin.TValue[[]any] {
+	return &c.KeyUsage
+}
+
+func (c *mqlJamfCertificateAuthority) GetExtendedKeyUsage() *plugin.TValue[[]any] {
+	return &c.ExtendedKeyUsage
+}
+
+func (c *mqlJamfCertificateAuthority) GetSha256Fingerprint() *plugin.TValue[string] {
+	return &c.Sha256Fingerprint
 }
 
 // mqlJamfUser for the jamf.user resource

@@ -12,11 +12,13 @@ import (
 	"crypto/rsa"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -109,15 +111,36 @@ func inspectOpenSSHKeyHeader(data []byte) (privateKeyInfo, bool) {
 	if err := ssh.Unmarshal(data[len(opensshKeyMagic):], &hdr); err != nil || hdr.NumKeys != 1 {
 		return privateKeyInfo{}, false
 	}
+	// The cipher name is in the clear whatever the key type.
+	info := privateKeyInfo{Encrypted: hdr.CipherName != "none"}
 	pub, err := ssh.ParsePublicKey(hdr.PubKey)
 	if err != nil {
-		return privateKeyInfo{}, false
+		info.Algorithm, info.Bits = openSSHKeyTypeAlgorithmBits(hdr.PubKey)
+		return info, true
 	}
-	info := privateKeyInfo{Encrypted: hdr.CipherName != "none"}
 	if cpk, ok := pub.(ssh.CryptoPublicKey); ok {
 		info.Algorithm, info.Bits = publicKeyAlgorithmBits(cpk.CryptoPublicKey())
 	}
 	return info, true
+}
+
+// openSSHKeyTypeAlgorithmBits names the algorithm and size of a public key
+// blob whose type golang.org/x/crypto/ssh does not know, such as
+// ssh-mldsa44-ed25519, as ssh-keygen -l prints them. Both are unknown ("", 0)
+// for a type sshutil does not list or a blob that does not decode.
+func openSSHKeyTypeAlgorithmBits(blob []byte) (string, int64) {
+	var hdr struct {
+		Type string
+		Rest []byte `ssh:"rest"`
+	}
+	if err := ssh.Unmarshal(blob, &hdr); err != nil || len(hdr.Rest) == 0 {
+		return "", 0
+	}
+	t, ok := sshutil.OpenSSHKeyType(hdr.Type)
+	if !ok {
+		return "", 0
+	}
+	return t.ShortName, t.Bits
 }
 
 // pemBlockAlgorithm maps legacy PEM block types, which stay readable when the
@@ -195,6 +218,50 @@ func (r *mqlPrivatekey) id() (string, error) {
 	}
 
 	return "privatekey:" + file.Data.Path.Data, nil
+}
+
+// pem reads the key file. user.sshkeys sets pem when it creates the resource,
+// so this runs only for a key created from a path.
+func (r *mqlPrivatekey) pem() (string, error) {
+	file := r.GetFile()
+	if file.Error != nil {
+		return "", file.Error
+	}
+	if file.Data == nil {
+		r.Pem.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	content := file.Data.GetContent()
+	if content.Error != nil {
+		return "", classifyFsError(content.Error)
+	}
+	// file.content is null, without an error, for a file that does not exist.
+	if content.IsNull() {
+		err := fmt.Errorf("private key %s does not exist", file.Data.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return "", err
+	}
+	return content.Data, nil
+}
+
+// encrypted reports whether the key is passphrase-protected. A key that
+// cannot be decoded reads as not encrypted, as it does in user.sshkeys.
+func (r *mqlPrivatekey) encrypted() (bool, error) {
+	pemData := r.GetPem()
+	if pemData.Error != nil {
+		return false, pemData.Error
+	}
+	if pemData.IsNull() {
+		r.Encrypted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	info, err := r.parseKey()
+	if err != nil {
+		return false, err
+	}
+	return info.Encrypted, nil
 }
 
 // parseKey inspects the resource's PEM payload once and caches the result, so

@@ -338,6 +338,12 @@ func (a *mqlAwsBedrockAgentCoreRuntime) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockAgentCoreRuntime) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 // --- Runtime endpoint ---
 
 func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) resourcePolicy() (string, error) {
@@ -350,6 +356,12 @@ func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) policyStatements() ([]any, error
 
 func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 // --- Gateway ---
@@ -505,6 +517,12 @@ func (a *mqlAwsBedrockAgentCoreGateway) policyStatements() ([]any, error) {
 
 func (a *mqlAwsBedrockAgentCoreGateway) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockAgentCoreGateway) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 type mqlAwsBedrockAgentCoreGatewayInterceptorInternal struct {

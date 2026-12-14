@@ -20,10 +20,13 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	"go.mondoo.com/mql/utils/stringx"
 	admissionv1 "k8s.io/api/admission/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 const (
@@ -40,13 +43,22 @@ const (
 	DiscoveryContainerImages  = "container-images"
 	DiscoveryAdmissionReviews = "admissionreviews"
 	DiscoveryIngresses        = "ingresses"
+	DiscoveryGateways         = "gateways"
 	DiscoveryNamespaces       = "namespaces"
 	DiscoveryServices         = "services"
+	// DiscoveryNodes is not part of auto: a node is the cluster's
+	// infrastructure, not a workload, so it is scanned only when asked for by
+	// name or with all.
+	DiscoveryNodes = "nodes"
 )
 
 // registryImageConnectionType is the connection type of the image assets
 // discoverContainerImages emits.
 const registryImageConnectionType = "registry-image"
+
+// imageTagsLabel lists the tagged references an image is known by, as a
+// docker daemon's discovery records them ("nginx:1.25,nginx:latest").
+const imageTagsLabel = "docker.io/tags"
 
 type FilterOpts struct {
 	include []string
@@ -209,6 +221,8 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 	// platform IDs for the assets based on it. If we cannot discover the cluster, we
 	// discover the individual namespaces according to the ns filter and then build
 	// the platform IDs for the assets based on the namespace.
+	// cluster is the cluster asset when the inventory holds it.
+	var cluster *inventory.Asset
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -220,10 +234,14 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 			}
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
+				cluster = root
 			}
 		} else {
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
 		}
+	}
+	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+		return nil, err
 	}
 	inheritKeys, err := inheritedLabelKeys(invConfig)
 	if err != nil {
@@ -251,6 +269,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 	}
 
 	if resFilters.IsEmpty() && stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll) {
+		relateToCluster(cluster, nss)
 		in.Spec.Assets = append(in.Spec.Assets, nss...)
 	}
 
@@ -310,6 +329,8 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// platform IDs for the assets based on it. If we cannot discover the cluster, we
 	// discover the individual namespaces according to the ns filter and then build
 	// the platform IDs for the assets based on the namespace.
+	// cluster is the cluster asset when the inventory holds it.
+	var cluster *inventory.Asset
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -321,10 +342,17 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 			}
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
+				cluster = root
 			}
 		} else {
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
 		}
+	}
+
+	// Nodes belong to no namespace, so stage 1 emits them; no namespace
+	// stage would.
+	if err := appendNodes(runtime, conn, invConfig, in, cluster, nsFilter, resFilters, labelFilters); err != nil {
+		return nil, err
 	}
 
 	inheritKeys, err := inheritedLabelKeys(invConfig)
@@ -369,6 +397,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// AssetExplorer connects to them (triggering stage 2 workload discovery).
 	nsIsScannable := stringx.ContainsAnyOf(invConfig.Discover.Targets,
 		DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll)
+	if nsIsScannable {
+		relateToCluster(cluster, nss)
+	}
 
 	for _, ns := range nss {
 		// Clone without WithParentConnectionId so each namespace gets its own
@@ -460,6 +491,16 @@ func discoverNamespaceStage(runtime *plugin.Runtime, conn shared.Connection, inv
 	if err := applyNamespaceStageImageLabels(assets, invConfig, nsName, nsObj.Labels, inheritKeys); err != nil {
 		return nil, err
 	}
+	nsPlatform, err := createPlatformData("Namespace", conn.Runtime())
+	if err != nil {
+		return nil, err
+	}
+	relateToNamespace(&inventory.Asset{
+		PlatformIds: []string{namespacePlatformId},
+		Name:        nsName,
+		Platform:    nsPlatform,
+	}, assets)
+	relateToOwners(conn, assets, od, features)
 
 	in.Spec.Assets = append(in.Spec.Assets, assets...)
 	return in, nil
@@ -483,63 +524,70 @@ func discoverAssets(
 		var list []*inventory.Asset
 		if target == DiscoveryPods || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverPods(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("pods", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryJobs || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("jobs", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryCronJobs || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverCronJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("cronjobs", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryServices || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverServices(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("services", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryStatefulSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverStatefulSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("statefulsets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryDeployments || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverDeployments(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("deployments", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryReplicaSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverReplicaSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("replicasets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryDaemonSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverDaemonSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("daemonsets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryIngresses || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverIngresses(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("ingresses", err); err != nil {
+				return nil, err
+			}
+			assets = append(assets, list...)
+		}
+		if target == DiscoveryGateways || target == DiscoveryAuto || target == DiscoveryAll {
+			list, err = discoverGateways(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
+			if err = skipRefusedDiscovery("gateways", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
@@ -553,13 +601,25 @@ func discoverAssets(
 		}
 		if target == DiscoveryContainerImages || target == DiscoveryAll {
 			list, err = discoverContainerImages(conn, runtime, invConfig, k8s, nsFilter, labelFilters, imgFilter)
-			if err != nil {
+			if err = skipRefusedDiscovery("pods", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 	}
 	return assets, nil
+}
+
+// skipRefusedDiscovery keeps one kind the scan may not list from failing the
+// whole discovery: the kinds that could be read still become assets (ADR 046
+// §8). The refusal is logged at warn so the missing kind is visible. Any other
+// error, including a rejected credential, still fails discovery.
+func skipRefusedDiscovery(kind string, err error) error {
+	if err != nil && isListRefusal(err) {
+		log.Warn().Err(err).Str("kind", kind).Msg("no permission to list this Kubernetes kind, discovering without it")
+		return nil
+	}
+	return err
 }
 
 func discoverPods(
@@ -604,11 +664,7 @@ func discoverPods(
 			continue
 		}
 
-		if PodOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("pod", pod.Name.Data, pod.Namespace.Data) {
+		if skipWorkload(resFilter, "pod", pod.Name.Data, pod.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), podOwners) {
 			continue
 		}
 
@@ -678,11 +734,7 @@ func discoverJobs(
 			continue
 		}
 
-		if JobOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("job", job.Name.Data, job.Namespace.Data) {
+		if skipWorkload(resFilter, "job", job.Name.Data, job.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), jobOwners) {
 			continue
 		}
 
@@ -776,6 +828,104 @@ func discoverServices(
 			Category:    conn.Asset().Category,
 		})
 		od.Add(basePlatformId, serv.obj)
+	}
+	return assetList, nil
+}
+
+// appendNodes adds an asset for each of the cluster's nodes to the inventory
+// when nodes is a target, by name or through all, and relates each to the
+// cluster's asset when the inventory holds it (cluster is not nil).
+func appendNodes(
+	runtime *plugin.Runtime,
+	conn shared.Connection,
+	invConfig *inventory.Config,
+	in *inventory.Inventory,
+	cluster *inventory.Asset,
+	nsFilter FilterOpts,
+	resFilters *ResourceFilters,
+	labelFilters *LabelSelectorFilters,
+) error {
+	if !stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNodes, DiscoveryAll) {
+		return nil
+	}
+	res, err := runtime.CreateResource(runtime, "k8s", nil)
+	if err != nil {
+		return err
+	}
+	nodes, err := discoverNodes(conn, invConfig, res.(*mqlK8s), nsFilter, resFilters, labelFilters)
+	if err = skipRefusedDiscovery("nodes", err); err != nil {
+		return err
+	}
+	relateToCluster(cluster, nodes)
+	in.Spec.Assets = append(in.Spec.Assets, nodes...)
+	return nil
+}
+
+// discoverNodes returns an asset for each of the cluster's nodes. A node
+// belongs to no namespace, so a scan narrowed to some namespaces (an include
+// list or a namespace label selector) finds none; one that only excludes
+// namespaces still finds them all.
+func discoverNodes(
+	conn shared.Connection,
+	invConfig *inventory.Config,
+	k8s *mqlK8s,
+	nsFilter FilterOpts,
+	resFilter *ResourceFilters,
+	labelFilters *LabelSelectorFilters,
+) ([]*inventory.Asset, error) {
+	if len(nsFilter.include) > 0 || labelFilters.HasNamespaceSelector() {
+		return nil, nil
+	}
+	if !resFilter.IsEmpty() && resFilter.IsEmptyForType("node") {
+		return nil, nil
+	}
+
+	// A node's platform id builds on the cluster's, as a namespace's
+	// workloads build on the namespace's.
+	clusterId, err := conn.AssetId()
+	if err != nil {
+		log.Warn().Err(err).Msg("cannot identify the cluster, discovering no nodes")
+		return nil, nil
+	}
+	basePlatformId, err := conn.BasePlatformId()
+	if err != nil {
+		return nil, err
+	}
+
+	nodes := k8s.GetNodes()
+	if nodes.Error != nil {
+		return nil, nodes.Error
+	}
+
+	assetList := make([]*inventory.Asset, 0, len(nodes.Data))
+	for _, n := range nodes.Data {
+		node := n.(*mqlK8sNode)
+		if !resFilter.IsEmpty() && !resFilter.Match("node", node.Name.Data, "") {
+			continue
+		}
+		if !labelFilters.MatchObject(node.obj) {
+			continue
+		}
+
+		labels := maps.Clone(node.obj.GetLabels())
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		addMondooAssetLabels(labels, node.obj, clusterId)
+		platform, err := createPlatformData("Node", conn.Runtime())
+		if err != nil {
+			return nil, err
+		}
+		assetList = append(assetList, &inventory.Asset{
+			PlatformIds: []string{
+				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
+			},
+			Name:        node.Name.Data,
+			Platform:    platform,
+			Labels:      labels,
+			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
+			Category:    conn.Asset().Category,
+		})
 	}
 	return assetList, nil
 }
@@ -1032,11 +1182,7 @@ func discoverReplicaSets(
 			continue
 		}
 
-		if ReplicaSetOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("replicaset", replicaset.Name.Data, replicaset.Namespace.Data) {
+		if skipWorkload(resFilter, "replicaset", replicaset.Name.Data, replicaset.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), replicaSetOwners) {
 			continue
 		}
 
@@ -1152,7 +1298,12 @@ func discoverAdmissionReviews(
 	for i := range admissionReviews {
 		aReview := admissionReviews[i]
 
-		asset, matched, err := assetFromAdmissionReview(conn, aReview, conn.Runtime(), invConfig, clusterId, nsFilter, labelFilters)
+		// Like every other discovered object, the admitted object reads through
+		// the parent's connection and is not discovered again: given the parent's
+		// own config, connecting it re-ran discovery on a connection of its own
+		// and every query failed with "connection N not found".
+		childConfig := invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))
+		asset, matched, err := assetFromAdmissionReview(conn, aReview, conn.Runtime(), childConfig, clusterId, nsFilter, labelFilters)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to create asset from admission review")
 		}
@@ -1234,6 +1385,79 @@ func discoverIngresses(
 			Category:    conn.Asset().Category,
 		})
 		od.Add(basePlatformId, ingress.obj)
+	}
+	return assetList, nil
+}
+
+// discoverGateways returns an asset for each Gateway API Gateway. A cluster
+// without the Gateway API CRDs has no Gateways, which k8s.gateways answers
+// with an empty list.
+func discoverGateways(
+	conn shared.Connection,
+	invConfig *inventory.Config,
+	clusterId string,
+	k8s *mqlK8s,
+	od *PlatformIdOwnershipIndex,
+	nsFilter FilterOpts,
+	resFilter *ResourceFilters,
+	labelFilters *LabelSelectorFilters,
+) ([]*inventory.Asset, error) {
+	// If there is a resources filter we should only retrieve the workloads that are in the filter.
+	if !resFilter.IsEmpty() && resFilter.IsEmptyForType("gateway") {
+		return []*inventory.Asset{}, nil
+	}
+
+	gws := k8s.GetGateways()
+	if gws.Error != nil {
+		return nil, gws.Error
+	}
+
+	basePlatformId, err := conn.BasePlatformId()
+	if err != nil {
+		return nil, err
+	}
+
+	assetList := make([]*inventory.Asset, 0, len(gws.Data))
+	for _, d := range gws.Data {
+		gw := d.(*mqlK8sGateway)
+
+		if skip := nsFilter.skip(gw.Namespace.Data); skip {
+			continue
+		}
+
+		if !resFilter.IsEmpty() && !resFilter.Match("gateway", gw.Name.Data, gw.Namespace.Data) {
+			continue
+		}
+
+		k8sMeta, err := meta.Accessor(gw.obj)
+		if err != nil {
+			continue
+		}
+
+		if !labelFilters.MatchObject(k8sMeta) {
+			continue
+		}
+
+		labels := map[string]string{}
+		for k, v := range gw.GetLabels().Data {
+			labels[k] = v.(string)
+		}
+		addMondooAssetLabels(labels, k8sMeta, clusterId)
+		platform, err := createPlatformData(gw.Kind.Data, conn.Runtime())
+		if err != nil {
+			return nil, err
+		}
+		assetList = append(assetList, &inventory.Asset{
+			PlatformIds: []string{
+				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "gateway", gw.Namespace.Data, gw.Name.Data, gw.Uid.Data),
+			},
+			Name:        assetName(gw.Namespace.Data, gw.Name.Data),
+			Platform:    platform,
+			Labels:      labels,
+			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
+			Category:    conn.Asset().Category,
+		})
+		od.Add(basePlatformId, gw.obj)
 	}
 	return assetList, nil
 }
@@ -1383,6 +1607,10 @@ func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, in
 				},
 			},
 			Category: conn.Asset().Category,
+		}
+		// The image is scanned by digest; its tags say which release it is.
+		if len(i.tags) > 0 {
+			asset.Labels = map[string]string{imageTagsLabel: strings.Join(slices.Sorted(maps.Keys(i.tags)), ",")}
 		}
 		addContainerImageClaims(asset, i)
 		assetList = append(assetList, asset)
@@ -1618,6 +1846,10 @@ func createPlatformData(objectKind, runtime string) (*inventory.Platform, error)
 		platformData.Family = append(platformData.Family, "k8s-admission")
 		platformData.Name = "k8s-admission"
 		platformData.Title = "Kubernetes Admission Review"
+	case "Gateway":
+		platformData.Family = append(platformData.Family, "k8s-gateway")
+		platformData.Name = "k8s-gateway"
+		platformData.Title = "Kubernetes Gateway"
 	case "Ingress":
 		platformData.Family = append(platformData.Family, "k8s-ingress")
 		platformData.Name = "k8s-ingress"
@@ -1639,10 +1871,41 @@ func createPlatformData(objectKind, runtime string) (*inventory.Platform, error)
 	return platformData, nil
 }
 
+// relateToCluster relates each namespace or node to the cluster it is in,
+// so a namespace, and through it each object in it, leads to the cluster's
+// asset. Objects are related to their namespace (setRelatedAssets), so one
+// relationship per namespace is enough. Nothing is related when cluster is
+// nil: the inventory does not hold the cluster's asset.
+func relateToCluster(cluster *inventory.Asset, assets []*inventory.Asset) {
+	if cluster == nil {
+		return
+	}
+	for _, a := range assets {
+		a.RelatedAssets = append(a.RelatedAssets, cluster)
+	}
+}
+
 func setRelatedAssets(conn shared.Connection, root *inventory.Asset, assets []*inventory.Asset, od *PlatformIdOwnershipIndex, features mql.Features) {
 	// everything is connected to the root asset
 	root.RelatedAssets = append(root.RelatedAssets, assets...)
+	relateToOwners(conn, assets, od, features)
+}
 
+// relateToNamespace relates each asset to its namespace, which the namespace
+// stage of staged discovery does not emit: stage 1 did. The edge is held by
+// each asset, since only the assets are in this stage's inventory; ns is a
+// reference to the namespace's asset and must hold no related assets of its
+// own, or the relationships would form a cycle.
+func relateToNamespace(ns *inventory.Asset, assets []*inventory.Asset) {
+	for _, a := range assets {
+		a.RelatedAssets = append(a.RelatedAssets, ns)
+	}
+}
+
+// relateToOwners relates each asset to the objects that own it (a pod to
+// its ReplicaSet, a ReplicaSet to its Deployment), as their owner
+// references name them.
+func relateToOwners(conn shared.Connection, assets []*inventory.Asset, od *PlatformIdOwnershipIndex, features mql.Features) {
 	// build a lookup on the k8s uid to look up individual assets to link
 	platformIdToAssetMap := map[string]*inventory.Asset{}
 	for _, a := range assets {
@@ -1886,28 +2149,58 @@ func assetName(ns, name string) string {
 	return ns + "/" + name
 }
 
-func OwnerReferencesFilter(refs []metav1.OwnerReference, filter ...string) bool {
-	if len(refs) == 0 {
+// workloadOwner is a controller kind discovery turns into assets: its API
+// group, its kind and the discovery target that lists it.
+type workloadOwner struct {
+	group  string
+	kind   string
+	target string
+}
+
+var (
+	podOwners = []workloadOwner{
+		{group: appsv1.GroupName, kind: "DaemonSet", target: DiscoveryDaemonSets},
+		{group: appsv1.GroupName, kind: "StatefulSet", target: DiscoveryStatefulSets},
+		{group: appsv1.GroupName, kind: "ReplicaSet", target: DiscoveryReplicaSets},
+		{group: batchv1.GroupName, kind: "Job", target: DiscoveryJobs},
+	}
+	jobOwners        = []workloadOwner{{group: batchv1.GroupName, kind: "CronJob", target: DiscoveryCronJobs}}
+	replicaSetOwners = []workloadOwner{{group: appsv1.GroupName, kind: "Deployment", target: DiscoveryDeployments}}
+)
+
+// coveredByOwner reports whether an object is left out of discovery because
+// the asset of its controller already covers it. That holds only when the
+// controller reference names one of owners in its own API group (an OpenKruise
+// StatefulSet or a Volcano Job is not listed by discovery) and that owner's
+// kind is a discovery target. Owner references that are not the controller
+// (garbage collection dependencies) never cover an object.
+func coveredByOwner(refs []metav1.OwnerReference, targets []string, owners []workloadOwner) bool {
+	for _, ref := range refs {
+		if ref.Controller == nil || !*ref.Controller {
+			continue
+		}
+		gv, err := schema.ParseGroupVersion(ref.APIVersion)
+		if err != nil {
+			return false
+		}
+		for _, o := range owners {
+			if o.kind == ref.Kind && o.group == gv.Group {
+				return stringx.ContainsAnyOf(targets, o.target, DiscoveryAuto, DiscoveryAll)
+			}
+		}
+		// An object has at most one controller.
 		return false
 	}
-
-	for _, ref := range refs {
-		if stringx.Contains(filter, ref.Kind) {
-			return true
-		}
-	}
-
 	return false
 }
 
-func PodOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "DaemonSet", "StatefulSet", "ReplicaSet", "Job")
-}
-
-func JobOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "CronJob")
-}
-
-func ReplicaSetOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "Deployment")
+// skipWorkload decides whether discovery leaves out an object of kind typ.
+// A resource filter selects objects by name, also those a controller owns;
+// without one, an object whose controller is discovered is left to that
+// controller's asset.
+func skipWorkload(resFilter *ResourceFilters, typ, name, namespace string, refs []metav1.OwnerReference, targets []string, owners []workloadOwner) bool {
+	if !resFilter.IsEmpty() {
+		return !resFilter.Match(typ, name, namespace)
+	}
+	return coveredByOwner(refs, targets, owners)
 }

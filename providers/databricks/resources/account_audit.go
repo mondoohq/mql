@@ -392,6 +392,12 @@ const (
 	appIntegrationPublished = "PUBLISHED"
 )
 
+type mqlDatabricksAppIntegrationInternal struct {
+	// cachePrincipalId is the SCIM id of the service principal associated with
+	// a custom integration, 0 when there is none.
+	cachePrincipalId int64
+}
+
 func (r *mqlDatabricks) appIntegrations() ([]any, error) {
 	acc, err := accountClient(r.MqlRuntime)
 	if err != nil {
@@ -434,6 +440,7 @@ func (r *mqlDatabricks) appIntegrations() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDatabricksAppIntegration).cachePrincipalId = c.PrincipalId
 		out = append(out, res)
 	}
 
@@ -635,4 +642,38 @@ func assignedPrincipal(p iam.PrincipalOutput) (name string, kind string) {
 		return p.ServicePrincipalName, principalKindServicePrincipal
 	}
 	return "", ""
+}
+
+// findServicePrincipal returns the service principal in sps whose SCIM id is
+// id. The integration names its principal by the numeric SCIM id, not by the
+// OAuth application id.
+func findServicePrincipal(sps []any, id int64) *mqlDatabricksServicePrincipal {
+	if id == 0 {
+		return nil
+	}
+	want := strconv.FormatInt(id, 10)
+	for i := range sps {
+		if sp, ok := sps[i].(*mqlDatabricksServicePrincipal); ok && sp.Id.Data == want {
+			return sp
+		}
+	}
+	return nil
+}
+
+// servicePrincipal resolves the integration's service principal against the
+// account service principal list the scan already holds.
+func (r *mqlDatabricksAppIntegration) servicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	if r.cachePrincipalId == 0 {
+		r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	sps, err := rootList(r.MqlRuntime, (*mqlDatabricks).GetServicePrincipals)
+	if err != nil {
+		return nil, err
+	}
+	if sp := findServicePrincipal(sps, r.cachePrincipalId); sp != nil {
+		return sp, nil
+	}
+	r.ServicePrincipal.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

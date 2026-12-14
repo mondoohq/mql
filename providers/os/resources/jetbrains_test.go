@@ -6,14 +6,20 @@ package resources
 import (
 	"archive/zip"
 	"bytes"
+	iofs "io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // The fixtures under testdata/jetbrains were captured from the plugins bundled
@@ -469,13 +475,14 @@ func TestJetBrainsProductInfoNoName(t *testing.T) {
 }
 
 func TestJetBrainsPluginsKeepDistinctWindowsProfiles(t *testing.T) {
-	runtime, mem := vscodeProfileRuntime(t, map[string]string{
+	winFS := newJetbrainsWindowsFs()
+	runtime, _ := vscodeProfileRuntimeOn(t, winFS, map[string]string{
 		"S-1-5-21-1-2-3-1001": `C:\Users\alice`, "S-1-5-21-4-5-6-1001": `C:\Users\domain.user`,
 	})
 	for i, home := range []string{`C:\Users\alice`, `C:\Users\domain.user`} {
 		version := []string{"1.0.0", "2.0.0"}[i]
 		descriptor := `<idea-plugin><id>example.shared-plugin</id><name>Shared Plugin</name><version>` + version + `</version><vendor>Example</vendor></idea-plugin>`
-		writeMemFSFile(t, mem, filepath.Join(home, "AppData/Roaming/JetBrains/PyCharm2026.2/plugins/shared/META-INF/plugin.xml"), []byte(descriptor))
+		winFS.write(t, home+`\AppData\Roaming\JetBrains\PyCharm2026.2\plugins\shared\META-INF\plugin.xml`, descriptor)
 	}
 	raw, err := CreateResource(runtime, "jetbrains", nil)
 	require.NoError(t, err)
@@ -492,4 +499,233 @@ func TestJetBrainsPluginsKeepDistinctWindowsProfiles(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"1.0.0", "2.0.0"}, versions)
 	assert.Len(t, ids, 2)
+}
+
+// jetbrainsWindowsFs serves Windows paths such as C:\Users\alice from an
+// in-memory filesystem, whatever host the test runs on. MemMapFs splits paths
+// with the host separator, so on macOS and Linux it cannot list a directory
+// written with backslashes.
+type jetbrainsWindowsFs struct {
+	afero.Fs
+}
+
+func newJetbrainsWindowsFs() *jetbrainsWindowsFs {
+	return &jetbrainsWindowsFs{Fs: afero.NewMemMapFs()}
+}
+
+func jetbrainsSlashPath(p string) string {
+	return strings.ReplaceAll(p, `\`, "/")
+}
+
+func (w *jetbrainsWindowsFs) Open(name string) (afero.File, error) {
+	return w.Fs.Open(jetbrainsSlashPath(name))
+}
+
+func (w *jetbrainsWindowsFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	return w.Fs.OpenFile(jetbrainsSlashPath(name), flag, perm)
+}
+
+func (w *jetbrainsWindowsFs) Stat(name string) (os.FileInfo, error) {
+	return w.Fs.Stat(jetbrainsSlashPath(name))
+}
+
+func (w *jetbrainsWindowsFs) write(t *testing.T, p, content string) {
+	t.Helper()
+	writeMemFSFile(t, w.Fs, jetbrainsSlashPath(p), []byte(content))
+}
+
+// jetbrainsDeniedFs refuses to open one directory, the way a home closed to
+// the scanning account does.
+type jetbrainsDeniedFs struct {
+	afero.Fs
+	denied string
+}
+
+func (d *jetbrainsDeniedFs) Open(name string) (afero.File, error) {
+	if name == d.denied {
+		return nil, &iofs.PathError{Op: "open", Path: name, Err: iofs.ErrPermission}
+	}
+	return d.Fs.Open(name)
+}
+
+func jetbrainsDescriptor(id string) string {
+	return `<idea-plugin><id>` + id + `</id><name>` + id + `</name><version>1.0</version></idea-plugin>`
+}
+
+func linuxJetbrainsRuntime(t *testing.T, mockFS afero.Fs, homes ...string) *plugin.Runtime {
+	t.Helper()
+	runtime := memFSRuntimeOn(t, mockFS, &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}})
+	users := make([]*mqlUser, 0, len(homes))
+	for i, home := range homes {
+		users = append(users, &mqlUser{
+			Name: plugin.TValue[string]{Data: path.Base(home), State: plugin.StateIsSet},
+			Uid:  plugin.TValue[int64]{Data: int64(1000 + i), State: plugin.StateIsSet},
+			Home: plugin.TValue[string]{Data: home, State: plugin.StateIsSet},
+		})
+	}
+	seedUsersCache(t, runtime, users...)
+	return runtime
+}
+
+func TestJetBrainsJoin(t *testing.T) {
+	// Synthetic: path shapes of Windows profiles and Unix homes.
+	assert.Equal(t, `C:\Users\alice\AppData\Roaming\JetBrains`, jetbrainsJoin(`C:\Users\alice`, "AppData/Roaming/JetBrains"))
+	assert.Equal(t, `\\server\share\JetBrains`, jetbrainsJoin(`\\server\share`, "JetBrains"))
+	assert.Equal(t, "/home/tester/.config/JetBrains", jetbrainsJoin("/home/tester", ".config/JetBrains"))
+	assert.Equal(t, "yaml", jetbrainsBaseName(`C:\Users\alice\AppData\Roaming\JetBrains\IdeaIC2025.2\plugins\yaml`))
+}
+
+// The layouts below follow "Directories used by the IDE to store settings,
+// caches, plugins and logs":
+// https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html
+// The IDE writes disabled_plugins.txt to the configuration directory
+// (DisabledPluginsState in intellij-community resolves it against
+// PathManager.getConfigDir()).
+func TestJetBrainsDisabledListFollowsConfigDir(t *testing.T) {
+	tests := []struct {
+		name       string
+		platform   string
+		home       string
+		pluginsDir string
+		configDir  string
+	}{
+		{
+			// Synthetic: the Linux 2020.1+ layout from the JetBrains docs, with
+			// the directory names IntelliJ IDEA CE 2025.2 uses.
+			name:       "linux splits plugins from config",
+			platform:   "linux",
+			home:       "/home/tester",
+			pluginsDir: "/home/tester/.local/share/JetBrains/IdeaIC2025.2",
+			configDir:  "/home/tester/.config/JetBrains/IdeaIC2025.2",
+		},
+		{
+			// Synthetic: the macOS layout from the JetBrains docs.
+			name:       "macos keeps plugins under config",
+			platform:   "darwin",
+			home:       "/Users/tester",
+			pluginsDir: "/Users/tester/Library/Application Support/JetBrains/GoLand2026.2/plugins",
+			configDir:  "/Users/tester/Library/Application Support/JetBrains/GoLand2026.2",
+		},
+		{
+			// Synthetic: the Windows layout from the JetBrains docs, under
+			// %APPDATA% of a profile.
+			name:       "windows keeps plugins under config",
+			platform:   "windows",
+			home:       `C:\Users\tester`,
+			pluginsDir: `C:\Users\tester\AppData\Roaming\JetBrains\PyCharm2026.2\plugins`,
+			configDir:  `C:\Users\tester\AppData\Roaming\JetBrains\PyCharm2026.2`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			winFS := newJetbrainsWindowsFs()
+			winFS.write(t, jetbrainsJoin(tt.pluginsDir, "yaml", "META-INF", "plugin.xml"), jetbrainsDescriptor("org.jetbrains.plugins.yaml"))
+			winFS.write(t, jetbrainsJoin(tt.configDir, "disabled_plugins.txt"), "org.jetbrains.plugins.yaml\n")
+
+			dirs := jetbrainsPluginDirs(&afero.Afero{Fs: winFS}, tt.platform, []targetUser{{name: "tester", home: tt.home, uid: 1000}})
+			require.Len(t, dirs, 1)
+			assert.Equal(t, tt.pluginsDir, dirs[0].path)
+			assert.True(t, dirs[0].disabled["org.jetbrains.plugins.yaml"], "disabled_plugins.txt is read from %s", tt.configDir)
+		})
+	}
+}
+
+func TestJetBrainsLinuxDisabledPluginReportsNotEnabled(t *testing.T) {
+	// Synthetic: the Linux 2020.1+ layout from the JetBrains docs, and the
+	// reproduction in mql#12263, which disables the YAML plugin by writing its
+	// id to the configuration directory.
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/IdeaIC2025.2/yaml/META-INF/plugin.xml", []byte(jetbrainsDescriptor("org.jetbrains.plugins.yaml")))
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/IdeaIC2025.2/other/META-INF/plugin.xml", []byte(jetbrainsDescriptor("com.example.other")))
+	writeMemFSFile(t, mem, "/home/tester/.config/JetBrains/IdeaIC2025.2/disabled_plugins.txt", []byte("org.jetbrains.plugins.yaml\n"))
+
+	raw, err := CreateResource(linuxJetbrainsRuntime(t, mem, "/home/tester"), "jetbrains", nil)
+	require.NoError(t, err)
+	plugins := raw.(*mqlJetbrains).GetPlugins()
+	require.NoError(t, plugins.Error)
+
+	enabled := map[string]bool{}
+	for _, entry := range plugins.Data {
+		p := entry.(*mqlJetbrainsPlugin)
+		enabled[p.GetIdentifier().Data] = p.GetEnabled().Data
+	}
+	assert.Equal(t, map[string]bool{"org.jetbrains.plugins.yaml": false, "com.example.other": true}, enabled)
+}
+
+func TestJetBrainsNoDisabledListMeansEnabled(t *testing.T) {
+	// Synthetic: a fresh Linux install, where the IDE has written no
+	// disabled_plugins.txt yet.
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/IdeaIC2025.2/yaml/META-INF/plugin.xml", []byte(jetbrainsDescriptor("org.jetbrains.plugins.yaml")))
+	require.NoError(t, mem.MkdirAll("/home/tester/.config/JetBrains/IdeaIC2025.2", 0o755))
+
+	raw, err := CreateResource(linuxJetbrainsRuntime(t, mem, "/home/tester"), "jetbrains", nil)
+	require.NoError(t, err)
+	plugins := raw.(*mqlJetbrains).GetPlugins()
+	require.NoError(t, plugins.Error)
+	require.Len(t, plugins.Data, 1)
+	assert.True(t, plugins.Data[0].(*mqlJetbrainsPlugin).GetEnabled().Data)
+}
+
+func TestJetBrainsPathsAndPluginsShareOneWalk(t *testing.T) {
+	// Synthetic: a directory that appears between reading paths and plugins
+	// stands in for any difference between two walks. With one walk, plugins
+	// cannot report a plugin from a directory paths did not list.
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/IdeaIC2025.2/yaml/META-INF/plugin.xml", []byte(jetbrainsDescriptor("org.jetbrains.plugins.yaml")))
+
+	raw, err := CreateResource(linuxJetbrainsRuntime(t, mem, "/home/tester"), "jetbrains", nil)
+	require.NoError(t, err)
+	jb := raw.(*mqlJetbrains)
+
+	paths := jb.GetPaths()
+	require.NoError(t, paths.Error)
+	assert.Equal(t, []any{"/home/tester/.local/share/JetBrains/IdeaIC2025.2"}, paths.Data)
+
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/GoLand2026.2/go-tool/META-INF/plugin.xml", []byte(jetbrainsDescriptor("com.example.gotool")))
+
+	plugins := jb.GetPlugins()
+	require.NoError(t, plugins.Error)
+	for _, entry := range plugins.Data {
+		pluginPath := entry.(*mqlJetbrainsPlugin).GetPath().Data
+		listed := false
+		for _, p := range paths.Data {
+			if strings.HasPrefix(pluginPath, p.(string)+"/") {
+				listed = true
+			}
+		}
+		assert.True(t, listed, "plugin %s is under a directory paths lists", pluginPath)
+	}
+	assert.Len(t, plugins.Data, 1)
+}
+
+func TestJetBrainsUnreadableRootIsLoggedAndSkipped(t *testing.T) {
+	// Synthetic: two Linux users, one whose plugins root the scanning account
+	// may not open, and one more with no JetBrains directories at all.
+	var logged bytes.Buffer
+	previous := log.Logger
+	log.Logger = zerolog.New(&logged).Level(zerolog.DebugLevel)
+	t.Cleanup(func() { log.Logger = previous })
+
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/tester/.local/share/JetBrains/IdeaIC2025.2/yaml/META-INF/plugin.xml", []byte(jetbrainsDescriptor("org.jetbrains.plugins.yaml")))
+	writeMemFSFile(t, mem, "/home/closed/.local/share/JetBrains/IdeaIC2025.2/secret/META-INF/plugin.xml", []byte(jetbrainsDescriptor("com.example.secret")))
+	require.NoError(t, mem.MkdirAll("/home/empty", 0o755))
+	denied := &jetbrainsDeniedFs{Fs: mem, denied: "/home/closed/.local/share/JetBrains"}
+
+	dirs := jetbrainsPluginDirs(&afero.Afero{Fs: denied}, "linux", []targetUser{
+		{name: "closed", home: "/home/closed", uid: 1001},
+		{name: "tester", home: "/home/tester", uid: 1000},
+		{name: "empty", home: "/home/empty", uid: 1002},
+	})
+
+	require.Len(t, dirs, 1, "the readable user's plugins are still listed")
+	assert.Equal(t, "/home/tester/.local/share/JetBrains/IdeaIC2025.2", dirs[0].path)
+
+	out := logged.String()
+	assert.Contains(t, out, `"path":"/home/closed/.local/share/JetBrains"`)
+	assert.Contains(t, out, "permission denied")
+	assert.Contains(t, out, `"level":"debug"`)
+	assert.NotContains(t, out, "/home/empty", "a missing root is the normal state and is not logged")
 }

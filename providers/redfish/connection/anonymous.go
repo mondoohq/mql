@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stmcginnis/gofish/schemas"
+	"go.mondoo.com/mql/llx"
 )
 
 // ServiceRootPath is the fixed path of the Redfish service root.
@@ -133,13 +134,18 @@ func (c *RedfishConnection) GetRaw(uri string) ([]byte, error) {
 }
 
 // classifyGetError wraps a GET failure in ErrNotFound when the controller
-// answered that it does not serve the resource. gofish turns every non-success
+// answered that it does not serve the resource, and classifies a refusal as
+// unauthenticated (401) or forbidden (403). gofish turns every non-success
 // status into a typed error, so the status has to be read back out of it.
 func classifyGetError(uri string, err error) error {
 	if redfishErr, ok := errors.AsType[*schemas.Error](err); ok {
 		switch redfishErr.HTTPReturnedStatusCode {
 		case http.StatusNotFound, http.StatusNotImplemented:
 			return fmt.Errorf("%w: GET %s returned status %d: %w", ErrNotFound, uri, redfishErr.HTTPReturnedStatusCode, err)
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(fmt.Errorf("redfish: GET %s failed: %w", uri, err))
+		case http.StatusForbidden:
+			return llx.Forbidden(fmt.Errorf("redfish: GET %s failed: %w", uri, err))
 		}
 	}
 	return fmt.Errorf("redfish: GET %s failed: %w", uri, err)

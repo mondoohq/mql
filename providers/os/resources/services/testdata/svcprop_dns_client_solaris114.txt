@@ -1,0 +1,65 @@
+config/nameserver net_address 169.254.169.254
+config/value_authorization astring solaris.smf.value.name-service.dns.client
+general/complete astring 
+general/enabled boolean false
+general/action_authorization astring solaris.smf.manage.name-service.dns.client
+general/entity_stability astring Unstable
+general/single_instance boolean true
+general/value_authorization astring solaris.smf.manage.name-service.dns.client
+dependents/network-dns-client_self-assembly-complete fmri svc:/milestone/self-assembly-complete
+filesystem/entities fmri svc:/system/filesystem/minimal
+filesystem/grouping astring require_all
+filesystem/restart_on astring none
+filesystem/type astring service
+loopback/entities fmri svc:/network/loopback
+loopback/grouping astring require_any
+loopback/restart_on astring error
+loopback/type astring service
+manifestfiles/lib_svc_manifest_milestone_config_xml astring /lib/svc/manifest/milestone/config.xml
+manifestfiles/lib_svc_manifest_network_dns_client_xml astring /lib/svc/manifest/network/dns/client.xml
+milestoneconfig_network_dns_client/entities fmri svc:/milestone/config
+milestoneconfig_network_dns_client/external boolean true
+milestoneconfig_network_dns_client/grouping astring optional_all
+milestoneconfig_network_dns_client/restart_on astring none
+milestoneconfig_network_dns_client/type astring service
+network/entities fmri svc:/milestone/network
+network/grouping astring optional_all
+network/restart_on astring error
+network/type astring service
+refresh/exec astring /lib/svc/method/dns-client\ %m
+refresh/timeout_seconds count 90
+refresh/type astring method
+start/exec astring /lib/svc/method/dns-client\ %m
+start/timeout_seconds count 90
+start/type astring method
+startd/duration astring transient
+stop/exec astring /lib/svc/method/dns-client\ %m
+stop/timeout_seconds count 90
+stop/type astring method
+sysconfig/config_properties astring sc_dns_nameserver:config/nameserver sc_dns_search:config/search
+sysconfig/group astring naming_services
+tm_common_name/C ustring DNS\ resolver
+tm_man_resolv_conf5/manpath astring /usr/share/man
+tm_man_resolv_conf5/section astring 5
+tm_man_resolv_conf5/title astring resolv.conf
+tm_man_resolver3RESOLV/manpath astring /usr/share/man
+tm_man_resolver3RESOLV/section astring 3RESOLV
+tm_man_resolver3RESOLV/title astring resolver
+unconfigure/exec astring /lib/svc/method/dns-client\ unconfigure
+unconfigure/timeout_seconds count 90
+unconfigure/type astring method
+general_ovr/enabled boolean true
+restarter/auxiliary_state astring dependencies_satisfied
+restarter/logfile astring /var/svc/log/network-dns-client:default.log
+restarter/next_state astring none
+restarter/start_method_timestamp time 1796924306.986238000
+restarter/start_method_waitstatus integer 0
+restarter/start_pid count 737
+restarter/state astring online
+restarter/state_timestamp time 1796924306.992387000
+restarter/transient_contract count 
+restarter_actions/auxiliary_fmri astring svc:/network/service:default
+restarter_actions/auxiliary_tty boolean false
+restarter_actions/enable_complete time 1796924307.056137000
+restarter_actions/refresh integer 
+restarter_actions/refresh_complete time 1796924306.261166000

@@ -14,9 +14,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-const (
-	OpkgPkgFormat = "opkg"
-)
+const OpkgPkgFormat = "opkg"
 
 var OPKG_LIST_PACKAGE_REGEX = regexp.MustCompile(`^([\w\d\-]+)\s-\s([\w\d\-\.]+)$`)
 
@@ -28,11 +26,12 @@ func ParseOpkgListPackagesCommand(input io.Reader) []Package {
 		line := scanner.Text()
 		m := OPKG_LIST_PACKAGE_REGEX.FindStringSubmatch(line)
 		if m != nil {
-			pkgs = append(pkgs, Package{
+			pkg := Package{
 				Name:    m[1],
 				Version: m[2],
 				Format:  OpkgPkgFormat,
-			})
+			}
+			pkgs = append(pkgs, pkg)
 		}
 	}
 	return pkgs

@@ -265,6 +265,47 @@ func podmanPackageMajorVersion(version string) (int, bool) {
 	return podmanMajorVersion(version)
 }
 
+// containersEnginePackages are the packages of the tools that read
+// containers.conf, storage.conf and registries.conf, and of the packages that
+// ship their default files.
+var containersEnginePackages = []string{
+	"podman",
+	"buildah",
+	"skopeo",
+	"cri-o",
+	"containers-common",
+	// Debian and Ubuntu
+	"golang-github-containers-common",
+}
+
+// containersEnginesAbsent reports whether none of containersEnginePackages is
+// installed. It is false when a package cannot be looked up: the tools are
+// then not known to be absent.
+func containersEnginesAbsent(runtime *plugin.Runtime) bool {
+	return containersEnginesAbsentWith(func(name string) (bool, error) {
+		raw, err := NewResource(runtime, "package", map[string]*llx.RawData{"name": llx.StringData(name)})
+		if err != nil {
+			return false, err
+		}
+		installed := raw.(*mqlPackage).GetInstalled()
+		return installed.Data, installed.Error
+	})
+}
+
+func containersEnginesAbsentWith(installed func(name string) (bool, error)) bool {
+	for _, name := range containersEnginePackages {
+		ok, err := installed(name)
+		if err != nil {
+			log.Debug().Err(err).Str("package", name).Msg("containers> cannot look up a container engine package")
+			return false
+		}
+		if ok {
+			return false
+		}
+	}
+	return true
+}
+
 // containersSharedLoader reports whether the host's Podman reads
 // containers.conf with the loader of Podman 6 and later. Without an installed
 // podman package, or when packages cannot be listed, it reports the loader
@@ -407,6 +448,9 @@ type mqlContainersConfInternal struct {
 	sharedLoader bool
 	cfg          *containersConfig
 	err          error
+	// absent is set when no file exists and no tool that reads them is
+	// installed: the engine's defaults then describe nothing.
+	absent bool
 }
 
 func (c *mqlContainersConf) load() (*containersConfig, error) {
@@ -420,7 +464,13 @@ func (c *mqlContainersConf) load() (*containersConfig, error) {
 	c.cfg, c.err = loadContainersConfig(c.MqlRuntime, containersConfDefaults(), containersConfStructTables, func(exists func(string) (bool, error), dropIns func([]string) ([]string, error)) ([]string, error) {
 		return containersConfPaths(c.sharedLoader, exists, dropIns)
 	})
+	c.absent = c.err == nil && len(c.cfg.paths) == 0 && containersEnginesAbsent(c.MqlRuntime)
 	return c.cfg, c.err
+}
+
+func (c *mqlContainersConf) isAbsent() (bool, error) {
+	_, err := c.load()
+	return c.absent, err
 }
 
 func (c *mqlContainersConf) table(name string) (map[string]any, error) {
@@ -487,10 +537,16 @@ func (c *mqlContainersConf) stringsOr(table, key string, def []string) ([]any, e
 }
 
 func (c *mqlContainersConf) privileged() (bool, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Privileged); null || err != nil {
+		return false, err
+	}
 	return c.boolOr("containers", "privileged", false)
 }
 
 func (c *mqlContainersConf) defaultCapabilities() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.DefaultCapabilities); null || err != nil {
+		return nil, err
+	}
 	t, err := c.table("containers")
 	if err != nil {
 		return nil, err
@@ -503,38 +559,65 @@ func (c *mqlContainersConf) defaultCapabilities() ([]any, error) {
 }
 
 func (c *mqlContainersConf) defaultSysctls() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.DefaultSysctls); null || err != nil {
+		return nil, err
+	}
 	return c.stringsOr("containers", "default_sysctls", nil)
 }
 
 func (c *mqlContainersConf) defaultUlimits() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.DefaultUlimits); null || err != nil {
+		return nil, err
+	}
 	return c.stringsOr("containers", "default_ulimits", nil)
 }
 
 func (c *mqlContainersConf) devices() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Devices); null || err != nil {
+		return nil, err
+	}
 	return c.stringsOr("containers", "devices", nil)
 }
 
 func (c *mqlContainersConf) mounts() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Mounts); null || err != nil {
+		return nil, err
+	}
 	return c.stringsOr("containers", "mounts", nil)
 }
 
 func (c *mqlContainersConf) volumes() ([]any, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Volumes); null || err != nil {
+		return nil, err
+	}
 	return c.stringsOr("containers", "volumes", nil)
 }
 
 func (c *mqlContainersConf) envHost() (bool, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.EnvHost); null || err != nil {
+		return false, err
+	}
 	return c.boolOr("containers", "env_host", false)
 }
 
 func (c *mqlContainersConf) seccompProfile() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.SeccompProfile); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.SeccompProfile, "containers", "seccomp_profile")
 }
 
 func (c *mqlContainersConf) apparmorProfile() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.ApparmorProfile); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.ApparmorProfile, "containers", "apparmor_profile")
 }
 
 func (c *mqlContainersConf) label() (bool, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Label); null || err != nil {
+		return false, err
+	}
 	t, err := c.table("containers")
 	if err != nil {
 		return false, err
@@ -547,10 +630,16 @@ func (c *mqlContainersConf) label() (bool, error) {
 }
 
 func (c *mqlContainersConf) readOnly() (bool, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.ReadOnly); null || err != nil {
+		return false, err
+	}
 	return c.boolOr("containers", "read_only", false)
 }
 
 func (c *mqlContainersConf) pidsLimit() (int64, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.PidsLimit); null || err != nil {
+		return 0, err
+	}
 	t, err := c.table("containers")
 	if err != nil {
 		return 0, err
@@ -562,6 +651,9 @@ func (c *mqlContainersConf) pidsLimit() (int64, error) {
 }
 
 func (c *mqlContainersConf) userns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Userns); null || err != nil {
+		return "", err
+	}
 	v, err := c.stringOr("containers", "userns", "")
 	if err != nil {
 		return "", err
@@ -574,22 +666,37 @@ func (c *mqlContainersConf) userns() (string, error) {
 }
 
 func (c *mqlContainersConf) netns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Netns); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("containers", "netns", "private")
 }
 
 func (c *mqlContainersConf) pidns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Pidns); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("containers", "pidns", "private")
 }
 
 func (c *mqlContainersConf) ipcns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Ipcns); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("containers", "ipcns", "shareable")
 }
 
 func (c *mqlContainersConf) utsns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Utsns); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("containers", "utsns", "private")
 }
 
 func (c *mqlContainersConf) cgroupns() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Cgroupns); null || err != nil {
+		return "", err
+	}
 	t, err := c.table("containers")
 	if err != nil {
 		return "", err
@@ -605,30 +712,51 @@ func (c *mqlContainersConf) cgroupns() (string, error) {
 }
 
 func (c *mqlContainersConf) cgroups() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Cgroups); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("containers", "cgroups", "enabled")
 }
 
 func (c *mqlContainersConf) logDriver() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.LogDriver); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.LogDriver, "containers", "log_driver")
 }
 
 func (c *mqlContainersConf) runtime() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Runtime); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.Runtime, "engine", "runtime")
 }
 
 func (c *mqlContainersConf) eventsLogger() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.EventsLogger); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.EventsLogger, "engine", "events_logger")
 }
 
 func (c *mqlContainersConf) cgroupManager() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.CgroupManager); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.CgroupManager, "engine", "cgroup_manager")
 }
 
 func (c *mqlContainersConf) networkBackend() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.NetworkBackend); null || err != nil {
+		return "", err
+	}
 	return c.stringOrNull(&c.NetworkBackend, "network", "network_backend")
 }
 
 func (c *mqlContainersConf) defaultNetwork() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.DefaultNetwork); null || err != nil {
+		return "", err
+	}
 	return c.stringOr("network", "default_network", "podman")
 }
 
@@ -641,6 +769,8 @@ type mqlContainersStorageInternal struct {
 	loaded bool
 	cfg    *containersConfig
 	err    error
+	// absent is set as for containers.conf
+	absent bool
 }
 
 func (s *mqlContainersStorage) load() (*containersConfig, error) {
@@ -651,7 +781,13 @@ func (s *mqlContainersStorage) load() (*containersConfig, error) {
 	}
 	s.loaded = true
 	s.cfg, s.err = loadContainersConfig(s.MqlRuntime, nil, storageConfStructTables, storageConfPaths)
+	s.absent = s.err == nil && len(s.cfg.paths) == 0 && containersEnginesAbsent(s.MqlRuntime)
 	return s.cfg, s.err
+}
+
+func (s *mqlContainersStorage) isAbsent() (bool, error) {
+	_, err := s.load()
+	return s.absent, err
 }
 
 // storageTables returns the [storage] table and its [storage.options] table.
@@ -681,6 +817,9 @@ func (s *mqlContainersStorage) configuration() (any, error) {
 }
 
 func (s *mqlContainersStorage) driver() (string, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.Driver); null || err != nil {
+		return "", err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return "", err
@@ -697,6 +836,9 @@ func (s *mqlContainersStorage) driver() (string, error) {
 }
 
 func (s *mqlContainersStorage) driverPriority() ([]any, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.DriverPriority); null || err != nil {
+		return nil, err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return nil, err
@@ -706,6 +848,9 @@ func (s *mqlContainersStorage) driverPriority() ([]any, error) {
 }
 
 func (s *mqlContainersStorage) graphRoot() (string, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.GraphRoot); null || err != nil {
+		return "", err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return "", err
@@ -717,6 +862,9 @@ func (s *mqlContainersStorage) graphRoot() (string, error) {
 }
 
 func (s *mqlContainersStorage) runRoot() (string, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.RunRoot); null || err != nil {
+		return "", err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return "", err
@@ -728,6 +876,9 @@ func (s *mqlContainersStorage) runRoot() (string, error) {
 }
 
 func (s *mqlContainersStorage) imageStore() (string, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.ImageStore); null || err != nil {
+		return "", err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return "", err
@@ -737,6 +888,9 @@ func (s *mqlContainersStorage) imageStore() (string, error) {
 }
 
 func (s *mqlContainersStorage) additionalImageStores() ([]any, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.AdditionalImageStores); null || err != nil {
+		return nil, err
+	}
 	_, options, err := s.storageTables()
 	if err != nil {
 		return nil, err
@@ -746,6 +900,9 @@ func (s *mqlContainersStorage) additionalImageStores() ([]any, error) {
 }
 
 func (s *mqlContainersStorage) transientStore() (bool, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.TransientStore); null || err != nil {
+		return false, err
+	}
 	storage, _, err := s.storageTables()
 	if err != nil {
 		return false, err
@@ -777,6 +934,9 @@ func splitMountOptions(s string) []string {
 }
 
 func (s *mqlContainersStorage) overlayMountProgram() (string, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.OverlayMountProgram); null || err != nil {
+		return "", err
+	}
 	_, options, err := s.storageTables()
 	if err != nil {
 		return "", err
@@ -785,6 +945,9 @@ func (s *mqlContainersStorage) overlayMountProgram() (string, error) {
 }
 
 func (s *mqlContainersStorage) overlayMountOptions() ([]any, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.OverlayMountOptions); null || err != nil {
+		return nil, err
+	}
 	_, options, err := s.storageTables()
 	if err != nil {
 		return nil, err
@@ -793,6 +956,9 @@ func (s *mqlContainersStorage) overlayMountOptions() ([]any, error) {
 }
 
 func (s *mqlContainersStorage) pullOptions() (map[string]any, error) {
+	if null, err := nullWhenAbsent(s.isAbsent, &s.PullOptions); null || err != nil {
+		return nil, err
+	}
 	_, options, err := s.storageTables()
 	if err != nil {
 		return nil, err

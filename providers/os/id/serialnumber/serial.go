@@ -28,6 +28,9 @@ var knownSentinels = []string{
 	"not applicable",
 	"not present",
 	"not settable",
+	"n/a",
+	"na",
+	"unknown",
 	"none",
 	"oem",
 	"invalid",
@@ -64,6 +67,10 @@ func SerialNumber(conn shared.Connection, p *inventory.Platform) (string, error)
 	// non-unique platform ID from an OEM default. This matches biosuuid.BiosUUID.
 	serial := strings.TrimSpace(info.SysInfo.SerialNumber)
 	if !isValidSerialNumber(serial) {
+		return "", nil
+	}
+	// Every partition on the server reports the same serial (AIX LPARs).
+	if info.SharedSerial {
 		return "", nil
 	}
 

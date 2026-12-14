@@ -133,11 +133,11 @@ func databaseArgs(db *godo.Database) map[string]*llx.RawData {
 		"region":                           llx.StringData(db.RegionSlug),
 		"status":                           llx.StringData(db.Status),
 		"storageSizeMib":                   llx.IntData(int64(db.StorageSizeMib)),
-		"dbNames":                          llx.ArrayData(dbNames, "\x02"),
+		"dbNames":                          llx.ArrayData(dbNames, types.String),
 		"createdAt":                        llx.TimeData(db.CreatedAt),
 		"projectId":                        llx.StringData(db.ProjectID),
 		"privateNetworkUuid":               llx.StringData(db.PrivateNetworkUUID),
-		"tags":                             llx.ArrayData(tags, "\x02"),
+		"tags":                             llx.ArrayData(tags, types.String),
 		"maintenanceWindow":                llx.DictData(mw),
 		"connectionHost":                   llx.StringData(connHost),
 		"connectionPort":                   llx.IntData(connPort),
@@ -148,8 +148,8 @@ func databaseArgs(db *godo.Database) map[string]*llx.RawData {
 		"storageAutoscaleEnabled":          llx.BoolData(storageAutoscaleEnabled),
 		"storageAutoscaleThresholdPercent": llx.IntDataPtr(storageThreshold),
 		"storageAutoscaleIncrementGib":     llx.IntDataPtr(storageIncrement),
-		"serviceCnames":                    llx.ArrayData(serviceCnames, "\x02"),
-		"metricsEndpoints":                 llx.ArrayData(metricsEndpoints, "\x13"),
+		"serviceCnames":                    llx.ArrayData(serviceCnames, types.String),
+		"metricsEndpoints":                 llx.ArrayData(metricsEndpoints, types.Dict),
 		"standbyConnectionHost":            llx.StringData(standbyHost),
 		"standbyConnectionPort":            llx.IntData(standbyPort),
 		"standbyPrivateConnectionHost":     llx.StringData(standbyPrivHost),
@@ -181,7 +181,11 @@ func initDigitaloceanDatabase(runtime *plugin.Runtime, args map[string]*llx.RawD
 	if db == nil {
 		return nil, nil, fmt.Errorf("digitalocean.database with id %q not found", id)
 	}
-	return databaseArgs(db), nil, nil
+	res, err := newMqlDatabase(runtime, db)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 // firewallArgs maps a cloud firewall to its MQL fields.
@@ -207,7 +211,7 @@ func firewallArgs(runtime *plugin.Runtime, fw *godo.Firewall) (map[string]*llx.R
 		"name":           llx.StringData(fw.Name),
 		"status":         llx.StringData(fw.Status),
 		"createdAt":      llx.TimeDataPtr(parseDoTime(fw.Created)),
-		"tags":           llx.ArrayData(tags, "\x02"),
+		"tags":           llx.ArrayData(tags, types.String),
 		"pendingChanges": llx.ArrayData(pending, types.Resource("digitalocean.firewall.pendingChange")),
 	}, nil
 }
@@ -360,7 +364,8 @@ func loadBalancerArgs(lb *godo.LoadBalancer) map[string]*llx.RawData {
 		"redirectHttpToHttps":          llx.BoolData(lb.RedirectHttpToHttps),
 		"enableProxyProtocol":          llx.BoolData(lb.EnableProxyProtocol),
 		"enableBackendKeepalive":       llx.BoolData(lb.EnableBackendKeepalive),
-		"tags":                         llx.ArrayData(tags, "\x02"),
+		"tags":                         llx.ArrayData(tags, types.String),
+		"backendTag":                   llx.StringData(lb.Tag),
 		"healthCheck":                  llx.DictData(hc),
 		"stickySessions":               llx.DictData(ss),
 		"disableLetsEncryptDnsRecords": llx.BoolDataPtr(lb.DisableLetsEncryptDNSRecords),
@@ -373,9 +378,9 @@ func loadBalancerArgs(lb *godo.LoadBalancer) map[string]*llx.RawData {
 		"networkStack":                 llx.StringData(lb.NetworkStack),
 		"tlsCipherPolicy":              llx.StringData(lb.TLSCipherPolicy),
 		"httpIdleTimeoutSeconds":       llx.IntDataPtr(httpIdleTimeout),
-		"firewallAllow":                llx.ArrayData(firewallAllow, "\x02"),
-		"firewallDeny":                 llx.ArrayData(firewallDeny, "\x02"),
-		"domains":                      llx.ArrayData(domains, "\x13"),
+		"firewallAllow":                llx.ArrayData(firewallAllow, types.String),
+		"firewallDeny":                 llx.ArrayData(firewallDeny, types.String),
+		"domains":                      llx.ArrayData(domains, types.Dict),
 		"glbSettings":                  llx.DictData(glb),
 	}
 }
@@ -418,9 +423,15 @@ func newMqlLoadBalancer(runtime *plugin.Runtime, lb *godo.LoadBalancer) (*mqlDig
 	}
 	mqlLB := res.(*mqlDigitaloceanLoadBalancer)
 	mqlLB.cacheVPCUUID = lb.VPCUUID
+	mqlLB.cacheSubnetUUID = lb.VPCSubnetUUID
 	mqlLB.cacheDropletIDs = toIntSlice(lb.DropletIDs)
 	mqlLB.cacheTargetLoadBalancerIDs = lb.TargetLoadBalancerIDs
 	mqlLB.cacheForwardingRules = lb.ForwardingRules
+	mqlLB.cacheDomainCertificateIDs = domainCertificateIDs(lb.Domains)
+	mqlLB.cacheHealthCheck = lb.HealthCheck
+	mqlLB.cacheStickySessions = lb.StickySessions
+	mqlLB.cacheGLBSettings = lb.GLBSettings
+	mqlLB.cacheDomains = lb.Domains
 	return mqlLB, nil
 }
 
@@ -484,6 +495,16 @@ func kubernetesClusterArgs(c *godo.KubernetesCluster) map[string]*llx.RawData {
 	if c.CorednsAutoscaler != nil {
 		corednsAutoscalerEnabled = c.CorednsAutoscaler.Enabled
 	}
+	var nfsCsiEnabled, nvidiaDraEnabled, amdDraEnabled *bool
+	if c.NfsCsiPlugin != nil {
+		nfsCsiEnabled = c.NfsCsiPlugin.Enabled
+	}
+	if c.NvidiaGpuDraDriver != nil {
+		nvidiaDraEnabled = c.NvidiaGpuDraDriver.Enabled
+	}
+	if c.AmdGpuDraDriver != nil {
+		amdDraEnabled = c.AmdGpuDraDriver.Enabled
+	}
 
 	autoscaler := map[string]any{}
 	if c.ClusterAutoscalerConfiguration != nil {
@@ -516,14 +537,14 @@ func kubernetesClusterArgs(c *godo.KubernetesCluster) map[string]*llx.RawData {
 		"ssoRequired":                          llx.BoolData(ssoRequired),
 		"ssoIssuerUrl":                         llx.StringData(ssoIssuerURL),
 		"ssoClientId":                          llx.StringData(ssoClientID),
-		"tags":                                 llx.ArrayData(tags, "\x02"),
+		"tags":                                 llx.ArrayData(tags, types.String),
 		"maintenancePolicy":                    llx.DictData(mp),
 		"ipv4":                                 llx.StringData(c.IPv4),
 		"endpoint":                             llx.StringData(c.Endpoint),
 		"statusMessage":                        llx.StringData(statusMessage),
 		"registryEnabled":                      llx.BoolData(c.RegistryEnabled),
 		"controlPlaneFirewallEnabled":          llx.BoolDataPtr(cpFirewallEnabled),
-		"controlPlaneFirewallAllowedAddresses": llx.ArrayData(cpFirewallAllowed, "\x02"),
+		"controlPlaneFirewallAllowedAddresses": llx.ArrayData(cpFirewallAllowed, types.String),
 		"routingAgentEnabled":                  llx.BoolDataPtr(routingAgentEnabled),
 		"amdGpuDevicePluginEnabled":            llx.BoolDataPtr(amdGpuEnabled),
 		"amdGpuDeviceMetricsExporterPluginEnabled": llx.BoolDataPtr(amdGpuMetricsEnabled),
@@ -531,9 +552,16 @@ func kubernetesClusterArgs(c *godo.KubernetesCluster) map[string]*llx.RawData {
 		"rdmaSharedDevicePluginEnabled":            llx.BoolDataPtr(rdmaEnabled),
 		"corednsAutoscalerEnabled":                 llx.BoolDataPtr(corednsAutoscalerEnabled),
 		"p2pOciRegistryEnabled":                    llx.BoolDataPtr(p2pOciRegistryEnabled),
-		"workerSubnetUuid":                         llx.StringData(c.WorkerSubnetUUID),
-		"isolatedWorkers":                          llx.BoolData(c.IsolatedWorkers),
-		"clusterAutoscaler":                        llx.DictData(autoscaler),
+		"nfsCsiPluginEnabled":                      llx.BoolDataPtr(nfsCsiEnabled),
+		"nvidiaGpuDraDriverEnabled":                llx.BoolDataPtr(nvidiaDraEnabled),
+		"amdGpuDraDriverEnabled":                   llx.BoolDataPtr(amdDraEnabled),
+		"gpuOperatorReady":                         llx.BoolData(c.GPUOperatorReady),
+		// Zero means the cluster was created without a limit and the platform
+		// default applies, which the API does not name.
+		"maxPodsPerNode":    intOrNull(int64(c.MaxPodsPerNode)),
+		"workerSubnetUuid":  llx.StringData(c.WorkerSubnetUUID),
+		"isolatedWorkers":   llx.BoolData(c.IsolatedWorkers),
+		"clusterAutoscaler": llx.DictData(autoscaler),
 	}
 }
 
@@ -603,6 +631,16 @@ type mqlDigitaloceanKubernetesClusterInternal struct {
 	clusterlintOnce  sync.Once
 	clusterlintValue *clusterlintResults
 	clusterlintErr   error
+
+	// cacheMaintenancePolicy is the maintenance window from the cluster
+	// listing, kept for the maintenanceSchedule accessor.
+	cacheMaintenancePolicy *godo.KubernetesMaintenancePolicy
+
+	// The resources the cluster created feed volumes, volumeSnapshots, and
+	// loadBalancers, so they are read at most once per cluster.
+	associatedOnce  sync.Once
+	associatedValue *godo.KubernetesAssociatedResources
+	associatedErr   error
 }
 
 // newMqlKubernetesCluster builds a DOKS cluster resource, caching the VPC
@@ -614,6 +652,7 @@ func newMqlKubernetesCluster(runtime *plugin.Runtime, c *godo.KubernetesCluster)
 	}
 	mqlCluster := res.(*mqlDigitaloceanKubernetesCluster)
 	mqlCluster.cacheVPCUUID = c.VPCUUID
+	mqlCluster.cacheMaintenancePolicy = c.MaintenancePolicy
 	return mqlCluster, nil
 }
 

@@ -1,0 +1,15 @@
+{
+  "request_id": "257f7a8f-8a97-f5ea-de83-b151a1877962",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "enabled": true,
+    "interval": "720h0m0s",
+    "max_operations": 3000000000
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "system"
+}

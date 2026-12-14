@@ -177,3 +177,40 @@ func TestPostfixExplicitMissingConfigPaths(t *testing.T) {
 		assert.Empty(t, params.Data)
 	})
 }
+
+func TestPostfixCertificateFiles(t *testing.T) {
+	// Measured: `postconf` on Debian 13 with postfix as packaged, 2026-12-09.
+	stock := map[string]any{
+		"config_directory":      "/etc/postfix",
+		"smtpd_tls_cert_file":   "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+		"smtpd_tls_key_file":    "/etc/ssl/private/ssl-cert-snakeoil.key",
+		"smtpd_tls_eccert_file": "",
+		"smtpd_tls_dcert_file":  "",
+		"smtpd_tls_chain_files": "",
+		"smtp_tls_cert_file":    "",
+		"smtp_tls_chain_files":  "",
+	}
+	assert.Equal(t, []string{"/etc/ssl/certs/ssl-cert-snakeoil.pem"}, postfixCertificateFiles(stock, "smtpd"))
+	assert.Empty(t, postfixCertificateFiles(stock, "smtp"))
+
+	// Measured: the same host after `postconf -e` set the chain files, which
+	// `postfix check` accepted. postconf prints $config_directory unexpanded.
+	chain := map[string]any{}
+	for k, v := range stock {
+		chain[k] = v
+	}
+	chain["smtpd_tls_chain_files"] = "/etc/haproxy/certs/rsa.key, /etc/haproxy/certs/rsa.crt, /etc/postfix/ec-chain.pem"
+	chain["smtp_tls_chain_files"] = "$config_directory/client.pem"
+	assert.Equal(t, []string{"/etc/haproxy/certs/rsa.key", "/etc/haproxy/certs/rsa.crt", "/etc/postfix/ec-chain.pem"},
+		postfixCertificateFiles(chain, "smtpd"), "chain files replace smtpd_tls_cert_file")
+	assert.Equal(t, []string{"/etc/postfix/client.pem"}, postfixCertificateFiles(chain, "smtp"))
+
+	// Synthetic: the ECDSA and DSA files add up, ${name} expands, a
+	// reference cycle stops; no target showed these.
+	assert.Equal(t, []string{"/etc/postfix/rsa.pem", "/etc/postfix/ec.pem"}, postfixCertificateFiles(map[string]any{
+		"config_directory":      "/etc/postfix",
+		"smtpd_tls_cert_file":   "${config_directory}/rsa.pem",
+		"smtpd_tls_eccert_file": "/etc/postfix/ec.pem",
+	}, "smtpd"))
+	assert.Empty(t, postfixCertificateFiles(map[string]any{"a": "$b", "b": "$a", "smtpd_tls_cert_file": "$a"}, "smtpd"))
+}

@@ -93,6 +93,18 @@ exoscale.zones: [
 mql> exoscale.securityGroups { name rules.where(direction == "ingress" && network == "0.0.0.0/0") { protocol startPort endPort } }
 ```
 
+**Security groups open to the internet, and the instances that carry them**
+
+```shell
+mql> exoscale.securityGroups.where(openToInternet) { name instances { name publicIp } }
+```
+
+**Instances reachable from the internet, with the rules that open them**
+
+```shell
+mql> exoscale.instances.where(internetReachable) { name publicIp internetIngressRules { protocol startPort endPort network } }
+```
+
 **Instances with secure boot disabled or an unencrypted disk**
 
 ```shell

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,9 +24,6 @@ import (
 type dockerfileVars struct {
 	vals    map[string]string
 	unknown map[string]struct{}
-	// fromEnv marks variables set by ENV, which an ARG of the same name does
-	// not override
-	fromEnv map[string]struct{}
 }
 
 var _ shell.EnvGetter = (*dockerfileVars)(nil)
@@ -34,7 +32,6 @@ func newDockerfileVars() *dockerfileVars {
 	return &dockerfileVars{
 		vals:    map[string]string{},
 		unknown: map[string]struct{}{},
-		fromEnv: map[string]struct{}{},
 	}
 }
 
@@ -61,17 +58,12 @@ func (v *dockerfileVars) isKnown(key string) bool {
 	return !ok
 }
 
-// cloneEnv copies the ENV variables, which carry over into a stage built FROM
-// this one. ARGs go out of scope at the end of their stage.
-func (v *dockerfileVars) cloneEnv() *dockerfileVars {
+// clone copies the variables. A stage built FROM another stage starts with
+// all of that stage's variables, its ARGs included, as in BuildKit.
+func (v *dockerfileVars) clone() *dockerfileVars {
 	res := newDockerfileVars()
-	for k := range v.fromEnv {
-		res.vals[k] = v.vals[k]
-		res.fromEnv[k] = struct{}{}
-		if !v.isKnown(k) {
-			res.unknown[k] = struct{}{}
-		}
-	}
+	maps.Copy(res.vals, v.vals)
+	maps.Copy(res.unknown, v.unknown)
 	return res
 }
 
@@ -97,6 +89,12 @@ type dockerfileEval struct {
 	meta *dockerfileVars
 	// stages are the evaluated stages by lowercased stage name
 	stages map[string]*dockerfileStageEval
+	// backtickEscape is set by the backtick escape directive of Dockerfiles
+	// for Windows images
+	backtickEscape bool
+	// globalDefaults are the defaults of the global ARGs, per ARG
+	// instruction and pair; nil for an ARG without one
+	globalDefaults [][]*string
 }
 
 // dockerfileStageEval is the state a stage leaves for a stage built FROM it.
@@ -104,19 +102,24 @@ type dockerfileStageEval struct {
 	vars *dockerfileVars
 	// runsAsRoot is the stage's effective user resolution
 	runsAsRoot bool
+	// shell is how the stage's shell-form commands are tokenized
+	shell shellSyntax
 }
 
-func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
-	keep := shell.NewLex(escapeToken)
+func newDockerfileEval(escapeChar rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
+	keep := shell.NewLex(escapeChar)
 	keep.SkipUnsetEnv = true
 	e := &dockerfileEval{
-		keep:   keep,
-		build:  shell.NewLex(escapeToken),
-		meta:   newDockerfileVars(),
-		stages: map[string]*dockerfileStageEval{},
+		keep:           keep,
+		backtickEscape: escapeChar == '`',
+		build:          shell.NewLex(escapeChar),
+		meta:           newDockerfileVars(),
+		stages:         map[string]*dockerfileStageEval{},
 	}
 	for _, cmd := range metaArgs {
-		for _, kv := range cmd.Args {
+		defaults := make([]*string, len(cmd.Args))
+		e.globalDefaults = append(e.globalDefaults, defaults)
+		for j, kv := range cmd.Args {
 			// Like BuildKit, a global ARG without a default adds no value (and
 			// keeps an earlier one). A stage that redeclares it then finds no
 			// value, and whatever reads it is unknown.
@@ -126,9 +129,11 @@ func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *do
 			x, err := e.expand(*kv.Value, e.meta)
 			if err != nil {
 				e.meta.set(kv.Key, *kv.Value, false)
+				defaults[j] = kv.Value
 				continue
 			}
 			e.meta.set(kv.Key, x.value, x.known)
+			defaults[j] = &x.value
 		}
 	}
 	return e
@@ -170,10 +175,12 @@ type stageEval struct {
 	// parentRunsAsRoot is the effective user resolution of the stage this one
 	// is built FROM; true for an external image, whose USER is not visible
 	parentRunsAsRoot bool
+	// shell is how shell-form commands are tokenized at this point
+	shell shellSyntax
 }
 
 // startStage resolves the stage's base image with the global ARGs and, when
-// it names an earlier stage, starts from that stage's ENV and user.
+// it names an earlier stage, starts from that stage's variables and user.
 func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, string, string) {
 	baseName := e.expandOrRaw(stage.BaseName, e.meta)
 	platform := stage.Platform
@@ -182,8 +189,12 @@ func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, strin
 	}
 
 	s := &stageEval{dockerfileEval: e, vars: newDockerfileVars(), parentRunsAsRoot: true}
+	if e.backtickEscape {
+		s.shell = shellEither
+	}
 	if parent, ok := e.stages[strings.ToLower(baseName)]; ok {
-		s.vars = parent.vars.cloneEnv()
+		s.shell = parent.shell
+		s.vars = parent.vars.clone()
 		s.parentRunsAsRoot = parent.runsAsRoot
 	}
 	return s, baseName, platform
@@ -194,7 +205,7 @@ func (e *dockerfileEval) finishStage(stage instructions.Stage, s *stageEval, run
 	if stage.Name == "" {
 		return
 	}
-	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot}
+	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, shell: s.shell}
 }
 
 // env applies an ENV pair and returns its value as the build sets it.
@@ -202,36 +213,33 @@ func (s *stageEval) env(kv instructions.KeyValuePair) string {
 	x, err := s.expand(kv.Value, s.vars)
 	if err != nil {
 		s.vars.set(kv.Key, kv.Value, false)
-		s.vars.fromEnv[kv.Key] = struct{}{}
 		return kv.Value
 	}
 	s.vars.set(kv.Key, x.value, x.known)
-	s.vars.fromEnv[kv.Key] = struct{}{}
 	return x.value
 }
 
 // arg applies an ARG declaration and returns its default as the build reads
-// it, nil when it has none.
+// it, nil when it has none. As in BuildKit, an ARG with a value (its own
+// default, or the global ARG's default when it has none) replaces the
+// variable for the rest of the stage, even one set by ENV; the image keeps
+// the ENV value. An ARG without any value leaves the variable as it is.
 func (s *stageEval) arg(kv instructions.KeyValuePairOptional) *string {
-	_, isEnv := s.vars.fromEnv[kv.Key]
 	if kv.Value == nil {
-		// a stage ARG without a value takes the global ARG's default
-		if v, ok := s.meta.Get(kv.Key); ok && !isEnv {
-			s.vars.set(kv.Key, v, s.meta.isKnown(kv.Key))
+		v, ok := s.meta.Get(kv.Key)
+		if !ok {
+			return nil
 		}
-		return nil
+		s.vars.set(kv.Key, v, s.meta.isKnown(kv.Key))
+		return &v
 	}
 
 	x, err := s.expand(*kv.Value, s.vars)
 	if err != nil {
-		if !isEnv {
-			s.vars.set(kv.Key, *kv.Value, false)
-		}
+		s.vars.set(kv.Key, *kv.Value, false)
 		return kv.Value
 	}
-	if !isEnv {
-		s.vars.set(kv.Key, x.value, x.known)
-	}
+	s.vars.set(kv.Key, x.value, x.known)
 	return &x.value
 }
 
@@ -244,7 +252,16 @@ func (s *stageEval) user(raw string) (user string, group string, root bool) {
 	if err != nil {
 		return rawUser, group, true
 	}
-	return x.value, group, !x.known || isRootUser(x.built)
+	user = x.value
+	// The build expands the whole value before it splits user from group, so
+	// a variable can carry both (`ARG RUNAS=0:0` then `USER $RUNAS`).
+	builtUser, _, _ := strings.Cut(x.built, ":")
+	if rawGroup == "" {
+		if u, g, ok := strings.Cut(user, ":"); ok && x.known {
+			user, group = u, g
+		}
+	}
+	return user, group, !x.known || isRootUser(builtUser)
 }
 
 // splitUserGroup splits a USER value at the first colon that is not inside a
@@ -270,9 +287,29 @@ func splitUserGroup(raw string) (string, string) {
 	return raw, ""
 }
 
-// label returns a LABEL key without its shell quoting.
+// labelKey returns a LABEL key without its shell quoting.
 func (s *stageEval) labelKey(key string) string {
 	return s.expandOrRaw(key, s.vars)
+}
+
+// labelValue returns a LABEL value as the build stores it: quotes and
+// escapes removed, variables substituted.
+func (s *stageEval) labelValue(value string) string {
+	return s.expandOrRaw(value, s.vars)
+}
+
+// mountExpander expands a RUN --mount value with the stage's variables. A
+// variable without a value in the Dockerfile stays as written, so a numeric
+// option set from one fails to parse instead of reading as 0.
+func (s *stageEval) mountExpander(word string) (string, error) {
+	x, err := s.expand(word, s.vars)
+	if err != nil {
+		return "", err
+	}
+	if !x.known {
+		return x.value, nil
+	}
+	return x.built, nil
 }
 
 type dockerfilePort struct {
@@ -281,7 +318,9 @@ type dockerfilePort struct {
 }
 
 // expose expands the port specs of an EXPOSE instruction into one entry per
-// port, like the image config the build writes.
+// port, like the image config the build writes. A spec set from a variable
+// without a value in the Dockerfile is skipped: the build expands it to
+// nothing and exposes no port for it.
 func (s *stageEval) expose(specs []string) ([]dockerfilePort, error) {
 	var res []dockerfilePort
 	for _, spec := range specs {
@@ -290,7 +329,7 @@ func (s *stageEval) expose(specs []string) ([]dockerfilePort, error) {
 			return nil, errors.New("invalid EXPOSE port " + strconv.Quote(spec) + ": " + err.Error())
 		}
 		if !x.known {
-			return nil, errors.New("EXPOSE port " + strconv.Quote(spec) + " is set from a variable without a value in the Dockerfile")
+			continue
 		}
 		words, err := s.build.ProcessWords(spec, s.vars)
 		if err != nil {
@@ -356,6 +395,12 @@ func parseExposePort(spec string) ([]dockerfilePort, error) {
 	return res, nil
 }
 
+// heredocNonShells are interpreters whose scripts are not shell. A heredoc
+// that starts with a shebang naming one yields no shell commands; any other
+// shebang is parsed as shell, so an unrecognized interpreter can't hide its
+// commands.
+var heredocNonShells = regexp.MustCompile(`^(python[0-9.]*|node(js)?|deno|bun|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|Rscript|tclsh[0-9.]*)$`)
+
 // heredocShells are the interpreters whose heredoc input is a script the
 // build runs, rather than data.
 var heredocShells = map[string]struct{}{
@@ -363,19 +408,28 @@ var heredocShells = map[string]struct{}{
 }
 
 // runScript returns the script a RUN executes and the argv of each command
-// in it. Heredocs follow the BuildKit frontend: a RUN that is only a heredoc
-// runs the heredoc body; otherwise the instruction line and the heredoc
-// bodies form one shell script, where a heredoc is the input of a command and
+// in it. Exec form is the JSON array as written (see execFormScript).
+// Heredocs follow the BuildKit frontend: a RUN that is only a heredoc runs
+// the heredoc body; otherwise the instruction line and the heredoc bodies
+// form one shell script, where a heredoc is the input of a command and
 // counts as commands only when that command is a shell.
-func runScript(cmd *instructions.RunCommand) (script string, argvs [][]string) {
-	if len(cmd.Files) == 0 || len(cmd.CmdLine) != 1 || !cmd.PrependShell {
-		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, !cmd.PrependShell)
+func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, syntax shellSyntax) (script string, argvs [][]string) {
+	if !cmd.PrependShell {
+		return p.execFormScript(cmd.Location(), cmd.CmdLine), cmdLineArgvs(cmd.CmdLine, true, syntax)
+	}
+	if len(cmd.Files) == 0 || len(cmd.CmdLine) != 1 {
+		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, false, syntax)
 	}
 
 	line := cmd.CmdLine[0]
 	if parser.MustParseHeredoc(line) != nil {
 		data := heredocData(cmd.Files[0])
-		return data, parseShellCommands(data)
+		// a heredoc that starts with a shebang runs as a file with that
+		// interpreter (BuildKit dispatchRun), so only a shell's is commands
+		if interp, ok := shebangInterpreter(data); ok && heredocNonShells.MatchString(interp) {
+			return data, nil
+		}
+		return data, parseShellCommandsFor(data, syntax)
 	}
 
 	var b strings.Builder
@@ -413,6 +467,41 @@ func runScript(cmd *instructions.RunCommand) (script string, argvs [][]string) {
 	return b.String(), argvs
 }
 
+// envValueOptions are the env(1) options that take the next word as their
+// value (GNU coreutils 9.1).
+var envValueOptions = map[string]bool{"-u": true, "--unset": true, "-C": true, "--chdir": true}
+
+// shebangInterpreter returns the program a script's `#!` line runs, looking
+// through `env` (`#!/usr/bin/env -S python3 -u` is python3) and its variable
+// assignments and options.
+func shebangInterpreter(script string) (string, bool) {
+	line, ok := strings.CutPrefix(script, "#!")
+	if !ok {
+		return "", false
+	}
+	line, _, _ = strings.Cut(line, "\n")
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return "", false
+	}
+	interp := path.Base(fields[0])
+	if interp == "env" {
+		args := fields[1:]
+		for i := 0; i < len(args); i++ {
+			f := args[i]
+			switch {
+			case envValueOptions[f]:
+				i++
+			case strings.HasPrefix(f, "-") || shellEnvAssignment.MatchString(f):
+			default:
+				return path.Base(f), true
+			}
+		}
+		return "", false
+	}
+	return interp, true
+}
+
 func heredocData(f instructions.ShellInlineFile) string {
 	if f.Chomp {
 		return parser.ChompHeredocContent(f.Data)
@@ -422,12 +511,12 @@ func heredocData(f instructions.ShellInlineFile) string {
 
 // cmdLineArgvs returns the commands of a RUN, CMD or ENTRYPOINT line: the argv
 // itself in exec form, the parsed shell commands in shell form.
-func cmdLineArgvs(cmdLine []string, execForm bool) [][]string {
+func cmdLineArgvs(cmdLine []string, execForm bool, syntax shellSyntax) [][]string {
 	if execForm {
 		if len(cmdLine) == 0 {
 			return nil
 		}
 		return [][]string{cmdLine}
 	}
-	return parseShellCommands(strings.Join(cmdLine, " "))
+	return parseShellCommandsFor(strings.Join(cmdLine, " "), syntax)
 }

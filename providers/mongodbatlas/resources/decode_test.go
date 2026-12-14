@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // The tests below pin the SDK struct tags for the security-relevant fields this
@@ -666,4 +666,43 @@ func TestDecodeClusterDatabaseEditionNotRequestedStaysNull(t *testing.T) {
 	assert.Nil(t, c.DatabaseEdition)
 	require.NotNil(t, c.EffectiveDatabaseEdition)
 	assert.Equal(t, "CORE", *c.EffectiveDatabaseEdition)
+}
+
+// Synthetic: payload shaped like the documented cluster response for an Atlas
+// Infinite cluster with automatic Search Node provisioning switched off; no
+// live cluster was read.
+func TestDecodeClusterSearchAutoMigrationDisabled(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"searchAutoMigration": {"disabled": true}
+	}`), &c))
+
+	got := clusterSearchAutoMigrationDisabled(c)
+	require.NotNil(t, got)
+	assert.True(t, *got)
+}
+
+// Synthetic: the setting is present but left at its default.
+func TestDecodeClusterSearchAutoMigrationEnabled(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"searchAutoMigration": {"disabled": false}
+	}`), &c))
+
+	got := clusterSearchAutoMigrationDisabled(c)
+	require.NotNil(t, got)
+	assert.False(t, *got)
+}
+
+// Synthetic: no searchAutoMigration object in the response, so the field must
+// stay null rather than read as false.
+func TestDecodeClusterSearchAutoMigrationAbsentStaysNull(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "prod-0"}`), &c))
+	assert.Nil(t, clusterSearchAutoMigrationDisabled(c))
+
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "prod-0", "searchAutoMigration": {}}`), &c))
+	assert.Nil(t, clusterSearchAutoMigrationDisabled(c), "an empty object carries no setting")
 }

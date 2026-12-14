@@ -67,7 +67,20 @@ func trustUsesSelectiveAuthentication(trustAttrs int64) bool {
 	return trustAttrs&trustAttrCrossOrganization != 0
 }
 
-func trustUsesRC4(trustType, trustAttrs int64) bool {
+// Kerberos encryption type bits of msDS-SupportedEncryptionTypes.
+const (
+	encTypeRC4HMAC         = 0x04
+	encTypeAES128CTSHMAC96 = 0x08
+	encTypeAES256CTSHMAC96 = 0x10
+)
+
+// trustUsesRC4 reports whether RC4 is enabled for tickets across the trust.
+// A nonzero msDS-SupportedEncryptionTypes on the trusted-domain object decides
+// it; otherwise the trustAttributes flags and the trust type default apply.
+func trustUsesRC4(trustType, trustAttrs, supportedEncTypes int64) bool {
+	if supportedEncTypes != 0 {
+		return supportedEncTypes&encTypeRC4HMAC != 0
+	}
 	if trustType == trustTypeMIT {
 		return trustAttrs&trustAttrUsesRC4Encryption != 0
 	}
@@ -78,7 +91,13 @@ func trustUsesRC4(trustType, trustAttrs int64) bool {
 	return false
 }
 
-func trustUsesAES(trustAttrs int64) bool {
+// trustUsesAES reports whether AES is enabled for tickets across the trust.
+// A nonzero msDS-SupportedEncryptionTypes on the trusted-domain object decides
+// it; otherwise the trustAttributes AES flag applies.
+func trustUsesAES(trustAttrs, supportedEncTypes int64) bool {
+	if supportedEncTypes != 0 {
+		return supportedEncTypes&(encTypeAES128CTSHMAC96|encTypeAES256CTSHMAC96) != 0
+	}
 	return trustAttrs&trustAttrUsesAESKeys != 0
 }
 

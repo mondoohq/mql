@@ -44,9 +44,21 @@ func initSystemdTimer(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return nil, nil, errors.New("cannot look for a timer with an empty name")
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdTimerManager(conn)
-	timer, err := mgr.Get(name)
+	all, err := sharedSystemdTimers(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	var timer *services.SystemdTimer
+	if mgr := all.manager(); services.TimerGetLists(mgr) {
+		// Get would read every timer unit to find this one, once per lookup
+		var timers []*services.SystemdTimer
+		timers, err = all.allTimers()
+		if err == nil {
+			timer, err = services.FindSystemdTimer(timers, name)
+		}
+	} else {
+		timer, err = mgr.Get(name)
+	}
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
 			return nil, missingSystemdTimerResource(runtime, name), nil
@@ -150,10 +162,49 @@ func (x *mqlSystemdTimers) id() (string, error) {
 	return "systemd.timers", nil
 }
 
+type mqlSystemdTimersInternal struct {
+	managerOnce sync.Once
+	mgr         services.SystemdTimerLister
+
+	listOnce sync.Once
+	listed   []*services.SystemdTimer
+	listErr  error
+}
+
+// systemdUnitsLock makes concurrent lookups share one systemd.timers or
+// systemd.sockets resource, as servicesCreateLock does for services.
+var systemdUnitsLock sync.Mutex
+
+func sharedSystemdTimers(runtime *plugin.Runtime) (*mqlSystemdTimers, error) {
+	systemdUnitsLock.Lock()
+	obj, err := CreateResource(runtime, "systemd.timers", nil)
+	systemdUnitsLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlSystemdTimers), nil
+}
+
+// manager resolves the connection's timer manager once, so that what it
+// learns about the target (whether systemd answers) is learned once.
+func (x *mqlSystemdTimers) manager() services.SystemdTimerLister {
+	x.managerOnce.Do(func() {
+		x.mgr = services.ResolveSystemdTimerManager(x.MqlRuntime.Connection.(shared.Connection))
+	})
+	return x.mgr
+}
+
+// allTimers lists the connection's timers once, for the list and for
+// lookups on a manager that can only find a timer by listing them all.
+func (x *mqlSystemdTimers) allTimers() ([]*services.SystemdTimer, error) {
+	x.listOnce.Do(func() {
+		x.listed, x.listErr = x.manager().List()
+	})
+	return x.listed, x.listErr
+}
+
 func (x *mqlSystemdTimers) list() ([]any, error) {
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdTimerManager(conn)
-	timers, err := mgr.List()
+	timers, err := x.allTimers()
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[systemd.timers]> could not retrieve timer list")
 		return nil, errors.New("could not retrieve systemd timer list")
@@ -201,9 +252,21 @@ func initSystemdSocket(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		return nil, nil, errors.New("cannot look for a socket with an empty name")
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdSocketManager(conn)
-	socket, err := mgr.Get(name)
+	all, err := sharedSystemdSockets(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	var socket *services.SystemdSocket
+	if mgr := all.manager(); services.SocketGetLists(mgr) {
+		// Get would read every socket unit to find this one, once per lookup
+		var sockets []*services.SystemdSocket
+		sockets, err = all.allSockets()
+		if err == nil {
+			socket, err = services.FindSystemdSocket(sockets, name)
+		}
+	} else {
+		socket, err = mgr.Get(name)
+	}
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
 			return nil, missingSystemdSocketResource(runtime, name), nil
@@ -309,10 +372,44 @@ func (x *mqlSystemdSockets) id() (string, error) {
 	return "systemd.sockets", nil
 }
 
+type mqlSystemdSocketsInternal struct {
+	managerOnce sync.Once
+	mgr         services.SystemdSocketLister
+
+	listOnce sync.Once
+	listed   []*services.SystemdSocket
+	listErr  error
+}
+
+func sharedSystemdSockets(runtime *plugin.Runtime) (*mqlSystemdSockets, error) {
+	systemdUnitsLock.Lock()
+	obj, err := CreateResource(runtime, "systemd.sockets", nil)
+	systemdUnitsLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlSystemdSockets), nil
+}
+
+// manager resolves the connection's socket manager once.
+func (x *mqlSystemdSockets) manager() services.SystemdSocketLister {
+	x.managerOnce.Do(func() {
+		x.mgr = services.ResolveSystemdSocketManager(x.MqlRuntime.Connection.(shared.Connection))
+	})
+	return x.mgr
+}
+
+// allSockets lists the connection's sockets once, for the list and for
+// lookups on a manager that can only find a socket by listing them all.
+func (x *mqlSystemdSockets) allSockets() ([]*services.SystemdSocket, error) {
+	x.listOnce.Do(func() {
+		x.listed, x.listErr = x.manager().List()
+	})
+	return x.listed, x.listErr
+}
+
 func (x *mqlSystemdSockets) list() ([]any, error) {
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdSocketManager(conn)
-	sockets, err := mgr.List()
+	sockets, err := x.allSockets()
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[systemd.sockets]> could not retrieve socket list")
 		return nil, errors.New("could not retrieve systemd socket list")

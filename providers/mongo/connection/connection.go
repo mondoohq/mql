@@ -45,6 +45,13 @@ type MongoConnection struct {
 	clientOnce sync.Once
 	client     *mongo.Client
 	clientErr  error
+
+	// tlsProbeConfig is a copy of the TLS configuration given to the driver,
+	// or nil when the connection does not use TLS.
+	tlsProbeConfig *tls.Config
+	tlsProbeOnce   sync.Once
+	tlsProbe       TLSSession
+	tlsProbeErr    error
 }
 
 func NewMongoConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MongoConnection, error) {
@@ -211,6 +218,11 @@ func (c *MongoConnection) clientOptions() (*options.ClientOptions, error) {
 	}
 	if tlsCfg != nil {
 		opts.SetTLSConfig(tlsCfg)
+	}
+	// TLS can also come from the connection string (tls=true, or a
+	// mongodb+srv record), in which case ApplyURI built the configuration.
+	if opts.TLSConfig != nil {
+		c.tlsProbeConfig = opts.TLSConfig.Clone()
 	}
 	return opts, nil
 }

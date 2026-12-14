@@ -17,12 +17,14 @@ import (
 // allowlist has no "description" and no "gated", which is why neither is here.
 var SpaceListExpand = []string{
 	"author",
+	"cardData",
 	"createdAt",
 	"disabled",
 	"lastModified",
 	"likes",
 	"private",
 	"region",
+	"resourceGroup",
 	"runtime",
 	"sdk",
 	"sha",
@@ -115,6 +117,26 @@ type Space struct {
 	LastModified string        `json:"lastModified"`
 	Sha          string        `json:"sha"`
 	Runtime      *SpaceRuntime `json:"runtime"`
+	// CardData is the parsed front matter of the Space's README.
+	CardData      map[string]any `json:"cardData"`
+	ResourceGroup *ResourceGroup `json:"resourceGroup"`
+}
+
+// SpaceSecret is one secret of a Space as GET /api/spaces/{id}/secrets
+// reports it. The Hub never returns secret values.
+type SpaceSecret struct {
+	Key         string `json:"key"`
+	Description string `json:"description"`
+	UpdatedAt   string `json:"updatedAt"`
+}
+
+// SpaceHardwareFlavor is one hardware flavor a Space can run on, with its price.
+// UnitCostUSD is the price of one UnitLabel (minute) in US dollars.
+type SpaceHardwareFlavor struct {
+	Name        string   `json:"name"`
+	PrettyName  string   `json:"prettyName"`
+	UnitCostUSD *float64 `json:"unitCostUSD"`
+	UnitLabel   string   `json:"unitLabel"`
 }
 
 type SpaceListOptions struct {

@@ -45,7 +45,7 @@ func (r *mqlDatadog) integrationGcpAccounts() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.gcp", map[string]*llx.RawData{
 			"id":                                   llx.StringData(acc.GetId()),
 			"clientEmail":                          llx.StringData(attrs.GetClientEmail()),
-			"accessibleProjects":                   llx.ArrayData(toAnyStrings(meta.GetAccessibleProjects()), "\x02"),
+			"accessibleProjects":                   llx.ArrayData(toAnyStrings(meta.GetAccessibleProjects()), types.String),
 			"isCspmEnabled":                        llx.BoolData(attrs.GetIsCspmEnabled()),
 			"isSecurityCommandCenterEnabled":       llx.BoolData(attrs.GetIsSecurityCommandCenterEnabled()),
 			"resourceCollectionEnabled":            llx.BoolData(attrs.GetResourceCollectionEnabled()),
@@ -54,10 +54,10 @@ func (r *mqlDatadog) integrationGcpAccounts() ([]any, error) {
 			"isGlobalLocationEnabled":              llx.BoolData(attrs.GetIsGlobalLocationEnabled()),
 			"isOrgFolderResourceCollectionEnabled": llx.BoolDataPtr(attrs.IsOrgFolderResourceCollectionEnabled),
 			"automute":                             llx.BoolData(attrs.GetAutomute()),
-			"hostFilters":                          llx.ArrayData(toAnyStrings(attrs.GetHostFilters()), "\x02"),
-			"cloudRunRevisionFilters":              llx.ArrayData(toAnyStrings(attrs.GetCloudRunRevisionFilters()), "\x02"),
-			"regionFilterConfigs":                  llx.ArrayData(toAnyStrings(attrs.GetRegionFilterConfigs()), "\x02"),
-			"accountTags":                          llx.ArrayData(toAnyStrings(attrs.GetAccountTags()), "\x02"),
+			"hostFilters":                          llx.ArrayData(toAnyStrings(attrs.GetHostFilters()), types.String),
+			"cloudRunRevisionFilters":              llx.ArrayData(toAnyStrings(attrs.GetCloudRunRevisionFilters()), types.String),
+			"regionFilterConfigs":                  llx.ArrayData(toAnyStrings(attrs.GetRegionFilterConfigs()), types.String),
+			"accountTags":                          llx.ArrayData(toAnyStrings(attrs.GetAccountTags()), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -108,7 +108,7 @@ func (r *mqlDatadog) integrationAzureAccounts() ([]any, error) {
 			"hostFilters":               llx.StringData(acc.GetHostFilters()),
 			"appServicePlanFilters":     llx.StringData(acc.GetAppServicePlanFilters()),
 			"containerAppFilters":       llx.StringData(acc.GetContainerAppFilters()),
-			"errors":                    llx.ArrayData(toAnyStrings(acc.GetErrors()), "\x02"),
+			"errors":                    llx.ArrayData(toAnyStrings(acc.GetErrors()), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -179,8 +179,8 @@ func (r *mqlDatadog) integrationCloudflareAccounts() ([]any, error) {
 			"id":        llx.StringData(acc.GetId()),
 			"name":      llx.StringData(attrs.GetName()),
 			"email":     llx.StringData(attrs.GetEmail()),
-			"resources": llx.ArrayData(toAnyStrings(attrs.GetResources()), "\x02"),
-			"zones":     llx.ArrayData(toAnyStrings(attrs.GetZones()), "\x02"),
+			"resources": llx.ArrayData(toAnyStrings(attrs.GetResources()), types.String),
+			"zones":     llx.ArrayData(toAnyStrings(attrs.GetZones()), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -227,7 +227,7 @@ func (r *mqlDatadog) integrationFastlyAccounts() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.fastly", map[string]*llx.RawData{
 			"id":       llx.StringData(acc.GetId()),
 			"name":     llx.StringData(attrs.GetName()),
-			"services": llx.ArrayData(services, "\x13"),
+			"services": llx.ArrayData(services, types.Dict),
 		})
 		if err != nil {
 			return nil, err
@@ -273,8 +273,8 @@ func (r *mqlDatadog) integrationConfluentAccounts() ([]any, error) {
 
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.confluent", map[string]*llx.RawData{
 			"id":        llx.StringData(acc.GetId()),
-			"tags":      llx.ArrayData(toAnyStrings(attrs.GetTags()), "\x02"),
-			"resources": llx.ArrayData(resources, "\x13"),
+			"tags":      llx.ArrayData(toAnyStrings(attrs.GetTags()), types.String),
+			"resources": llx.ArrayData(resources, types.Dict),
 		})
 		if err != nil {
 			return nil, err
@@ -479,4 +479,77 @@ func (r *mqlDatadog) integrationDatabricksAccounts() ([]any, error) {
 
 func (r *mqlDatadogIntegrationDatabricks) id() (string, error) {
 	return "datadog.integration.databricks/" + r.Id.Data, nil
+}
+
+// --- OCI ---
+
+func ociTenancyArgs(t datadogV2.TenancyConfigData) map[string]*llx.RawData {
+	attrs := t.GetAttributes()
+
+	var metricsEnabled, logsEnabled *bool
+	metricsExcluded, logsServices := []string{}, []string{}
+	if m := attrs.MetricsConfig; m != nil {
+		metricsEnabled = m.Enabled
+		metricsExcluded = m.ExcludedServices
+	}
+	if l := attrs.LogsConfig; l != nil {
+		logsEnabled = l.Enabled
+		logsServices = l.EnabledServices
+	}
+
+	enabledRegions, disabledRegions := llx.NilData, llx.NilData
+	if rc := attrs.RegionsConfig; rc != nil {
+		enabledRegions = stringListOrNull(rc.Enabled.Get())
+		disabledRegions = stringListOrNull(rc.Disabled.Get())
+	}
+
+	return map[string]*llx.RawData{
+		"id":                            llx.StringData(t.GetId()),
+		"tenancyName":                   llx.StringDataPtr(attrs.TenancyName),
+		"homeRegion":                    llx.StringDataPtr(attrs.HomeRegion),
+		"userOcid":                      llx.StringDataPtr(attrs.UserOcid),
+		"metricsEnabled":                llx.BoolDataPtr(metricsEnabled),
+		"metricsExcludedServices":       llx.ArrayData(toAnyStrings(metricsExcluded), types.String),
+		"logsEnabled":                   llx.BoolDataPtr(logsEnabled),
+		"logsEnabledServices":           llx.ArrayData(toAnyStrings(logsServices), types.String),
+		"eventsCollectionEnabled":       llx.BoolDataPtr(attrs.EventsCollectionEnabled),
+		"resourceCollectionEnabled":     llx.BoolDataPtr(attrs.ResourceCollectionEnabled),
+		"costCollectionEnabled":         llx.BoolDataPtr(attrs.CostCollectionEnabled),
+		"serviceQuotaCollectionEnabled": llx.BoolDataPtr(attrs.ServiceQuotaCollectionEnabled),
+		"enabledRegions":                enabledRegions,
+		"disabledRegions":               disabledRegions,
+		"definedTags":                   llx.ArrayData(toAnyStrings(attrs.DefinedTags), types.String),
+		"accountTags":                   llx.ArrayData(toAnyStrings(attrs.AccountTags), types.String),
+		"ddIacVersion":                  llx.StringDataPtr(attrs.DdIacVersion),
+	}
+}
+
+func (r *mqlDatadog) integrationOciTenancies() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	api := datadogV2.NewOCIIntegrationApi(conn.ApiClient())
+
+	resp, httpResp, err := api.GetTenancyConfigs(conn.AuthCtx())
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+
+	all := make([]any, 0, len(resp.Data))
+	for _, t := range resp.Data {
+		if t.GetId() == "" {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "datadog.integration.oci", ociTenancyArgs(t))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, res)
+	}
+	return all, nil
+}
+
+func (r *mqlDatadogIntegrationOci) id() (string, error) {
+	return "datadog.integration.oci/" + r.Id.Data, nil
 }

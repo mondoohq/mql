@@ -309,6 +309,34 @@ func (r *mqlAlicloudAcrInstance) internetEndpointDomains() ([]any, error) {
 	return res, nil
 }
 
+// acrInternetReachable decides whether an instance's internet endpoint
+// accepts connections from the internet: the endpoint is enabled, and either
+// no access control list gates it or the list admits the internet.
+func acrInternetReachable(d *crclient.GetInstanceEndpointResponseBody) bool {
+	if d == nil || !tea.BoolValue(d.Enable) {
+		return false
+	}
+	if !tea.BoolValue(d.AclEnable) {
+		return true
+	}
+	entries := []string{}
+	for _, e := range d.AclEntries {
+		if e == nil || tea.StringValue(e.Entry) == "" {
+			continue
+		}
+		entries = append(entries, tea.StringValue(e.Entry))
+	}
+	return whitelistAdmitsInternet(entries)
+}
+
+func (r *mqlAlicloudAcrInstance) internetReachable() (bool, error) {
+	d, err := r.internetEndpointDetail()
+	if err != nil {
+		return false, err
+	}
+	return acrInternetReachable(d), nil
+}
+
 func (r *mqlAlicloudAcrInstance) namespaces() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.CrClient(r.region)

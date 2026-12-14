@@ -84,6 +84,19 @@ func requireIDArg(args map[string]*llx.RawData, resource string) (int64, error) 
 	return 0, missingIDErr(resource)
 }
 
+// assetIDArg resolves the id of a resource that can also be a discovered
+// child asset: the id argument when one is given, otherwise the id discovery
+// stamped on the connection under option.
+func assetIDArg(runtime *plugin.Runtime, args map[string]*llx.RawData, option, resource string) (int64, error) {
+	if id, ok := idArg(args, "id"); ok {
+		return id, nil
+	}
+	if id, ok := connection.AssetID(conn(runtime).Conf, option); ok {
+		return id, nil
+	}
+	return 0, missingIDErr(resource)
+}
+
 func missingIDErr(resource string) error {
 	return fmt.Errorf("hetzner.%s requires a numeric id, for example hetzner.%s(id: 12345)", resource, resource)
 }

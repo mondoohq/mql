@@ -166,6 +166,16 @@ func (v *mqlVsphereClusterVsan) kmsProvider() (*mqlVsphereKmsCluster, error) {
 	return nil, nil
 }
 
+// encryptionKey returns the key encryption key for data-at-rest encryption;
+// null when the cluster has none.
+func (v *mqlVsphereClusterVsan) encryptionKey() (*mqlVsphereEncryptionKey, error) {
+	if v.KekId.Data == "" {
+		v.EncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newEncryptionKey(v.MqlRuntime, v.KekId.Data, v.cacheKmsProviderId)
+}
+
 // mqlVsphereHostVsanInternal caches the host's claimed disk groups so the
 // diskGroups() accessor can build typed sub-resources without re-fetching the
 // HostVsanSystem managed object. cacheHostMoid scopes each disk group's __id to

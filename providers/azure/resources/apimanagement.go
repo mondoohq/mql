@@ -26,6 +26,8 @@ type mqlAzureSubscriptionApiManagementServiceServiceInternal struct {
 	cacheSystemData                 any
 	cacheUserAssignedIdentityIds    []string
 	cachePrivateEndpointConnections []*apim.RemotePrivateEndpointConnectionWrapper
+	cacheHostnameConfigurations     []*apim.HostnameConfiguration
+	cacheCACertificates             []*apim.CertificateConfiguration
 }
 
 func (a *mqlAzureSubscriptionApiManagementServiceService) userAssignedIdentities() ([]any, error) {
@@ -149,7 +151,7 @@ func (a *mqlAzureSubscriptionApiManagementService) services() ([]any, error) {
 				developerPortalUrl        string
 				scmUrl                    string
 				virtualNetworkType        string
-				publicNetworkAccess       string
+				publicNetworkAccess       *string
 				natGatewayState           string
 				disableGateway            *bool
 				enableClientCertificate   *bool
@@ -209,7 +211,7 @@ func (a *mqlAzureSubscriptionApiManagementService) services() ([]any, error) {
 					virtualNetworkType = string(*p.VirtualNetworkType)
 				}
 				if p.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*p.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 				}
 				if p.NatGatewayState != nil {
 					natGatewayState = string(*p.NatGatewayState)
@@ -286,7 +288,7 @@ func (a *mqlAzureSubscriptionApiManagementService) services() ([]any, error) {
 					"developerPortalUrl":        llx.StringData(developerPortalUrl),
 					"scmUrl":                    llx.StringData(scmUrl),
 					"virtualNetworkType":        llx.StringData(virtualNetworkType),
-					"publicNetworkAccess":       llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":       llx.StringDataPtr(publicNetworkAccess),
 					"natGatewayState":           llx.StringData(natGatewayState),
 					"disableGateway":            llx.BoolDataPtr(disableGateway),
 					"enableClientCertificate":   llx.BoolDataPtr(enableClientCertificate),
@@ -319,6 +321,8 @@ func (a *mqlAzureSubscriptionApiManagementService) services() ([]any, error) {
 			svcRes.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 			if p := svc.Properties; p != nil {
 				svcRes.cachePrivateEndpointConnections = p.PrivateEndpointConnections
+				svcRes.cacheHostnameConfigurations = p.HostnameConfigurations
+				svcRes.cacheCACertificates = p.Certificates
 			}
 			sysData, err := convert.JsonToDict(svc.SystemData)
 			if err != nil {

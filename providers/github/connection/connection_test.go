@@ -10,7 +10,9 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +72,38 @@ func TestGithubValidConnection_Password(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
+}
+
+func TestGithubAppTokenFromEnterpriseHost(t *testing.T) {
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	pemData := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)})
+
+	paths := make(chan string, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths <- r.URL.Path
+		if strings.HasSuffix(r.URL.Path, "/access_tokens") {
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"token":"t","expires_at":"2099-01-01T00:00:00Z"}`))
+		}
+	}))
+	defer srv.Close()
+
+	conn, err := NewGithubConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{
+			{
+				Options: map[string]string{
+					OPTION_APP_ID:              "123",
+					OPTION_APP_INSTALLATION_ID: "890",
+					OPTION_ENTERPRISE_URL:      srv.URL,
+				},
+				Credentials: []*vault.Credential{{Type: vault.CredentialType_private_key, Secret: pemData}},
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, conn.Verify())
+	require.Equal(t, "/api/v3/app/installations/890/access_tokens", <-paths)
 }
 
 func TestGithubRetryableClientSetsRequestTimeout(t *testing.T) {

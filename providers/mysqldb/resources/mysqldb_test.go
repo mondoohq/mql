@@ -178,10 +178,10 @@ func countSelectColumns(list string) int {
 func TestUserColumnsCountMatchesScan(t *testing.T) {
 	// the scan targets in scanMysqldbUser are positional
 	want := map[userSchema]int{
-		userSchemaMySQL:               11,
-		userSchemaMariaDB:             12,
-		userSchemaMariaDBNoGlobalPriv: 12,
-		userSchemaMariaDBLegacy:       9,
+		userSchemaMySQL:               14,
+		userSchemaMariaDB:             15,
+		userSchemaMariaDBNoGlobalPriv: 15,
+		userSchemaMariaDBLegacy:       12,
 	}
 	for name, schema := range allUserSchemas {
 		for _, alias := range []string{"", "u."} {

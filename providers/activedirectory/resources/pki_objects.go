@@ -52,6 +52,7 @@ func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 		"nTSecurityDescriptor",
 		"whenCreated",
 		"whenChanged",
+		"cACertificate",
 	}
 
 	entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
@@ -124,9 +125,22 @@ func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		resource.(*mqlActivedirectoryPkiObject).cacheCACertificates = entry.GetRawAttributeValues("cACertificate")
 
 		res = append(res, resource)
 	}
 
 	return res, nil
+}
+
+type mqlActivedirectoryPkiObjectInternal struct {
+	cacheCACertificates [][]byte
+}
+
+func (a *mqlActivedirectoryPkiObject) certificates() ([]any, error) {
+	items, err := derCertificatesToResources(a.MqlRuntime, a.cacheCACertificates)
+	if err != nil {
+		return nil, fmt.Errorf("cACertificate of %q: %w", a.DistinguishedName.Data, err)
+	}
+	return items, nil
 }

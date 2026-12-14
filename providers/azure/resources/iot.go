@@ -9,7 +9,7 @@ import (
 	"fmt"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/iothub/armiothub"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/iothub/armiothub/v2"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -21,6 +21,7 @@ type mqlAzureSubscriptionIotServiceIotHubInternal struct {
 	cacheSystemData                 any
 	cacheUserAssignedIdentityIds    []string
 	cachePrivateEndpointConnections []*armiothub.PrivateEndpointConnection
+	cacheIPFilterRules              []*armiothub.IPFilterRule
 }
 
 func (a *mqlAzureSubscriptionIotService) id() (string, error) {
@@ -113,10 +114,6 @@ func initAzureSubscriptionIotServiceIotHub(runtime *plugin.Runtime, args map[str
 		}
 	}
 
-	if filtered := tagFilteredOut(runtime, ResourceAzureSubscriptionIotServiceIotHub, id); filtered != nil {
-		return args, filtered, nil
-	}
-
 	return nil, nil, fmt.Errorf("azure iot hub does not exist")
 }
 
@@ -152,7 +149,8 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				return nil, err
 			}
 
-			var provisioningState, state, hostName, minTlsVersion, publicNetworkAccess string
+			var publicNetworkAccess *string
+			var provisioningState, state, hostName, minTlsVersion string
 			var disableLocalAuth, disableDeviceSAS, disableModuleSAS, restrictOutbound, enableDataResidency *bool
 			var allowedFqdns []any
 			var nrs any
@@ -170,7 +168,7 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 					minTlsVersion = *props.MinTLSVersion
 				}
 				if props.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*props.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 				}
 				disableLocalAuth = props.DisableLocalAuth
 				disableDeviceSAS = props.DisableDeviceSAS
@@ -215,7 +213,7 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				"disableDeviceSAS":              llx.BoolDataPtr(disableDeviceSAS),
 				"disableModuleSAS":              llx.BoolDataPtr(disableModuleSAS),
 				"minTlsVersion":                 llx.StringData(minTlsVersion),
-				"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+				"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 				"restrictOutboundNetworkAccess": llx.BoolDataPtr(restrictOutbound),
 				"allowedFqdnList":               llx.ArrayData(allowedFqdns, types.String),
 				"enableDataResidency":           llx.BoolDataPtr(enableDataResidency),
@@ -242,9 +240,116 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 			mqlHubRes.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 			if hub.Properties != nil {
 				mqlHubRes.cachePrivateEndpointConnections = hub.Properties.PrivateEndpointConnections
+				mqlHubRes.cacheIPFilterRules = hub.Properties.IPFilterRules
 			}
 			res = append(res, mqlHub)
 		}
 	}
-	return keepTagMatches(a.MqlRuntime, res), nil
+	return res, nil
+}
+
+// ipFilterRules returns the hub's legacy IP filter rules, in evaluation order.
+func (a *mqlAzureSubscriptionIotServiceIotHub) ipFilterRules() ([]any, error) {
+	res := []any{}
+	for i, rule := range a.cacheIPFilterRules {
+		if rule == nil {
+			continue
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionIotServiceIotHubIpFilterRule,
+			map[string]*llx.RawData{
+				"__id":   llx.StringData(iotHubIPFilterRuleID(a.Id.Data, i, rule.FilterName)),
+				"name":   llx.StringDataPtr(rule.FilterName),
+				"action": llx.StringDataPtr(stringEnumPtr(rule.Action)),
+				"ipMask": llx.StringDataPtr(rule.IPMask),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// iotHubIPFilterRuleID keys an IP filter rule by its name, which Azure keeps
+// unique within a hub, so the ID stays stable when rules are reordered. A rule
+// without a name falls back to its position.
+func iotHubIPFilterRuleID(hubID string, index int, name *string) string {
+	if name != nil && *name != "" {
+		return hubID + "/ipFilterRules/" + *name
+	}
+	return fmt.Sprintf("%s/ipFilterRules/#%d", hubID, index)
+}
+
+// certificates lists the X.509 CA certificates registered on the hub. The
+// API returns the whole set in one response.
+func (a *mqlAzureSubscriptionIotServiceIotHub) certificates() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armiothub.NewCertificatesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ListByIotHub(context.Background(), resourceID.ResourceGroup, a.Name.Data, nil)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, "Microsoft.Devices/IotHubs/certificates/Read")
+	}
+	res := []any{}
+	for _, c := range resp.Value {
+		if c == nil || c.ID == nil {
+			continue
+		}
+		mqlCert, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionIotServiceIotHubCertificate, iotHubCertificateArgs(c))
+		if err != nil {
+			return nil, err
+		}
+		cert := mqlCert.(*mqlAzureSubscriptionIotServiceIotHubCertificate)
+		if c.Properties != nil {
+			cert.cacheCertificate = convert.ToValue(c.Properties.Certificate)
+		}
+		res = append(res, cert)
+	}
+	return res, nil
+}
+
+// iotHubCertificateArgs maps a CA certificate onto its fields. A certificate
+// without properties reports null rather than zero values.
+func iotHubCertificateArgs(c *armiothub.CertificateDescription) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"id":         llx.StringDataPtr(c.ID),
+		"name":       llx.StringDataPtr(c.Name),
+		"subject":    llx.NilData,
+		"thumbprint": llx.NilData,
+		"isVerified": llx.NilData,
+		"expiry":     llx.NilData,
+		"created":    llx.NilData,
+		"updated":    llx.NilData,
+	}
+	if p := c.Properties; p != nil {
+		args["subject"] = llx.StringDataPtr(p.Subject)
+		args["thumbprint"] = llx.StringDataPtr(p.Thumbprint)
+		args["isVerified"] = llx.BoolDataPtr(p.IsVerified)
+		args["expiry"] = llx.TimeDataPtr(p.Expiry)
+		args["created"] = llx.TimeDataPtr(p.Created)
+		args["updated"] = llx.TimeDataPtr(p.Updated)
+	}
+	return args
+}
+
+type mqlAzureSubscriptionIotServiceIotHubCertificateInternal struct {
+	cacheCertificate string
+}
+
+func (a *mqlAzureSubscriptionIotServiceIotHubCertificate) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+// certificate parses the certificate content IoT Hub returns, which is PEM or
+// base64 DER depending on how the certificate was uploaded.
+func (a *mqlAzureSubscriptionIotServiceIotHubCertificate) certificate() (plugin.Resource, error) {
+	return azureCertificateResource(a.MqlRuntime, a.cacheCertificate, &a.Certificate)
 }

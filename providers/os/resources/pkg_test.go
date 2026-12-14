@@ -354,7 +354,12 @@ Bad: { url: "https://b.example.com/pkg"
 
 // memFSRuntime is a runtime over an in-memory filesystem connection.
 func memFSRuntime(t *testing.T, mockFS afero.Fs) *plugin.Runtime {
-	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	return memFSRuntimeOn(t, mockFS, nil)
+}
+
+// memFSRuntimeOn is memFSRuntime for an asset on platform.
+func memFSRuntimeOn(t *testing.T, mockFS afero.Fs, platform *inventory.Platform) *plugin.Runtime {
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: platform}, "", nil, mockFS)
 	require.NoError(t, err)
 	return &plugin.Runtime{
 		Resources:  &syncx.Map[plugin.Resource]{},

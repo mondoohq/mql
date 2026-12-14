@@ -183,7 +183,11 @@ func RenderRegistryValue(v SecpolRegistryValue) (string, bool) {
 	case regSZ, regExpandSZ:
 		data = `"` + v.String + `"`
 	case regMultiSZ:
-		data = strings.Join(v.Strings, ",")
+		entries := v.Strings
+		if strings.EqualFold(v.Path, legalNoticeTextPath) {
+			entries = legalNoticeLines(v.Strings)
+		}
+		data = strings.Join(entries, ",")
 	case regDWORD:
 		data = strconv.FormatUint(v.Number, 10)
 	case regBinary:
@@ -196,6 +200,32 @@ func RenderRegistryValue(v SecpolRegistryValue) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("%s=%d,%s", v.Path, v.Type, data), true
+}
+
+// legalNoticeTextPath is the logon notice ("Interactive logon: Message text
+// for users attempting to log on").
+const legalNoticeTextPath = `MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeText`
+
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// legalNoticeLines returns the logon notice as secedit exports it. Windows
+// stores the notice as one REG_SZ with CRLF between its lines, while secedit
+// declares it REG_MULTI_SZ and has rules of its own for it: it reads the first
+// string only, writes one entry per line (an empty one for a blank line or a
+// trailing line break), and writes a comma inside a line as ",".
+//
+// secedit splits on CRLF only and writes a lone LF or CR into the export as
+// it is, which breaks the line there. Splitting on those too keeps the export
+// parseable.
+func legalNoticeLines(stored []string) []string {
+	if len(stored) == 0 || stored[0] == "" {
+		return nil
+	}
+	lines := strings.Split(lineBreaks.Replace(stored[0]), "\n")
+	for i, line := range lines {
+		lines[i] = strings.ReplaceAll(line, ",", `","`)
+	}
+	return lines
 }
 
 // RenderPrivilegeRights writes [Privilege Rights]: each right that has holders,

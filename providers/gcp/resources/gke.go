@@ -5,9 +5,11 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -164,6 +166,7 @@ func initGcpProjectGkeServiceCluster(runtime *plugin.Runtime, args map[string]*l
 type mqlGcpProjectGkeServiceClusterNodepoolInternal struct {
 	cacheInstanceGroupUrls []string
 	cacheProjectId         string
+	cacheServiceAccount    string
 }
 
 func (g *mqlGcpProjectGkeServiceClusterNodepool) id() (string, error) {
@@ -273,9 +276,16 @@ func (g *mqlGcpProjectGkeServiceClusterNetworkConfig) id() (string, error) {
 
 type mqlGcpProjectGkeServiceClusterInternal struct {
 	cacheDatabaseEncryptionKeyName string
+	cacheClusterCaCertificate      string
+	cacheUserManagedKeys           *containerpb.UserManagedKeysConfig
 	cacheLoggingService            string
 	cacheMonitoringService         string
 	cacheNetworkPolicyConfig       any
+
+	upgradeInfoLock    sync.Mutex
+	upgradeInfoFetched bool
+	upgradeInfo        *containerpb.ClusterUpgradeInfo
+	upgradeInfoErr     error
 }
 
 func (g *mqlGcpProjectGkeServiceCluster) databaseEncryptionKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -927,6 +937,8 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 		}
 		mqlC := mqlCluster.(*mqlGcpProjectGkeServiceCluster)
 		mqlC.cacheDatabaseEncryptionKeyName = databaseEncryptionKeyName
+		mqlC.cacheClusterCaCertificate = c.GetMasterAuth().GetClusterCaCertificate()
+		mqlC.cacheUserManagedKeys = c.GetUserManagedKeysConfig()
 		mqlC.cacheLoggingService = c.LoggingService
 		mqlC.cacheMonitoringService = c.MonitoringService
 		mqlC.cacheNetworkPolicyConfig = networkPolicyConfig
@@ -1058,6 +1070,7 @@ func createMqlNodePool(runtime *plugin.Runtime, np *containerpb.NodePool, cluste
 	mqlNodePool := res.(*mqlGcpProjectGkeServiceClusterNodepool)
 	mqlNodePool.cacheInstanceGroupUrls = np.InstanceGroupUrls
 	mqlNodePool.cacheProjectId = projectId
+	mqlNodePool.cacheServiceAccount = np.GetConfig().GetServiceAccount()
 	return res, nil
 }
 
@@ -1596,4 +1609,213 @@ func newGkeDatabaseEncryption(de *containerpb.DatabaseEncryption) gkeDatabaseEnc
 		"currentState": res.currentState,
 	}
 	return res
+}
+
+// fetchUpgradeInfo calls FetchClusterUpgradeInfo once per cluster and serves
+// every upgrade field from the one response.
+func (g *mqlGcpProjectGkeServiceCluster) fetchUpgradeInfo() (*containerpb.ClusterUpgradeInfo, error) {
+	g.upgradeInfoLock.Lock()
+	defer g.upgradeInfoLock.Unlock()
+	if g.upgradeInfoFetched {
+		return g.upgradeInfo, g.upgradeInfoErr
+	}
+	g.upgradeInfoFetched = true
+
+	if g.ProjectId.Error != nil {
+		g.upgradeInfoErr = g.ProjectId.Error
+		return nil, g.upgradeInfoErr
+	}
+	if g.Location.Error != nil {
+		g.upgradeInfoErr = g.Location.Error
+		return nil, g.upgradeInfoErr
+	}
+	if g.Name.Error != nil {
+		g.upgradeInfoErr = g.Name.Error
+		return nil, g.upgradeInfoErr
+	}
+
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(container.DefaultAuthScopes()...)
+	if err != nil {
+		g.upgradeInfoErr = err
+		return nil, err
+	}
+	ctx := context.Background()
+	client, err := container.NewClusterManagerClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		g.upgradeInfoErr = err
+		return nil, err
+	}
+	defer client.Close()
+
+	info, err := client.FetchClusterUpgradeInfo(ctx, &containerpb.FetchClusterUpgradeInfoRequest{
+		Name: fmt.Sprintf("projects/%s/locations/%s/clusters/%s", g.ProjectId.Data, g.Location.Data, g.Name.Data),
+	})
+	if err != nil {
+		if rerr := classifyRefusal(err, "container.clusters.get"); rerr != nil {
+			err = rerr
+		}
+		g.upgradeInfoErr = err
+		return nil, err
+	}
+	g.upgradeInfo = info
+	return info, nil
+}
+
+// upgradeInfoTime parses a support end date from the upgrade info response, or
+// returns nil when the field is unset or unparseable. Despite their
+// *Timestamp names, GKE returns these fields as plain dates (2027-08-09); an
+// RFC 3339 value is accepted too.
+func upgradeInfoTime(ts *string) *time.Time {
+	if ts == nil || *ts == "" {
+		return nil
+	}
+	if t, err := time.Parse(time.RFC3339, *ts); err == nil {
+		return &t
+	}
+	if t, err := time.Parse("2006-01-02", *ts); err == nil {
+		return &t
+	}
+	return nil
+}
+
+func upgradeStatusStrings(in []containerpb.ClusterUpgradeInfo_AutoUpgradeStatus) []any {
+	res := make([]any, 0, len(in))
+	for _, s := range in {
+		res = append(res, s.String())
+	}
+	return res
+}
+
+func upgradePausedReasonStrings(in []containerpb.ClusterUpgradeInfo_AutoUpgradePausedReason) []any {
+	res := make([]any, 0, len(in))
+	for _, s := range in {
+		res = append(res, s.String())
+	}
+	return res
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) endOfStandardSupport() (*time.Time, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return nil, err
+	}
+	t := upgradeInfoTime(info.EndOfStandardSupportTimestamp)
+	if t == nil {
+		g.EndOfStandardSupport.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) endOfExtendedSupport() (*time.Time, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return nil, err
+	}
+	t := upgradeInfoTime(info.EndOfExtendedSupportTimestamp)
+	if t == nil {
+		g.EndOfExtendedSupport.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) autoUpgradeStatus() ([]any, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return nil, err
+	}
+	return upgradeStatusStrings(info.AutoUpgradeStatus), nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) autoUpgradePausedReasons() ([]any, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return nil, err
+	}
+	return upgradePausedReasonStrings(info.PausedReason), nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) minorTargetVersion() (string, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return "", err
+	}
+	return info.GetMinorTargetVersion(), nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) patchTargetVersion() (string, error) {
+	info, err := g.fetchUpgradeInfo()
+	if err != nil {
+		return "", err
+	}
+	return info.GetPatchTargetVersion(), nil
+}
+
+// gkeClusterCaPem decodes the cluster CA certificate as the GKE API reports
+// it, a base64-encoded PEM document. Returns "" for an empty value.
+func gkeClusterCaPem(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	return string(decoded), nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) clusterCaCertificate() (plugin.Resource, error) {
+	pemData, err := gkeClusterCaPem(g.cacheClusterCaCertificate)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("cluster CA certificate of GKE cluster %q is not valid base64: %w", g.Name.Data, err))
+	}
+	return certificateFromPem(g.MqlRuntime, &g.ClusterCaCertificate, fmt.Sprintf("cluster CA certificate of GKE cluster %q", g.Name.Data), pemData)
+}
+
+// userManagedCaPool resolves a CA pool named in the cluster's user-managed
+// keys configuration, setting field to null when none is named or the pool
+// is not listed.
+func (g *mqlGcpProjectGkeServiceCluster) userManagedCaPool(field *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool], name string) (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	pool, err := getCaPoolByName(g.MqlRuntime, name, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) clusterCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.ClusterCaPool, g.cacheUserManagedKeys.GetClusterCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdApiCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.EtcdApiCaPool, g.cacheUserManagedKeys.GetEtcdApiCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdPeerCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.EtcdPeerCaPool, g.cacheUserManagedKeys.GetEtcdPeerCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) aggregationCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.AggregationCaPool, g.cacheUserManagedKeys.GetAggregationCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) serviceAccountSigningKeyVersions() ([]any, error) {
+	return kmsCryptoKeyVersionsByName(g.MqlRuntime, g.cacheUserManagedKeys.GetServiceAccountSigningKeys())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) serviceAccountVerificationKeyVersions() ([]any, error) {
+	return kmsCryptoKeyVersionsByName(g.MqlRuntime, g.cacheUserManagedKeys.GetServiceAccountVerificationKeys())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) controlPlaneDiskEncryptionKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.ControlPlaneDiskEncryptionKey, g.cacheUserManagedKeys.GetControlPlaneDiskEncryptionKey())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdBackupEncryptionKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.EtcdBackupEncryptionKey, g.cacheUserManagedKeys.GetGkeopsEtcdBackupEncryptionKey())
 }

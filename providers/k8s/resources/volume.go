@@ -15,6 +15,8 @@ import (
 type mqlK8sVolumeInternal struct {
 	vol       corev1.Volume
 	namespace string
+	// podName is set for the volumes of a pod, empty for a pod template's.
+	podName string
 }
 
 // volumeSourceType names the single populated member of a VolumeSource. A
@@ -225,15 +227,30 @@ func (k *mqlK8sVolume) configMaps() ([]any, error) {
 		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetConfigmaps() })
 }
 
+// volumeClaimName returns the name of the PersistentVolumeClaim a volume
+// uses: the claim a persistentVolumeClaim volume names, or for a generic
+// ephemeral volume of a pod the claim Kubernetes creates, <pod>-<volume>. A
+// pod template's ephemeral volume has no claim yet, so podName is empty there.
+func volumeClaimName(v corev1.Volume, podName string) string {
+	switch {
+	case v.PersistentVolumeClaim != nil:
+		return v.PersistentVolumeClaim.ClaimName
+	case v.Ephemeral != nil && podName != "":
+		return podName + "-" + v.Name
+	default:
+		return ""
+	}
+}
+
 func (k *mqlK8sVolume) persistentVolumeClaim() (*mqlK8sPersistentvolumeclaim, error) {
-	pvc := k.vol.VolumeSource.PersistentVolumeClaim
-	if pvc == nil || pvc.ClaimName == "" {
+	name := volumeClaimName(k.vol, k.podName)
+	if name == "" {
 		k.PersistentVolumeClaim.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 
 	claims, err := resolveNamespaced[*mqlK8sPersistentvolumeclaim](
-		k.MqlRuntime, k.namespace, []string{pvc.ClaimName},
+		k.MqlRuntime, k.namespace, []string{name},
 		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetPersistentVolumeClaims() })
 	if err != nil {
 		return nil, err

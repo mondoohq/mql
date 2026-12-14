@@ -20,7 +20,8 @@ option root = "databricks"
 // warehouses, catalogs, storageCredentials, credentials, connections,
 // externalLocations, systemSchemas, deltaSharingRecipients,
 // deltaSharingShares, globalInitScripts, instanceProfiles, servingEndpoints,
-// registeredModels, domains, and sandboxes fields.
+// registeredModels, domains, sandboxes, serverlessComputes, apps, appSpaces,
+// notificationDestinations, and workspaceObjects fields.
 databricks @root {
   // Workspaces registered in the account
   workspaces() []databricks.workspace
@@ -78,6 +79,11 @@ databricks @root {
   domains() []databricks.domain
   // Serverless sandboxes provisioned in the workspace
   sandboxes() []databricks.sandbox
+  // Interactive serverless computes in the workspace
+  //
+  // Lists only the computes the calling identity may use or manage, so a
+  // compute the caller has no permission on is absent from the list.
+  serverlessComputes() []databricks.serverlessCompute
   // Customer-managed encryption keys registered in the account
   customerManagedKeys() []databricks.customerManagedKey
   // Jobs defined in the workspace
@@ -102,6 +108,17 @@ databricks @root {
   federationPolicies() []databricks.federationPolicy
   // OAuth app integrations registered in the account
   appIntegrations() []databricks.appIntegration
+  // Databricks Apps in the workspace
+  apps() []databricks.app
+  // App spaces grouping Databricks Apps under a shared identity and resources
+  appSpaces() []databricks.appSpace
+  // Destinations that job and alert notifications are sent to outside the workspace
+  notificationDestinations() []databricks.notificationDestination
+  // Objects at the top level of the workspace file tree
+  //
+  // The folders and objects directly under the workspace root. Walk a
+  // directory's children field to descend further.
+  workspaceObjects() []databricks.workspaceObject
   // Serverless egress network policies in the account
   networkPolicies() []databricks.networkPolicy
   // Who may create and use personal access tokens in the workspace
@@ -166,6 +183,28 @@ databricks.workspace @defaults("name workspaceId cloud") {
   network() databricks.network
   // Private access settings applied to the workspace
   privateAccessSettings() databricks.privateAccessSetting
+  // Whether the workspace accepts connections over the public internet
+  //
+  // Follows publicAccessEnabled on the workspace's private access settings. A
+  // workspace on AWS or GCP without private access settings cannot use
+  // front-end private connectivity, so it is reached over its public URL and
+  // this is true. Null for an Azure workspace, whose public network access is
+  // set on the Azure resource, and when the referenced settings cannot be read.
+  publicNetworkAccess() bool
+  // Whether the workspace accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the workspace's IP access lists
+  // admit the internet. The lists are enforced only while the workspace's
+  // enableIpAccessLists setting is on, which it is not by default. While they
+  // are enforced, an address may connect when an enabled ALLOW list contains it,
+  // or when there is no enabled ALLOW list at all, and an enabled BLOCK list
+  // excludes it either way
+  // (https://docs.databricks.com/aws/en/security/network/front-end/ip-access-list-workspace).
+  // The allowed addresses admit the internet when together they cover a large
+  // part of the address space, such as 0.0.0.0/0 or 0.0.0.0/1 with 128.0.0.0/1.
+  // Reading the lists needs workspace admin rights for the account
+  // connection's credentials. Null whenever publicNetworkAccess is null.
+  internetReachable() bool
   // Customer-managed key protecting control-plane managed services, null when using Databricks-managed keys
   managedServicesCustomerManagedKey() databricks.customerManagedKey
   // Customer-managed key protecting workspace storage, null when using Databricks-managed keys
@@ -459,6 +498,14 @@ databricks.workspaceConf @defaults("tokensEnabled ipAccessListsEnabled") {
   // Consulted only when dashboardEmbeddingAccessPolicy is
   // ALLOW_APPROVED_DOMAINS.
   dashboardEmbeddingApprovedDomains() []string
+  // Which Git repositories Git folders may use
+  //
+  // One of ALL_REPOS, ALLOWLISTED_COMMIT_PUSH, or ALLOWLISTED_CLONE_COMMIT_PUSH.
+  // ALL_REPOS lets a Git folder clone from and push to any remote.
+  // ALLOWLISTED_COMMIT_PUSH limits commit and push to allowlisted remotes, and
+  // ALLOWLISTED_CLONE_COMMIT_PUSH limits clone as well. Null when the setting
+  // could not be read.
+  repoAllowlistPermission() string
 }
 
 // Databricks personal access token
@@ -488,11 +535,28 @@ databricks.token @defaults("comment createdByUsername expiryTime") {
   // not the moment it was last used. A token that has never been used reports
   // null, which is distinct from a token last used today.
   lastUsedDay time
-  // API scopes the token is restricted to, empty when the token is unscoped
+  // API scopes the user declared for the token
   //
-  // An unscoped token carries the full authority of the user that owns it. A
-  // scoped token may only call the APIs covered by the scopes listed here.
+  // The scopes requested when the token was created. The list is also empty
+  // when autoscoping reduced the token's access, so an empty list alone does
+  // not mean the token carries its owner's full authority. Read effectiveScopes
+  // for the scopes the server enforces.
   scopes []string
+  // API scopes the server enforces for the token
+  //
+  // Equal to scopes unless autoscoping reduced the token's access, in which
+  // case this holds the reduced set.
+  effectiveScopes []string
+  // Autoscope state of the token
+  //
+  // One of AUTOSCOPE_STATE_API_NOT_COVERED, AUTOSCOPE_STATE_BACKFILLED,
+  // AUTOSCOPE_STATE_COMPLETED, AUTOSCOPE_STATE_DISABLED, AUTOSCOPE_STATE_RUNNING,
+  // or AUTOSCOPE_STATE_USER_SELECTED. Empty when the workspace reports no state.
+  autoscopeState string
+  // API path scopes observed for the token while autoscoping is enabled
+  inferredScopes []string
+  // API scopes inferred for the token from offline processing of its past use
+  backfillScopes []string
 }
 
 // Databricks secret scope
@@ -729,6 +793,15 @@ databricks.catalog @defaults("name owner isolationMode") {
   // workspaces. An OPEN catalog is reachable from every workspace attached to
   // the metastore no matter what this map contains.
   workspaceBindings() map[string]string
+  // Governed tags set on the catalog
+  //
+  // Tag key to value; a tag set without a value maps to an empty string. Read
+  // through the SQL warehouse named by the connection's warehouse-id option.
+  tags() map[string]string
+  // ABAC policies defined directly on the catalog
+  //
+  // Reading policies requires the MANAGE privilege on the catalog.
+  policies() []databricks.policy
 }
 
 // Unity Catalog schema
@@ -758,6 +831,163 @@ databricks.schema @defaults("fullName owner") {
   volumes() []databricks.volume
   // Unity Catalog functions in the schema
   functions() []databricks.function
+  // Tables and views in the schema
+  tables() []databricks.table
+  // Governed tags set on the schema
+  //
+  // Tag key to value; a tag set without a value maps to an empty string. Read
+  // through the SQL warehouse named by the connection's warehouse-id option.
+  tags() map[string]string
+  // Container images registered as software artifacts in the schema
+  softwareArtifacts() []databricks.softwareArtifact
+  // Where the schema's Unity Catalog secrets are stored
+  //
+  // STORAGE_TYPE_EXTERNAL when secrets are imported from an external secret
+  // manager through secretStorageConnection, STORAGE_TYPE_MANAGED when managed
+  // storage was selected explicitly. Empty when the schema records no
+  // selection, which leaves its secrets in Databricks-managed storage.
+  secretStorageType() string
+  // Connection to the external secret manager the schema's secrets are imported from
+  //
+  // Null when the schema's secrets are stored by Databricks.
+  secretStorageConnection() databricks.connection
+  // ABAC policies defined directly on the schema
+  //
+  // Excludes policies inherited from the parent catalog. Reading policies
+  // requires the MANAGE privilege on the schema.
+  policies() []databricks.policy
+}
+
+// Unity Catalog table
+//
+// A table or view in a Unity Catalog schema, keyed by its fully qualified name
+// (catalog.schema.table). Covers the owner, the table type and storage format,
+// the storage location of an external table, the governed tags set on the table,
+// and the columns with their types, tags and column masks. Select a table by full name, for example
+// `databricks.catalogs.where(name == "main").schemas.where(name == "sales").tables.where(fullName == "main.sales.orders")`.
+databricks.table @defaults("fullName tableType owner") {
+  // Table name relative to the parent schema
+  name string
+  // Fully qualified name (catalog.schema.table)
+  fullName string
+  // Name of the parent catalog
+  catalogName string
+  // Name of the parent schema
+  schemaName string
+  // Parent catalog
+  catalog() databricks.catalog
+  // Parent schema
+  schema() databricks.schema
+  // Principal that owns the table
+  owner string
+  // Table type, for example MANAGED, EXTERNAL, VIEW, MATERIALIZED_VIEW, STREAMING_TABLE or FOREIGN
+  tableType string
+  // Storage format, for example DELTA, PARQUET or CSV; empty for views
+  dataSourceFormat string
+  // Storage location of an external table; empty for a managed table or a view
+  storageLocation string
+  // Table comment
+  comment string
+  // Governed tags set on the table
+  //
+  // Tag key to value; a tag set without a value maps to an empty string. Read
+  // through the SQL warehouse named by the connection's warehouse-id option.
+  tags() map[string]string
+  // Columns of the table
+  columns() []databricks.table.column
+  // ABAC policies defined directly on the table
+  //
+  // Excludes policies inherited from the parent schema or catalog. Reading
+  // policies requires the MANAGE privilege on the table.
+  policies() []databricks.policy
+}
+
+// Column of a Unity Catalog table
+private databricks.table.column @defaults("name typeName") {
+  // Column name
+  name string
+  // Declared type text of the column, for example string or decimal(10,2)
+  typeName string
+  // Ordinal position of the column in the table
+  position int
+  // Whether the column accepts null values
+  nullable bool
+  // Comment on the column, empty when none is set
+  comment string
+  // Governed tags set on the column
+  //
+  // Tag key to value; a tag set without a value maps to an empty string. Read
+  // through the SQL warehouse named by the connection's warehouse-id option.
+  tags() map[string]string
+  // Column mask function
+  //
+  // The function that masks the column's values for readers it does not exempt.
+  // Null when the column has no mask.
+  mask() databricks.function
+}
+
+// Unity Catalog software artifact
+//
+// A container image registered in a Unity Catalog schema, keyed by its
+// resource name in the form software-artifacts/{catalog}.{schema}.{artifact}.
+// Covers the owner, who created and last updated the artifact, and its
+// versions, each identified by a content digest along with the tags that point
+// at it. Select an artifact by full name, for example
+// `databricks.catalogs.where(name == "main").schemas.where(name == "apps").softwareArtifacts.where(fullName == "main.apps.agent")`.
+databricks.softwareArtifact @defaults("fullName owner") {
+  // Resource name in the form software-artifacts/{catalog}.{schema}.{artifact}
+  name string
+  // Fully qualified name (catalog.schema.artifact)
+  fullName string
+  // Principal that owns the artifact
+  //
+  // A user, service principal, or group name.
+  owner string
+  // Principal that created the artifact
+  createdBy string
+  // When the artifact was created
+  createTime time
+  // Principal that last updated the artifact
+  updatedBy string
+  // When the artifact was last updated
+  updateTime time
+  // Versions of the artifact, one per content digest
+  versions() []databricks.softwareArtifact.version
+}
+
+// Version of a Unity Catalog software artifact
+//
+// An immutable version of a software artifact, keyed by its resource name in
+// the form software-artifacts/{catalog}.{schema}.{artifact}/versions/{version}.
+// Covers the content digest that identifies the image, the tags that currently
+// point at it, its image acceleration status, and who created and last updated
+// it. Select a version by tag, for example
+// `databricks.catalogs.where(name == "main").schemas.where(name == "apps").softwareArtifacts.where(fullName == "main.apps.agent").versions.where(tags.contains("latest"))`.
+databricks.softwareArtifact.version @defaults("version digest tags") {
+  // Resource name in the form software-artifacts/{catalog}.{schema}.{artifact}/versions/{version}
+  name string
+  // Version name relative to the artifact
+  version string
+  // Content digest of the image, for example sha256:...
+  digest string
+  // Tags that currently point at this version, for example latest or v1.2.3
+  //
+  // Databricks returns at most 10 tags per version. A version with more tags
+  // reports an arbitrary 10 of them.
+  tags []string
+  // Image acceleration status
+  //
+  // SUCCESS or UNSPECIFIED, or null when the API reports no acceleration
+  // details for the version.
+  imageAccelerationStatus string
+  // Principal that created the version
+  createdBy string
+  // When the version was created
+  createTime time
+  // Principal that last updated the version
+  updatedBy string
+  // When the version was last updated
+  updateTime time
 }
 
 // Unity Catalog function
@@ -1114,11 +1344,12 @@ databricks.connection @defaults("name connectionType credentialType owner") {
   // External system the connection reaches
   //
   // One of AWS_SECRETS_MANAGER, AZURE_KEY_VAULT, BIGQUERY, CONFLUENCE,
-  // DATABRICKS, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, HIVE_METASTORE,
-  // HTTP, HUBSPOT, JDBC, META_MARKETING, MYSQL, NETSUITE, ORACLE, OUTLOOK,
-  // POSTGRESQL, POWER_BI, REDSHIFT, SALESFORCE, SALESFORCE_DATA_CLOUD,
-  // SERVICENOW, SMARTSHEET, SNOWFLAKE, SQLDW, SQLSERVER, TERADATA,
-  // TIKTOK_ADS, WORKDAY_RAAS, ZENDESK, or UNKNOWN_CONNECTION_TYPE.
+  // DATABRICKS, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, GOOGLE_ADS,
+  // HIVE_METASTORE, HTTP, HUBSPOT, JDBC, META_MARKETING, MYSQL, NETSUITE,
+  // ORACLE, OUTLOOK, POSTGRESQL, POWER_BI, REDSHIFT, SALESFORCE,
+  // SALESFORCE_DATA_CLOUD, SERVICENOW, SMARTSHEET, SNOWFLAKE, SQLDW,
+  // SQLSERVER, TERADATA, TIKTOK_ADS, WORKDAY_RAAS, ZENDESK, or
+  // UNKNOWN_CONNECTION_TYPE.
   connectionType string
   // Kind of credential the connection authenticates with
   //
@@ -1259,6 +1490,16 @@ private databricks.servingEndpoint.servedEntity @defaults("name entityName") {
   externalModelName string
   // Task type of the served external model, empty when the entity is not an external model
   externalModelTask string
+  // Fewest GPU replicas the served model scales down to
+  //
+  // Null when the entity sets no replica bounds, for example when it is sized
+  // by workload size instead.
+  minReplicas() int
+  // Most GPU replicas the served model scales up to
+  //
+  // Null when the entity sets no replica bounds, for example when it is sized
+  // by workload size instead.
+  maxReplicas() int
 }
 
 // AI Gateway configuration on a model serving endpoint
@@ -1487,8 +1728,9 @@ databricks.instanceProfile @defaults("instanceProfileArn isMetaInstanceProfile")
 // key applies to (MANAGED_SERVICES for control-plane notebooks, secrets, and
 // query history, STORAGE for the workspace root bucket and, optionally, cluster
 // EBS volumes), the creation time, and the cloud key identifiers (the AWS KMS
-// key ARN, alias, and region, or the GCP KMS key resource id). Select a key by
-// id, for example `databricks.customerManagedKeys.where(id == "...")`.
+// key ARN, alias, and region, the Azure Key Vault URI, key name, version,
+// tenant, and disk encryption set, or the GCP KMS key resource id). Select a
+// key by id, for example `databricks.customerManagedKeys.where(id == "...")`.
 databricks.customerManagedKey @defaults("id useCases creationTime") {
   // Encryption key configuration id
   id string
@@ -1506,8 +1748,27 @@ databricks.customerManagedKey @defaults("id useCases creationTime") {
   keyAlias string
   // Region of the AWS KMS key, empty for non-AWS keys
   keyRegion string
+  // Whether the AWS KMS key also encrypts cluster EBS volumes
+  //
+  // Applies to AWS keys whose useCases include STORAGE. True when the key
+  // configuration sets it or leaves it out, which is the account API's default;
+  // false when the configuration turns it off. Null for keys of other clouds and
+  // for AWS keys used only for MANAGED_SERVICES.
+  reuseKeyForClusterVolumes bool
   // Resource id of the GCP KMS key, empty for non-GCP keys
   kmsKeyId string
+  // Base URI of the Azure Key Vault holding the key, empty for non-Azure keys
+  keyVaultUri string
+  // Name of the key in the Azure Key Vault, empty for non-Azure keys
+  keyName string
+  // Version of the Azure Key Vault key, empty for non-Azure keys
+  keyVersion string
+  // Microsoft Entra tenant id of the Azure Key Vault, empty for non-Azure keys
+  keyVaultTenantId string
+  // Azure disk encryption set id used for managed disk encryption
+  //
+  // Set only for Azure keys used to encrypt cluster managed disks; empty otherwise.
+  diskEncryptionSetId string
 }
 
 // Workspace access control entry
@@ -1784,7 +2045,8 @@ private databricks.job.task @defaults("taskKey taskType") {
   // Derived from the task definition. Values include notebook, spark_jar,
   // spark_python, spark_submit, pipeline, sql, dbt, dbt_cloud, dbt_platform,
   // python_wheel, python_operator, run_job, condition, for_each, dashboard,
-  // power_bi, alert, clean_rooms_notebook, ai_runtime, and gen_ai_compute.
+  // power_bi, alert, clean_rooms_notebook, ai_runtime, gen_ai_compute, and
+  // ai_function.
   // Empty when the task uses a kind this provider does not yet model.
   taskType string
   // Whether the task is disabled and skipped by every run
@@ -1851,8 +2113,8 @@ private databricks.job.task @defaults("taskKey taskType") {
 private databricks.job.trigger @defaults("triggerType pauseStatus") {
   // Kind of trigger
   //
-  // One of schedule, periodic, file_arrival, table_update, model, or
-  // continuous. Reports unknown when the SDK models a kind this provider does
+  // One of schedule, periodic, file_arrival, table_update, model, continuous,
+  // or job_completion. Reports unknown when the SDK models a kind this provider does
   // not yet classify, so a trigger never silently disappears from the list.
   triggerType string
   // Whether the trigger is paused, PAUSED or UNPAUSED
@@ -1901,6 +2163,35 @@ private databricks.job.trigger @defaults("triggerType pauseStatus") {
   sqlConditionWarehouseId string
   // How the gating query result is read, empty when ungated
   sqlConditionTriggerMode string
+  // Workspace path of the SQL file gating whether the trigger fires
+  //
+  // Empty when the trigger is ungated or gated by a saved query
+  // (sqlConditionQueryId). The file is read at every evaluation as the job's
+  // run-as identity, so whoever can edit it controls when the job starts.
+  sqlConditionFilePath string
+  // Where the gating SQL file is stored
+  //
+  // WORKSPACE for a file in the workspace, which is also reported when the
+  // trigger names a file without a source. Empty when no SQL file gates the
+  // trigger.
+  sqlConditionFileSource string
+  // Status every upstream job must finish with before a job completion trigger fires
+  //
+  // One of SUCCESS, FAILED, or DONE. A trigger that sets no status fires on
+  // SUCCESS and reports SUCCESS. Empty for other kinds.
+  jobCompletionIfStatus string
+  // Upstream jobs in the scanned workspace whose completion starts a run
+  //
+  // Whoever can start or edit one of these jobs can start this job, which then
+  // runs under its own identity. Upstream jobs in other workspaces are not
+  // listed here; upstreamWorkspaceIds names their workspaces. Empty for other
+  // kinds.
+  upstreamJobs() []databricks.job
+  // Workspaces holding the upstream jobs of a job completion trigger
+  //
+  // Sorted and deduplicated. A workspace other than the scanned one means a job
+  // outside this workspace can start runs of this job. Empty for other kinds.
+  upstreamWorkspaceIds []string
 }
 
 // Delta Live Tables pipeline
@@ -2316,6 +2607,190 @@ databricks.appIntegration @defaults("name integrationType clientId") {
   creatorUsername string
   // When the integration was created
   createTime string
+  // Service principal associated with the application
+  //
+  // Null for a published integration and for a custom integration with no
+  // associated service principal.
+  servicePrincipal() databricks.servicePrincipal
+}
+
+// Databricks App
+//
+// A web application hosted in the workspace on Databricks-managed compute,
+// keyed by its name. Covers the URL the app is served at, the compute size and
+// state, the service principal the app runs as, the workspace objects the app
+// is bound to and the permission it holds on each, the API scopes it may use
+// on a signed-in user's behalf, and its deployment history together with the
+// security scan of each deployment's source code. Select an app by name, for
+// example `databricks.apps.where(name == "sales-dashboard")`.
+databricks.app @defaults("name computeState url") {
+  // Unique app id
+  id string
+  // App name, unique within the workspace
+  name string
+  // App description
+  description string
+  // URL the app is served at once deployed
+  url string
+  // Email of the user that created the app
+  creator string
+  // Email of the user that last updated the app
+  updater string
+  // When the app was created
+  createTime time
+  // When the app was last updated
+  updateTime time
+  // Size of the compute running the app
+  //
+  // Such as MEDIUM, LARGE, or XLARGE. Empty for an app in a space, which runs
+  // on the space's compute.
+  computeSize string
+  // State of the compute running the app
+  //
+  // Such as ACTIVE, STARTING, STOPPED, UPDATING, or ERROR.
+  computeState string
+  // Detail message for the compute state
+  computeStatusMessage string
+  // State of the application process
+  //
+  // Such as RUNNING, DEPLOYING, CRASHED, or UNAVAILABLE.
+  appState string
+  // Detail message for the application state
+  appStatusMessage string
+  // Workspace path of the source code the app was last deployed from
+  sourceCodePath string
+  // Service principal the app runs as
+  //
+  // Databricks creates a dedicated service principal for each app. Everything
+  // this principal can reach, the app can reach on behalf of anyone who can
+  // open it.
+  servicePrincipal() databricks.servicePrincipal
+  // Whether the signed-in user's access token is forwarded to the app
+  forwardUserAccessToken bool
+  // API scopes the app requests for acting on a signed-in user's behalf
+  //
+  // The user access token forwarded to the app is limited to these scopes plus
+  // the default identity scopes.
+  userApiScopes []string
+  // API scopes the forwarded user access token actually carries
+  effectiveUserApiScopes []string
+  // Workspace objects the app is bound to, and the permission it holds on each
+  resources() []databricks.app.resource
+  // Deployment currently serving the app, null when the app was never deployed
+  activeDeployment() databricks.app.deployment
+  // Deployment in progress, null when none is in progress
+  pendingDeployment() databricks.app.deployment
+  // Most recent deployments of the app
+  //
+  // The deployment history keeps only the app's most recent deployments.
+  deployments() []databricks.app.deployment
+  // App space the app belongs to, null when the app is not in a space
+  space() databricks.appSpace
+}
+
+// Workspace object a Databricks App is bound to
+//
+// One resource binding of an app, keyed by the binding name. The type field
+// says which kind of object is bound; the matching typed field (secretScope
+// and secretKey, warehouse, servingEndpoint, job, or app) points at the bound
+// object, and the others are null.
+private databricks.app.resource @defaults("name type permission") {
+  // Binding name the app uses to refer to the object
+  name string
+  // Binding description
+  description string
+  // Kind of object bound
+  //
+  // The resource key the API uses, such as secret, sql_warehouse,
+  // serving_endpoint, job, app, database, experiment, genie_space,
+  // uc_securable, or postgres.
+  type string
+  // Permission the app holds on the bound object, such as CAN_USE, CAN_MANAGE, or READ
+  permission string
+  // Secret scope holding the bound secret
+  secretScope() databricks.secretScope
+  // Key of the bound secret within secretScope
+  secretKey string
+  // Bound SQL warehouse
+  warehouse() databricks.warehouse
+  // Bound model serving endpoint
+  servingEndpoint() databricks.servingEndpoint
+  // Bound job
+  job() databricks.job
+  // Bound app
+  app() databricks.app
+}
+
+// Deployment of a Databricks App
+//
+// One deployment of an app's source code, keyed by its deployment id. Covers
+// the deployment mode, the source path it was built from, its status, and the
+// outcome of the security scan Databricks runs over the deployed source.
+private databricks.app.deployment @defaults("deploymentId state scanStatus") {
+  // Deployment id
+  deploymentId string
+  // Deployment mode, such as SNAPSHOT or AUTO_SYNC
+  mode string
+  // Workspace path of the source code deployed
+  sourceCodePath string
+  // Deployment state
+  //
+  // Such as SUCCEEDED, IN_PROGRESS, FAILED, or CANCELLED.
+  state string
+  // Detail message for the deployment state
+  statusMessage string
+  // Email of the user that created the deployment
+  creator string
+  // When the deployment was created
+  createTime time
+  // When the deployment was last updated
+  updateTime time
+  // Outcome of the security scan of the deployed source
+  //
+  // Such as APP_DEPLOYMENT_SCAN_STATUS_CLEAN, APP_DEPLOYMENT_SCAN_STATUS_FINDINGS,
+  // APP_DEPLOYMENT_SCAN_STATUS_PARTIAL, APP_DEPLOYMENT_SCAN_STATUS_NOT_SCANNED, or
+  // APP_DEPLOYMENT_SCAN_STATUS_UNAVAILABLE. Empty when no scan result has been
+  // recorded yet.
+  scanStatus string
+  // Number of findings the scan reported but did not store
+  //
+  // Non-zero when the deployment reached the per-deployment findings cap, which
+  // means scanFindings is incomplete.
+  scanOmittedFindingsCount int
+  // Whether scanOmittedFindingsCount is a lower bound rather than an exact count
+  scanOmittedCountIsLowerBound bool
+  // Findings of the security scan of the deployed source
+  scanFindings() []databricks.app.deployment.scanFinding
+}
+
+// Security scan finding of a Databricks App deployment
+//
+// One issue the scanner reported in the deployed source, keyed by findingId.
+// The id is derived from the rule, file, and line, so a finding keeps its
+// triage status across re-scans of the same deployment.
+private databricks.app.deployment.scanFinding @defaults("ruleId severity status filePath") {
+  // Finding id
+  findingId string
+  // Scanner rule that produced the finding
+  ruleId string
+  // Scanner that produced the finding, such as SCAN_FINDING_SCANNER_TYPE_SEMGREP
+  scannerType string
+  // Severity reported by the scanner
+  //
+  // Such as SCAN_FINDING_SEVERITY_ERROR, SCAN_FINDING_SEVERITY_WARNING, or
+  // SCAN_FINDING_SEVERITY_INFO.
+  severity string
+  // Triage status of the finding
+  //
+  // Such as SCAN_FINDING_STATUS_IN_PROGRESS, SCAN_FINDING_STATUS_RESOLVED, or
+  // SCAN_FINDING_STATUS_IGNORED.
+  status string
+  // App-relative path of the file the finding was reported in
+  filePath string
+  // Line number the finding was reported at
+  line int
+  // Description of the finding
+  message string
 }
 
 // Account network policy
@@ -2512,6 +2987,36 @@ databricks.domain @defaults("id tagKey effectiveDraft") {
   updateTime time
 }
 
+// Databricks serverless compute
+//
+// An interactive serverless compute in the workspace, keyed by its
+// serverlessComputeId. Covers the display name, whether it is the
+// system-provisioned workspace default, its creation time, and whether the
+// calling identity may use or manage it. Select a compute by name, for example
+// `databricks.serverlessComputes.where(name == "Serverless")`.
+databricks.serverlessCompute @defaults("name isDefault") {
+  // Unique serverless compute id (UUID)
+  id string
+  // Display name
+  name string
+  // Whether this is the system-provisioned workspace default compute
+  //
+  // A default compute cannot be deleted or renamed.
+  isDefault bool
+  // Whether the calling identity may manage the compute
+  //
+  // Relative to the identity the scan connects as, not a property of the
+  // compute. The same compute reads differently under another identity.
+  canManage bool
+  // Whether the calling identity may use the compute
+  //
+  // Relative to the identity the scan connects as, not a property of the
+  // compute. The same compute reads differently under another identity.
+  canUse bool
+  // When the compute was created
+  createTime time
+}
+
 // Databricks serverless sandbox
 //
 // A sandbox in the workspace: an isolated, pre-configured serverless compute
@@ -2534,8 +3039,227 @@ databricks.sandbox @defaults("name displayName state") {
   //
   // Null when no inactivity timeout is configured.
   inactivityTimeoutSeconds int
+  // Whether the home directory is kept when the sandbox stops
+  //
+  // Null when the sandbox reports no storage setting.
+  persistenceEnabled bool
+  // Number of vCPUs, null when the sandbox reports none
+  cpu float
+  // Memory in MiB, null when the sandbox reports none
+  memoryMib int
+  // Whether the sandbox can reach the public internet
+  //
+  // Null when the sandbox reports no network setting.
+  internetAccess bool
   // Creation timestamp
   createTime time
   // Last update timestamp
   updateTime time
+}
+
+// Unity Catalog ABAC policy
+//
+// An attribute-based access control policy defined on a Unity Catalog
+// catalog, schema, or table, keyed by its id. A policy applies to the
+// securable it is defined on and everything beneath it. Covers the policy
+// type (row filter, column mask, grant, deny, or service), the principals the
+// policy applies to and those exempted from it, the condition that decides
+// when it takes effect, the columns it matches, the filter or mask function it
+// runs, and the privileges it grants or denies. Select a policy by name, for
+// example `databricks.catalogs.where(name == "main").policies.where(name == "mask-pii")`.
+databricks.policy @defaults("name policyType onSecurableType onSecurableFullName") {
+  // Unique identifier of the policy
+  id string
+  // Policy name
+  name string
+  // Policy type
+  //
+  // One of POLICY_TYPE_ROW_FILTER, POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_GRANT,
+  // POLICY_TYPE_DENY, or POLICY_TYPE_SERVICE.
+  policyType string
+  // Policy description
+  comment string
+  // Type of the securable the policy is defined on, such as CATALOG, SCHEMA, or TABLE
+  onSecurableType string
+  // Full name of the securable the policy is defined on
+  onSecurableFullName string
+  // Catalog the policy is defined on, null when it is defined on another securable type
+  catalog() databricks.catalog
+  // Schema the policy is defined on, null when it is defined on another securable type
+  schema() databricks.schema
+  // Table the policy is defined on, null when it is defined on another securable type
+  table() databricks.table
+  // Type of the securables the policy takes effect on, such as TABLE
+  forSecurableType string
+  // Users and groups the policy applies to
+  toPrincipals []string
+  // Users and groups exempted from the policy
+  exceptPrincipals []string
+  // Condition that decides when the policy takes effect, empty when it always applies
+  whenCondition string
+  // Conditions a table's columns must match for the policy to apply
+  //
+  // Each entry carries the condition expression and the alias the matched
+  // column is referred to by. Empty when the policy matches every table.
+  matchColumns []dict
+  // Governed tag keys and values the policy's conditions and function arguments reference
+  //
+  // Each entry carries the tag key and, when the policy names one, the tag
+  // value.
+  governedTags []dict
+  // Function a row filter or column mask policy runs
+  //
+  // Null for grant, deny, and service policies.
+  function() databricks.function
+  // Column alias a column mask policy masks, empty for other policy types
+  maskedColumn string
+  // Arguments passed to the row filter or column mask function
+  //
+  // Each entry carries either the alias of a matched column or a constant
+  // literal, in the order the function takes them.
+  functionArguments []dict
+  // Privileges a grant policy grants, empty for other policy types
+  grantedPrivileges []string
+  // Privileges a deny policy denies, empty for other policy types
+  deniedPrivileges []string
+  // Whether a service policy enforces its outcome or only records it
+  //
+  // One of ENFORCE or LOG. Empty for other policy types.
+  serviceMode string
+  // Invocation phases a service policy runs in, such as PRE_CALL and POST_CALL
+  servicePhases []string
+  // Order in which a service policy runs among those on the same invocation
+  //
+  // From 1 to 100, lower ranks run first on the request. Null when the policy
+  // sets no rank or is not a service policy.
+  serviceRank int
+  // Kind of evaluator a service policy runs
+  //
+  // One of builtin_llm_judge, builtin_sensitive_data, custom_llm_judge,
+  // custom_python_function, custom_sql_function, or external. Empty for other
+  // policy types.
+  serviceEvaluator string
+  // User that created the policy
+  createdBy string
+  // When the policy was created
+  createdAt time
+  // User that last modified the policy
+  updatedBy string
+  // When the policy was last modified
+  updatedAt time
+}
+
+// Databricks App space
+//
+// A space groups Databricks Apps in the workspace under a shared service
+// principal, a shared set of resource bindings, and a shared limit on the
+// API scopes the apps may use on a signed-in user's behalf, keyed by name.
+// Every workspace has a default space available to all its users. Select a
+// space by name, for example `databricks.appSpaces.where(name == "finance")`.
+databricks.appSpace @defaults("name spaceType state") {
+  // Unique space id
+  id string
+  // Space name, unique within the workspace
+  name string
+  // Space description
+  description string
+  // Kind of space
+  //
+  // One of SPACE_TYPE_DEFAULT or SPACE_TYPE_STANDARD. A default space is
+  // available to every workspace user and cannot be changed or deleted.
+  spaceType string
+  // State of the space
+  state string
+  // Detail message for the state
+  statusMessage string
+  // Email of the user that created the space
+  creator string
+  // Email of the user that last updated the space
+  updater string
+  // When the space was created
+  createTime time
+  // When the space was last updated
+  updateTime time
+  // Service principal shared by the apps in the space
+  servicePrincipal() databricks.servicePrincipal
+  // API scopes apps in the space may request for acting on a signed-in user's behalf
+  userApiScopes []string
+  // API scopes the forwarded user access token actually carries
+  effectiveUserApiScopes []string
+  // Workspace objects bound at the space level, and the permission held on each
+  //
+  // Every app in the space can use these bindings.
+  resources() []databricks.app.resource
+  // Usage policy id set on the space for managing cost
+  usagePolicyId string
+  // Usage policy id that applies to apps in the space
+  effectiveUsagePolicyId string
+  // Apps in the space
+  apps() []databricks.app
+}
+
+// Databricks notification destination
+//
+// A destination outside the workspace that job and alert notifications are
+// sent to, keyed by its id: email addresses, a Slack or Microsoft Teams
+// channel, a PagerDuty service, a generic webhook, an AWS EventBridge bus, an
+// Asana project, or a ServiceNow table. Covers the destination type and its
+// configuration without any credential: secrets the destination holds are
+// reported only as whether they are set. Select a destination by name, for
+// example `databricks.notificationDestinations.where(displayName == "oncall")`.
+databricks.notificationDestination @defaults("displayName destinationType") {
+  // Unique destination id
+  id string
+  // Display name
+  displayName string
+  // Destination type
+  //
+  // One of EMAIL, SLACK, MICROSOFT_TEAMS, PAGERDUTY, WEBHOOK, EVENT_BRIDGE,
+  // ASANA, SERVICE_NOW, DATABRICKS_APP_SLACK, or DATABRICKS_APP_TEAMS.
+  destinationType string
+  // Email addresses an EMAIL destination notifies
+  //
+  // Empty for other destination types. Null when the configuration could not
+  // be read, which only workspace admins may do.
+  emailAddresses() []string
+  // Configuration of the destination, without credentials
+  //
+  // The keys depend on destinationType. SLACK carries urlSet, channelIdSet and
+  // oauthTokenSet. MICROSOFT_TEAMS carries urlSet, appIdSet, authSecretSet,
+  // channelUrlSet and tenantIdSet. PAGERDUTY carries integrationKeySet. WEBHOOK
+  // carries urlSet, usernameSet and passwordSet. EVENT_BRIDGE carries
+  // eventBusArn and roleArn. ASANA carries personalAccessTokenSet,
+  // ruleTriggerGid, anchorTaskGid and projectGid. SERVICE_NOW carries urlSet,
+  // oauthTokenUrlSet, oauthClientIdSet, oauthClientSecretSet and tableScope.
+  // DATABRICKS_APP_SLACK carries channelIdSet and teamIdSet.
+  // DATABRICKS_APP_TEAMS carries channelIdSet, teamIdSet and tenantIdSet. EMAIL
+  // carries addresses. Null when the configuration could not be read, which
+  // only workspace admins may do.
+  config() dict
+}
+
+// Databricks workspace object
+//
+// An object in the workspace file tree, keyed by its object id: a directory,
+// notebook, file, dashboard, library, MLflow experiment, alert, or another
+// asset stored in the workspace. Covers the object type, its absolute path,
+// when it was created and last changed, and whether a directory is a Git
+// folder. A directory lists its contents through the children field. Select
+// an object by path, for example
+// `databricks.workspaceObjects.where(path == "/Shared")`.
+databricks.workspaceObject @defaults("path objectType") {
+  // Unique object id
+  id int
+  // Object type, such as DIRECTORY, NOTEBOOK, FILE, DASHBOARD, or LIBRARY
+  objectType string
+  // Absolute path of the object
+  path string
+  // When the object was created
+  createTime time
+  // When the object last changed, including a content change, rename, or move
+  updateTime time
+  // Whether a directory is a Git folder, false for other object types
+  isGitFolder bool
+  // Objects directly inside a directory, empty for other object types
+  children() []databricks.workspaceObject
 }

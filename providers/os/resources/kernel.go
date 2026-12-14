@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -120,19 +122,26 @@ func photonKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string
 // describes the currently running kernel.
 //
 // SUSE's running-kernel string from /proc/version looks like
-// "4.12.14-122.23-default" — version + "-flavor". The package version is a
-// slightly longer "4.12.14-122.23.1-default" (one extra dpkg-release
-// segment), so the match uses HasSuffix on the flavor + HasPrefix on the
-// trimmed running version against the package version. stripRPMEpoch
-// keeps the HasPrefix check working if a SUSE kernel rpm ever declares an
-// epoch (none do today, but the algebra is identical).
+// "4.12.14-122.23-default": version + "-flavor". The package version is
+// longer, "4.12.14-122.23.1" (the rpm release carries one more segment), so
+// the match checks the flavor suffix and then that the trimmed running
+// version is the package version up to a "." boundary. Without the boundary
+// a running "6.12.0-160000.3-default" would also match an installed
+// "6.12.0-160000.35.1". stripRPMEpoch keeps the comparison working if a SUSE
+// kernel rpm ever declares an epoch (none do today).
+//
+// kernel-default-base boots as the "-default" flavor, and its release
+// appends a second build segment ("6.4.0-150600.23.103.1.150600.12.48.1" for
+// "6.4.0-150600.23.103-default"), so the flavor drops "-base" and the
+// boundary check still holds.
 func suseKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string) bool {
-	kernelType := strings.TrimPrefix(pkgName, "kernel")
+	kernelType := strings.TrimSuffix(strings.TrimPrefix(pkgName, "kernel"), "-base")
 	if !strings.HasSuffix(runningKernelVersion, kernelType) {
 		return false
 	}
 	versionPrefix := strings.TrimSuffix(runningKernelVersion, kernelType)
-	return strings.HasPrefix(stripRPMEpoch(pkgVersion), versionPrefix)
+	version := stripRPMEpoch(pkgVersion)
+	return version == versionPrefix || strings.HasPrefix(version, versionPrefix+".")
 }
 
 // suseKernelName reports the flavor a SUSE kernel package carries, and whether
@@ -201,16 +210,26 @@ var suseKernelSubpackages = map[string]bool{
 //
 // A real image package always names a release, and a release always starts
 // with a digit. A flavour never does.
+//
+// Debug-symbol packages also carry a release in their name but hold no
+// bootable kernel: Debian's linux-image-<release>-dbg and Ubuntu's
+// linux-image-<release>-dbgsym (and linux-image-unsigned-<release>-dbgsym).
+// They are rejected.
 func debianImageKernelName(pkgName string) (string, bool) {
 	name, ok := strings.CutPrefix(pkgName, "linux-image-")
 	if !ok {
 		return "", false
 	}
 
-	// Ubuntu ships the unsigned build as linux-image-unsigned-<release>, so the
-	// release is not in front. Debian appends -unsigned instead, which leaves it
-	// where we expect.
+	if strings.HasSuffix(name, "-dbg") || strings.HasSuffix(name, "-dbgsym") {
+		return "", false
+	}
+
+	// The unsigned build of a release boots as that release, so uname -r
+	// reports it without the marker. Ubuntu names it
+	// linux-image-unsigned-<release>, Debian linux-image-<release>-unsigned.
 	name = strings.TrimPrefix(name, "unsigned-")
+	name = strings.TrimSuffix(name, "-unsigned")
 
 	if name == "" || name[0] < '0' || name[0] > '9' {
 		return "", false
@@ -494,10 +513,24 @@ func mageiaKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string
 	return before+"-"+flavor+"-"+after == runningKernelVersion
 }
 
+// photonKernelPackages is the set of Photon packages that carry a kernel
+// image: the bare "linux" kernel and one package per flavor, taken from the
+// kernel specs in vmware/photon. Everything else named "linux-*" is a
+// subpackage or a separate package (linux-esx-devel, linux-docs,
+// linux-drivers-gpu, linux-tools, linux-api-headers, linux-firmware) and
+// its version is not a kernel release.
+var photonKernelPackages = map[string]bool{
+	"linux":        true,
+	"linux-aws":    true,
+	"linux-esx":    true,
+	"linux-rt":     true,
+	"linux-secure": true,
+}
+
 // photonKernelVersion reads a Photon kernel package, whose flavor lives in
 // the package name suffix ("linux" bare, "linux-esx" for VMware).
 func photonKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
-	if !strings.HasPrefix(pkg.Name, "linux") {
+	if !photonKernelPackages[pkg.Name] {
 		return KernelVersion{}, false
 	}
 
@@ -877,19 +910,41 @@ func (k *mqlKernel) parameters() (map[string]any, error) {
 		return nil, errors.Wrap(err, "could not detect suitable kernel module manager for platform")
 	}
 
-	// retrieve all kernel modules
-	kernelParameters, err := mm.Parameters()
+	var kernelParameters map[string]string
+	var denied []string
+	switch m := mm.(type) {
+	case *kernel.LinuxKernelManager:
+		kernelParameters, denied, err = m.ParametersWithDenied()
+	case *kernel.AixKernelManager:
+		var deniedCmds []string
+		kernelParameters, deniedCmds, err = m.ParametersWithDenied()
+		for _, c := range deniedCmds {
+			denied = append(denied, c+".*")
+		}
+	default:
+		kernelParameters, err = mm.Parameters()
+	}
 	if err != nil {
 		return nil, err
 	}
+	return kernelParametersResult(kernelParameters, denied)
+}
 
-	// copy values to fulfill the interface
-	res := make(map[string]any)
-	for key, value := range kernelParameters {
+// kernelParametersResult returns the parameters that could be read. With
+// StructuredErrors, the ones the scan was not permitted to read make the map
+// a partial result: it keeps every value that was read and carries a
+// Forbidden coverage gap naming the rest, rather than looking complete.
+func kernelParametersResult(params map[string]string, denied []string) (map[string]any, error) {
+	res := make(map[string]any, len(params))
+	for key, value := range params {
 		res[key] = value
 	}
-
-	return res, nil
+	if len(denied) == 0 || !plugin.StructuredErrors() {
+		return res, nil
+	}
+	sorted := slices.Clone(denied)
+	slices.Sort(sorted)
+	return res, llx.Partial(llx.Forbidden(fmt.Errorf("permission denied reading kernel parameters %s", strings.Join(sorted, ", "))))
 }
 
 func (k *mqlKernel) modules() ([]any, error) {

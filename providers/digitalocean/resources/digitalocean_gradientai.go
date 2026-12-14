@@ -146,6 +146,10 @@ type mqlDigitaloceanGradientaiAgentInternal struct {
 func (r *mqlDigitaloceanGradientai) agents() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	agents, err := paginate(context.Background(), client.AgentPlatform.ListAgents)
 	if err != nil {
@@ -154,7 +158,7 @@ func (r *mqlDigitaloceanGradientai) agents() ([]any, error) {
 
 	all := make([]any, 0, len(agents))
 	for _, a := range agents {
-		if a != nil && skipGradientaiAgent(conn.Filters.General, a) {
+		if a != nil && filter.skipGradientaiAgent(a) {
 			continue
 		}
 		res, err := newMqlGradientaiAgent(r.MqlRuntime, a)
@@ -198,7 +202,10 @@ func newMqlGradientaiAgent(runtime *plugin.Runtime, a *godo.Agent) (*mqlDigitalo
 	}
 
 	deploymentName, deploymentStatus, deploymentVisibility, deploymentURL, deploymentUUID := "", "", "", "", ""
+	var deploymentCreatedAt, deploymentUpdatedAt *godo.Timestamp
 	if a.Deployment != nil {
+		deploymentCreatedAt = a.Deployment.CreatedAt
+		deploymentUpdatedAt = a.Deployment.UpdatedAt
 		deploymentName = a.Deployment.Name
 		deploymentStatus = a.Deployment.Status
 		deploymentVisibility = a.Deployment.Visibility
@@ -234,6 +241,10 @@ func newMqlGradientaiAgent(runtime *plugin.Runtime, a *godo.Agent) (*mqlDigitalo
 		"deploymentVisibility":    llx.StringData(deploymentVisibility),
 		"deploymentUrl":           llx.StringData(deploymentURL),
 		"deploymentUuid":          llx.StringData(deploymentUUID),
+		"deploymentCreatedAt":     llx.TimeDataPtr(gradientaiTime(deploymentCreatedAt)),
+		"deploymentUpdatedAt":     llx.TimeDataPtr(gradientaiTime(deploymentUpdatedAt)),
+		"workspaceUuid":           llx.StringData(a.Workspace.UUID),
+		"workspaceName":           llx.StringData(a.Workspace.Name),
 		"chatbot":                 llx.DictData(chatbot),
 		"createdAt":               llx.TimeDataPtr(gradientaiTime(a.CreatedAt)),
 		"updatedAt":               llx.TimeDataPtr(gradientaiTime(a.UpdatedAt)),

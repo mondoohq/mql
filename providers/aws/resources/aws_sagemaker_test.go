@@ -295,3 +295,83 @@ func TestNotebookInstanceDetailsNullSubnet(t *testing.T) {
 	details := &mqlAwsSagemakerNotebookinstancedetails{}
 	assert.Nil(t, details.cacheSubnetId)
 }
+
+func TestModelPackagesListInputIncludesVersioned(t *testing.T) {
+	assert.Equal(t, sagemakerTypes.ModelPackageTypeBoth, modelPackagesListInput().ModelPackageType)
+}
+
+// Synthetic: cross-region traffic configuration presence and absence; no target showed this.
+func TestSagemakerCrossRegionTraffic(t *testing.T) {
+	t.Run("absent configuration reads null", func(t *testing.T) {
+		assert.Nil(t, sagemakerCrossRegionTraffic(nil, sagemakerCrossRegionMaxPercent))
+		assert.Nil(t, sagemakerCrossRegionTraffic(nil, sagemakerCrossRegionMaxInvocations))
+	})
+
+	t.Run("each getter reads its own member", func(t *testing.T) {
+		cfg := &sagemakerTypes.CrossRegionTrafficConfig{
+			MaxCrossRegionPercentPerEndpoint:   aws.Int32(25),
+			MaxInvocationsPerSecondPerInstance: aws.Int32(40),
+		}
+		pct := sagemakerCrossRegionTraffic(cfg, sagemakerCrossRegionMaxPercent)
+		require.NotNil(t, pct)
+		assert.Equal(t, int64(25), *pct)
+		inv := sagemakerCrossRegionTraffic(cfg, sagemakerCrossRegionMaxInvocations)
+		require.NotNil(t, inv)
+		assert.Equal(t, int64(40), *inv)
+	})
+
+	t.Run("unset member reads null, not zero", func(t *testing.T) {
+		cfg := &sagemakerTypes.CrossRegionTrafficConfig{MaxCrossRegionPercentPerEndpoint: aws.Int32(0)}
+		pct := sagemakerCrossRegionTraffic(cfg, sagemakerCrossRegionMaxPercent)
+		require.NotNil(t, pct)
+		assert.Equal(t, int64(0), *pct)
+		assert.Nil(t, sagemakerCrossRegionTraffic(cfg, sagemakerCrossRegionMaxInvocations))
+	})
+}
+
+func TestSagemakerTracing(t *testing.T) {
+	// Synthetic: tracing on at 25 percent.
+	on := &sagemakerTypes.TracingConfig{EnableTracing: aws.Bool(true), InitialSamplingPercentage: aws.Int32(25)}
+	assert.True(t, sagemakerTracingEnabled(on))
+	require.NotNil(t, sagemakerTracingSampling(on))
+	assert.Equal(t, int64(25), *sagemakerTracingSampling(on))
+
+	// Synthetic: an explicit off.
+	assert.False(t, sagemakerTracingEnabled(&sagemakerTypes.TracingConfig{EnableTracing: aws.Bool(false), InitialSamplingPercentage: aws.Int32(0)}))
+
+	// Synthetic: no tracing configuration means tracing is disabled and the sampling rate is unknown.
+	assert.False(t, sagemakerTracingEnabled(nil))
+	assert.Nil(t, sagemakerTracingSampling(nil))
+}
+
+func TestFindSagemakerEndpoint(t *testing.T) {
+	// Synthetic: SageMaker writes the endpoint name into the ARN in lower case;
+	// no target showed these exact values.
+	endpoints := []sagemakerTypes.EndpointSummary{
+		{EndpointName: aws.String("NoArn")},
+		{EndpointName: aws.String("Fraud-Model"), EndpointArn: aws.String("arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model")},
+		{EndpointName: aws.String("fraud-model-v2"), EndpointArn: aws.String("arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model-v2")},
+	}
+
+	t.Run("matches the listed ARN exactly", func(t *testing.T) {
+		ep, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model-v2")
+		require.True(t, found)
+		assert.Equal(t, "fraud-model-v2", aws.ToString(ep.EndpointName))
+	})
+
+	t.Run("matches an ARN that differs only in case", func(t *testing.T) {
+		ep, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/Fraud-Model")
+		require.True(t, found)
+		assert.Equal(t, "Fraud-Model", aws.ToString(ep.EndpointName))
+	})
+
+	t.Run("a name prefix is not a match", func(t *testing.T) {
+		_, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud")
+		assert.False(t, found)
+	})
+
+	t.Run("no endpoints", func(t *testing.T) {
+		_, found := findSagemakerEndpoint(nil, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model")
+		assert.False(t, found)
+	})
+}

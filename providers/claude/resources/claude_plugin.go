@@ -263,3 +263,232 @@ func pluginsInMarketplace(all []any, marketplaceID string) []any {
 	}
 	return res
 }
+
+// pluginTargetKey names the target of a share or an installation setting
+// for the cache key. The organization target carries no id, and the type
+// keeps a group and a member with colliding ids apart.
+func pluginTargetKey(targetType, rbacGroupID, userID string) string {
+	return targetType + "/" + rbacGroupID + userID
+}
+
+// claude.organization.plugin.share
+
+type mqlClaudeOrganizationPluginShareInternal struct {
+	cacheRbacGroupID string
+	cacheUserID      string
+}
+
+func (r *mqlClaudeOrganizationPlugin) shares() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
+	shares, err := collectCursorPages(client.Beta.Organization.Plugins.Shares.List(
+		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginShareListParams{Limit: anthropic.Int(100)}))
+	if err != nil {
+		return nil, classifyAdminError(fmt.Errorf("listing shares of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
+	}
+
+	res := make([]any, 0, len(shares))
+	for _, s := range shares {
+		mqlShare, err := CreateResource(r.MqlRuntime, "claude.organization.plugin.share", pluginShareArgs(s))
+		if err != nil {
+			return nil, err
+		}
+		ref := mqlShare.(*mqlClaudeOrganizationPluginShare)
+		ref.cacheRbacGroupID = s.Target.RBACGroupID
+		ref.cacheUserID = s.Target.UserID
+		res = append(res, mqlShare)
+	}
+	return res, nil
+}
+
+func pluginShareArgs(s anthropic.BetaPluginShare) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData(s.PluginID + "/share/" + pluginTargetKey(s.Target.Type, s.Target.RBACGroupID, s.Target.UserID)),
+		"targetType": llx.StringData(s.Target.Type),
+		"grantedAt":  llx.TimeDataPtr(nullableTime(s.GrantedAt)),
+	}
+}
+
+func (r *mqlClaudeOrganizationPluginShare) rbacGroup() (*mqlClaudeOrganizationRbacGroup, error) {
+	group, ok, err := lookupOrganizationChild[*mqlClaudeOrganizationRbacGroup](
+		r.MqlRuntime, r.cacheRbacGroupID, (*mqlClaudeOrganization).GetRbacGroups)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.RbacGroup.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return group, nil
+}
+
+func (r *mqlClaudeOrganizationPluginShare) member() (*mqlClaudeOrganizationMember, error) {
+	member, ok, err := lookupMember(r.MqlRuntime, r.cacheUserID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Member.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return member, nil
+}
+
+// claude.organization.plugin.installationSetting
+
+type mqlClaudeOrganizationPluginInstallationSettingInternal struct {
+	cacheRbacGroupID string
+}
+
+func (r *mqlClaudeOrganizationPlugin) installationSettings() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
+	settings, err := collectCursorPages(client.Beta.Organization.Plugins.InstallationSettings.List(
+		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginInstallationSettingListParams{Limit: anthropic.Int(100)}))
+	if err != nil {
+		return nil, classifyAdminError(fmt.Errorf("listing installation settings of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
+	}
+
+	res := make([]any, 0, len(settings))
+	for _, s := range settings {
+		mqlSetting, err := CreateResource(r.MqlRuntime, "claude.organization.plugin.installationSetting", pluginInstallationSettingArgs(s))
+		if err != nil {
+			return nil, err
+		}
+		mqlSetting.(*mqlClaudeOrganizationPluginInstallationSetting).cacheRbacGroupID = s.Target.RBACGroupID
+		res = append(res, mqlSetting)
+	}
+	return res, nil
+}
+
+func pluginInstallationSettingArgs(s anthropic.BetaPluginInstallationSetting) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                   llx.StringData(s.PluginID + "/installationSetting/" + pluginTargetKey(s.Target.Type, s.Target.RBACGroupID, s.Target.UserID)),
+		"targetType":             llx.StringData(s.Target.Type),
+		"installationPreference": llx.StringData(string(s.InstallationPreference)),
+		"createdAt":              llx.TimeDataPtr(nullableTime(s.CreatedAt)),
+		"updatedAt":              llx.TimeDataPtr(nullableTime(s.UpdatedAt)),
+	}
+}
+
+func (r *mqlClaudeOrganizationPluginInstallationSetting) rbacGroup() (*mqlClaudeOrganizationRbacGroup, error) {
+	group, ok, err := lookupOrganizationChild[*mqlClaudeOrganizationRbacGroup](
+		r.MqlRuntime, r.cacheRbacGroupID, (*mqlClaudeOrganization).GetRbacGroups)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.RbacGroup.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return group, nil
+}
+
+// claude.organization.plugin.version
+
+type mqlClaudeOrganizationPluginVersionInternal struct {
+	cacheCreatorUserID string
+	// cacheComponents is nil when the API did not enumerate the version's
+	// components, which is a different answer from a version with none.
+	cacheComponents []anthropic.BetaPluginComponent
+}
+
+func (r *mqlClaudeOrganizationPlugin) versions() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
+	versions, err := collectCursorPages(client.Beta.Organization.Plugins.Versions.List(
+		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginVersionListParams{Limit: anthropic.Int(100)}))
+	if err != nil {
+		return nil, classifyAdminError(fmt.Errorf("listing versions of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
+	}
+
+	res := make([]any, 0, len(versions))
+	for _, v := range versions {
+		mqlVersion, err := CreateResource(r.MqlRuntime, "claude.organization.plugin.version", pluginVersionArgs(v))
+		if err != nil {
+			return nil, err
+		}
+		ref := mqlVersion.(*mqlClaudeOrganizationPluginVersion)
+		ref.cacheCreatorUserID = v.CreatedBy.UserID
+		ref.cacheComponents = pluginVersionComponents(v)
+		res = append(res, mqlVersion)
+	}
+	return res, nil
+}
+
+// pluginVersionArgs maps a plugin version onto resource arguments. A version
+// that has not been scanned has no scan result, so the scan fields read as
+// null rather than as an empty string.
+func pluginVersionArgs(v anthropic.BetaPluginVersion) map[string]*llx.RawData {
+	createdByType := llx.NilData
+	if v.JSON.CreatedBy.Valid() {
+		createdByType = llx.StringDataPtr(nullableString(v.CreatedBy.Type))
+	}
+
+	return map[string]*llx.RawData{
+		"__id":                  llx.StringData(v.ID),
+		"id":                    llx.StringData(v.ID),
+		"displayName":           llx.StringDataPtr(nullableString(v.DisplayName)),
+		"description":           llx.StringDataPtr(nullableString(v.Description)),
+		"manifestVersion":       llx.StringDataPtr(nullableString(v.ManifestVersion)),
+		"reach":                 llx.StringDataPtr(nullableString(string(v.Reach))),
+		"releaseNotes":          llx.StringDataPtr(nullableString(v.ReleaseNotes)),
+		"contentScanStatus":     llx.StringDataPtr(nullableString(string(v.ContentScan.Status))),
+		"contentScanAssessment": llx.StringDataPtr(nullableString(string(v.ContentScan.Assessment))),
+		"contentScanReason":     llx.StringDataPtr(nullableString(v.ContentScan.Reason)),
+		"createdByType":         createdByType,
+		"createdAt":             llx.TimeDataPtr(nullableTime(v.CreatedAt)),
+	}
+}
+
+// pluginVersionComponents returns the version's components, or nil when the
+// API sent components as null.
+func pluginVersionComponents(v anthropic.BetaPluginVersion) []anthropic.BetaPluginComponent {
+	if !v.JSON.Components.Valid() {
+		return nil
+	}
+	if v.Components == nil {
+		return []anthropic.BetaPluginComponent{}
+	}
+	return v.Components
+}
+
+// components lists the version's components. They are keyed under the
+// version, since the same component appears in many versions of a plugin
+// and may differ between them.
+func (r *mqlClaudeOrganizationPluginVersion) components() ([]any, error) {
+	if r.cacheComponents == nil {
+		r.Components.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res := make([]any, 0, len(r.cacheComponents))
+	for _, c := range r.cacheComponents {
+		mqlComponent, err := CreateResource(r.MqlRuntime, "claude.organization.plugin.component", pluginComponentArgs(r.Id.Data, c))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlComponent)
+	}
+	return res, nil
+}
+
+func (r *mqlClaudeOrganizationPluginVersion) createdBy() (*mqlClaudeOrganizationMember, error) {
+	member, ok, err := lookupMember(r.MqlRuntime, r.cacheCreatorUserID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.CreatedBy.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return member, nil
+}

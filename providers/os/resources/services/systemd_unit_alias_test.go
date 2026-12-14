@@ -63,8 +63,8 @@ func TestListViaSystemctlCollapsesAliases(t *testing.T) {
 	}
 
 	commands := map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {Stdout: unitFiles},
-		buildSystemdUnitShowCommand(names):                           {Stdout: show},
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {Stdout: unitFiles},
+		buildSystemdUnitShowCommand(names):                                       {Stdout: show},
 	}
 
 	mockConn, err := mock.New(0, &inventory.Asset{

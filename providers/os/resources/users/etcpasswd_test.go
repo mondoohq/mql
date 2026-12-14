@@ -6,6 +6,7 @@ package users_test
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -148,6 +149,8 @@ func TestParseEtcPasswdLineOverCapFails(t *testing.T) {
 var shadowNow = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 
 func TestShadowAccountEnabled(t *testing.T) {
+	// Every case except the ones on expiry 0 answers the same on Linux and on
+	// illumos/Solaris.
 	tests := []struct {
 		name  string
 		entry shadow.ShadowEntry
@@ -163,22 +166,65 @@ func TestShadowAccountEnabled(t *testing.T) {
 		{"expired 2020-01-01", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "18262"}, false},
 		{"expires today", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "20727"}, false},
 		{"expires tomorrow", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "20728"}, true},
-		{"expiry 0 means none in shadow-utils", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "0"}, true},
+		// Synthetic: chage -E -1 empties the field, but a literal -1 means the same.
+		{"expiry -1 means none", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "-1"}, true},
 		{"unparsable expiry ignored", shadow.ShadowEntry{Password: "$y$hash", ExpiryDates: "never"}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, users.ShadowAccountEnabled(tc.entry, shadowNow))
+			assert.Equal(t, tc.want, users.ShadowAccountEnabled(tc.entry, shadowNow, true), "linux")
+			assert.Equal(t, tc.want, users.ShadowAccountEnabled(tc.entry, shadowNow, false), "solaris")
 		})
+	}
+
+	// Measured: `chage -E 0 mqlt_expired` on Ubuntu 26.10 and CentOS Stream 9,
+	// 2026-12-05, shadow `mqlt_expired:$6$...:20792:0:99999:7::0:`. su with
+	// the right password answers "Your account has expired".
+	expired := shadow.ShadowEntry{Password: "$6$cAt4CI0oZzdseu", ExpiryDates: "0"}
+	assert.False(t, users.ShadowAccountEnabled(expired, shadowNow, true), "Linux-PAM: 0 is 1970-01-01")
+	// Synthetic: illumos pam_unix_account checks sp_expire > 0, so 0 is no expiry.
+	assert.True(t, users.ShadowAccountEnabled(expired, shadowNow, false), "illumos: 0 is no expiry")
+}
+
+// The expiry-0 rule follows the platform: Linux reads it as expired,
+// Solaris (family unix, not linux) as no expiry.
+func TestUnixUserManagerZeroExpiryByPlatform(t *testing.T) {
+	data := &mock.TomlData{Files: map[string]*mock.MockFileData{
+		// Measured: Ubuntu 26.10 and CentOS Stream 9 after `chage -E 0`, 2026-12-05.
+		"/etc/passwd": {Content: "mqlt_expired:x:4006:4006::/home/mqlt_expired:/bin/bash\n"},
+		"/etc/shadow": {Content: "mqlt_expired:$6$cAt4CI0oZzdseu:20792:0:99999:7::0:\n"},
+	}}
+	for _, tc := range []struct {
+		families []string
+		want     bool
+	}{
+		{[]string{"os", "unix", "linux", "redhat"}, false},
+		{[]string{"os", "unix"}, true}, // Synthetic: Solaris
+	} {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Family: tc.families},
+		}, mock.WithData(data))
+		require.NoError(t, err)
+		m, err := users.ResolveManager(conn)
+		require.NoError(t, err)
+		list, err := m.List()
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		assert.False(t, list[0].EnabledUnknown, tc.families)
+		assert.Equal(t, tc.want, list[0].Enabled, tc.families)
 	}
 }
 
 func TestApplyShadowEnabledUnreadableShadow(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), /etc/shadow 0640
+	// root:shadow, opened by a user outside the shadow group.
+	readErr := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrPermission}
 	list := []*users.User{{Name: "root"}, {Name: "alice"}}
-	users.ApplyShadowEnabled(list, nil, shadowNow)
+	users.ApplyShadowEnabled(list, nil, readErr, shadowNow, true)
 	for _, u := range list {
 		assert.True(t, u.EnabledUnknown, u.Name)
 		assert.False(t, u.Enabled, u.Name)
+		assert.ErrorIs(t, u.EnabledErr, fs.ErrPermission, u.Name)
 	}
 }
 
@@ -211,8 +257,10 @@ func TestUnixUserManagerEnabledFromShadow(t *testing.T) {
 		assert.Equal(t, want, got[name].Enabled, name)
 	}
 
-	// An account with no shadow entry (directory service) is unknown.
+	// An account with no shadow entry (directory service) is unknown, and
+	// not a failed read.
 	assert.True(t, got["ldapuser"].EnabledUnknown)
+	assert.NoError(t, got["ldapuser"].EnabledErr)
 }
 
 func TestUnixUserManagerNoShadowIsUnknown(t *testing.T) {

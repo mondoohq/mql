@@ -563,6 +563,10 @@ type propertyExpressionEntry struct {
 // array element order is preserved. Nested objects (`{`) and arrays (`[`)
 // recurse; every other value is a leaf and is emitted with its raw text intact.
 func flattenObjectExpressions(body, prefix string) []propertyExpressionEntry {
+	return flattenObjectExpressionsDepth(body, prefix, 0)
+}
+
+func flattenObjectExpressionsDepth(body, prefix string, depth int) []propertyExpressionEntry {
 	var out []propertyExpressionEntry
 
 	type kv struct{ key, value string }
@@ -581,28 +585,44 @@ func flattenObjectExpressions(body, prefix string) []propertyExpressionEntry {
 		if prefix != "" {
 			child = prefix + "." + p.key
 		}
-		out = append(out, flattenValueExpressions(p.value, child)...)
+		out = append(out, flattenValueExpressionsDepth(p.value, child, depth)...)
 	}
 	return out
 }
 
 // flattenValueExpressions emits entries for a single value at the given path:
 // it recurses into objects and arrays and emits a leaf for everything else,
-// keeping the raw (still-quoted) value text.
+// keeping the raw (still-quoted) value text. A `[for ...]` loop contributes the
+// leaves of its per-iteration body under `<path>[*]`. Past maxValueDepth the
+// remaining value is emitted as one leaf, the same bound parseBicepValue uses.
 func flattenValueExpressions(value, path string) []propertyExpressionEntry {
+	return flattenValueExpressionsDepth(value, path, 0)
+}
+
+func flattenValueExpressionsDepth(value, path string, depth int) []propertyExpressionEntry {
 	if value == "" {
 		return nil
 	}
+	if depth >= maxValueDepth {
+		return []propertyExpressionEntry{{path: path, raw: value}}
+	}
 	switch value[0] {
 	case '{':
-		return flattenObjectExpressions(stripOuter(value, '{', '}'), path)
-	case '[':
-		var out []propertyExpressionEntry
-		elems := splitTopLevelEntries(stripOuter(value, '[', ']'))
-		for i, elem := range elems {
-			out = append(out, flattenValueExpressions(strings.TrimSpace(elem), path+"["+strconv.Itoa(i)+"]")...)
+		if inner := stripOuter(value, '{', '}'); len(inner) < len(value) {
+			return flattenObjectExpressionsDepth(inner, path, depth+1)
 		}
-		return out
+	case '[':
+		if loop := detectLoop(value); loop.isLoop {
+			return flattenValueExpressionsDepth(loopBodyValue(loop), path+"[*]", depth+1)
+		}
+		if inner := stripOuter(value, '[', ']'); len(inner) < len(value) {
+			var out []propertyExpressionEntry
+			elems := splitTopLevelEntries(inner)
+			for i, elem := range elems {
+				out = append(out, flattenValueExpressionsDepth(strings.TrimSpace(elem), path+"["+strconv.Itoa(i)+"]", depth+1)...)
+			}
+			return out
+		}
 	}
 	return []propertyExpressionEntry{{path: path, raw: value}}
 }

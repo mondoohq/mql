@@ -66,7 +66,13 @@ func (a *mqlAwsNeptuneInstance) clusterSecurityGroups() (*plugin.TValue[[]any], 
 }
 
 func (a *mqlAwsSecretsmanagerSecret) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSecretsmanagerSecret) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 // isPublic reports whether the file system policy grants a wildcard principal.
@@ -78,8 +84,20 @@ func (a *mqlAwsEfsFilesystem) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsEfsFilesystem) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 func (a *mqlAwsBackupVault) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBackupVault) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsEsDomain) policyStatements() ([]any, error) {
@@ -111,7 +129,7 @@ func (a *mqlAwsEsDomain) isPublic() (bool, error) {
 	// Not in a VPC (checked above), so public reachability reduces to whether the
 	// access policy grants a wildcard principal. esDomainIsPublic encodes the full
 	// rule and is covered directly by unit tests.
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 type mqlAwsNeptuneInstanceInternal struct {

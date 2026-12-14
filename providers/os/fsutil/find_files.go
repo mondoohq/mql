@@ -28,9 +28,14 @@ type FindOptions struct {
 	// SingleFileSystem is only for a backend known to be virtual and unable
 	// to contain host mounts. Missing stat device data alone never proves it.
 	SingleFileSystem bool
-	Timeout          time.Duration
-	MaxEntries       int
-	MaxMatches       int
+	// Prune holds paths below the start of the search that are neither
+	// reported nor entered, such as the mount points of remote and pseudo
+	// filesystems. They are compared with the walked paths as written, so the
+	// start must be a clean path.
+	Prune      []string
+	Timeout    time.Duration
+	MaxEntries int
+	MaxMatches int
 }
 
 // ErrFindLimit identifies an incomplete search that exhausted its entry or match budget.
@@ -101,6 +106,21 @@ func knownVirtualFindFS(target fs.FS) bool {
 	return false
 }
 
+// deviceIDer is file metadata that carries the device ID itself, such as
+// what a stat command run on the target reports.
+type deviceIDer interface {
+	DeviceID() (uint64, bool)
+}
+
+// fileDeviceID returns the ID of the device holding a file, false when the
+// metadata does not say.
+func fileDeviceID(info fs.FileInfo) (uint64, bool) {
+	if d, ok := info.Sys().(deviceIDer); ok {
+		return d.DeviceID()
+	}
+	return sysDeviceID(info)
+}
+
 func FindFiles(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint32, depth *int) ([]string, error) {
 	// Existing callers without mount options keep their historical scope.
 	return FindFilesWithOptions(iofs, from, r, typ, perm, depth, FindOptions{CrossFileSystems: true})
@@ -131,6 +151,10 @@ func FindFilesWithOptions(iofs fs.FS, from string, r *regexp.Regexp, typ string,
 	}
 
 	matcher := createFindFilesMatcher(iofs, typ, from, r, perm, depth)
+	prune := make(map[string]struct{}, len(options.Prune))
+	for _, p := range options.Prune {
+		prune[p] = struct{}{}
+	}
 	matchedPaths := []string{}
 	// Note: matcher.Match resolves a symlink to its target type so a symlink is
 	// reported under the type it points at (mirroring `find -L`), but WalkDir
@@ -150,6 +174,14 @@ func FindFilesWithOptions(iofs fs.FS, from string, r *regexp.Regexp, typ string,
 		// look like a successfully completed, empty search.
 		if err != nil && p == from && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("native file search cannot read root %q: %w", from, err)
+		}
+		// A pruned path is skipped before its error is looked at: a stale
+		// network mount fails to stat, and must not end the search.
+		if _, ok := prune[p]; ok && p != from {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		skipFile, err := handleFsError(err)
 		if err != nil {
@@ -260,7 +292,9 @@ func (m findFilesMatcher) matchesType(path string, entryType fs.FileMode) bool {
 	resolvedType := entryType
 	if entryType&fs.ModeSymlink != 0 && m.wantsNonSymlinkType() {
 		if info, err := fs.Stat(m.iofs, path); err == nil {
-			resolvedType = info.Mode()
+			// A filesystem read through stat commands (a running container,
+			// SSH without sftp) keeps the symlink bit on the resolved mode.
+			resolvedType = info.Mode() &^ fs.ModeSymlink
 		}
 	}
 
@@ -322,7 +356,25 @@ func (m findFilesMatcher) matchesPerm(path string) bool {
 	}
 
 	// every bit of the mask must be set, as with `find -perm -mode`
-	return uint32(info.Mode().Perm())&*m.perm == *m.perm
+	return UnixMode(info.Mode())&*m.perm == *m.perm
+}
+
+// UnixMode returns the permission bits of a Go file mode as a Unix mode,
+// with setuid, setgid and sticky at 04000, 02000 and 01000. Go keeps those
+// three outside Perm(), so a `find -perm` mask such as 04000 compared against
+// Perm() alone never matches.
+func UnixMode(mode fs.FileMode) uint32 {
+	m := uint32(mode.Perm())
+	if mode&fs.ModeSetuid != 0 {
+		m |= 0o4000
+	}
+	if mode&fs.ModeSetgid != 0 {
+		m |= 0o2000
+	}
+	if mode&fs.ModeSticky != 0 {
+		m |= 0o1000
+	}
+	return m
 }
 
 func createFindFilesMatcher(iofs fs.FS, typeStr string, from string, r *regexp.Regexp, perm *uint32, depth *int) findFilesMatcher {

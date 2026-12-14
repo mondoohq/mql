@@ -4,8 +4,12 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"strconv"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/bicep/connection"
@@ -41,6 +45,12 @@ func (r *mqlBicep) resources() ([]any, error) {
 	var out []any
 	for _, f := range files {
 		rs, err := f.(*mqlBicepFile).resources()
+		if errors.Is(err, llx.ErrMalformedData) {
+			// One unreadable file must not hide the resources of every other
+			// file; its own error stays on bicep.file.resources.
+			log.Warn().Err(err).Msg("skipping resources of a file that does not parse")
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -115,6 +125,15 @@ type mqlBicepFileInternal struct {
 }
 
 func newMqlBicepFile(runtime *plugin.Runtime, f *connection.BicepFile) (*mqlBicepFile, error) {
+	id := "bicep.file:" + f.Path
+	// The same file is reached from bicep.files, bicep.resources, and every
+	// module or import that targets it. Parsing is the expensive part, so a
+	// file already in the runtime cache is returned without parsing it again.
+	if cached, ok := runtime.Resources.Get("bicep.file\x00" + id); ok {
+		if mqlF, ok := cached.(*mqlBicepFile); ok {
+			return mqlF, nil
+		}
+	}
 	parsed := parseBicep(f.Content)
 
 	metadata := make(map[string]any, len(parsed.metadata))
@@ -123,7 +142,7 @@ func newMqlBicepFile(runtime *plugin.Runtime, f *connection.BicepFile) (*mqlBice
 	}
 
 	res, err := CreateResource(runtime, "bicep.file", map[string]*llx.RawData{
-		"__id":        llx.StringData("bicep.file:" + f.Path),
+		"__id":        llx.StringData(id),
 		"path":        llx.StringData(f.Path),
 		"targetScope": llx.StringData(parsed.targetScope),
 		"metadata":    llx.MapData(metadata, types.String),
@@ -175,8 +194,15 @@ func (f *mqlBicepFile) variables() ([]any, error) {
 	return createMqlVariables(f.MqlRuntime, f.Path.Data, f.getParsed().variables, f.resolver())
 }
 
+// resources fails with MalformedData when the file ends inside an open
+// construct: every declaration after it was read as part of that construct, so
+// the list would silently leave out resources the file declares.
 func (f *mqlBicepFile) resources() ([]any, error) {
-	return createMqlResources(f.MqlRuntime, f.Path.Data, f.getParsed().resources, f.resolver())
+	parsed := f.getParsed()
+	if parsed.malformed != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s: %w", f.Path.Data, parsed.malformed))
+	}
+	return createMqlResources(f.MqlRuntime, f.Path.Data, parsed.resources, f.resolver())
 }
 
 func (f *mqlBicepFile) modules() ([]any, error) {
@@ -197,4 +223,53 @@ func (f *mqlBicepFile) functions() ([]any, error) {
 
 func (f *mqlBicepFile) imports() ([]any, error) {
 	return createMqlImports(f.MqlRuntime, f.Path.Data, f.getParsed().imports)
+}
+
+func (f *mqlBicepFile) extensions() ([]any, error) {
+	exts := f.getParsed().extensions
+	out := make([]any, 0, len(exts))
+	for i, ext := range exts {
+		res, err := CreateResource(f.MqlRuntime, "bicep.file.extension", map[string]*llx.RawData{
+			"__id":         llx.StringData("bicep.file.extension:" + f.Path.Data + ":" + strconv.Itoa(i)),
+			"name":         llx.StringData(ext.name),
+			"alias":        llx.StringData(ext.alias),
+			"version":      llx.StringData(ext.version),
+			"source":       llx.StringData(ext.source),
+			"legacySyntax": llx.BoolData(ext.legacy),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// config returns the project's bicepconfig.json, or null when the scan found
+// none. A file that does not parse is an error, not a null: the project has a
+// configuration, it just can't be read.
+func (r *mqlBicep) config() (*mqlBicepConfig, error) {
+	conn := r.MqlRuntime.Connection.(*connection.BicepConnection)
+	cfgFile := conn.BicepConfig()
+	if cfgFile == nil {
+		r.Config.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	cfg, err := parseBicepConfig([]byte(cfgFile.Content))
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s: %w", cfgFile.Path, err))
+	}
+	res, err := CreateResource(r.MqlRuntime, "bicep.config", map[string]*llx.RawData{
+		"__id":                 llx.StringData("bicep.config:" + cfgFile.Path),
+		"path":                 llx.StringData(cfgFile.Path),
+		"moduleAliases":        llx.DictData(cfg.moduleAliases),
+		"linterEnabled":        llx.BoolData(cfg.linterEnabled),
+		"analyzerRules":        llx.MapData(stringMapToAny(cfg.analyzerRules), types.String),
+		"experimentalFeatures": llx.MapData(boolMapToAny(cfg.experimentalFeatures), types.Bool),
+		"extensions":           llx.MapData(stringMapToAny(cfg.extensions), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlBicepConfig), nil
 }

@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/hetzner/connection"
 )
 
 func TestTranslateHcloudError(t *testing.T) {
@@ -294,4 +296,40 @@ func TestNotFoundErr(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "server")
 	assert.Contains(t, err.Error(), "12345")
+}
+
+// Synthetic: where a discoverable resource's init takes its id from. The
+// Storage Box API lives on api.hetzner.com, which the test endpoint override
+// does not redirect, so this covers the storage box fallback without HTTP.
+func TestAssetIDArg(t *testing.T) {
+	noRequests := func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("assetIDArg must not call the API, requested %s", r.URL.Path)
+	}
+
+	t.Run("id argument", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "7"}, noRequests)
+		id, err := assetIDArg(runtime, map[string]*llx.RawData{"id": llx.IntData(42)}, connection.OptionStorageBox, "storageBox")
+		require.NoError(t, err)
+		assert.Equal(t, int64(42), id, "an explicit id wins over the connected asset")
+	})
+
+	t.Run("connected asset", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "7"}, noRequests)
+		id, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.NoError(t, err)
+		assert.Equal(t, int64(7), id)
+	})
+
+	t.Run("another resource's option", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionFirewall: "7"}, noRequests)
+		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "hetzner.storageBox requires a numeric id")
+	})
+
+	t.Run("non-numeric option", func(t *testing.T) {
+		runtime := initRuntime(t, map[string]string{connection.OptionStorageBox: "abc"}, noRequests)
+		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
+		require.Error(t, err)
+	})
 }

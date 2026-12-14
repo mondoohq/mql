@@ -209,6 +209,47 @@ func TestDescribe(t *testing.T) {
 	assert.Equal(t, "file+registry", Describe([]Source{file, registry}))
 	assert.Equal(t, "registry", Describe([]Source{registry, registry}),
 		"both registry hives together are still one kind of source")
+
+	preferences := Source{Kind: KindPreferences}
+	assert.Equal(t, "preferences", Describe([]Source{preferences, preferences}))
+	assert.Equal(t, "file+preferences", Describe([]Source{file, preferences}))
+}
+
+func TestPreferencesEnabled(t *testing.T) {
+	assert.False(t, PreferencesEnabled(nil))
+	// Measured: /Library/Preferences/org.mozilla.firefox.plist on an
+	// MDM-managed macOS 27.2 Mac stores the switch as a boolean.
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}}))
+	assert.False(t, PreferencesEnabled([]map[string]any{{"DisableTelemetry": true}}),
+		"policies without the switch are ignored")
+	// Synthetic: the layer with the highest precedence that sets the switch decides.
+	assert.False(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}, {PoliciesEnabledKey: false}}))
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: false}, {PoliciesEnabledKey: true}}))
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}, {"DisableTelemetry": true}}))
+	// Synthetic: values boolForKey also reads, as `defaults write` without -bool stores them.
+	for v, want := range map[any]bool{"YES": true, "true": true, "1": true, "NO": false, "0": false, "": false, float64(1): true, float64(0): false} {
+		assert.Equal(t, want, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: v}}), "%#v", v)
+	}
+}
+
+func TestParsePreferences(t *testing.T) {
+	// Synthetic: the policies set with `defaults write` on a macOS 26.6.2 VM.
+	assert.Equal(t, map[string]any{"DisableFirefoxStudies": true, "DisableTelemetry": false},
+		ParsePreferences(map[string]any{PoliciesEnabledKey: true, "DisableFirefoxStudies": true, "DisableTelemetry": false}))
+	assert.Nil(t, ParsePreferences(map[string]any{PoliciesEnabledKey: true}), "the switch alone declares no policy")
+	// Synthetic: "__" nests, and adds to a policy given whole.
+	assert.Equal(t, map[string]any{
+		"Proxy":                   map[string]any{"Mode": "manual", "Locked": true},
+		"DNSOverHTTPS":            map[string]any{"Enabled": false},
+		"FirefoxHome":             map[string]any{"Search": true},
+		"SanitizeOnShutdown_Keep": "x",
+	}, ParsePreferences(map[string]any{
+		"Proxy":                   map[string]any{"Mode": "manual"},
+		"Proxy__Locked":           true,
+		"DNSOverHTTPS__Enabled":   false,
+		"FirefoxHome__Search":     true,
+		"SanitizeOnShutdown_Keep": "x",
+	}))
 }
 
 // fakeLinuxHost answers LinuxPolicyFileCandidates from a fixed set of paths.

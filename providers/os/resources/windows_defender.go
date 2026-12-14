@@ -105,55 +105,55 @@ func (d *mqlWindowsDefender) status() (*mqlWindowsDefenderStatus, error) {
 
 	res, err := CreateResource(d.MqlRuntime, "windows.defender.status", map[string]*llx.RawData{
 		"__id":                             llx.StringData("windows.defender.status"),
-		"amEngineVersion":                  llx.StringData(status.AMEngineVersion),
-		"amProductVersion":                 llx.StringData(status.AMProductVersion),
-		"amRunningMode":                    llx.StringData(status.AMRunningMode),
-		"amServiceEnabled":                 llx.BoolData(status.AMServiceEnabled),
-		"amServiceVersion":                 llx.StringData(status.AMServiceVersion),
-		"antispywareEnabled":               llx.BoolData(status.AntispywareEnabled),
+		"amEngineVersion":                  llx.StringDataPtr(status.AMEngineVersion),
+		"amProductVersion":                 llx.StringDataPtr(status.AMProductVersion),
+		"amRunningMode":                    llx.StringDataPtr(status.AMRunningMode),
+		"amServiceEnabled":                 llx.BoolDataPtr(status.AMServiceEnabled),
+		"amServiceVersion":                 llx.StringDataPtr(status.AMServiceVersion),
+		"antispywareEnabled":               llx.BoolDataPtr(status.AntispywareEnabled),
 		"antispywareSignatureAge":          llx.IntDataPtr(windows.DefenderAge(status.AntispywareSignatureAge)),
 		"antispywareSignatureLastUpdated":  llx.TimeDataPtr(windows.DefenderTime(status.AntispywareSignatureLastUpdated)),
-		"antispywareSignatureVersion":      llx.StringData(status.AntispywareSignatureVersion),
-		"antivirusEnabled":                 llx.BoolData(status.AntivirusEnabled),
+		"antispywareSignatureVersion":      llx.StringDataPtr(status.AntispywareSignatureVersion),
+		"antivirusEnabled":                 llx.BoolDataPtr(status.AntivirusEnabled),
 		"antivirusSignatureAge":            llx.IntDataPtr(windows.DefenderAge(status.AntivirusSignatureAge)),
 		"antivirusSignatureLastUpdated":    llx.TimeDataPtr(windows.DefenderTime(status.AntivirusSignatureLastUpdated)),
-		"antivirusSignatureVersion":        llx.StringData(status.AntivirusSignatureVersion),
-		"behaviorMonitorEnabled":           llx.BoolData(status.BehaviorMonitorEnabled),
-		"computerID":                       llx.StringData(status.ComputerID),
-		"computerState":                    llx.IntData(status.ComputerState),
-		"defenderSignaturesOutOfDate":      llx.BoolData(status.DefenderSignaturesOutOfDate),
+		"antivirusSignatureVersion":        llx.StringDataPtr(status.AntivirusSignatureVersion),
+		"behaviorMonitorEnabled":           llx.BoolDataPtr(status.BehaviorMonitorEnabled),
+		"computerID":                       llx.StringDataPtr(status.ComputerID),
+		"computerState":                    llx.IntDataPtr(status.ComputerState),
+		"defenderSignaturesOutOfDate":      llx.BoolDataPtr(status.DefenderSignaturesOutOfDate),
 		"deviceControlDefaultEnforcement":  llx.StringDataPtr(status.DeviceControlDefaultEnforcement),
 		"deviceControlPoliciesLastUpdated": llx.TimeDataPtr(windows.DefenderTime(status.DeviceControlPoliciesLastUpdated)),
-		"deviceControlState":               llx.StringData(status.DeviceControlState),
+		"deviceControlState":               llx.StringDataPtr(status.DeviceControlState),
 		"fullScanAge":                      llx.IntDataPtr(windows.DefenderAge(status.FullScanAge)),
 		"fullScanStartTime":                llx.TimeDataPtr(windows.DefenderTime(status.FullScanStartTime)),
 		"fullScanEndTime":                  llx.TimeDataPtr(windows.DefenderTime(status.FullScanEndTime)),
-		"fullScanOverdue":                  llx.BoolData(status.FullScanOverdue),
-		"fullScanRequired":                 llx.BoolData(status.FullScanRequired),
-		"fullScanSignatureVersion":         llx.StringData(status.FullScanSignatureVersion),
-		"ioavProtectionEnabled":            llx.BoolData(status.IoavProtectionEnabled),
-		"isTamperProtected":                llx.BoolData(status.IsTamperProtected),
-		"isVirtualMachine":                 llx.BoolData(status.IsVirtualMachine),
-		"lastFullScanSource":               llx.IntData(status.LastFullScanSource),
-		"lastQuickScanSource":              llx.IntData(status.LastQuickScanSource),
-		"nisEnabled":                       llx.BoolData(status.NISEnabled),
-		"nisEngineVersion":                 llx.StringData(status.NISEngineVersion),
+		"fullScanOverdue":                  llx.BoolDataPtr(status.FullScanOverdue),
+		"fullScanRequired":                 llx.BoolDataPtr(status.FullScanRequired),
+		"fullScanSignatureVersion":         llx.StringDataPtr(status.FullScanSignatureVersion),
+		"ioavProtectionEnabled":            llx.BoolDataPtr(status.IoavProtectionEnabled),
+		"isTamperProtected":                llx.BoolDataPtr(status.IsTamperProtected),
+		"isVirtualMachine":                 llx.BoolDataPtr(status.IsVirtualMachine),
+		"lastFullScanSource":               llx.IntDataPtr(status.LastFullScanSource),
+		"lastQuickScanSource":              llx.IntDataPtr(status.LastQuickScanSource),
+		"nisEnabled":                       llx.BoolDataPtr(status.NISEnabled),
+		"nisEngineVersion":                 llx.StringDataPtr(status.NISEngineVersion),
 		"nisSignatureAge":                  llx.IntDataPtr(windows.DefenderAge(status.NISSignatureAge)),
 		"nisSignatureLastUpdated":          llx.TimeDataPtr(windows.DefenderTime(status.NISSignatureLastUpdated)),
-		"nisSignatureVersion":              llx.StringData(status.NISSignatureVersion),
-		"onAccessProtectionEnabled":        llx.BoolData(status.OnAccessProtectionEnabled),
-		"productStatus":                    llx.IntData(status.ProductStatus),
+		"nisSignatureVersion":              llx.StringDataPtr(status.NISSignatureVersion),
+		"onAccessProtectionEnabled":        llx.BoolDataPtr(status.OnAccessProtectionEnabled),
+		"productStatus":                    llx.IntDataPtr(status.ProductStatus),
 		"quickScanAge":                     llx.IntDataPtr(windows.DefenderAge(status.QuickScanAge)),
 		"quickScanStartTime":               llx.TimeDataPtr(windows.DefenderTime(status.QuickScanStartTime)),
 		"quickScanEndTime":                 llx.TimeDataPtr(windows.DefenderTime(status.QuickScanEndTime)),
-		"quickScanOverdue":                 llx.BoolData(status.QuickScanOverdue),
-		"quickScanSignatureVersion":        llx.StringData(status.QuickScanSignatureVersion),
-		"realTimeProtectionEnabled":        llx.BoolData(status.RealTimeProtectionEnabled),
-		"realTimeScanDirection":            llx.IntData(status.RealTimeScanDirection),
-		"rebootRequired":                   llx.BoolData(status.RebootRequired),
-		"smartAppControlState":             llx.StringData(status.SmartAppControlState),
+		"quickScanOverdue":                 llx.BoolDataPtr(status.QuickScanOverdue),
+		"quickScanSignatureVersion":        llx.StringDataPtr(status.QuickScanSignatureVersion),
+		"realTimeProtectionEnabled":        llx.BoolDataPtr(status.RealTimeProtectionEnabled),
+		"realTimeScanDirection":            llx.IntDataPtr(status.RealTimeScanDirection),
+		"rebootRequired":                   llx.BoolDataPtr(status.RebootRequired),
+		"smartAppControlState":             llx.StringDataPtr(status.SmartAppControlState),
 		"smartAppControlExpiration":        llx.TimeDataPtr(windows.DefenderTime(status.SmartAppControlExpiration)),
-		"tamperProtectionSource":           llx.StringData(status.TamperProtectionSource),
+		"tamperProtectionSource":           llx.StringDataPtr(status.TamperProtectionSource),
 	})
 	if err != nil {
 		return nil, err
@@ -296,6 +296,7 @@ type defenderPolicy struct {
 	scan      map[string]registry.RegistryKeyItem
 	reporting map[string]registry.RegistryKeyItem
 	features  map[string]registry.RegistryKeyItem
+	nis       map[string]registry.RegistryKeyItem
 }
 
 // readRegistryValues reads one registry key into a map keyed by lower-cased
@@ -339,6 +340,7 @@ func (p *mqlWindowsDefenderPreferences) getPolicy() (*defenderPolicy, error) {
 		{`Scan`, &pol.scan},
 		{`Reporting`, &pol.reporting},
 		{`Features`, &pol.features},
+		{`NIS`, &pol.nis},
 	}
 	for _, rd := range reads {
 		path := defenderPolicyKey
@@ -365,6 +367,17 @@ func prefOrPolicy(pref *bool, items map[string]registry.RegistryKeyItem, name st
 		return pref
 	}
 	return regBoolPtr(items, name)
+}
+
+// policyOrPref returns the Group Policy DWORD (non-zero is true) when the policy
+// is configured, otherwise the Get-MpPreference value. It is for a preference
+// Get-MpPreference reports without the policy's value, as false rather than null
+// on a machine the policy configures, so prefOrPolicy would never reach it.
+func policyOrPref(items map[string]registry.RegistryKeyItem, name string, pref *bool) *bool {
+	if v := regBoolPtr(items, name); v != nil {
+		return v
+	}
+	return pref
 }
 
 // defenderOverrides are the windows.defender.localSettingOverrides values.
@@ -486,7 +499,7 @@ func (p *mqlWindowsDefenderPreferences) scan() (*mqlWindowsDefenderScanSettings,
 		"scanScheduleDay":                               llx.IntData(prefs.ScanScheduleDay),
 		"scanScheduleTime":                              llx.StringData(prefs.ScanScheduleTimeString()),
 		"scanScheduleQuickScanTime":                     llx.StringData(prefs.ScanScheduleQuickScanTimeString()),
-		"scanScheduleOffset":                            llx.IntData(prefs.ScanScheduleOffset),
+		"scanScheduleOffset":                            llx.IntDataPtr(prefs.ScanScheduleOffset),
 		"scanAvgCPULoadFactor":                          llx.IntData(prefs.ScanAvgCPULoadFactor),
 		"scanOnlyIfIdleEnabled":                         llx.BoolData(prefs.ScanOnlyIfIdleEnabled),
 		"checkForSignaturesBeforeRunningScan":           llx.BoolData(prefs.CheckForSignaturesBeforeRunningScan),
@@ -497,8 +510,8 @@ func (p *mqlWindowsDefenderPreferences) scan() (*mqlWindowsDefenderScanSettings,
 		"disableScanningNetworkFiles":                   llx.BoolData(prefs.DisableScanningNetworkFiles),
 		"disableCatchupFullScan":                        llx.BoolData(prefs.DisableCatchupFullScan),
 		"disableCatchupQuickScan":                       llx.BoolData(prefs.DisableCatchupQuickScan),
-		"disableCpuThrottleOnIdleScans":                 llx.BoolData(prefs.DisableCpuThrottleOnIdleScans),
-		"enableFullScanOnBatteryPower":                  llx.BoolData(prefs.EnableFullScanOnBatteryPower),
+		"disableCpuThrottleOnIdleScans":                 llx.BoolDataPtr(prefs.DisableCpuThrottleOnIdleScans),
+		"enableFullScanOnBatteryPower":                  llx.BoolDataPtr(prefs.EnableFullScanOnBatteryPower),
 		"enableLowCpuPriority":                          llx.BoolData(prefs.EnableLowCpuPriority),
 		"quickScanIncludeExclusions":                    llx.IntDataPtr(prefs.QuickScanIncludeExclusions),
 	})
@@ -569,10 +582,10 @@ func (p *mqlWindowsDefenderPreferences) signatureUpdates() (*mqlWindowsDefenderS
 		"signatureDisableUpdateOnStartupWithoutEngine": llx.BoolData(prefs.SignatureDisableUpdateOnStartupWithoutEngine),
 		"signatureFirstAuGracePeriod":                  llx.IntData(prefs.SignatureFirstAuGracePeriod),
 		"signatureAuGracePeriod":                       llx.IntData(prefs.SignatureAuGracePeriod),
-		"definitionUpdatesChannel":                     llx.IntData(prefs.DefinitionUpdatesChannel),
-		"engineUpdatesChannel":                         llx.IntData(prefs.EngineUpdatesChannel),
-		"platformUpdatesChannel":                       llx.IntData(prefs.PlatformUpdatesChannel),
-		"meteredConnectionUpdates":                     llx.BoolData(prefs.MeteredConnectionUpdates),
+		"definitionUpdatesChannel":                     llx.IntDataPtr(prefs.DefinitionUpdatesChannel),
+		"engineUpdatesChannel":                         llx.IntDataPtr(prefs.EngineUpdatesChannel),
+		"platformUpdatesChannel":                       llx.IntDataPtr(prefs.PlatformUpdatesChannel),
+		"meteredConnectionUpdates":                     llx.BoolDataPtr(prefs.MeteredConnectionUpdates),
 		"reportDynamicSignatureDroppedEvent":           llx.BoolDataPtr(prefs.ReportDynamicSignatureDroppedEvent),
 	})
 	if err != nil {
@@ -608,16 +621,49 @@ func (p *mqlWindowsDefenderPreferences) controlledFolderAccess() (*mqlWindowsDef
 	if err != nil {
 		return nil, err
 	}
+	allowed, allowedWithheld, allowedErr := defenderList(prefs.ControlledFolderAccessAllowedApplications)
+	protected, protectedWithheld, protectedErr := defenderList(prefs.ControlledFolderAccessProtectedFolders)
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.controlledFolderAccess", map[string]*llx.RawData{
 		"__id":                llx.StringData("windows.defender.controlledFolderAccess"),
 		"enabled":             llx.IntData(prefs.EnableControlledFolderAccess),
-		"allowedApplications": llx.ArrayData(convert.SliceAnyToInterface(prefs.ControlledFolderAccessAllowedApplications), types.String),
-		"protectedFolders":    llx.ArrayData(convert.SliceAnyToInterface(prefs.ControlledFolderAccessProtectedFolders), types.String),
+		"allowedApplications": llx.ArrayData(allowed, types.String),
+		"protectedFolders":    llx.ArrayData(protected, types.String),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlWindowsDefenderControlledFolderAccess), nil
+	r := res.(*mqlWindowsDefenderControlledFolderAccess)
+	setDefenderListWithheld(&r.AllowedApplications, allowedWithheld, allowedErr)
+	setDefenderListWithheld(&r.ProtectedFolders, protectedWithheld, protectedErr)
+	return r, nil
+}
+
+// errDefenderListWithheld is the refusal behind Get-MpPreference's
+// administrator-only placeholder.
+var errDefenderListWithheld = errors.New("only administrators can read this Microsoft Defender list")
+
+// defenderList converts a Get-MpPreference list. withheld is true when
+// Defender returned its administrator-only placeholder instead of the list.
+// The field is then null, never empty: an empty list would pass checks such as
+// paths.none(...) on a host whose exclusions could not be read. With structured
+// errors enabled, err carries the Forbidden refusal for the field.
+func defenderList(list []string) (values []any, withheld bool, err error) {
+	if !windows.DefenderListWithheld(list) {
+		return convert.SliceAnyToInterface(list), false, nil
+	}
+	if plugin.StructuredErrors() {
+		return nil, true, llx.Forbidden(errDefenderListWithheld)
+	}
+	return nil, true, nil
+}
+
+// setDefenderListWithheld makes a list field null, with the refusal from
+// defenderList when there is one, if Defender withheld the list.
+func setDefenderListWithheld(field *plugin.TValue[[]any], withheld bool, err error) {
+	if !withheld {
+		return
+	}
+	*field = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
 }
 
 func (p *mqlWindowsDefenderPreferences) networkProtection() (*mqlWindowsDefenderNetworkProtectionSettings, error) {
@@ -625,14 +671,18 @@ func (p *mqlWindowsDefenderPreferences) networkProtection() (*mqlWindowsDefender
 	if err != nil {
 		return nil, err
 	}
+	pol, err := p.getPolicy()
+	if err != nil {
+		return nil, err
+	}
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.networkProtectionSettings", map[string]*llx.RawData{
 		"__id":                               llx.StringData("windows.defender.networkProtectionSettings"),
 		"enableNetworkProtection":            llx.IntData(prefs.EnableNetworkProtection),
-		"allowNetworkProtectionOnWinServer":  llx.BoolData(prefs.AllowNetworkProtectionOnWinServer),
-		"allowNetworkProtectionDownLevel":    llx.BoolData(prefs.AllowNetworkProtectionDownLevel),
-		"allowDatagramProcessingOnWinServer": llx.BoolData(prefs.AllowDatagramProcessingOnWinServer),
-		"enableDnsSinkhole":                  llx.BoolData(prefs.EnableDnsSinkhole),
-		"enableConvertWarnToBlock":           llx.BoolDataPtr(prefs.EnableConvertWarnToBlock),
+		"allowNetworkProtectionOnWinServer":  llx.BoolDataPtr(prefs.AllowNetworkProtectionOnWinServer),
+		"allowNetworkProtectionDownLevel":    llx.BoolDataPtr(prefs.AllowNetworkProtectionDownLevel),
+		"allowDatagramProcessingOnWinServer": llx.BoolDataPtr(prefs.AllowDatagramProcessingOnWinServer),
+		"enableDnsSinkhole":                  llx.BoolDataPtr(prefs.EnableDnsSinkhole),
+		"enableConvertWarnToBlock":           llx.BoolDataPtr(policyOrPref(pol.nis, "EnableConvertWarnToBlock", prefs.EnableConvertWarnToBlock)),
 	})
 	if err != nil {
 		return nil, err
@@ -647,12 +697,12 @@ func (p *mqlWindowsDefenderPreferences) behavioralNetworkBlocks() (*mqlWindowsDe
 	}
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.behavioralNetworkBlockSettings", map[string]*llx.RawData{
 		"__id":                                      llx.StringData("windows.defender.behavioralNetworkBlockSettings"),
-		"bruteForceProtectionConfiguredState":       llx.IntData(prefs.BruteForceProtectionConfiguredState),
-		"bruteForceProtectionAggressiveness":        llx.IntData(prefs.BruteForceProtectionAggressiveness),
-		"bruteForceProtectionMaxBlockTime":          llx.IntData(prefs.BruteForceProtectionMaxBlockTime),
-		"remoteEncryptionProtectionConfiguredState": llx.IntData(prefs.RemoteEncryptionProtectionConfiguredState),
-		"remoteEncryptionProtectionAggressiveness":  llx.IntData(prefs.RemoteEncryptionProtectionAggressiveness),
-		"remoteEncryptionProtectionMaxBlockTime":    llx.IntData(prefs.RemoteEncryptionProtectionMaxBlockTime),
+		"bruteForceProtectionConfiguredState":       llx.IntDataPtr(prefs.BruteForceProtectionConfiguredState),
+		"bruteForceProtectionAggressiveness":        llx.IntDataPtr(prefs.BruteForceProtectionAggressiveness),
+		"bruteForceProtectionMaxBlockTime":          llx.IntDataPtr(prefs.BruteForceProtectionMaxBlockTime),
+		"remoteEncryptionProtectionConfiguredState": llx.IntDataPtr(prefs.RemoteEncryptionProtectionConfiguredState),
+		"remoteEncryptionProtectionAggressiveness":  llx.IntDataPtr(prefs.RemoteEncryptionProtectionAggressiveness),
+		"remoteEncryptionProtectionMaxBlockTime":    llx.IntDataPtr(prefs.RemoteEncryptionProtectionMaxBlockTime),
 	})
 	if err != nil {
 		return nil, err
@@ -713,18 +763,27 @@ func (p *mqlWindowsDefenderPreferences) exclusions() (*mqlWindowsDefenderExclusi
 	if err != nil {
 		return nil, err
 	}
+	paths, pathsWithheld, pathsErr := defenderList(prefs.ExclusionPath)
+	extensions, extensionsWithheld, extensionsErr := defenderList(prefs.ExclusionExtension)
+	processes, processesWithheld, processesErr := defenderList(prefs.ExclusionProcess)
+	ipAddresses, ipAddressesWithheld, ipAddressesErr := defenderList(prefs.ExclusionIpAddress)
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.exclusions", map[string]*llx.RawData{
 		"__id":               llx.StringData("windows.defender.exclusions"),
-		"paths":              llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionPath), types.String),
-		"extensions":         llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionExtension), types.String),
-		"processes":          llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionProcess), types.String),
-		"ipAddresses":        llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionIpAddress), types.String),
+		"paths":              llx.ArrayData(paths, types.String),
+		"extensions":         llx.ArrayData(extensions, types.String),
+		"processes":          llx.ArrayData(processes, types.String),
+		"ipAddresses":        llx.ArrayData(ipAddresses, types.String),
 		"hideFromLocalUsers": llx.BoolDataPtr(prefs.HideExclusionsFromLocalUsers),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlWindowsDefenderExclusions), nil
+	r := res.(*mqlWindowsDefenderExclusions)
+	setDefenderListWithheld(&r.Paths, pathsWithheld, pathsErr)
+	setDefenderListWithheld(&r.Extensions, extensionsWithheld, extensionsErr)
+	setDefenderListWithheld(&r.Processes, processesWithheld, processesErr)
+	setDefenderListWithheld(&r.IpAddresses, ipAddressesWithheld, ipAddressesErr)
+	return r, nil
 }
 
 func (p *mqlWindowsDefenderPreferences) attackSurfaceReductionRules() ([]any, error) {

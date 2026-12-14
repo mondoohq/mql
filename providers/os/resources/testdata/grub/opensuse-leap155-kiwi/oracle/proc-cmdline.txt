@@ -1,0 +1,1 @@
+BOOT_IMAGE=/boot/vmlinuz-5.14.21-150500.55.39-default root=/dev/sda3 splash=silent mitigations=auto quiet security=apparmor

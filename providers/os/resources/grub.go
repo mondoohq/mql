@@ -831,8 +831,8 @@ func stripQuotes(s string) string {
 var (
 	reMenuEntry = regexp.MustCompile(`^\s*menuentry\s+['"]([^'"]+)['"]`)
 	reSubmenu   = regexp.MustCompile(`^\s*submenu\s+['"]([^'"]+)['"]`)
-	reLinux     = regexp.MustCompile(`^\s*(?:linux|linux16|linuxefi)\s+(.+)`)
-	reInitrd    = regexp.MustCompile(`^\s*(?:initrd|initrd16|initrdefi)\s+(.+)`)
+	reLinux     = regexp.MustCompile(`^\s*` + grubLinuxCmd + `\s+(.+)`)
+	reInitrd    = regexp.MustCompile(`^\s*` + grubInitrdCmd + `\s+(.+)`)
 	reClass     = regexp.MustCompile(`--class\s+(\S+)`)
 
 	// reBlscfg matches the command that hands the menu over to the Boot Loader
@@ -851,7 +851,35 @@ var (
 	// stub on the EFI system partition reads the real one with source.
 	reConfigfile   = regexp.MustCompile(`(?m)^\s*(?:configfile|source)\s`)
 	reAnyMenuEntry = regexp.MustCompile(`(?m)^\s*(?:menuentry|submenu)\s+['"]`)
-	reAnyLinux     = regexp.MustCompile(`(?m)^\s*(?:linux|linux16|linuxefi)\s`)
+	reAnyLinux     = regexp.MustCompile(`(?m)^\s*` + grubLinuxCmd + `\s`)
+)
+
+// grubLinuxCmd and grubInitrdCmd match the commands that load a kernel and
+// its initrd in a grub.cfg entry.
+//
+// Besides the literal commands they accept the $linux and $initrd variables.
+// KIWI, which builds the SUSE cloud images, rewrites every linux, linuxefi and
+// linux16 command of the grub.cfg it generates to $linux and every initrd
+// command to $initrd, and prepends a header that picks the loader at boot time
+// (kiwi/bootloader/config/grub2.py, _fix_grub_to_support_dynamic_efi_and_bios_boot,
+// with the header_hybrid template from kiwi/bootloader/template/grub2.py):
+//
+//	set linux=linux
+//	set initrd=initrd
+//	if [ "${grub_cpu}" = "x86_64" -o "${grub_cpu}" = "i386" ]; then
+//	    if [ "${grub_platform}" = "efi" ]; then
+//	        set linux=linuxefi
+//	        set initrd=initrdefi
+//	    fi
+//	fi
+//
+// SLES 15 SP4 and SP5 images carry that grub.cfg until grub2-mkconfig next
+// rewrites it. The variable always names a kernel or initrd loader, chosen by
+// the firmware the host boots with, so it is read as the command itself rather
+// than resolved from the file.
+const (
+	grubLinuxCmd  = `(?:linux|linux16|linuxefi|\$linux|\$\{linux\})`
+	grubInitrdCmd = `(?:initrd|initrd16|initrdefi|\$initrd|\$\{initrd\})`
 )
 
 // isGrubLegacyCfg reports whether content is a GRUB legacy menu rather than a
@@ -860,8 +888,8 @@ var (
 // menu under a name that GRUB 2 also uses on other distributions.
 //
 // Declaring an entry with `title` is what separates the two formats: GRUB 2
-// writes `menuentry`, and none of the 44 grub.cfg files in testdata/grub, which
-// cover 24 hosts across every layout the provider meets, contains a line
+// writes `menuentry`, and none of the 45 grub.cfg files in testdata/grub, which
+// cover 25 hosts across every layout the provider meets, contains a line
 // beginning with `title`. TestGrubCfgCorpusIsNotLegacy holds that.
 func isGrubLegacyCfg(content []byte) bool {
 	return reAnyLegacyTitle.Match(content)

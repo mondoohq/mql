@@ -40,7 +40,7 @@ func (k *mqlK8s) daemonsets() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -116,7 +116,7 @@ func (k *mqlK8sDaemonset) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, ds.Spec.Selector, ds.Namespace)
+	return workloadPods(k.MqlRuntime, ds.Spec.Selector, ds.Namespace, directOwners(ds.UID))
 }
 
 func (k *mqlK8sDaemonset) selector() (map[string]any, error) {

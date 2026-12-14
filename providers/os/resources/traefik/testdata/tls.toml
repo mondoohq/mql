@@ -1,0 +1,11 @@
+[[tls.certificates]]
+  certFile = "/opt/traefik/certs/shop.pem"
+  keyFile = "/opt/traefik/certs/shop.key"
+
+[[tls.certificates]]
+  certFile = "/opt/traefik/certs/wild-apps.pem"
+  keyFile = "/opt/traefik/certs/wild-apps.key"
+
+[tls.stores.default.defaultCertificate]
+  certFile = "/opt/traefik/certs/default.pem"
+  keyFile = "/opt/traefik/certs/default.key"

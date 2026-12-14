@@ -37,6 +37,7 @@ var mcpClientResources = []string{
 	"antigravity",
 	"devin.cli",
 	"deepseek.harness",
+	"grok.build",
 }
 
 // mcpClientLike is satisfied by every AI tool resource that lists MCP servers.

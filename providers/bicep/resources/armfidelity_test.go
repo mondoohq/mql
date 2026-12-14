@@ -241,7 +241,7 @@ func TestARMResourceNestedChildren(t *testing.T) {
 	require.Len(t, children, 2, "the nested config children must be materialized")
 
 	web := children[0].(*mqlBicepTemplateResource)
-	assert.Equal(t, "config", web.Type.Data)
+	assert.Equal(t, "Microsoft.Web/sites/config", web.Type.Data)
 	assert.Equal(t, "web", web.Name.Data)
 	props, ok := web.Properties.Data.(map[string]any)
 	require.True(t, ok)
@@ -253,6 +253,7 @@ func TestARMResourceNestedChildren(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, grandchildren, 1)
 	assert.Equal(t, "deep", grandchildren[0].(*mqlBicepTemplateResource).Name.Data)
+	assert.Equal(t, "Microsoft.Web/sites/config/grandchild", grandchildren[0].(*mqlBicepTemplateResource).Type.Data)
 
 	// Each child's id is parent-qualified, so same-typed children under
 	// different parents never collide.

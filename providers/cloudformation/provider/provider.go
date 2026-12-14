@@ -159,6 +159,11 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Cloudformation
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
+			if root := conn.CloneRoot(); root != "" {
+				if gc, found := plugin.ReadGitCheckout(root); found {
+					gc.SetLabels(asset)
+				}
+			}
 			// Only name an asset that has no name. A caller who passed --asset-name
 			// has already named this asset, and detection running afterwards must not
 			// take that back; identity still comes from the platform ID above.
@@ -172,14 +177,30 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Cloudformation
 	projectPath, ok := asset.Connections[0].Options["path"]
 	if ok {
 		absPath, _ := filepath.Abs(projectPath)
+		// A cloned repository holds the template at its repository-relative
+		// path, inside the clone.
+		gitPath := absPath
+		if root := conn.CloneRoot(); root != "" {
+			gitPath = filepath.Join(root, projectPath)
+		}
 		h := sha256.New()
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/cloudformation/hash/" + hash
+		name := parseNameFromPath(projectPath)
+		// A path inside a git checkout is identified by the repository it
+		// belongs to, not by where the checkout sits on disk, so the same
+		// repository checked out on two CI runners stays one asset.
+		if gc, found := plugin.ReadGitCheckout(gitPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("cloudformation"), gc.Name()
+			}
+			gc.SetLabels(asset)
+		}
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
 		if asset.Name == "" {
-			asset.Name = "CloudFormation template " + parseNameFromPath(projectPath)
+			asset.Name = "CloudFormation template " + name
 		}
 		return nil
 	}

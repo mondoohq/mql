@@ -32,14 +32,16 @@ $ErrorActionPreference = 'Stop'
 try {
   $wmi = @(Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftTpm' -ClassName Win32_Tpm)
 } catch {
-  [Console]::Error.WriteLine("could not read Win32_Tpm: " + $_.Exception.Message)
+  $what = 'could not read Win32_Tpm'
+  ` + psWMIError + `
   exit 1
 }
 try {
   $tpm = Get-Tpm
 } catch {
   if ($wmi.Count -gt 0) {
-    [Console]::Error.WriteLine("Get-Tpm failed on a host that has a TPM: " + $_.Exception.Message)
+    $what = 'Get-Tpm failed on a host that has a TPM'
+    ` + psWMIError + `
     exit 1
   }
   $tpm = $null

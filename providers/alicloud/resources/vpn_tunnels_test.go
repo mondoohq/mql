@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/alibabacloud-go/tea/tea"
 	vpcclient "github.com/alibabacloud-go/vpc-20160428/v7/client"
@@ -464,4 +466,30 @@ func TestVpnConnectionAlgorithmsEmptyWhenNothingReported(t *testing.T) {
 			assert.Empty(t, values)
 		})
 	}
+}
+
+func TestNewVpnConnectionTunnelAdminAndBgpIpv6(t *testing.T) {
+	// Synthetic: field names and example values from the
+	// DescribeVpnConnections reference; no target showed this.
+	body := `{"TunnelOptions":[{"TunnelId":"tun-1","AdminStatus":"Disabled","AutoRecoverAfter":1791540000000,"TunnelBgpConfig":{"LocalBgpIpv6":"fd04::1/126","PeerBgpIpv6":"fd04::2/126","TunnelIpv6Cidr":"fd04::/126"}},{"TunnelId":"tun-2","AdminStatus":"Enabled"}]}`
+	var spec vpnTunnelOptionsSpec
+	require.NoError(t, json.Unmarshal([]byte(body), &spec))
+
+	tunnels, err := newVpnConnectionTunnels(testTunnelRuntime(), "cn-hangzhou/vco-ipv6", &spec)
+	require.NoError(t, err)
+	require.Len(t, tunnels, 2)
+	first := tunnels[0].(*mqlAlicloudVpcVpnConnectionTunnel)
+	second := tunnels[1].(*mqlAlicloudVpcVpnConnectionTunnel)
+
+	assert.Equal(t, "Disabled", first.AdminStatus.Data)
+	require.NotNil(t, first.AutoRecoverTime.Data)
+	assert.Equal(t, time.UnixMilli(1791540000000).UTC(), *first.AutoRecoverTime.Data)
+	assert.Equal(t, "fd04::1/126", first.LocalBgpIpv6.Data)
+	assert.Equal(t, "fd04::2/126", first.PeerBgpIpv6.Data)
+	assert.Equal(t, "fd04::/126", first.TunnelIpv6Cidr.Data)
+
+	// no recovery scheduled and no BGP config: null, not a zero time
+	assert.Equal(t, "Enabled", second.AdminStatus.Data)
+	assert.Nil(t, second.AutoRecoverTime.Data)
+	assert.True(t, second.LocalBgpIpv6.IsNull())
 }

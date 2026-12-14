@@ -6,8 +6,10 @@ package provider
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
@@ -23,12 +25,20 @@ const (
 	ConnectionType          = "gitlab"
 	GitlabGroupConnection   = "gitlab-group"
 	GitlabProjectConnection = "gitlab-project"
+	// GitlabInstanceConnection is the connection of the asset that stands for
+	// a whole self-managed or Dedicated instance. It carries no group or
+	// project, so only instance-wide resources such as gitlab.settings apply.
+	GitlabInstanceConnection = "gitlab-instance"
 )
 
 const (
 	DiscoveryAuto    = "auto"
 	DiscoveryGroup   = "groups"
 	DiscoveryProject = "projects"
+	// DiscoveryInstance emits one asset for the instance itself. It needs an
+	// administrator token on a self-managed or Dedicated instance; auto
+	// includes it when the scan is not scoped to a group or project.
+	DiscoveryInstance = "instance"
 	// -- chained git discovery options --
 	DiscoveryTerraform      = "terraform"
 	DiscoveryK8sManifests   = "k8s-manifests"
@@ -199,6 +209,40 @@ func groupPlatform() *inventory.Platform {
 	return pf
 }
 
+func instancePlatform() *inventory.Platform {
+	pf := &inventory.Platform{
+		TechnologyUrlSegments: []string{"saas", "gitlab", "instance"},
+	}
+	PlatformByName("gitlab-instance").Apply(pf)
+	return pf
+}
+
+// newGitLabInstanceID identifies an instance by where it is served. GitLab
+// exposes no instance UUID over its API, and the address is what a user names
+// when they point a scan at it, so the same instance scanned twice keeps one
+// asset.
+func newGitLabInstanceID(instance string) string {
+	return "//platformid.api.mondoo.app/runtime/gitlab/instance/" + instance
+}
+
+// instanceAddress returns the host of the instance's API base URL, lower-cased,
+// followed by the relative URL root when GitLab is served under a path (for
+// example "example.com/gitlab"). The client always appends "api/v4/" to the
+// base URL, which is not part of the address and is dropped.
+func instanceAddress(base *url.URL) string {
+	if base == nil {
+		return ""
+	}
+	p := strings.Trim(base.Path, "/")
+	p = strings.TrimSuffix(p, "api/v4")
+	p = strings.Trim(p, "/")
+	host := strings.ToLower(base.Host)
+	if p == "" {
+		return host
+	}
+	return host + "/" + p
+}
+
 func newGitLabGroupID(groupID int64) string {
 	return "//platformid.api.mondoo.app/runtime/gitlab/group/" + strconv.FormatInt(groupID, 10)
 }
@@ -217,6 +261,11 @@ func newGitLabProjectIDFromPaths(groupPath string, projectPath string) string {
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.GitLabConnection) error {
 	asset.Id = conn.Conf.Type
+
+	if conn.Conf.Type == GitlabInstanceConnection {
+		detectAsInstance(asset, instanceAddress(conn.Client().BaseURL()))
+		return nil
+	}
 
 	if !conn.IsGroup() && !conn.IsProject() {
 		// that's ok, it means nothing was defined on connection.
@@ -269,4 +318,10 @@ func (s *Service) detectAsGroup(asset *inventory.Asset, group *gitlab.Group) err
 		newGitLabGroupIDFromPath(group.FullPath), // for backwards compatibility with v8
 	}
 	return nil
+}
+
+func detectAsInstance(asset *inventory.Asset, address string) {
+	asset.Platform = instancePlatform()
+	asset.Name = "GitLab Instance " + address
+	asset.PlatformIds = []string{newGitLabInstanceID(address)}
 }

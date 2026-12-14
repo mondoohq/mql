@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 func (a *mqlAwsLightsail) id() (string, error) {
@@ -216,25 +217,32 @@ func (a *mqlAwsLightsailInstance) ramSizeInGb() (float64, error) {
 	return float64(*a.cacheHardware.RamSizeInGb), nil
 }
 
+// lightsailRuleAdmitsInternet reports whether one inbound rule's IPv4 and IPv6
+// source ranges, taken together, admit the internet as netx judges them.
+func lightsailRuleAdmitsInternet(cidrs, ipv6Cidrs []string) bool {
+	return netx.CoversInternet(slices.Concat(cidrs, ipv6Cidrs)...)
+}
+
 func (a *mqlAwsLightsailInstance) inboundRules() ([]any, error) {
 	if a.cacheNetworking == nil {
 		return []any{}, nil
 	}
 	res := make([]any, 0, len(a.cacheNetworking.Ports))
 	for _, p := range a.cacheNetworking.Ports {
-		publicAccess := slices.Contains(p.Cidrs, "0.0.0.0/0") || slices.Contains(p.Ipv6Cidrs, "::/0")
+		publicAccess := lightsailRuleAdmitsInternet(p.Cidrs, p.Ipv6Cidrs)
 		// Lightsail returns one rule per protocol + port range, so that triple is
 		// a stable natural key — preferable to a list index, which would shift the
 		// cached identity if the API ever reorders the rules.
 		rule, err := CreateResource(a.MqlRuntime, "aws.lightsail.instance.inboundRule",
 			map[string]*llx.RawData{
-				"__id":         llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
-				"fromPort":     llx.IntData(int64(p.FromPort)),
-				"toPort":       llx.IntData(int64(p.ToPort)),
-				"protocol":     llx.StringData(string(p.Protocol)),
-				"cidrs":        llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
-				"ipv6Cidrs":    llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
-				"publicAccess": llx.BoolData(publicAccess),
+				"__id":           llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
+				"fromPort":       llx.IntData(int64(p.FromPort)),
+				"toPort":         llx.IntData(int64(p.ToPort)),
+				"protocol":       llx.StringData(string(p.Protocol)),
+				"cidrs":          llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
+				"ipv6Cidrs":      llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
+				"publicAccess":   llx.BoolData(publicAccess),
+				"openToInternet": llx.BoolData(publicAccess),
 			})
 		if err != nil {
 			return nil, err

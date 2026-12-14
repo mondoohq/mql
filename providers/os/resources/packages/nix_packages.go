@@ -77,7 +77,16 @@ func (npm *NixPkgManager) List() ([]Package, error) {
 		}
 
 		if len(closure) > 0 || len(profile) > 0 {
-			return mergeNixPackages(closure, profile), nil
+			// devenv builds each project's shell into the store and keeps it
+			// out of every profile, so neither source above names its
+			// packages. They are merged last: a package the system already
+			// has stays the system's.
+			devenv, devenvErr := npm.listFromDevenvRoots()
+			if devenvErr != nil {
+				log.Debug().Err(devenvErr).
+					Msg("mql[nix]> could not enumerate devenv shells")
+			}
+			return mergeNixPackages(closure, profile, devenv), nil
 		}
 
 		// Neither source answered. An empty profile on a host with no system
@@ -114,19 +123,33 @@ func (npm *NixPkgManager) listFromSystemClosure() ([]Package, error) {
 	return ParseNixSystemClosure(cmd.Stdout)
 }
 
-// mergeNixPackages unions the two sources on name and version. A package in
-// the system closure is usually in no profile and vice versa, but a profile
-// can install the very version the system already has.
+// mergeNixPackages unions the sources on name and version. A package in the
+// system closure is usually in no profile and vice versa, but a profile can
+// install the very version the system already has.
+//
+// A package of one user is kept apart from the same version of another user,
+// because each is its own package in MQL. A machine-wide package covers every
+// user: a devenv shell that uses the system's own build adds nothing.
 func mergeNixPackages(lists ...[]Package) []Package {
-	seen := map[string]struct{}{}
+	machine := map[string]struct{}{}
+	perUser := map[string]struct{}{}
 	res := make([]Package, 0, len(lists[0]))
 	for _, list := range lists {
 		for _, p := range list {
 			key := p.Name + "@" + p.Version
-			if _, dup := seen[key]; dup {
+			if _, dup := machine[key]; dup {
 				continue
 			}
-			seen[key] = struct{}{}
+			if p.InstallScope != InstallScopeUser {
+				machine[key] = struct{}{}
+				res = append(res, p)
+				continue
+			}
+			userKey := key + "\x00" + p.InstallUser
+			if _, dup := perUser[userKey]; dup {
+				continue
+			}
+			perUser[userKey] = struct{}{}
 			res = append(res, p)
 		}
 	}
@@ -285,12 +308,35 @@ func nixPackageFromStoreEntry(entry string) *Package {
 		return nil
 	}
 
+	if _, ok := nixNonPackageNames[name]; ok {
+		return nil
+	}
+
 	return &Package{
 		Name:    name,
 		Version: version,
 		Format:  NixPkgFormat,
 		PUrl:    newNixPurl(name, version),
 	}
+}
+
+// nixPackageFromStorePathLine returns the package a line of
+// `nix-store --query --requisites` output names, or nil when the line is not a
+// store path or the path holds no package.
+func nixPackageFromStorePathLine(line string) *Package {
+	// nix writes warnings to stderr, but a caller that merged the streams
+	// would hand them over here, and a warning is not a package.
+	entry, ok := strings.CutPrefix(strings.TrimSpace(line), nixStorePrefix)
+	if !ok {
+		return nil
+	}
+
+	m := nixStoreRegex.FindStringSubmatch(entry)
+	if m == nil {
+		return nil
+	}
+
+	return nixPackageFromStoreEntry(m[1])
 }
 
 // ParseNixSystemClosure reads the store paths of a NixOS system closure, one
@@ -303,24 +349,7 @@ func ParseNixSystemClosure(r io.Reader) ([]Package, error) {
 	// store with a long prefix.
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-
-		// nix writes warnings to stderr, but a caller that merged the streams
-		// would hand them over here, and a warning is not a package.
-		entry, ok := strings.CutPrefix(line, nixStorePrefix)
-		if !ok {
-			continue
-		}
-
-		m := nixStoreRegex.FindStringSubmatch(entry)
-		if m == nil {
-			continue
-		}
-
-		pkg := nixPackageFromStoreEntry(m[1])
+		pkg := nixPackageFromStorePathLine(scanner.Text())
 		if pkg == nil {
 			continue
 		}
@@ -369,6 +398,23 @@ var nixOutputNames = map[string]struct{}{
 	// linux-<version>-modules-shrunk, so an output name can be more than one
 	// component long.
 	"shrunk": {},
+	// Outputs seen in the closure of a nix-darwin 26.11 system and of devenv
+	// shells built on aarch64-darwin: cctools ships libtool, xcbuild ships
+	// xcrun, ffmpeg ships data, nodejs-slim splits npm, corepack and libv8,
+	// kubectl ships convert, postgresql builds jit and each procedural
+	// language (plperl, plpython3, pltcl), alacritty ships terminfo, perses
+	// ships cue and adv_cmds ships ps.
+	"libtool": {}, "xcrun": {}, "data": {}, "npm": {}, "corepack": {},
+	"libv8": {}, "convert": {}, "jit": {}, "plperl": {}, "plpython3": {},
+	"pltcl": {}, "terminfo": {}, "cue": {}, "ps": {},
+}
+
+// nixNonPackageNames are pnames that carry a version but name no package.
+// nix-darwin builds the system itself as darwin-system-<release>.<rev>, and
+// darwin-uninstaller carries an older generation of it, so a nix-darwin
+// closure holds the activated system and the one it would restore.
+var nixNonPackageNames = map[string]struct{}{
+	"darwin-system": {},
 }
 
 // splitNixNameVersion splits a nix derivation name into pname and version the

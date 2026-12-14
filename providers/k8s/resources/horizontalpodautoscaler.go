@@ -14,6 +14,7 @@ import (
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type mqlK8sHorizontalpodautoscalerInternal struct {
@@ -37,7 +38,7 @@ func (k *mqlK8s) horizontalPodAutoscalers() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -88,7 +89,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetName() (string, error) {
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetDeployment() (*mqlK8sDeployment, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "Deployment" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "Deployment" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetDeployment.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -109,7 +110,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetDeployment() (*mqlK8sDeployme
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetStatefulSet() (*mqlK8sStatefulset, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "StatefulSet" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "StatefulSet" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetStatefulSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -128,7 +129,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetStatefulSet() (*mqlK8sStatefu
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetReplicaSet() (*mqlK8sReplicaset, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "ReplicaSet" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "ReplicaSet" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetReplicaSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -204,4 +205,67 @@ func (k *mqlK8sHorizontalpodautoscaler) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sHorizontalpodautoscaler) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// autoscalersTargeting returns the HorizontalPodAutoscalers in namespace whose
+// scaleTargetRef names the given kind and name, read from an index over the
+// already-fetched autoscaler list.
+func autoscalersTargeting(runtime *plugin.Runtime, kind, namespace, name string) ([]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "horizontalpodautoscalers by scale target", func() (map[string][]any, error) {
+		hpas := root.GetHorizontalPodAutoscalers()
+		if hpas.Error != nil {
+			return nil, hpas.Error
+		}
+		return groupBy(hpas.Data, autoscalerTargetKeys), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, scaleTargetKey(namespace, kind, name)), nil
+}
+
+func autoscalerTargetKeys(h *mqlK8sHorizontalpodautoscaler) []string {
+	if h.obj == nil || h.obj.Spec.ScaleTargetRef.Name == "" {
+		return nil
+	}
+	ref := h.obj.Spec.ScaleTargetRef
+	if !scaleTargetIsBuiltin(ref) {
+		return nil
+	}
+	return []string{scaleTargetKey(h.obj.Namespace, ref.Kind, ref.Name)}
+}
+
+func scaleTargetKey(namespace, kind, name string) string {
+	return namespace + "/" + kind + "/" + name
+}
+
+// scaleTargetIsBuiltin reports whether a scaleTargetRef names a built-in
+// Deployment, StatefulSet or ReplicaSet: its API group is apps, or extensions
+// for the legacy Deployment and ReplicaSet. A custom resource of the same kind
+// from another group, such as an operator's own StatefulSet, does not count. An
+// empty or unparseable apiVersion, as in a hand-written manifest, is accepted.
+func scaleTargetIsBuiltin(ref autoscalingv2.CrossVersionObjectReference) bool {
+	switch ref.Kind {
+	case "Deployment", "ReplicaSet", "StatefulSet":
+	default:
+		return false
+	}
+	if ref.APIVersion == "" {
+		return true
+	}
+	gv, err := schema.ParseGroupVersion(ref.APIVersion)
+	if err != nil {
+		return true
+	}
+	switch gv.Group {
+	case "apps":
+		return true
+	case "extensions":
+		return ref.Kind != "StatefulSet"
+	}
+	return false
 }

@@ -303,3 +303,469 @@ func TestNetworkAclRegionAndId(t *testing.T) {
 	_, _, ok = networkAclRegionAndId("acl-0abc")
 	assert.False(t, ok)
 }
+
+func TestVolumeAttachedInstanceIds(t *testing.T) {
+	assert.Empty(t, volumeAttachedInstanceIds(nil))
+	// Synthetic: a Multi-Attach volume lists one attachment per instance; a
+	// service-managed attachment carries no instance id and is skipped.
+	got := volumeAttachedInstanceIds([]ec2types.VolumeAttachment{
+		{InstanceId: aws.String("i-0aaa")},
+		{InstanceId: aws.String("i-0bbb")},
+		{InstanceId: aws.String("i-0aaa")},
+		{InstanceId: nil, AssociatedResource: aws.String("arn:aws:ecs:us-east-1:123456789012:task/x")},
+	})
+	assert.Equal(t, []string{"i-0aaa", "i-0bbb"}, got)
+}
+
+// Synthetic: snapshot associated KMS keys; no target showed this.
+func TestAssociatedKmsKeyArns(t *testing.T) {
+	got := associatedKmsKeyArns([]ec2types.AssociatedKmsKey{
+		{KmsKeyId: aws.String("arn:aws:kms:us-east-1:123456789012:key/aaaa")},
+		{KmsKeyId: nil},
+		{KmsKeyId: aws.String("")},
+		{KmsKeyId: aws.String("arn:aws:kms:us-east-1:123456789012:key/bbbb")},
+	})
+	assert.Equal(t, []string{
+		"arn:aws:kms:us-east-1:123456789012:key/aaaa",
+		"arn:aws:kms:us-east-1:123456789012:key/bbbb",
+	}, got)
+	assert.Empty(t, associatedKmsKeyArns(nil))
+}
+
+// Synthetic: VPN tunnel additional key exchange rounds; no target showed this.
+func TestNewMqlVpnAdditionalKeyExchanges(t *testing.T) {
+	rounds, err := newMqlVpnAdditionalKeyExchanges(testRuntime(), "vpn-1/tunnelOption/0/1.2.3.4/phase1", []ec2types.VpnAdditionalKeyExchange{
+		{
+			AdditionalKeyExchangeRound: aws.Int32(1),
+			KeyExchangeMethods:         []ec2types.AdditionalKeyExchangeMethodsListValue{{Value: aws.Int32(36)}, {Value: aws.Int32(37)}},
+			Requirement:                ec2types.AdditionalKeyExchangeRequirementRequired,
+		},
+		{
+			AdditionalKeyExchangeRound: aws.Int32(2),
+			KeyExchangeMethods:         []ec2types.AdditionalKeyExchangeMethodsListValue{{Value: aws.Int32(37)}},
+			Requirement:                ec2types.AdditionalKeyExchangeRequirementOptional,
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, rounds, 2)
+	r1 := rounds[0].(*mqlAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange)
+	r2 := rounds[1].(*mqlAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange)
+	assert.NotEqual(t, r1.__id, r2.__id)
+	assert.Equal(t, int64(1), r1.Round.Data)
+	assert.Equal(t, []any{int64(36), int64(37)}, r1.KeyExchangeMethods.Data)
+	assert.Equal(t, "required", r1.Requirement.Data)
+	assert.Equal(t, int64(2), r2.Round.Data)
+	assert.Equal(t, "optional", r2.Requirement.Data)
+
+	// The same round numbers in the other phase must not collide with phase 1.
+	phase2, err := newMqlVpnAdditionalKeyExchanges(testRuntime(), "vpn-1/tunnelOption/0/1.2.3.4/phase2", []ec2types.VpnAdditionalKeyExchange{
+		{AdditionalKeyExchangeRound: aws.Int32(1), Requirement: ec2types.AdditionalKeyExchangeRequirementOptional},
+	})
+	require.NoError(t, err)
+	assert.NotEqual(t, r1.__id, phase2[0].(*mqlAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange).__id)
+}
+
+func TestEc2InternetReachable(t *testing.T) {
+	naclAllowAllIpv4 := naclIngressRule{ruleNumber: 100, allow: true, public: true, protocol: "-1", cidr: "0.0.0.0/0", allPorts: true}
+	naclAllowAllIpv6 := naclIngressRule{ruleNumber: 101, allow: true, public: true, protocol: "-1", cidr: "::/0", allPorts: true}
+	naclTcp := func(n int, allow bool, cidr string, from, to int64) naclIngressRule {
+		return naclIngressRule{ruleNumber: n, allow: allow, public: true, protocol: "6", cidr: cidr, fromPort: from, toPort: to}
+	}
+	tcp := func(source string, from, to int64) ingressRule {
+		return ingressRule{protocol: "tcp", fromPort: from, toPort: to, source: source}
+	}
+	// open is a public interface in a public subnet whose network ACL is read.
+	open := func(naclRules []naclIngressRule, rules ...ingressRule) ingressCandidate {
+		return ingressCandidate{
+			interfaceId: "eni-1",
+			publicIpv4:  true,
+			routesIpv4:  triTrue,
+			routesIpv6:  triTrue,
+			naclRead:    true,
+			naclRules:   naclRules,
+			rules:       rules,
+		}
+	}
+
+	tests := []struct {
+		name          string
+		candidates    []ingressCandidate
+		want          tribool
+		wantReachable int
+	}{
+		{
+			// Synthetic: the baseline, open on 443 from the internet.
+			name:          "public address, public subnet, tcp/443 open, network ACL allows",
+			candidates:    []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443))},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: the security group opens 22, the network ACL only 443.
+			// ANDing the two halves without comparing ports reads this as reachable.
+			name:       "security group tcp/22 and network ACL tcp/443",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclTcp(100, true, "0.0.0.0/0", 443, 443)}, tcp("0.0.0.0/0", 22, 22))},
+			want:       triFalse,
+		},
+		{
+			// Synthetic: the security group range 8000-9000 overlaps an ACL allow of
+			// 8443 only, so part of the range gets through.
+			name:          "overlapping port ranges are partial and reachable",
+			candidates:    []ingressCandidate{open([]naclIngressRule{naclTcp(100, true, "0.0.0.0/0", 8443, 8443)}, tcp("0.0.0.0/0", 8000, 9000))},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: an all-traffic security group rule against a network ACL
+			// that allows only tcp/443 is reachable on 443.
+			name: "all traffic security group rule, network ACL tcp/443",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclTcp(100, true, "0.0.0.0/0", 443, 443)},
+				ingressRule{protocol: "-1", fromPort: -1, toPort: -1, source: "0.0.0.0/0"})},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: an all-traffic rule against an all-traffic ACL allow.
+			name: "all traffic security group rule, network ACL allows all",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4},
+				ingressRule{protocol: "-1", fromPort: -1, toPort: -1, source: "0.0.0.0/0"})},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: the deny numbered 90 is evaluated before the allow numbered
+			// 100, whatever order the API lists them in.
+			name: "lower-numbered deny wins over a later allow",
+			candidates: []ingressCandidate{open([]naclIngressRule{
+				naclTcp(90, false, "0.0.0.0/0", 22, 22),
+				naclAllowAllIpv4,
+			}, tcp("0.0.0.0/0", 22, 22))},
+			want: triFalse,
+		},
+		{
+			// Synthetic: a deny on another port does not shadow the allow.
+			name: "deny on another port does not block",
+			candidates: []ingressCandidate{open([]naclIngressRule{
+				naclTcp(90, false, "0.0.0.0/0", 3389, 3389),
+				naclAllowAllIpv4,
+			}, tcp("0.0.0.0/0", 22, 22))},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: the subnet has no default route to an internet gateway.
+			name: "subnet not public",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443))
+				c.routesIpv4 = triFalse
+				return c
+			}()},
+			want: triFalse,
+		},
+		{
+			// Synthetic: no public address outranks an unread network ACL.
+			name: "no public address with network ACL not read",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open(nil, tcp("0.0.0.0/0", 443, 443))
+				c.publicIpv4 = false
+				c.naclRead = false
+				return c
+			}()},
+			want: triFalse,
+		},
+		{
+			// Synthetic: an unread network ACL decides nothing.
+			name: "network ACL not read",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open(nil, tcp("0.0.0.0/0", 443, 443))
+				c.naclRead = false
+				return c
+			}()},
+			want: triUnknown,
+		},
+		{
+			// Synthetic: the subnet's route table did not resolve.
+			name: "route table missing",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443))
+				c.routesIpv4 = triUnknown
+				return c
+			}()},
+			want: triUnknown,
+		},
+		{
+			// Synthetic: a read deny settles it even when the route table is missing.
+			name: "route table missing and network ACL denies",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{naclTcp(100, true, "0.0.0.0/0", 443, 443)}, tcp("0.0.0.0/0", 22, 22))
+				c.routesIpv4 = triUnknown
+				return c
+			}()},
+			want: triFalse,
+		},
+		{
+			// Synthetic: a range as wide as the internet from a managed prefix list
+			// entry. A lone /8 used to be paired here; internetSources no longer
+			// selects one, which TestInternetSources covers.
+			name:          "prefix list entry range, network ACL allows",
+			candidates:    []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4}, tcp("2.0.0.0/7", 443, 443))},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: one rule whose two halves together admit the internet;
+			// each half is paired with the network ACL.
+			name: "split halves, network ACL allows",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4},
+				tcp("0.0.0.0/1", 443, 443), tcp("128.0.0.0/1", 443, 443))},
+			want:          triTrue,
+			wantReachable: 2,
+		},
+		{
+			// Synthetic: a security group rule that only references another group
+			// contributes no source.
+			name:       "no rule with a public source",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4})},
+			want:       triFalse,
+		},
+		{
+			// Synthetic: no interface at all.
+			name: "no candidates",
+			want: triFalse,
+		},
+		{
+			// Synthetic: ::/0 on an interface with an IPv6 address and no public IPv4.
+			name: "ipv6 source on an interface with an ipv6 address",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{naclAllowAllIpv6}, tcp("::/0", 443, 443))
+				c.publicIpv4 = false
+				c.hasIpv6 = true
+				return c
+			}()},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: ::/0 on an interface without an IPv6 address.
+			name:       "ipv6 source on an interface without an ipv6 address",
+			candidates: []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv6}, tcp("::/0", 443, 443))},
+			want:       triFalse,
+		},
+		{
+			// Synthetic: an IPv4 deny-all does not shadow an IPv6 allow.
+			name: "ipv4 deny does not block ipv6",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{
+					{ruleNumber: 50, allow: false, public: true, protocol: "-1", cidr: "0.0.0.0/0", allPorts: true},
+					naclAllowAllIpv6,
+				}, tcp("::/0", 443, 443), tcp("0.0.0.0/0", 443, 443))
+				c.hasIpv6 = true
+				return c
+			}()},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: the subnet routes IPv4 to the internet gateway but not IPv6.
+			name: "ipv6 source in a subnet without an ipv6 default route",
+			candidates: []ingressCandidate{func() ingressCandidate {
+				c := open([]naclIngressRule{naclAllowAllIpv6}, tcp("::/0", 443, 443))
+				c.hasIpv6 = true
+				c.routesIpv6 = triFalse
+				return c
+			}()},
+			want: triFalse,
+		},
+		{
+			// Synthetic: one interface closed, the second open; any reachable
+			// interface makes the instance reachable.
+			name: "second interface reachable",
+			candidates: []ingressCandidate{
+				func() ingressCandidate {
+					c := open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443))
+					c.publicIpv4 = false
+					return c
+				}(),
+				open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443)),
+			},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+		{
+			// Synthetic: a read true on one interface outranks an unknown on another.
+			name: "true on one interface outranks unknown on another",
+			candidates: []ingressCandidate{
+				func() ingressCandidate {
+					c := open(nil, tcp("0.0.0.0/0", 443, 443))
+					c.naclRead = false
+					return c
+				}(),
+				open([]naclIngressRule{naclAllowAllIpv4}, tcp("0.0.0.0/0", 443, 443)),
+			},
+			want:          triTrue,
+			wantReachable: 1,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, pairings := ec2InternetReachable(test.candidates)
+			assert.Equal(t, test.want, got)
+			reachable := 0
+			for _, p := range pairings {
+				if p.reachable == triTrue {
+					reachable++
+					assert.Contains(t, []string{naclVerdictAllow, naclVerdictPartial}, p.verdict)
+				}
+			}
+			assert.Equal(t, test.wantReachable, reachable)
+		})
+	}
+}
+
+func TestEc2InternetReachableDecidingEntry(t *testing.T) {
+	// Synthetic: the deciding network ACL entry is the first match by rule
+	// number, here the tcp/443 allow numbered 100, not the allow-all at 200.
+	c := ingressCandidate{
+		publicIpv4: true,
+		routesIpv4: triTrue,
+		naclRead:   true,
+		naclRules: []naclIngressRule{
+			{ruleNumber: 100, allow: true, public: true, protocol: "6", cidr: "0.0.0.0/0", fromPort: 443, toPort: 443},
+			{ruleNumber: 200, allow: true, public: true, protocol: "-1", cidr: "0.0.0.0/0", allPorts: true},
+		},
+		rules: []ingressRule{{protocol: "tcp", fromPort: 443, toPort: 443, source: "0.0.0.0/0"}},
+	}
+	got, pairings := ec2InternetReachable([]ingressCandidate{c})
+	assert.Equal(t, triTrue, got)
+	require.Len(t, pairings, 1)
+	assert.Equal(t, 0, pairings[0].naclIndex)
+	assert.Equal(t, naclVerdictAllow, pairings[0].verdict)
+}
+
+func TestInstanceInterfaces(t *testing.T) {
+	t.Run("public address on the second interface", func(t *testing.T) {
+		// Synthetic: a primary private interface and a secondary interface with
+		// an Elastic IP in another subnet.
+		inst := ec2types.Instance{
+			SubnetId:        aws.String("subnet-a"),
+			PublicIpAddress: aws.String("198.51.100.10"),
+			NetworkInterfaces: []ec2types.InstanceNetworkInterface{
+				{
+					NetworkInterfaceId: aws.String("eni-1"),
+					SubnetId:           aws.String("subnet-a"),
+					Groups:             []ec2types.GroupIdentifier{{GroupId: aws.String("sg-1")}},
+				},
+				{
+					NetworkInterfaceId: aws.String("eni-2"),
+					SubnetId:           aws.String("subnet-b"),
+					Groups:             []ec2types.GroupIdentifier{{GroupId: aws.String("sg-2")}, {GroupId: aws.String("sg-3")}},
+					Association:        &ec2types.InstanceNetworkInterfaceAssociation{PublicIp: aws.String("198.51.100.10")},
+					Ipv6Addresses:      []ec2types.InstanceIpv6Address{{Ipv6Address: aws.String("2001:db8::1")}},
+				},
+			},
+		}
+		got := instanceInterfaces(inst)
+		assert.Equal(t, []instanceInterface{
+			{id: "eni-1", subnetId: "subnet-a", securityGroupIds: []string{"sg-1"}},
+			{id: "eni-2", subnetId: "subnet-b", securityGroupIds: []string{"sg-2", "sg-3"}, publicIpv4: true, hasIpv6: true},
+		}, got)
+	})
+
+	t.Run("no interface list falls back to the instance fields", func(t *testing.T) {
+		// Synthetic: a record that lists no network interfaces.
+		inst := ec2types.Instance{
+			SubnetId:        aws.String("subnet-a"),
+			PublicIpAddress: aws.String("198.51.100.10"),
+			SecurityGroups:  []ec2types.GroupIdentifier{{GroupId: aws.String("sg-1")}},
+		}
+		assert.Equal(t, []instanceInterface{
+			{id: instanceFallbackInterfaceId, subnetId: "subnet-a", securityGroupIds: []string{"sg-1"}, publicIpv4: true},
+		}, instanceInterfaces(inst))
+	})
+
+	t.Run("nil pointers are skipped", func(t *testing.T) {
+		// Synthetic: nil pointers in every SDK slice the builder reads.
+		inst := ec2types.Instance{
+			NetworkInterfaces: []ec2types.InstanceNetworkInterface{{
+				NetworkInterfaceId: aws.String("eni-1"),
+				Groups:             []ec2types.GroupIdentifier{{GroupId: nil}, {GroupId: aws.String("sg-1")}},
+				Association:        &ec2types.InstanceNetworkInterfaceAssociation{PublicIp: nil},
+				Ipv6Addresses:      []ec2types.InstanceIpv6Address{{Ipv6Address: nil}},
+			}},
+		}
+		assert.Equal(t, []instanceInterface{
+			{id: "eni-1", securityGroupIds: []string{"sg-1"}},
+		}, instanceInterfaces(inst))
+	})
+}
+
+// TestNetworkAclEntryOpenToInternet checks that the deprecated isPublic answers
+// the same as openToInternet.
+func TestNetworkAclEntryOpenToInternet(t *testing.T) {
+	// Synthetic: CIDR arithmetic on fixed ranges; no target showed these.
+	cases := []struct {
+		ipv4, ipv6 string
+		want       bool
+	}{
+		{"0.0.0.0/0", "", true},
+		{"", "::/0", true},
+		{"10.0.0.0/8", "", false},
+	}
+	for _, c := range cases {
+		e := &mqlAwsEc2NetworkaclEntry{CidrBlock: setString(c.ipv4), Ipv6CidrBlock: setString(c.ipv6)}
+		got, err := e.openToInternet()
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got, "%s %s", c.ipv4, c.ipv6)
+		old, err := e.isPublic()
+		require.NoError(t, err)
+		assert.Equal(t, got, old, "isPublic must match openToInternet")
+	}
+}
+
+func TestVolumeTrimOnAttach(t *testing.T) {
+	// Synthetic: both enum values and an unreported setting; no target showed these.
+	assert.Equal(t, true, volumeTrimOnAttach(ec2types.TrimOnAttachEnabled).Value)
+	assert.Equal(t, false, volumeTrimOnAttach(ec2types.TrimOnAttachDisabled).Value)
+	assert.Nil(t, volumeTrimOnAttach("").Value)
+}
+
+func TestVolumeMultiAzConfiguration(t *testing.T) {
+	// Synthetic: a volume that is not a Multi-AZ volume; no target showed this.
+	assert.Nil(t, volumeMultiAzConfigurationType(nil))
+	assert.Nil(t, volumeMultiAzStandbyZones(nil).Value)
+
+	// Synthetic: a multi-az-1 volume with one standby zone and an entry without a name.
+	cfg := &ec2types.MultiAvailabilityZoneVolumeConfiguration{
+		ConfigurationType: ec2types.MultiAzConfigurationTypeMultiAz1,
+		StandbyAvailabilityZones: []ec2types.StandbyVolumeAvailabilityZone{
+			{AvailabilityZone: aws.String("us-east-1b"), AvailabilityZoneId: aws.String("use1-az2")},
+			{AvailabilityZoneId: aws.String("use1-az3")},
+		},
+	}
+	assert.Equal(t, "multi-az-1", *volumeMultiAzConfigurationType(cfg))
+	assert.Equal(t, []any{"us-east-1b"}, volumeMultiAzStandbyZones(cfg).Value)
+}
+
+func TestImageOwnerOrganizationPaths(t *testing.T) {
+	// Synthetic: an image stamped with two paths, one empty entry and one nil path; no target showed this.
+	got := imageOwnerOrganizationPaths([]ec2types.OwnerOrganizationPath{
+		{Path: aws.String("o-123/r-ab12/ou-ab12-def/")},
+		{Path: nil},
+		{Path: aws.String("")},
+		{Path: aws.String("o-123/r-ab12/ou-ab12-def/ou-ab12-ghi/")},
+	})
+	assert.Equal(t, []any{"o-123/r-ab12/ou-ab12-def/", "o-123/r-ab12/ou-ab12-def/ou-ab12-ghi/"}, got)
+
+	// Synthetic: an image published without path stamping; no target showed this.
+	empty := imageOwnerOrganizationPaths(nil)
+	assert.NotNil(t, empty)
+	assert.Empty(t, empty)
+}
+
+func TestVolumePlacementPartitionNumber(t *testing.T) {
+	// Synthetic: no placement, placement without a partition, and partition 3; no target showed this.
+	assert.Nil(t, volumePlacementPartitionNumber(nil).Value)
+	assert.Nil(t, volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{GroupId: aws.String("pg-0123")}).Value)
+	assert.Equal(t, int64(3), volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{PartitionNumber: aws.Int32(3)}).Value)
+}

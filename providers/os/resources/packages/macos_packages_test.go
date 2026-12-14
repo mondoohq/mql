@@ -61,11 +61,18 @@ func TestMacOsXPackageParser(t *testing.T) {
 	assert.Equal(t, []packages.FileRecord{{Path: "/Applications/Firefox.app"}}, m[2].Files)
 
 	// system_profiler only surfaces CFBundleShortVersionString; when that is
-	// absent (e.g. a PWA that ships only a CFBundleVersion) we recover the
+	// absent (a bundle that ships only a CFBundleVersion) we recover the
 	// version from the bundle's Info.plist.
-	assert.Equal(t, "Microsoft Teams (PWA)", m[3].Name, "pkg name detected")
+	assert.Equal(t, "Build Number Only", m[3].Name, "pkg name detected")
 	assert.Equal(t, "7778.181", m[3].Version, "pkg version recovered from Info.plist")
-	assert.Equal(t, "pkg:macos/macos/Microsoft%20Teams%20%28PWA%29@7778.181?arch=x86_64&bundle-id=com.microsoft.teams2.pwa", m[3].PUrl)
+	assert.Equal(t, "pkg:macos/macos/Build%20Number%20Only@7778.181?arch=x86_64&bundle-id=com.example.build-number-only", m[3].PUrl)
+
+	// An AppleScript applet, Automator's application stub and a Chrome web
+	// app are all reported by system_profiler and none of them is a package.
+	for _, pkg := range m {
+		assert.NotContains(t, []string{"Hello", "Automator Application Stub", "Microsoft Teams (PWA)"}, pkg.Name,
+			"bundle wrapping a script, workflow or website reported as a package")
+	}
 
 	// An application bundle whose Info.plist carries no version keys at all is
 	// still a real installed application, so it is reported with an empty
@@ -286,4 +293,43 @@ func TestMacOSPackagesKeepReleaseTaggedVersions(t *testing.T) {
 	// Recovered from the Info.plist.
 	assert.Equal(t, "OpenRA - Tiberian Dawn", pkgs[1].Name)
 	assert.Equal(t, "20250330", pkgs[1].Version)
+}
+
+// R.app reports a sentence about its build as its version ("R 4.4.1 GUI 1.80
+// Big Sur ARM build"), which used to fail the version check and drop R from
+// the inventory. The application's own name is stripped and the version after
+// it is kept.
+func TestMacOSPackagesKeepAppNamedVersions(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/packages_macos_app_named_version.toml"))
+	require.NoError(t, err)
+	c, err := conn.RunCommand("system_profiler SPApplicationsDataType -xml")
+	require.NoError(t, err)
+
+	pf := &inventory.Platform{Name: "macos", Version: "26.0", Arch: "arm64", Family: []string{"darwin", "bsd", "unix", "os"}}
+	pkgs, err := packages.ParseMacOSPackages(conn, pf, c.Stdout)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+
+	assert.Equal(t, "R", pkgs[0].Name)
+	assert.Equal(t, "4.4.1", pkgs[0].Version)
+	assert.Equal(t, "pkg:macos/macos/R@4.4.1?arch=arm64&bundle-id=org.R-project.R", pkgs[0].PUrl)
+}
+
+// Sublime Text reports "Build 4215" as its version, with CFBundleVersion
+// "4215". The two agreeing make the build number the version. A bundle whose
+// "Build 2079" is not corroborated by CFBundleVersion is still dropped.
+func TestMacOSPackagesKeepCorroboratedBuildVersions(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/packages_macos_build_version.toml"))
+	require.NoError(t, err)
+	c, err := conn.RunCommand("system_profiler SPApplicationsDataType -xml")
+	require.NoError(t, err)
+
+	pf := &inventory.Platform{Name: "macos", Version: "26.0", Arch: "arm64", Family: []string{"darwin", "bsd", "unix", "os"}}
+	pkgs, err := packages.ParseMacOSPackages(conn, pf, c.Stdout)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+
+	assert.Equal(t, "Sublime Text", pkgs[0].Name)
+	assert.Equal(t, "4215", pkgs[0].Version)
+	assert.Equal(t, "pkg:macos/macos/Sublime%20Text@4215?arch=arm64&bundle-id=com.sublimetext.4", pkgs[0].PUrl)
 }

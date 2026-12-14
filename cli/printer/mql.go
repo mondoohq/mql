@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 	"go.mondoo.com/mql/utils/sortx"
@@ -72,7 +73,8 @@ func (print *Printer) Results(bundle *llx.CodeBundle, results map[string]*llx.Ra
 
 	// What could not be read, then what failed more than once (ADR 046).
 	body = appendLines(body, print.coverageGapLines(results))
-	return appendLines(body, print.errorSummary(results))
+	body = appendLines(body, print.errorSummary(results))
+	return appendLines(body, print.registrationHint(results))
 }
 
 // Assessment prints a complete comparable assessment
@@ -238,6 +240,28 @@ func (print *Printer) defaultLabel(ref string, bundle *llx.CodeBundle) string {
 	}
 
 	return print.Primary(label) + "="
+}
+
+// isWrittenAssertion reports whether the entrypoint at ref is an assertion the
+// author wrote: an explicit assertion, a comparison, a `&&`/`||` combinator,
+// or one of `all`/`any`/`none`/`one`. A bare boolean field is not one, even
+// though scoring treats it as `== true`.
+func isWrittenAssertion(bundle *llx.CodeBundle, ref uint64) bool {
+	code := bundle.CodeV2
+	if _, ok := bundle.Assertions[code.Checksums[ref]]; ok {
+		return true
+	}
+
+	chunk := code.Chunk(ref)
+	if chunk == nil || chunk.Call != llx.Chunk_FUNCTION {
+		return false
+	}
+	switch chunk.Id {
+	case "$one", "$all", "$none", "$any":
+		return true
+	}
+	_, ok := llx.ComparableLabel(chunk.Id)
+	return ok
 }
 
 func isDefaultField(ref string, bundle *llx.CodeBundle, defaultFields []string) bool {
@@ -464,9 +488,11 @@ func (print *Printer) refMap(data map[string]any, checksum string, indent string
 				return &llx.RawResult{Data: raw, CodeID: s}, true
 			})
 			// Entrypoint2Assessment also returns items for plain fields. Only
-			// actual assertions are worth rendering as an assessment; anything
-			// else stays a regular field.
-			if assessment == nil || !assessment.IsAssertion {
+			// assertions the author wrote are worth rendering as an assessment;
+			// anything else stays a regular field. IsAssertion alone does not
+			// tell them apart: it is also set for a bare boolean field, which
+			// is scored as `== true` but is still just data here.
+			if assessment == nil || !assessment.IsAssertion || !isWrittenAssertion(cache.bundle, ref) {
 				continue
 			}
 
@@ -866,6 +892,9 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		return llx.ScoreString(data.([]byte))
 
 	case types.Block:
+		if data == nil {
+			return print.Secondary("null")
+		}
 		return print.refMap(data.(map[string]any), checksum, indent, cache)
 
 	case types.Version:
@@ -937,12 +966,13 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 }
 
 // For the printer we want to filter out UnsupportedProvider errors,
-// since they are just reporting ignored bits.
+// since they are just reporting ignored bits, and errors for a client that
+// is not registered, which the value itself and registrationHint report.
 func filterErrors(e error) error {
 	if e == nil {
 		return nil
 	}
-	if plugin.IsUnsupportedProviderError(e) {
+	if plugin.IsUnsupportedProviderError(e) || resources.IsMissingUpstreamError(e) {
 		return nil
 	}
 	merr, ok := e.(*multierr.Errors)
@@ -951,7 +981,7 @@ func filterErrors(e error) error {
 	}
 
 	filtered := merr.Filter(func(e error) bool {
-		return plugin.IsUnsupportedProviderError(e)
+		return plugin.IsUnsupportedProviderError(e) || resources.IsMissingUpstreamError(e)
 	})
 	if len(filtered.Errors) == 0 {
 		return nil
@@ -969,6 +999,12 @@ func (print *Printer) DataWithLabel(r *llx.RawData, checksum string, bundle *llx
 	}
 
 	b.WriteString(print.label(checksum, bundle))
+	// filterErrors dropped this error from the header, so the value says it
+	// rather than reading as an empty result.
+	if r.Value == nil && resources.IsMissingUpstreamError(r.Error) {
+		b.WriteString(print.Disabled(MsgRequiresRegistration))
+		return b.String()
+	}
 	b.WriteString(print.Data(r.Type, r.Value, checksum, bundle, indent))
 	return b.String()
 }

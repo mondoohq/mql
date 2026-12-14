@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	polardb "github.com/alibabacloud-go/polardb-20170801/v10/client"
@@ -25,6 +26,17 @@ type mqlAlicloudPolardbClusterInternal struct {
 	dbClusterId    string
 	cacheVpcID     string
 	cacheVswitchID string
+
+	whitelistLock    sync.Mutex
+	whitelistFetched bool
+	clusterWhitelist []any
+	projectWhitelist []any
+	whitelistErr     error
+
+	tdeLock    sync.Mutex
+	tdeFetched bool
+	tde        *polardb.DescribeDBClusterTDEResponseBody
+	tdeErr     error
 }
 
 func polardbStr(s *string) string {
@@ -321,31 +333,152 @@ func (r *mqlAlicloudPolardbCluster) sslEnabled() (bool, error) {
 	return false, nil
 }
 
-func (r *mqlAlicloudPolardbCluster) tdeEnabled() (bool, error) {
+// fetchTDE loads DescribeDBClusterTDE once per cluster, so the TDE status, key
+// and key settings share a single call.
+func (r *mqlAlicloudPolardbCluster) fetchTDE() (*polardb.DescribeDBClusterTDEResponseBody, error) {
+	r.tdeLock.Lock()
+	defer r.tdeLock.Unlock()
+	if r.tdeFetched {
+		return r.tde, r.tdeErr
+	}
+	r.tdeFetched = true
+
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.PolarDBClient(r.region)
 	if err != nil {
-		return false, err
+		r.tdeErr = err
+		return nil, err
 	}
-
 	dbClusterId := r.dbClusterId
 	resp, err := client.DescribeDBClusterTDE(&polardb.DescribeDBClusterTDERequest{
 		DBClusterId: &dbClusterId,
 	})
 	if err != nil {
+		r.tdeErr = err
+		return nil, err
+	}
+	if resp != nil {
+		r.tde = resp.Body
+	}
+	return r.tde, nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEnabled() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
 		return false, err
 	}
-	if resp == nil || resp.Body == nil || resp.Body.TDEStatus == nil {
+	if tde == nil || tde.TDEStatus == nil {
 		return false, nil
 	}
-	return strings.EqualFold(*resp.Body.TDEStatus, "Enabled"), nil
+	return strings.EqualFold(*tde.TDEStatus, "Enabled"), nil
+}
+
+// polardbTDEKeyLocation returns the region and id of the KMS key protecting a
+// cluster. The key lives in TDERegion when the API reports one and in the
+// cluster's own region otherwise. The key id is empty when TDE is off or the
+// cluster reports no key.
+func polardbTDEKeyLocation(tde *polardb.DescribeDBClusterTDEResponseBody, clusterRegion string) (string, string) {
+	if tde == nil || !strings.EqualFold(strings.TrimSpace(tea.StringValue(tde.TDEStatus)), "Enabled") {
+		return "", ""
+	}
+	keyID := strings.TrimSpace(tea.StringValue(tde.EncryptionKey))
+	if keyID == "" {
+		return "", ""
+	}
+	region := strings.TrimSpace(tea.StringValue(tde.TDERegion))
+	if region == "" {
+		region = clusterRegion
+	}
+	return region, keyID
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEncryptionKey() (*mqlAlicloudKmsKey, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return nil, err
+	}
+	region, keyID := polardbTDEKeyLocation(tde, r.region)
+	if keyID == "" {
+		r.TdeEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveKmsKey(r.MqlRuntime, region, keyID)
+}
+
+// polardbOnOff decodes the TDE settings, which the API spells Enabled/Disabled
+// (AutomaticRotation) or ON/OFF (EncryptNewTables). A nil, empty, or
+// unrecognised value is nil: each setting is returned for some engines only.
+func polardbOnOff(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "enabled", "on":
+		return new(true)
+	case "disabled", "off":
+		return new(false)
+	}
+	return nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeAutomaticRotation() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if tde != nil {
+		v = polardbOnOff(tde.AutomaticRotation)
+	}
+	if v == nil {
+		r.TdeAutomaticRotation.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEncryptNewTables() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if tde != nil {
+		v = polardbOnOff(tde.EncryptNewTables)
+	}
+	if v == nil {
+		r.TdeEncryptNewTables.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 func (r *mqlAlicloudPolardbCluster) accessWhitelist() ([]any, error) {
+	cluster, _, err := r.fetchAccessWhitelists()
+	return cluster, err
+}
+
+func (r *mqlAlicloudPolardbCluster) projectAccessWhitelist() ([]any, error) {
+	_, project, err := r.fetchAccessWhitelists()
+	return project, err
+}
+
+// fetchAccessWhitelists reads the cluster's access whitelists once and shares
+// the result between the cluster-level and project-level fields.
+func (r *mqlAlicloudPolardbCluster) fetchAccessWhitelists() ([]any, []any, error) {
+	r.whitelistLock.Lock()
+	defer r.whitelistLock.Unlock()
+	if r.whitelistFetched {
+		return r.clusterWhitelist, r.projectWhitelist, r.whitelistErr
+	}
+	r.whitelistFetched = true
+
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.PolarDBClient(r.region)
 	if err != nil {
-		return nil, err
+		r.whitelistErr = err
+		return nil, nil, err
 	}
 
 	dbClusterId := r.dbClusterId
@@ -353,25 +486,52 @@ func (r *mqlAlicloudPolardbCluster) accessWhitelist() ([]any, error) {
 		DBClusterId: &dbClusterId,
 	})
 	if err != nil {
-		return nil, err
+		r.whitelistErr = err
+		return nil, nil, err
 	}
+	var body *polardb.DescribeDBClusterAccessWhitelistResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.clusterWhitelist, r.projectWhitelist = polardbWhitelistEntries(body)
+	return r.clusterWhitelist, r.projectWhitelist, nil
+}
 
-	res := []any{}
-	if resp == nil || resp.Body == nil || resp.Body.Items == nil {
-		return res, nil
+// polardbWhitelistEntries flattens the comma-separated SecurityIps of every
+// cluster whitelist group and every project whitelist into two entry lists.
+func polardbWhitelistEntries(body *polardb.DescribeDBClusterAccessWhitelistResponseBody) (cluster []any, project []any) {
+	cluster, project = []any{}, []any{}
+	if body == nil {
+		return cluster, project
 	}
-	for _, arr := range resp.Body.Items.DBClusterIPArray {
-		if arr == nil || arr.SecurityIps == nil {
-			continue
-		}
-		for ip := range strings.SplitSeq(*arr.SecurityIps, ",") {
-			ip = strings.TrimSpace(ip)
-			if ip != "" {
-				res = append(res, ip)
+	if body.Items != nil {
+		for _, arr := range body.Items.DBClusterIPArray {
+			if arr != nil {
+				cluster = appendSecurityIps(cluster, arr.SecurityIps)
 			}
 		}
 	}
-	return res, nil
+	if body.ProjectItems != nil {
+		for _, arr := range body.ProjectItems.DBClusterProjectIPArray {
+			if arr != nil {
+				project = appendSecurityIps(project, arr.SecurityIps)
+			}
+		}
+	}
+	return cluster, project
+}
+
+func appendSecurityIps(dst []any, securityIps *string) []any {
+	if securityIps == nil {
+		return dst
+	}
+	for ip := range strings.SplitSeq(*securityIps, ",") {
+		ip = strings.TrimSpace(ip)
+		if ip != "" {
+			dst = append(dst, ip)
+		}
+	}
+	return dst
 }
 
 func (r *mqlAlicloudPolardbCluster) endpoints() ([]any, error) {

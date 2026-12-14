@@ -99,6 +99,11 @@ func (a *mqlAwsGuardduty) getCustomDetectionRules(conn *connection.AwsConnection
 						log.Debug().Str("region", region).Msg("guardduty custom detection rules are not available in region")
 						return res, nil
 					}
+					// No detector in this region: GuardDuty is not enabled
+					// here, so there are no custom detection rules to list.
+					if classifyError("guardduty", err) == dispositionEmpty {
+						return res, nil
+					}
 					return nil, err
 				}
 				for _, rule := range page.Rules {
@@ -353,6 +358,11 @@ func (a *mqlAwsGuardduty) getCustomDetectionRuleOrgConfigurations(conn *connecti
 					}
 					if IsServiceNotAvailableInRegionError(err) {
 						log.Debug().Str("region", region).Msg("guardduty custom detection rules are not available in region")
+						return res, nil
+					}
+					// No detector in this region: GuardDuty is not enabled
+					// here, so there are no custom detection rules to list.
+					if classifyError("guardduty", err) == dispositionEmpty {
 						return res, nil
 					}
 					if isOrganizationsNotInUseError(err) {

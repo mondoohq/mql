@@ -45,9 +45,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OPTION_ENDPOINT]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OPTION_ENDPOINT] = string(v.Value)
 	}
+	if v, ok := flags[connection.OPTION_CONTEXT]; ok && len(v.Value) != 0 {
+		conf.Options[connection.OPTION_CONTEXT] = string(v.Value)
+	}
 
-	// Discovery expands the project into specific child assets (firewalls
-	// and load balancers). Default to "auto" so a plain `hetzner` scan
+	// Discovery expands the project into specific child assets (firewalls,
+	// load balancers and Storage Boxes). Default to "auto" so a plain `hetzner` scan
 	// surfaces per-resource assets alongside the project.
 	discoverTargets := []string{connection.DiscoveryAuto}
 	if v, ok := flags["discover"]; ok && len(v.Array) != 0 {
@@ -59,7 +62,6 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	conf.Discover = &inventory.Discovery{Targets: discoverTargets}
 
 	asset := &inventory.Asset{
-		Name:        "Hetzner Cloud",
 		Connections: []*inventory.Config{conf},
 	}
 
@@ -167,7 +169,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.HetznerConnect
 	asset.Platform = conn.PlatformInfo()
 	asset.PlatformIds = []string{conn.Identifier()}
 	if asset.Name == "" {
-		asset.Name = "Hetzner Cloud"
+		asset.Name = conn.ProjectName()
 	}
 	return nil
 }

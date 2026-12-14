@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -15,7 +16,8 @@ import (
 )
 
 // alfPlistLocations holds the ALF preferences file, which is where the
-// firewall settings were stored through macOS 14.
+// firewall settings were stored through macOS 14. macOS 15 and later neither
+// write nor read it; a copy left by an upgrade keeps the pre-upgrade values.
 //
 // /usr/libexec/ApplicationFirewall/com.apple.alf.plist is deliberately NOT
 // listed. That file is the factory-default template the OS ships with, not
@@ -63,24 +65,84 @@ func initMacosAlf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 		return nil, nil, err
 	}
 
-	explicitAuthsRaw := alfConfig["explicitauths"].([]any)
-	explicitAuths := []any{}
-	for i := range explicitAuthsRaw {
-		entry := explicitAuthsRaw[i].(map[string]any)
-		explicitAuths = append(explicitAuths, entry["id"])
+	for arg, key := range map[string]string{
+		"allowDownloadSignedEnabled": "allowdownloadsignedenabled",
+		"allowSignedEnabled":         "allowsignedenabled",
+		"firewallUnload":             "firewallunload",
+		"globalState":                "globalstate",
+		"loggingEnabled":             "loggingenabled",
+		"loggingOption":              "loggingoption",
+		"stealthEnabled":             "stealthenabled",
+	} {
+		args[arg] = alfIntArg(alfConfig, key)
 	}
-
-	args["allowDownloadSignedEnabled"] = llx.IntData(int64(alfConfig["allowdownloadsignedenabled"].(float64)))
-	args["allowSignedEnabled"] = llx.IntData(int64(alfConfig["allowsignedenabled"].(float64)))
-	args["firewallUnload"] = llx.IntData(int64(alfConfig["firewallunload"].(float64)))
-	args["globalState"] = llx.IntData(int64(alfConfig["globalstate"].(float64)))
-	args["loggingEnabled"] = llx.IntData(int64(alfConfig["loggingenabled"].(float64)))
-	args["loggingOption"] = llx.IntData(int64(alfConfig["loggingoption"].(float64)))
-	args["stealthEnabled"] = llx.IntData(int64(alfConfig["stealthenabled"].(float64)))
-	args["version"] = llx.StringData(alfConfig["version"].(string))
-	args["exceptions"] = llx.ArrayData(alfConfig["exceptions"].([]any), types.Dict)
-	args["explicitAuths"] = llx.ArrayData(explicitAuths, types.String)
-	args["applications"] = llx.ArrayData(alfConfig["applications"].([]any), types.Dict)
+	args["version"] = alfStringArg(alfConfig, "version")
+	args["exceptions"] = alfSliceArg(alfConfig, "exceptions", types.Dict)
+	args["applications"] = alfSliceArg(alfConfig, "applications", types.Dict)
+	args["explicitAuths"] = alfExplicitAuthsArg(alfConfig)
 
 	return args, nil, nil
+}
+
+// The preferences file is not guaranteed to carry every key, so each field is
+// read on its own: a missing key is a null field, a key of an unexpected type
+// is an error on that field. Neither may take down the provider.
+
+func alfIntArg(config plist.Data, key string) *llx.RawData {
+	v, ok := config[key]
+	if !ok {
+		return &llx.RawData{Type: types.Int}
+	}
+	f, ok := v.(float64)
+	if !ok {
+		return &llx.RawData{Type: types.Int, Error: fmt.Errorf("ALF config key %q is not a number", key)}
+	}
+	return llx.IntData(int64(f))
+}
+
+func alfStringArg(config plist.Data, key string) *llx.RawData {
+	v, ok := config[key]
+	if !ok {
+		return &llx.RawData{Type: types.String}
+	}
+	s, ok := v.(string)
+	if !ok {
+		return &llx.RawData{Type: types.String, Error: fmt.Errorf("ALF config key %q is not a string", key)}
+	}
+	return llx.StringData(s)
+}
+
+func alfSliceArg(config plist.Data, key string, elem types.Type) *llx.RawData {
+	typ := types.Array(elem)
+	v, ok := config[key]
+	if !ok {
+		return &llx.RawData{Type: typ}
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return &llx.RawData{Type: typ, Error: fmt.Errorf("ALF config key %q is not an array", key)}
+	}
+	return llx.ArrayData(list, elem)
+}
+
+// alfExplicitAuthsArg lists the id of each explicitauths entry. An entry that
+// is not a dict with a string id is skipped.
+func alfExplicitAuthsArg(config plist.Data) *llx.RawData {
+	raw := alfSliceArg(config, "explicitauths", types.Dict)
+	list, ok := raw.Value.([]any)
+	if !ok {
+		raw.Type = types.Array(types.String)
+		return raw
+	}
+	ids := []any{}
+	for _, e := range list {
+		entry, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, ok := entry["id"].(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	return llx.ArrayData(ids, types.String)
 }

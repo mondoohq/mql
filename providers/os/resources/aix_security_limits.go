@@ -86,7 +86,7 @@ func (l *mqlAixSecurityLimits) list() ([]any, error) {
 			"rss": "rss", "rssHard": "rss_hard",
 			"nofiles": "nofiles", "nofilesHard": "nofiles_hard",
 		} {
-			v, ok := eff[key]
+			v, ok := st.EffectiveInt(name, key)
 			args[field] = aix.IntData(v, ok)
 		}
 		r, err := CreateResource(l.MqlRuntime, "aix.security.limit", args)

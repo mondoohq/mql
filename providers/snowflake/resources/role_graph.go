@@ -31,6 +31,10 @@ type snowflakeGrantCache struct {
 	toRole map[string]grantResult[snowflakeGrant]
 	ofRole map[string]grantResult[snowflakeGrant]
 	toUser map[string]grantResult[userRoleGrant]
+	// ofApplicationRole is keyed by the application role's fully qualified
+	// name, since an application role name is unique only within its
+	// application.
+	ofApplicationRole map[string]grantResult[snowflakeGrant]
 }
 
 // grantResult is the outcome of one SHOW GRANTS statement, successful or not.
@@ -92,6 +96,8 @@ func (r *mqlSnowflakeAccount) grantCache() *snowflakeGrantCache {
 			toRole: map[string]grantResult[snowflakeGrant]{},
 			ofRole: map[string]grantResult[snowflakeGrant]{},
 			toUser: map[string]grantResult[userRoleGrant]{},
+
+			ofApplicationRole: map[string]grantResult[snowflakeGrant]{},
 		}
 	})
 	return r.cachedGrants

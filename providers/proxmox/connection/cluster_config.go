@@ -269,6 +269,34 @@ func (c *PveConnection) GetCorosyncConfig() (*CorosyncConfig, error) {
 	return c.corosync.cfg, c.corosync.err
 }
 
+// TotemValue returns the totem setting named key as written in
+// corosync.conf. ok is false when the key is absent, so callers can tell an
+// unset option (corosync then applies its own default) from an explicit one.
+func (c *CorosyncConfig) TotemValue(key string) (value string, ok bool) {
+	if c == nil || c.Totem == nil {
+		return "", false
+	}
+	raw, ok := c.Totem[key]
+	if !ok || raw == nil {
+		return "", false
+	}
+	if s, isStr := raw.(string); isStr {
+		return s, true
+	}
+	return fmt.Sprint(raw), true
+}
+
+// SecureAuthentication reports whether the deprecated secauth totem option
+// is on. corosync treats every value other than "on" as off. ok is false
+// when the option is unset.
+func (c *CorosyncConfig) SecureAuthentication() (on bool, ok bool) {
+	v, ok := c.TotemValue("secauth")
+	if !ok {
+		return false, false
+	}
+	return v == "on", true
+}
+
 func (c *PveConnection) GetQDevice() (map[string]any, error) {
 	var qdevice map[string]any
 	return qdevice, c.optionalGet("/cluster/config/qdevice", &qdevice)

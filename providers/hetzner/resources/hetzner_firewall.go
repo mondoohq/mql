@@ -136,14 +136,9 @@ func newMqlHetznerFirewall(runtime *plugin.Runtime, fw *hcloud.Firewall) (*mqlHe
 }
 
 func initHetznerFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		// Fall back to a connected hetzner-firewall asset, whose id the
-		// discovery step stamped on the connection options.
-		id, ok = connection.AssetID(conn(runtime).Conf, connection.OptionFirewall)
-		if !ok {
-			return nil, nil, missingIDErr("firewall")
-		}
+	id, err := assetIDArg(runtime, args, connection.OptionFirewall, "firewall")
+	if err != nil {
+		return nil, nil, err
 	}
 	fw, _, err := conn(runtime).Client().Firewall.GetByID(ctx(), id)
 	if err != nil {
@@ -283,18 +278,13 @@ func newMqlHetznerFirewallRule(fw *mqlHetznerFirewall, index int, r hcloud.Firew
 }
 
 // firewallRuleAdmitsAnySource reports whether a rule is an inbound rule whose
-// source admits any address, the same verdict firewallRuleOpenToInternet gives
+// source admits the internet, the same verdict firewallRuleOpenToInternet gives
 // for the rule's dict form.
 func firewallRuleAdmitsAnySource(r hcloud.FirewallRule) bool {
 	if r.Direction != hcloud.FirewallRuleDirectionIn {
 		return false
 	}
-	for _, ip := range r.SourceIPs {
-		if ones, _ := ip.Mask.Size(); ones == 0 && ip.IP.IsUnspecified() {
-			return true
-		}
-	}
-	return false
+	return sourcesAdmitInternet(r.SourceIPs)
 }
 
 // parseFirewallPortRange turns a Hetzner firewall port ("22", "1024-5000", or
