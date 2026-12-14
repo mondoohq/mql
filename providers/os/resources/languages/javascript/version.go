@@ -18,13 +18,44 @@ var exactVersionSpec = regexp.MustCompile(`^=?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+
 // "1.2.3", "=1.2.3" and "v1.2.3" (with optional prerelease and build metadata)
 // and reports false for any spec that allows more than one version or names no
 // version at all: "^4.3.4", "~1.2.0", "4", "4.x", "*", "latest", "file:..",
-// "git+https://..".
+// "git+https://..". As npm's strict semver does, it also reports false for a
+// version with a leading zero in a release part ("01.2.3") or in a numeric
+// prerelease identifier ("1.2.3-rc.01"); build metadata may have them.
 func ExactVersion(spec string) (string, bool) {
 	m := exactVersionSpec.FindStringSubmatch(strings.TrimSpace(spec))
 	if m == nil {
 		return "", false
 	}
-	return m[1], true
+	version := m[1]
+	release, prerelease, _ := strings.Cut(strings.SplitN(version, "+", 2)[0], "-")
+	for _, part := range strings.Split(release, ".") {
+		if hasLeadingZero(part) {
+			return "", false
+		}
+	}
+	if prerelease != "" {
+		for _, id := range strings.Split(prerelease, ".") {
+			if hasLeadingZero(id) {
+				return "", false
+			}
+		}
+	}
+	return version, true
+}
+
+// hasLeadingZero reports whether a numeric version identifier has a leading
+// zero, which semver does not allow. "0" itself and identifiers with a
+// non-digit, such as "0a", are fine.
+func hasLeadingZero(id string) bool {
+	if len(id) < 2 || id[0] != '0' {
+		return false
+	}
+	for _, c := range id {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // RangeFloor returns the lowest release an npm semver range can resolve to,

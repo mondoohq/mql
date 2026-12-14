@@ -18,6 +18,11 @@ type ResolvedPackage struct {
 	// for a git or tarball package whose entry states none.
 	Name    string
 	Version string
+	// Unresolved is set when Key is not in Packages or Snapshots, as in a
+	// hand-edited or partially merged lockfile. Name and Version are then
+	// what Key itself states, and the package's own dependencies are
+	// unknown, so Closure walks no further from it.
+	Unresolved bool
 }
 
 // DependencyKey returns the Packages key (Snapshots key, from lockfile 9 on)
@@ -103,9 +108,10 @@ func (l *Lockfile) Identify(key string) (name, version string) {
 // optional dependencies, its dev dependencies when includeDev is set, and
 // what those depend on, in turn. A link: dependency on another importer of
 // the workspace adds that importer's dependencies and optional dependencies.
-// The packages are sorted by key; a dependency whose package is not in the
-// lockfile is left out. Closure returns nil for an importer the lockfile
-// does not have.
+// The packages are sorted by key. A dependency whose package is not in the
+// lockfile is still installed by the name and version its key states: it is
+// kept, marked Unresolved, as long as the key names a package. Closure
+// returns nil for an importer the lockfile does not have.
 func (l *Lockfile) Closure(importer string, includeDev bool) []ResolvedPackage {
 	root, ok := l.Importers[importer]
 	if !ok {
@@ -145,11 +151,19 @@ func (l *Lockfile) Closure(importer string, includeDev bool) []ResolvedPackage {
 		}
 
 		key := l.DependencyKey(d.name, d.ref)
-		if key == "" || seen[key] || !l.has(key) {
+		if key == "" || seen[key] {
 			continue
 		}
 		seen[key] = true
 		name, version := l.Identify(key)
+		if !l.has(key) {
+			// Its key still names the package and version installed, but
+			// not what that package depends on.
+			if name != "" {
+				out = append(out, ResolvedPackage{Key: key, Name: name, Version: version, Unresolved: true})
+			}
+			continue
+		}
 		out = append(out, ResolvedPackage{Key: key, Name: name, Version: version})
 
 		for _, deps := range l.dependenciesOf(key) {
