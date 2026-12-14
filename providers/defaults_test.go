@@ -79,6 +79,7 @@ func TestDefaultProvidersIncludesExternalProviders(t *testing.T) {
 		"ibmi",
 		"ibmz",
 		"junos",
+		"meraki",
 		"netscaler",
 		"networkdevices",
 		"networkdiscovery",
