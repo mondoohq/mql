@@ -107,16 +107,25 @@ func (l *pnpmLock) Transitive() languages.Packages {
 			ok = true
 		}
 
-		if !ok || name == "" || version == "" {
+		// A git or tarball package whose package.json states no version has
+		// none in its entry either. The purl's qualifier still says which
+		// commit or archive it is, so it is kept by name.
+		if !ok || name == "" || (version == "" && len(qualifiers) == 0) {
 			log.Debug().Str("key", languages.ScrubURL(key)).Msg("cannot parse pnpm package key")
 			continue
+		}
+
+		// A CPE without a version matches every release: leave it out.
+		var cpes []string
+		if version != "" {
+			cpes = javascript.NewCpes(name, version)
 		}
 
 		packages = append(packages, &languages.Package{
 			Name:         name,
 			Version:      version,
 			Purl:         javascript.NewPackageUrlWithQualifiers(name, version, qualifiers),
-			Cpes:         javascript.NewCpes(name, version),
+			Cpes:         cpes,
 			EvidenceList: javascript.NewEvidenceList(l.evidence),
 			DependsOn:    dependsOnRefs(entry.Dependencies),
 			Scope:        scopeOf(entry, ver),
