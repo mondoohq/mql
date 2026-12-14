@@ -110,8 +110,7 @@ func (l *pnpmLock) Transitive() languages.Packages {
 		// A git or tarball package whose package.json states no version has
 		// none in its entry either. The purl's qualifier still says which
 		// commit or archive it is, so it is kept by name.
-		versionless := version == "" && len(qualifiers) > 0
-		if !ok || name == "" || (version == "" && !versionless) {
+		if !ok || name == "" || (version == "" && len(qualifiers) == 0) {
 			log.Debug().Str("key", languages.ScrubURL(key)).Msg("cannot parse pnpm package key")
 			continue
 		}
