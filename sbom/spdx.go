@@ -54,9 +54,11 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		SPDXVersion:                spdx.Version,
 		SPDXIdentifier:             "DOCUMENT",
 		ExternalDocumentReferences: nil,
-		// Lockfile history coverage, which SPDX has no field for, one line
-		// per entry in the property names the CycloneDX rendering uses.
-		DocumentComment: strings.Join(historyCommentLines(historyCoverageProperties(bom)), "\n"),
+		// Lockfile history coverage and the versions only seen in history,
+		// which SPDX has no field for, one line per entry in the property
+		// names the CycloneDX rendering uses. A historical version is not an
+		// SPDX package, which would read as installed.
+		DocumentComment: strings.Join(historyCommentLines(documentHistoryProperties(bom)), "\n"),
 
 		// The three fields below are mandatory in SPDX 2.x and were left at
 		// their zero values, which made every document this renderer produced
@@ -518,6 +520,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	}
 
 	bom.HistoryCoverage = historyCoverageFromComment(doc.DocumentComment)
+	bom.HistoricalPackages = historicalPackagesFromComment(doc.DocumentComment)
 
 	return bom
 }

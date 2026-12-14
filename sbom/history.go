@@ -19,6 +19,8 @@ import (
 //     Sbom.history_coverage entry, in order.
 //   - mondoo:package:presence-interval, on a component, once per
 //     Package.presence_intervals entry, in order.
+//   - mondoo:sbom:historical-package, on the document's metadata, once per
+//     Sbom.historical_packages entry, in order.
 //
 // Each value is one entry as a compact JSON object whose keys are the proto
 // field's JSON names (lockfile, branch, requestedSince, since, commits,
@@ -29,16 +31,33 @@ import (
 // key, never as a key with a made-up value. One property per entry keeps the
 // fields of one interval together, which numbered property names would not.
 //
+// A historical package is a version that is in the history walked but not
+// installed now. It is deliberately not written as a component. CycloneDX 1.6
+// has no component state for "was installed, has been removed": the
+// lifecycle phases describe the whole BOM, and scope "excluded" still means
+// the component is part of the inventory, only not reachable at runtime, so
+// tools that match advisories against components would report it as present.
+// As a metadata property it is invisible to a consumer that does not know the
+// name, which is the meaning wanted ("not installed"), and the value holds the
+// whole entry, so the round trip loses nothing. Its value is an object with
+// name, version, purl, type and presenceIntervals, the last an array of
+// interval objects as above.
+//
 // The SPDX renderer states the same values in its comments, one
 // `<property name>: <value>` line per entry: the document comment for
-// coverage, the package comment for intervals.
+// coverage and historical packages, the package comment for intervals. A
+// historical package is not written as an SPDX package either, for the same
+// reason.
 //
 // A reader drops a value that does not parse, that is not an object, that
 // names no lockfile or that carries a negative count, and keeps the rest of
-// the document. Keys it does not know are ignored.
+// the document. A historical package is dropped when it names no package or
+// version or keeps no well-formed interval; its malformed intervals are
+// dropped on their own. Keys it does not know are ignored.
 const (
 	propHistoryCoverage         = "mondoo:sbom:history-coverage"
 	propPackagePresenceInterval = "mondoo:package:presence-interval"
+	propHistoricalPackage       = "mondoo:sbom:historical-package"
 )
 
 type historyCoverageValue struct {
@@ -62,6 +81,25 @@ type presenceIntervalValue struct {
 	LastCommit  string `json:"lastCommit,omitempty"`
 	LastSeen    string `json:"lastSeen,omitempty"`
 	Open        bool   `json:"open,omitempty"`
+}
+
+type historicalPackageValue struct {
+	Name              string                  `json:"name,omitempty"`
+	Version           string                  `json:"version,omitempty"`
+	Purl              string                  `json:"purl,omitempty"`
+	Type              string                  `json:"type,omitempty"`
+	PresenceIntervals []presenceIntervalValue `json:"presenceIntervals,omitempty"`
+}
+
+// historicalPackageWire is how a historical package value is read: each
+// interval is kept raw, so one that does not decode is dropped without the
+// package.
+type historicalPackageWire struct {
+	Name              string            `json:"name"`
+	Version           string            `json:"version"`
+	Purl              string            `json:"purl"`
+	Type              string            `json:"type"`
+	PresenceIntervals []json.RawMessage `json:"presenceIntervals"`
 }
 
 // historyValue encodes one entry. The struct encodes in field order, so the
@@ -116,11 +154,19 @@ func historyCoverageProperties(bom *Sbom) []cyclonedx.Property {
 // when it has none.
 func presenceIntervalProperties(pkg *Package) []cyclonedx.Property {
 	var props []cyclonedx.Property
-	for _, i := range pkg.GetPresenceIntervals() {
+	for _, v := range presenceIntervalValues(pkg.GetPresenceIntervals()) {
+		props = appendProp(props, propPackagePresenceInterval, historyValue(v))
+	}
+	return props
+}
+
+func presenceIntervalValues(intervals []*PresenceInterval) []presenceIntervalValue {
+	var out []presenceIntervalValue
+	for _, i := range intervals {
 		if i == nil {
 			continue
 		}
-		value := historyValue(presenceIntervalValue{
+		out = append(out, presenceIntervalValue{
 			Lockfile:    i.GetLockfile(),
 			Branch:      i.GetBranch(),
 			FirstCommit: i.GetFirstCommit(),
@@ -130,9 +176,34 @@ func presenceIntervalProperties(pkg *Package) []cyclonedx.Property {
 			LastSeen:    i.GetLastSeen(),
 			Open:        i.GetOpen(),
 		})
-		props = appendProp(props, propPackagePresenceInterval, value)
+	}
+	return out
+}
+
+// historicalPackageProperties renders the BOM's historical packages, or nil
+// when it has none.
+func historicalPackageProperties(bom *Sbom) []cyclonedx.Property {
+	var props []cyclonedx.Property
+	for _, h := range bom.GetHistoricalPackages() {
+		if h == nil {
+			continue
+		}
+		value := historyValue(historicalPackageValue{
+			Name:              h.GetName(),
+			Version:           h.GetVersion(),
+			Purl:              h.GetPurl(),
+			Type:              h.GetType(),
+			PresenceIntervals: presenceIntervalValues(h.GetPresenceIntervals()),
+		})
+		props = appendProp(props, propHistoricalPackage, value)
 	}
 	return props
+}
+
+// documentHistoryProperties is what the document itself carries of the
+// lockfile history: coverage, then historical packages.
+func documentHistoryProperties(bom *Sbom) []cyclonedx.Property {
+	return append(historyCoverageProperties(bom), historicalPackageProperties(bom)...)
 }
 
 // parseHistoryCoverage reads one history-coverage value, or nil when it is
@@ -190,6 +261,40 @@ func historyCoverageFromProperties(props []cyclonedx.Property) []*HistoryCoverag
 	return out
 }
 
+// parseHistoricalPackage reads one historical-package value, or nil when it
+// is malformed.
+func parseHistoricalPackage(value string) *HistoricalPackage {
+	var v historicalPackageWire
+	if !decodeHistoryValue(value, &v) || v.Name == "" || v.Version == "" {
+		return nil
+	}
+	h := &HistoricalPackage{Name: v.Name, Version: v.Version, Purl: v.Purl, Type: v.Type}
+	for _, raw := range v.PresenceIntervals {
+		if i := parsePresenceInterval(string(raw)); i != nil {
+			h.PresenceIntervals = append(h.PresenceIntervals, i)
+		}
+	}
+	if len(h.PresenceIntervals) == 0 {
+		return nil
+	}
+	return h
+}
+
+// historicalPackagesFromProperties restores what historicalPackageProperties
+// carried, dropping malformed values.
+func historicalPackagesFromProperties(props []cyclonedx.Property) []*HistoricalPackage {
+	var out []*HistoricalPackage
+	for _, prop := range props {
+		if prop.Name != propHistoricalPackage {
+			continue
+		}
+		if h := parseHistoricalPackage(prop.Value); h != nil {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // presenceIntervalsFromProperties restores what presenceIntervalProperties
 // carried, dropping malformed values.
 func presenceIntervalsFromProperties(props []cyclonedx.Property) []*PresenceInterval {
@@ -231,6 +336,12 @@ func commentProperties(comment, name string) []cyclonedx.Property {
 // states. Other lines are left alone.
 func historyCoverageFromComment(comment string) []*HistoryCoverage {
 	return historyCoverageFromProperties(commentProperties(comment, propHistoryCoverage))
+}
+
+// historicalPackagesFromComment restores the historical packages an SPDX
+// document comment states. Other lines are left alone.
+func historicalPackagesFromComment(comment string) []*HistoricalPackage {
+	return historicalPackagesFromProperties(commentProperties(comment, propHistoricalPackage))
 }
 
 // presenceIntervalsFromComment restores the intervals an SPDX package comment
