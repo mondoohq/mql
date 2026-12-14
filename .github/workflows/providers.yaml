@@ -37,9 +37,21 @@ on:
         default: false
         type: boolean
       max_parallel:
-        description: "Max parallel arch builds per provider (leave empty to auto-detect from physical cores)"
+        description: "Parallel architecture builds per provider (1-4; default 1 avoids CPU/memory contention)"
         type: number
         required: false
+        default: 1
+      provider_parallel:
+        description: "Parallel provider builds (1-16; default 4, increase only when runner capacity permits)"
+        type: number
+        required: false
+        default: 4
+      compression_level:
+        description: "XZ compression level (6 balances release time and download size; 9 favors size)"
+        type: choice
+        required: false
+        default: "6"
+        options: ["3", "6", "9"]
 
 # One release per branch at a time. Scoping builds every provider whose version
 # differs from the published one, so while a release is pending every later
@@ -74,7 +86,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       providers: ${{ steps.providers.outputs.providers }}
-      build_list: ${{ steps.providers.outputs.build_list }}
+      build_list: ${{ steps.plan.outputs.build_list }}
+      provider_parallel: ${{ steps.plan.outputs.provider_parallel }}
+      arch_parallel: ${{ steps.plan.outputs.arch_parallel }}
+      compression_level: ${{ steps.plan.outputs.compression_level }}
       # Consumed only by `notify`. `blocked` is set on the major-promotion
       # refusal and survives the step's own `exit 1`: a step's outputs are
       # read from the file regardless of its exit code, which is what lets
@@ -86,8 +101,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       - name: Dump all inputs
         run: echo "${{ toJSON(inputs) }}"
@@ -226,9 +239,17 @@ jobs:
           build_all=${{ github.event.inputs.build_all }}
           if [[ $build_all == true ]]; then
             echo "=== BUILD OF ALL PROVIDERS FORCED ==="
-            printf '%s\n' "${providers[@]}" | jq -R . | jq -sc . > providers.json
-            echo "build_list=$(cat providers.json)" >> $GITHUB_OUTPUT
+            echo "build_list=$(printf '%s' "$providers" | jq -Rsc '[splits("\\s+") | select(length > 0)]')" >> $GITHUB_OUTPUT
           fi
+
+      - name: Plan build order and limits
+        id: plan
+        env:
+          BUILD_LIST: ${{ steps.providers.outputs.build_list }}
+          PROVIDER_PARALLEL: ${{ inputs.provider_parallel }}
+          ARCH_PARALLEL: ${{ inputs.max_parallel }}
+          COMPRESSION_LEVEL: ${{ inputs.compression_level }}
+        run: bash .github/scripts/provider-release-build-plan.sh "$BUILD_LIST" >> "$GITHUB_OUTPUT"
 
       - name: Build List
         run: |
@@ -236,7 +257,7 @@ jobs:
           echo '${{ steps.providers.outputs.providers }}'
 
           echo "=== Providers selected to build:"
-          echo '${{ steps.providers.outputs.build_list }}'
+          echo '${{ steps.plan.outputs.build_list }}'
 
   provider-build:
     name: "${{ matrix.provider }}"
@@ -252,14 +273,18 @@ jobs:
     if: ${{ needs.scoping.outputs.build_list != '[]' }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: ${{ fromJSON(needs.scoping.outputs.provider_parallel) }}
       matrix:
         provider: ${{ fromJSON(needs.scoping.outputs.build_list) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Import environment variables from file
         run: cat ".github/env" >> $GITHUB_ENV
@@ -324,7 +349,8 @@ jobs:
           TSIGN_ACCOUNT_NAME: ${{ vars.TSIGN_ACCOUNT_NAME }}
           TSIGN_CERT_PROFILE_NAME: ${{ github.event.inputs.use-test-cert == 'true' && vars.TSIGN_TEST_CERT_PROFILE_NAME || vars.TSIGN_CERT_PROFILE_NAME }}
           TSIGN_ACCESS_TOKEN: ${{ steps.get_token.outputs.TSIGN_ACCESS_TOKEN }}
-          MAX_PARALLEL: ${{ inputs.max_parallel }}
+          MAX_PARALLEL: ${{ needs.scoping.outputs.arch_parallel }}
+          PROVIDER_XZ_LEVEL: ${{ needs.scoping.outputs.compression_level }}
 
       - name: "Publish Provider"
         if: ${{ ! inputs.skip_publish }}
