@@ -78,6 +78,8 @@ var osFamilies = map[string][]string{
 	"debian":                       {"debian", "linux", "unix", "os"},
 	"debian-like":                  {"debian", "linux", "unix", "os"},
 	"deepin":                       {"debian", "linux", "unix", "os"},
+	// Docker Hardened Images are built on Debian or Alpine under one name. A
+	// foreign SBOM's "dhi" does not say which, so it gets the chain both share.
 	"dhi":                          {"linux", "unix", "os"},
 	"dragonflybsd":                 {"bsd", "unix", "os"},
 	"echo":                         {"linux", "unix", "os"},
