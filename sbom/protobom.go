@@ -149,6 +149,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 	}
 	bom.Asset.Name = doc.Metadata.Name
 	bom.HistoryCoverage = historyCoverageFromComment(doc.Metadata.GetComment())
+	bom.HistoricalPackages = historicalPackagesFromComment(doc.Metadata.GetComment())
 
 	if len(doc.Metadata.Tools) > 0 {
 		bom.Generator = &Generator{

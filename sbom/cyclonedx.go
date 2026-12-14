@@ -60,8 +60,8 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			Name: subject,
 		},
 	}
-	if coverage := historyCoverageProperties(bom); len(coverage) > 0 {
-		sbom.Metadata.Properties = &coverage
+	if history := documentHistoryProperties(bom); len(history) > 0 {
+		sbom.Metadata.Properties = &history
 	}
 
 	components := []cyclonedx.Component{}
@@ -435,6 +435,7 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 	}
 
 	sbom.HistoryCoverage = historyCoverageFromProperties(cdxProperties(bom.Metadata.Properties))
+	sbom.HistoricalPackages = historicalPackagesFromProperties(cdxProperties(bom.Metadata.Properties))
 
 	sbom.Dependencies = cycloneDXDependencies(bom)
 
