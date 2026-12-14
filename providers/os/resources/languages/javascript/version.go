@@ -123,13 +123,10 @@ func (p partialVersion) tildeCeiling() semverTuple {
 	return p.next()
 }
 
-// operatorSpace removes the whitespace npm allows between a comparator's
-// operator and its version, as in ">= 1.0.0".
-var operatorSpace = regexp.MustCompile(`(<=|>=|<|>|=|~>|~|\^)\s+`)
-
 // alternativeFloor returns the floor of one "||" alternative: a hyphen range or
 // a set of comparators that all have to hold.
 func alternativeFloor(alt string) (semverTuple, bool) {
+	// operatorSpace (specifier.go) joins an operator to its version: ">= 1.0.0".
 	fields := strings.Fields(operatorSpace.ReplaceAllString(alt, "$1"))
 	if len(fields) == 0 {
 		return semverTuple{}, false
