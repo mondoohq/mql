@@ -234,3 +234,35 @@ packages:
 	assert.Equal(t, ImporterDependency{Specifier: "^1.0.0", Version: "1.0.0"}, v6.Importers["."].Dependencies["a"])
 	assert.Equal(t, []string{"a@1.0.0", "o@1.0.0"}, nameVersions(v6.Closure(".", false)))
 }
+
+// TestClosureKeepsUnresolved: a lockfile that names a dependency's package
+// without an entry for it, as a hand-edited or partially merged one can,
+// still installs that package. Closure keeps it, marked Unresolved, with the
+// name and version its key states, and walks no further from it.
+func TestClosureKeepsUnresolved(t *testing.T) {
+	// Synthetic: an importer dependency (@scope/gone) and a transitive one
+	// (accepts, through express) whose keys have no package entry.
+	tests := []struct {
+		file string
+		want []ResolvedPackage
+	}{
+		{"testdata/closure-unresolved-v6.yaml", []ResolvedPackage{
+			{Key: "/@scope/gone@2.0.0", Name: "@scope/gone", Version: "2.0.0", Unresolved: true},
+			{Key: "/accepts@1.3.8", Name: "accepts", Version: "1.3.8", Unresolved: true},
+			{Key: "/express@4.18.2", Name: "express", Version: "4.18.2"},
+			{Key: "/ms@2.1.3", Name: "ms", Version: "2.1.3"},
+		}},
+		{"testdata/closure-unresolved-v9.yaml", []ResolvedPackage{
+			{Key: "@scope/gone@2.0.0", Name: "@scope/gone", Version: "2.0.0", Unresolved: true},
+			{Key: "accepts@1.3.8", Name: "accepts", Version: "1.3.8", Unresolved: true},
+			{Key: "express@4.18.2", Name: "express", Version: "4.18.2"},
+			{Key: "ms@2.1.3", Name: "ms", Version: "2.1.3"},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			l := readLockfileFile(t, tt.file)
+			assert.Equal(t, tt.want, l.Closure(".", true))
+		})
+	}
+}

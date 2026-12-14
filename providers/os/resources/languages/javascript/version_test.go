@@ -35,6 +35,22 @@ func TestExactVersion(t *testing.T) {
 		"workspace:*":      "",
 		"github:user/repo": "",
 		"1.2.3.4":          "",
+
+		// npm's strict semver rejects a numeric part with a leading zero,
+		// in the release and in a numeric prerelease identifier, but not in
+		// an alphanumeric identifier or in build metadata.
+		"01.2.3":      "",
+		"1.02.3":      "",
+		"1.2.03":      "",
+		"v01.2.3":     "",
+		"0.0.0":       "0.0.0",
+		"10.20.30":    "10.20.30",
+		"1.2.3-01":    "",
+		"1.2.3-0":     "1.2.3-0",
+		"1.2.3-0a":    "1.2.3-0a",
+		"1.2.3-rc.01": "",
+		"1.2.3-rc.10": "1.2.3-rc.10",
+		"1.2.3+001":   "1.2.3+001",
 	}
 	for spec, want := range cases {
 		got, ok := ExactVersion(spec)
