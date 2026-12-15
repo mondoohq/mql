@@ -4,9 +4,14 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/resources/edr"
 	"go.mondoo.com/mql/providers/os/resources/rmm"
 )
@@ -51,4 +56,58 @@ func TestCatalogOnlyCostsWhatThePlatformNeeds(t *testing.T) {
 		assert.False(t, catalogNeedsSystemExtensions(rmm.Catalog, platform),
 			"no management agent is recognized by a system extension")
 	}
+}
+
+func TestDetectAgents(t *testing.T) {
+	// Measured: Windows Server 2016 en-US, 2026-12-05, scanning as a
+	// batch-logon standard user. The service list fails with this error while
+	// WinDefend runs; an administrator scan lists microsoft-defender.
+	servicesErr := errors.New("could not retrieve service list: powershell: the command produced no output")
+	defender := edr.Detection{Product: edr.Product{ID: "microsoft-defender"}}
+
+	found := func(edr.Inventory) []edr.Detection { return []edr.Detection{defender} }
+	none := func(edr.Inventory) []edr.Detection { return nil }
+	withFailure := func() *agentInventory {
+		inv := &agentInventory{}
+		inv.fail(servicesErr)
+		return inv
+	}
+
+	t.Run("nothing found and a source failed is nothing found before structured errors", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		detections, err := detectAgents(withFailure(), none)
+		require.NoError(t, err)
+		assert.Empty(t, detections)
+	})
+
+	t.Run("nothing found and a source failed is the source error with structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		_, err := detectAgents(withFailure(), none)
+		require.ErrorIs(t, err, servicesErr)
+	})
+
+	t.Run("the source error keeps its classification", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		// Synthetic: a refused package list; no target showed this.
+		inv := &agentInventory{}
+		inv.fail(fmt.Errorf("could not read package list: %w", llx.Forbidden(errors.New("access denied"))))
+		inv.fail(servicesErr)
+		_, err := detectAgents(inv, none)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.ErrorIs(t, err, servicesErr, "every failed source is reported")
+	})
+
+	t.Run("a product found despite a failed source is still reported", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		detections, err := detectAgents(withFailure(), found)
+		require.NoError(t, err)
+		assert.Equal(t, []edr.Detection{defender}, detections)
+	})
+
+	t.Run("nothing found with every source read is nothing found", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		detections, err := detectAgents(&agentInventory{}, none)
+		require.NoError(t, err)
+		assert.Empty(t, detections)
+	})
 }
