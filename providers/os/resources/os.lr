@@ -2669,11 +2669,45 @@ private ssh.knownHosts.entry @defaults("hosts keyType") @context("file.context")
   bits int
 }
 
-// inetd super-server namespace
+// inetd super-server
 //
-// Namespace hosting `inetd.config`, the entry point for examining which
-// network services the inetd super-server launches on demand.
-inetd {}
+// Whether the inetd super-server is running and the services it serves now,
+// next to `inetd.config`, which holds what inetd is configured to serve
+// after its next start or refresh. On AIX `running` and `services` come from
+// the System Resource Controller (`lssrc -s inetd` and `lssrc -ls inetd`),
+// so `services` reflects a changed /etc/inetd.conf only after
+// `refresh -s inetd`. On other platforms `running` is true while an inetd
+// process (inetd or inetutils-inetd) runs, and `services` holds the
+// entries of `inetd.config` while it does, so a change that inetd has not
+// reloaded yet is not reflected. When inetd is not running, `services` is
+// empty. On Solaris, where inetd serves SMF services, read them with the
+// `service` resource. Reading either field runs commands or lists
+// processes, so it needs a connection that can run commands. For example
+// `inetd.services.where(name == "telnet" && active) == empty`.
+inetd {
+  // Whether the inetd super-server is running
+  running() bool
+  // Services the running inetd serves
+  services() []inetd.service
+}
+
+// Service of the running inetd
+//
+// One subserver the running inetd serves. On AIX it is a row of
+// `lssrc -ls inetd`: the service name, the server program (`internal` for a
+// built-in service), its arguments as lssrc lists them starting with the
+// program name, and whether it is active. Elsewhere it comes from the
+// matching `inetd.config` entry and is always active.
+private inetd.service @defaults("name active command") {
+  // Service name, such as telnet or ftp
+  name string
+  // Server program path, or internal for a built-in service
+  command string
+  // Arguments the server program is started with
+  arguments string
+  // Whether inetd serves the service now (lssrc Status active)
+  active bool
+}
 
 // inetd super-server configuration
 //
