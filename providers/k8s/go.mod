@@ -258,6 +258,10 @@ require (
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	howett.net/plist v1.0.1 // indirect
 	k8s.io/component-base v0.37.4 // indirect
+	// Newer kube-openapi builds use sigs.k8s.io/structured-merge-diff/v7, while
+	// the released k8s.io/apimachinery still uses v6 and stops compiling. Hold
+	// it at the version k8s.io/apimachinery and k8s.io/client-go require.
+	// pin v0.0.0-20260721132016-d427ff9ee9ad
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
 	k8s.io/kubelet v0.37.2 // indirect
 	modernc.org/libc v1.81.2 // indirect
