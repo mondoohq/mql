@@ -13614,6 +13614,14 @@ process @defaults("executable pid state") {
   // and `-d` are different flags. On Windows, `/name` switches are flags too,
   // and flag names are lowercased. Positional arguments are not included.
   flags() map[string]string
+  // SELinux security context the process runs in
+  //
+  // Read on Linux from `/proc/<pid>/attr/current`, the context `ps -eZ`
+  // prints. Null when SELinux is not enabled in the running kernel, and on
+  // systems other than Linux. For example
+  // `processes.none(selinuxContext.type == "unconfined_service_t")` finds
+  // services that run in the unconfined service domain.
+  selinuxContext() selinux.context
 }
 
 // All processes running on the system
@@ -15598,6 +15606,26 @@ private selinux.module @defaults("name status") {
   //
   // Null when semodule predates `--list-modules=full` and does not report it.
   priority int
+}
+
+// SELinux security context
+//
+// A security context in the form `user:role:type:level`, for example
+// `system_u:system_r:sshd_t:s0-s0:c0.c1023`. For a process, `type` is the
+// domain it runs in.
+private selinux.context @defaults("label") {
+  // Full context string, for example `system_u:system_r:sshd_t:s0`
+  label string
+  // SELinux user, for example `system_u` or `unconfined_u`
+  user string
+  // SELinux role, for example `system_r` or `object_r`
+  role string
+  // SELinux type, for example `sshd_t`, `initrc_t`, or `unconfined_service_t`
+  type string
+  // MLS or MCS sensitivity level and categories, for example `s0-s0:c0.c1023`
+  //
+  // Null when the loaded policy has no MLS or MCS levels.
+  level string
 }
 
 // Polkit authorization framework

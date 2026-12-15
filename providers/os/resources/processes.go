@@ -6,10 +6,12 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -309,4 +311,44 @@ func indexSockets(list []any, inodesByPid map[int64]plugin.TValue[[]int64]) map[
 		}
 	}
 	return res
+}
+
+// selinuxContext reads the security context of the process from
+// /proc/<pid>/attr/current. The file also exists under AppArmor and other
+// security modules, where it holds their label, so the context is read only
+// while SELinux is enabled in the running kernel.
+func (p *mqlProcess) selinuxContext() (*mqlSelinuxContext, error) {
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	pf := conn.Asset().GetPlatform()
+	if pf == nil || !pf.IsFamily("linux") {
+		p.SelinuxContext.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	raw, err := CreateResource(p.MqlRuntime, "selinux", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	enabled, err := raw.(*mqlSelinux).kernelEnabled()
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		p.SelinuxContext.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	path := "/proc/" + strconv.FormatInt(p.Pid.Data, 10) + "/attr/current"
+	data, err := afero.ReadFile(conn.FileSystem(), path)
+	if err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, llx.Forbidden(fmt.Errorf("cannot read the SELinux context of process %d: %w", p.Pid.Data, err))
+		}
+		return nil, fmt.Errorf("cannot read the SELinux context of process %d: %w", p.Pid.Data, err)
+	}
+	ctx, err := parseSelinuxContext(string(data))
+	if err != nil {
+		return nil, err
+	}
+	return newSelinuxContext(p.MqlRuntime, ctx)
 }

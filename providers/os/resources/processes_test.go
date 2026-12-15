@@ -172,3 +172,43 @@ func TestProcessesListWithoutRunningSystem(t *testing.T) {
 	_, err := procs.list()
 	assert.ErrorIs(t, err, llx.ErrNotApplicable)
 }
+
+func TestProcessSelinuxContext(t *testing.T) {
+	rocky := &inventory.Asset{
+		Platform: &inventory.Platform{Name: "rocky", Version: "9.5", Family: []string{"redhat", "linux", "unix"}},
+	}
+	newProcess := func(t *testing.T, files map[string]*mock.MockFileData) *mqlProcess {
+		conn, err := mock.New(0, rocky, mock.WithData(&mock.TomlData{Files: files}))
+		require.NoError(t, err)
+		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := CreateResource(rt, "process", map[string]*llx.RawData{
+			"pid":        llx.IntData(812),
+			"state":      llx.StringData("sleeping"),
+			"executable": llx.StringData("sshd"),
+			"command":    llx.StringData("/usr/sbin/sshd -D"),
+		})
+		require.NoError(t, err)
+		return res.(*mqlProcess)
+	}
+
+	// Measured: Rocky Linux 9.9 (enforcing), sshd's context, 2026-12-15.
+	p := newProcess(t, map[string]*mock.MockFileData{
+		"/sys/fs/selinux/enforce": {Content: "1"},
+		"/proc/812/attr/current":  {Content: "system_u:system_r:sshd_t:s0-s0:c0.c1023\x00"},
+	})
+	ctx := p.GetSelinuxContext()
+	require.NoError(t, ctx.Error)
+	require.NotNil(t, ctx.Data)
+	assert.Equal(t, "sshd_t", ctx.Data.Type.Data)
+	assert.Equal(t, "s0-s0:c0.c1023", ctx.Data.Level.Data)
+
+	// Synthetic: an AppArmor host has the same file with AppArmor's label, and no selinuxfs.
+	// (Measured on Amazon Linux 2, which has no LSM: no selinuxfs, and the file reads EINVAL.)
+	p = newProcess(t, map[string]*mock.MockFileData{
+		"/proc/812/attr/current": {Content: "unconfined\n"},
+	})
+	ctx = p.GetSelinuxContext()
+	require.NoError(t, ctx.Error)
+	assert.Nil(t, ctx.Data)
+	assert.True(t, p.SelinuxContext.IsNull())
+}
