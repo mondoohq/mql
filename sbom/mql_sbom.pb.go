@@ -2232,28 +2232,10 @@ type Kernel struct {
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// Is the kernel currently running or not
 	Running bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
-	// The live patches loaded into this kernel, from /sys/kernel/livepatch,
-	// whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
-	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE. Set only
-	// on the running kernel; empty when the running kernel's state cannot be
-	// read, as in an image or filesystem scan.
-	Livepatches []*KernelLivepatch `protobuf:"bytes,4,rep,name=livepatches,proto3" json:"livepatches,omitempty"`
-	// The tool that applied the live patches: `canonical-livepatch` when the
-	// Canonical Livepatch client is installed or one of its patches is loaded,
-	// `klp` for patches from another source, such as kpatch. Set only on the
-	// running kernel.
-	LivepatchProvider string `protobuf:"bytes,5,opt,name=livepatch_provider,json=livepatchProvider,proto3" json:"livepatch_provider,omitempty"`
-	// The patch version the live patch client reports, such as `121.4`. Only
-	// the Canonical Livepatch client reports one.
-	LivepatchVersion string `protobuf:"bytes,6,opt,name=livepatch_version,json=livepatchVersion,proto3" json:"livepatch_version,omitempty"`
-	// The patch state the live patch client reports, such as `applied` or
-	// `nothing-to-apply`. Only the Canonical Livepatch client reports one.
-	LivepatchState string `protobuf:"bytes,7,opt,name=livepatch_state,json=livepatchState,proto3" json:"livepatch_state,omitempty"`
-	// The CVEs the live patch client reports as fixed in the running kernel,
-	// such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
-	// them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
-	// kpatch-patch package, whose advisories name the CVEs it fixes.
-	LivepatchCves []string `protobuf:"bytes,8,rep,name=livepatch_cves,json=livepatchCves,proto3" json:"livepatch_cves,omitempty"`
+	// The live patch state of this kernel. Set only on the running kernel;
+	// unset when the running kernel's state cannot be read, as in an image or
+	// filesystem scan.
+	Livepatch     *KernelLivepatch `protobuf:"bytes,4,opt,name=livepatch,proto3" json:"livepatch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2309,51 +2291,36 @@ func (x *Kernel) GetRunning() bool {
 	return false
 }
 
-func (x *Kernel) GetLivepatches() []*KernelLivepatch {
+func (x *Kernel) GetLivepatch() *KernelLivepatch {
 	if x != nil {
-		return x.Livepatches
+		return x.Livepatch
 	}
 	return nil
 }
 
-func (x *Kernel) GetLivepatchProvider() string {
-	if x != nil {
-		return x.LivepatchProvider
-	}
-	return ""
-}
-
-func (x *Kernel) GetLivepatchVersion() string {
-	if x != nil {
-		return x.LivepatchVersion
-	}
-	return ""
-}
-
-func (x *Kernel) GetLivepatchState() string {
-	if x != nil {
-		return x.LivepatchState
-	}
-	return ""
-}
-
-func (x *Kernel) GetLivepatchCves() []string {
-	if x != nil {
-		return x.LivepatchCves
-	}
-	return nil
-}
-
-// KernelLivepatch is one live patch loaded into the running kernel
+// KernelLivepatch is the live patch state of the running kernel. It mirrors
+// the MQL resource kernel.livepatch.
 type KernelLivepatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The patch name, which is also the name of the kernel module that carries
-	// it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Whether the patch is enabled
-	Enabled bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	// Whether tasks are still moving to or from the patched code
-	Transition    bool `protobuf:"varint,3,opt,name=transition,proto3" json:"transition,omitempty"`
+	// The tool that applied the live patches: `canonical-livepatch` when the
+	// Canonical Livepatch client is installed or one of its patches is loaded,
+	// `klp` for patches from another source, such as kpatch.
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// The patch version the live patch client reports, such as `121.4`. Only
+	// the Canonical Livepatch client reports one.
+	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// The patch state the live patch client reports, such as `applied` or
+	// `nothing-to-apply`. Only the Canonical Livepatch client reports one.
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// The CVEs the live patch client reports as fixed in the running kernel,
+	// such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
+	// them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
+	// kpatch-patch package, whose advisories name the CVEs it fixes.
+	Cves []string `protobuf:"bytes,4,rep,name=cves,proto3" json:"cves,omitempty"`
+	// The live patches loaded into the kernel, from /sys/kernel/livepatch,
+	// whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
+	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE.
+	Patches       []*KernelLivepatchPatch `protobuf:"bytes,5,rep,name=patches,proto3" json:"patches,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2388,21 +2355,101 @@ func (*KernelLivepatch) Descriptor() ([]byte, []int) {
 	return file_mql_sbom_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *KernelLivepatch) GetName() string {
+func (x *KernelLivepatch) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetCves() []string {
+	if x != nil {
+		return x.Cves
+	}
+	return nil
+}
+
+func (x *KernelLivepatch) GetPatches() []*KernelLivepatchPatch {
+	if x != nil {
+		return x.Patches
+	}
+	return nil
+}
+
+// KernelLivepatchPatch is one live patch loaded into the running kernel. It
+// mirrors the MQL resource kernel.livepatch.patch.
+type KernelLivepatchPatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The patch name, which is also the name of the kernel module that carries
+	// it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether the patch is enabled
+	Enabled bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Whether tasks are still moving to or from the patched code
+	Transition    bool `protobuf:"varint,3,opt,name=transition,proto3" json:"transition,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KernelLivepatchPatch) Reset() {
+	*x = KernelLivepatchPatch{}
+	mi := &file_mql_sbom_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KernelLivepatchPatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KernelLivepatchPatch) ProtoMessage() {}
+
+func (x *KernelLivepatchPatch) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KernelLivepatchPatch.ProtoReflect.Descriptor instead.
+func (*KernelLivepatchPatch) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *KernelLivepatchPatch) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *KernelLivepatch) GetEnabled() bool {
+func (x *KernelLivepatchPatch) GetEnabled() bool {
 	if x != nil {
 		return x.Enabled
 	}
 	return false
 }
 
-func (x *KernelLivepatch) GetTransition() bool {
+func (x *KernelLivepatchPatch) GetTransition() bool {
 	if x != nil {
 		return x.Transition
 	}
@@ -2574,17 +2621,19 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"R\n" +
 	"\bEvidence\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mondoo.sbom.v1.EvidenceTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xbf\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x8f\x01\n" +
 	"\x06Kernel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
-	"\arunning\x18\x03 \x01(\bR\arunning\x12A\n" +
-	"\vlivepatches\x18\x04 \x03(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\vlivepatches\x12-\n" +
-	"\x12livepatch_provider\x18\x05 \x01(\tR\x11livepatchProvider\x12+\n" +
-	"\x11livepatch_version\x18\x06 \x01(\tR\x10livepatchVersion\x12'\n" +
-	"\x0flivepatch_state\x18\a \x01(\tR\x0elivepatchState\x12%\n" +
-	"\x0elivepatch_cves\x18\b \x03(\tR\rlivepatchCves\"_\n" +
-	"\x0fKernelLivepatch\x12\x12\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\x12=\n" +
+	"\tlivepatch\x18\x04 \x01(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\tlivepatch\"\xb1\x01\n" +
+	"\x0fKernelLivepatch\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x12\n" +
+	"\x04cves\x18\x04 \x03(\tR\x04cves\x12>\n" +
+	"\apatches\x18\x05 \x03(\v2$.mondoo.sbom.v1.KernelLivepatchPatchR\apatches\"d\n" +
+	"\x14KernelLivepatchPatch\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1e\n" +
 	"\n" +
@@ -2625,7 +2674,7 @@ func file_mql_sbom_proto_rawDescGZIP() []byte {
 }
 
 var file_mql_sbom_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_mql_sbom_proto_goTypes = []any{
 	(Status)(0),                   // 0: mondoo.sbom.v1.Status
 	(ExternalIDType)(0),           // 1: mondoo.sbom.v1.ExternalIDType
@@ -2651,8 +2700,9 @@ var file_mql_sbom_proto_goTypes = []any{
 	(*Evidence)(nil),              // 21: mondoo.sbom.v1.Evidence
 	(*Kernel)(nil),                // 22: mondoo.sbom.v1.Kernel
 	(*KernelLivepatch)(nil),       // 23: mondoo.sbom.v1.KernelLivepatch
-	nil,                           // 24: mondoo.sbom.v1.Asset.LabelsEntry
-	nil,                           // 25: mondoo.sbom.v1.Platform.LabelsEntry
+	(*KernelLivepatchPatch)(nil),  // 24: mondoo.sbom.v1.KernelLivepatchPatch
+	nil,                           // 25: mondoo.sbom.v1.Asset.LabelsEntry
+	nil,                           // 26: mondoo.sbom.v1.Platform.LabelsEntry
 }
 var file_mql_sbom_proto_depIdxs = []int32{
 	9,  // 0: mondoo.sbom.v1.Sbom.generator:type_name -> mondoo.sbom.v1.Generator
@@ -2666,11 +2716,11 @@ var file_mql_sbom_proto_depIdxs = []int32{
 	1,  // 8: mondoo.sbom.v1.ExternalID.type:type_name -> mondoo.sbom.v1.ExternalIDType
 	10, // 9: mondoo.sbom.v1.Asset.external_ids:type_name -> mondoo.sbom.v1.ExternalID
 	14, // 10: mondoo.sbom.v1.Asset.platform:type_name -> mondoo.sbom.v1.Platform
-	24, // 11: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
+	25, // 11: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
 	22, // 12: mondoo.sbom.v1.Asset.kernels:type_name -> mondoo.sbom.v1.Kernel
 	12, // 13: mondoo.sbom.v1.Asset.windows_hotpatch:type_name -> mondoo.sbom.v1.WindowsHotpatch
 	13, // 14: mondoo.sbom.v1.WindowsHotpatch.updates:type_name -> mondoo.sbom.v1.WindowsHotpatchUpdate
-	25, // 15: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
+	26, // 15: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
 	21, // 16: mondoo.sbom.v1.Package.evidence_list:type_name -> mondoo.sbom.v1.Evidence
 	20, // 17: mondoo.sbom.v1.Package.hashes:type_name -> mondoo.sbom.v1.Hash
 	19, // 18: mondoo.sbom.v1.Package.licenses:type_name -> mondoo.sbom.v1.License
@@ -2680,12 +2730,13 @@ var file_mql_sbom_proto_depIdxs = []int32{
 	7,  // 22: mondoo.sbom.v1.Package.presence_intervals:type_name -> mondoo.sbom.v1.PresenceInterval
 	2,  // 23: mondoo.sbom.v1.License.acquisition:type_name -> mondoo.sbom.v1.LicenseAcquisition
 	3,  // 24: mondoo.sbom.v1.Evidence.type:type_name -> mondoo.sbom.v1.EvidenceType
-	23, // 25: mondoo.sbom.v1.Kernel.livepatches:type_name -> mondoo.sbom.v1.KernelLivepatch
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	23, // 25: mondoo.sbom.v1.Kernel.livepatch:type_name -> mondoo.sbom.v1.KernelLivepatch
+	24, // 26: mondoo.sbom.v1.KernelLivepatch.patches:type_name -> mondoo.sbom.v1.KernelLivepatchPatch
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_mql_sbom_proto_init() }
@@ -2701,7 +2752,7 @@ func file_mql_sbom_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mql_sbom_proto_rawDesc), len(file_mql_sbom_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

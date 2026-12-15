@@ -86,9 +86,9 @@ type KernelInstalled struct {
 	Version string
 }
 
-// KernelLivepatch is one row of `kernel.livepatch.patches { name enabled
+// KernelLivepatchPatch is one row of `kernel.livepatch.patches { name enabled
 // transition }`, a live patch loaded into the running kernel.
-type KernelLivepatch struct {
+type KernelLivepatchPatch struct {
 	Name       string `json:"name"`
 	Enabled    bool   `json:"enabled"`
 	Transition bool   `json:"transition"`
@@ -99,11 +99,11 @@ type KernelLivepatch struct {
 // kernel's state cannot be read; version, state and cves are null unless the
 // Canonical Livepatch client reports on the running kernel.
 type KernelLivepatchState struct {
-	Provider string            `json:"provider"`
-	Version  string            `json:"version"`
-	State    string            `json:"state"`
-	CVEs     []string          `json:"cves"`
-	Patches  []KernelLivepatch `json:"patches"`
+	Provider string                 `json:"provider"`
+	Version  string                 `json:"version"`
+	State    string                 `json:"state"`
+	CVEs     []string               `json:"cves"`
+	Patches  []KernelLivepatchPatch `json:"patches"`
 }
 
 // UnmarshalJSON refuses a query error in place of the state, so a failed

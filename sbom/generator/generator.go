@@ -150,7 +150,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		// queries come in no fixed order.
 		packageSources := map[string]BomPackage{}
 		// kernels and livepatches come from two queries in no fixed order;
-		// the patches are attached to the running kernel once both are read.
+		// the state is attached to the running kernel once both are read.
 		var kernels []*sbom.Kernel
 		var livepatch *KernelLivepatchState
 		// the Windows hotpatch state and its updates are two queries too
@@ -558,17 +558,24 @@ func withLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.
 		if !k.Running {
 			continue
 		}
+		if state.Provider == "" && state.Version == "" && state.State == "" &&
+			len(state.CVEs) == 0 && len(state.Patches) == 0 {
+			// every field null: the running kernel's state could not be read
+			break
+		}
+		k.Livepatch = &sbom.KernelLivepatch{
+			Provider: state.Provider,
+			Version:  state.Version,
+			State:    state.State,
+			Cves:     state.CVEs,
+		}
 		for _, p := range state.Patches {
-			k.Livepatches = append(k.Livepatches, &sbom.KernelLivepatch{
+			k.Livepatch.Patches = append(k.Livepatch.Patches, &sbom.KernelLivepatchPatch{
 				Name:       p.Name,
 				Enabled:    p.Enabled,
 				Transition: p.Transition,
 			})
 		}
-		k.LivepatchProvider = state.Provider
-		k.LivepatchVersion = state.Version
-		k.LivepatchState = state.State
-		k.LivepatchCves = state.CVEs
 		break
 	}
 	return kernels

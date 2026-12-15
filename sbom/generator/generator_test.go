@@ -197,23 +197,21 @@ func TestKernelsAndLivepatchesInSbom(t *testing.T) {
 	require.NotNil(t, running)
 	assert.True(t, running.GetRunning())
 	assert.Equal(t, "6.8.0-1046.52", running.GetVersion())
-	require.Len(t, running.GetLivepatches(), 1)
-	assert.Equal(t, "lkp_Ubuntu_6_8_0_1046_52_azure_119", running.GetLivepatches()[0].GetName())
-	assert.True(t, running.GetLivepatches()[0].GetEnabled())
-	assert.False(t, running.GetLivepatches()[0].GetTransition())
+	require.Len(t, running.GetLivepatch().GetPatches(), 1)
+	assert.Equal(t, "lkp_Ubuntu_6_8_0_1046_52_azure_119", running.GetLivepatch().GetPatches()[0].GetName())
+	assert.True(t, running.GetLivepatch().GetPatches()[0].GetEnabled())
+	assert.False(t, running.GetLivepatch().GetPatches()[0].GetTransition())
 	// what the Canonical Livepatch client reports: the CVEs the patches fix
-	assert.Equal(t, "canonical-livepatch", running.GetLivepatchProvider())
-	assert.Equal(t, "119.1", running.GetLivepatchVersion())
-	assert.Equal(t, "applied", running.GetLivepatchState())
-	assert.Equal(t, []string{"CVE-2026-23111", "CVE-2026-23268", "CVE-2026-23269"}, running.GetLivepatchCves())
+	assert.Equal(t, "canonical-livepatch", running.GetLivepatch().GetProvider())
+	assert.Equal(t, "119.1", running.GetLivepatch().GetVersion())
+	assert.Equal(t, "applied", running.GetLivepatch().GetState())
+	assert.Equal(t, []string{"CVE-2026-23111", "CVE-2026-23268", "CVE-2026-23269"}, running.GetLivepatch().GetCves())
 
 	// a live patch changes only the kernel in memory
 	installed := byName["6.8.0-1052-azure"]
 	require.NotNil(t, installed)
 	assert.False(t, installed.GetRunning())
-	assert.Empty(t, installed.GetLivepatches())
-	assert.Empty(t, installed.GetLivepatchProvider())
-	assert.Empty(t, installed.GetLivepatchCves())
+	assert.Nil(t, installed.GetLivepatch())
 }
 
 // TestKpatchLivepatchInSbom covers Red Hat Enterprise Linux, where kpatch
@@ -241,20 +239,19 @@ func TestKpatchLivepatchInSbom(t *testing.T) {
 		if k.GetRunning() {
 			running = k
 		} else {
-			assert.Empty(t, k.GetLivepatches(), k.GetVersion())
-			assert.Empty(t, k.GetLivepatchProvider(), k.GetVersion())
+			assert.Nil(t, k.GetLivepatch(), k.GetVersion())
 		}
 	}
 	require.NotNil(t, running)
 	assert.Equal(t, "5.14.0-741.27.1.el9_9", running.GetVersion())
-	require.Len(t, running.GetLivepatches(), 1)
-	assert.Equal(t, "kpatch_5_14_0_741_27_1_1_1", running.GetLivepatches()[0].GetName())
-	assert.True(t, running.GetLivepatches()[0].GetEnabled())
-	assert.Equal(t, "klp", running.GetLivepatchProvider())
+	require.Len(t, running.GetLivepatch().GetPatches(), 1)
+	assert.Equal(t, "kpatch_5_14_0_741_27_1_1_1", running.GetLivepatch().GetPatches()[0].GetName())
+	assert.True(t, running.GetLivepatch().GetPatches()[0].GetEnabled())
+	assert.Equal(t, "klp", running.GetLivepatch().GetProvider())
 	// no client reports a version, a state or CVEs for kpatch
-	assert.Empty(t, running.GetLivepatchVersion())
-	assert.Empty(t, running.GetLivepatchState())
-	assert.Empty(t, running.GetLivepatchCves())
+	assert.Empty(t, running.GetLivepatch().GetVersion())
+	assert.Empty(t, running.GetLivepatch().GetState())
+	assert.Empty(t, running.GetLivepatch().GetCves())
 
 	names := []string{}
 	for _, p := range bom.Packages {
@@ -356,7 +353,7 @@ func TestKernelsSurviveFailedLivepatchQuery(t *testing.T) {
 	kernels := bom.Asset.GetKernels()
 	require.Len(t, kernels, 2)
 	for _, k := range kernels {
-		assert.Empty(t, k.GetLivepatches(), k.GetName())
+		assert.Nil(t, k.GetLivepatch(), k.GetName())
 	}
 }
 
@@ -366,7 +363,7 @@ func TestWithLivepatchNeedsRunningKernel(t *testing.T) {
 	state := &KernelLivepatchState{
 		Provider: "canonical-livepatch",
 		CVEs:     []string{"CVE-2026-31431"},
-		Patches:  []KernelLivepatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}},
+		Patches:  []KernelLivepatchPatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}},
 	}
 
 	assert.Nil(t, withLivepatch(nil, state))
@@ -374,8 +371,7 @@ func TestWithLivepatchNeedsRunningKernel(t *testing.T) {
 	notRunning := []*sbom.Kernel{{Name: "6.8.0-1065-aws", Version: "6.8.0-1065.68"}}
 	got := withLivepatch(notRunning, state)
 	require.Len(t, got, 1)
-	assert.Empty(t, got[0].GetLivepatches())
-	assert.Empty(t, got[0].GetLivepatchCves())
+	assert.Nil(t, got[0].GetLivepatch())
 }
 
 // Synthetic: a failed query reports an error object where the state belongs.
@@ -385,4 +381,14 @@ func TestKernelLivepatchStateRefusesAnError(t *testing.T) {
 	require.Error(t, json.Unmarshal([]byte(`{"error":"cannot find resource for identifier 'kernel.livepatch'"}`), &s))
 	require.NoError(t, json.Unmarshal([]byte(`{"provider":null,"version":null,"state":null,"cves":null,"patches":null}`), &s))
 	assert.Empty(t, s.Patches)
+}
+
+// Synthetic: every field of the state is null when the running kernel's state
+// cannot be read, as in an image scan. The kernel then carries no live patch
+// message at all.
+func TestWithLivepatchUnreadableState(t *testing.T) {
+	running := []*sbom.Kernel{{Name: "6.8.0-1047-aws", Version: "6.8.0-1047.50", Running: true}}
+	got := withLivepatch(running, &KernelLivepatchState{})
+	require.Len(t, got, 1)
+	assert.Nil(t, got[0].GetLivepatch())
 }
