@@ -13,11 +13,13 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 // windowsMemoryScript reads the memory snapshot in one round trip.
@@ -97,6 +99,18 @@ func readMemoryInfo(conn shared.Connection) (*memoryInfo, error) {
 		}
 		return parseSolarisMemory(out)
 	case pf.IsFamily("windows"):
+		if shared.WindowsNative(conn) {
+			counters, err := windows.NativeMemory()
+			if err == nil {
+				return &memoryInfo{
+					Total:       &counters.Total,
+					Available:   &counters.Available,
+					Committed:   &counters.Committed,
+					CommitLimit: &counters.CommitLimit,
+				}, nil
+			}
+			log.Debug().Err(err).Msg("could not read the memory counters natively, falling back to PowerShell")
+		}
 		out, err := runMemoryCommand(conn, powershell.Encode(windowsMemoryScript))
 		if err != nil {
 			return nil, err

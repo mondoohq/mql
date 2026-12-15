@@ -109,3 +109,24 @@ func TestParseWindowsDateUnmappedUsesReportedOffset(t *testing.T) {
 	require.NotNil(t, got.UTCOffset)
 	assert.Equal(t, int64(-12600), *got.UTCOffset)
 }
+
+func TestWindowsZoneUTCOffset(t *testing.T) {
+	// Synthetic: the biases Windows defines for these zones, in minutes west of
+	// UTC; not read from a target.
+	tests := []struct {
+		name string
+		zone windowsZone
+		want int64
+	}{
+		{"Berlin in winter", windowsZone{period: timeZoneIDStandard, bias: -60, daylightBias: -60}, 3600},
+		{"Berlin in summer", windowsZone{period: timeZoneIDDaylight, bias: -60, daylightBias: -60}, 7200},
+		{"New York in summer", windowsZone{period: timeZoneIDDaylight, bias: 300, daylightBias: -60}, -14400},
+		{"a zone without daylight saving", windowsZone{bias: -330, daylightBias: -60}, 19800},
+		{"a standard bias", windowsZone{period: timeZoneIDStandard, bias: -60, standardBias: 30}, 1800},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.zone.utcOffset())
+		})
+	}
+}
