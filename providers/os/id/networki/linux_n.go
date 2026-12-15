@@ -5,7 +5,7 @@ package networki
 
 import (
 	"bufio"
-	"path/filepath"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -216,7 +216,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// too, all zeros or an IPv4 address, which is no MAC.
 		macAddress, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "address"),
+			path.Join("/sys/class/net/", ifaceName, "address"),
 		)
 		if err == nil && linuxInterfaceIsEther(n.connection.FileSystem(), ifaceName) {
 			iinterface.SetMAC(strings.TrimSpace(string(macAddress)))
@@ -225,7 +225,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read MTU
 		mtu, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "mtu"),
+			path.Join("/sys/class/net/", ifaceName, "mtu"),
 		)
 		if err == nil {
 			iinterface.MTU = parseInt(strings.TrimSpace(string(mtu)))
@@ -236,7 +236,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read Flags
 		flags, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "flags"),
+			path.Join("/sys/class/net/", ifaceName, "flags"),
 		)
 		flagBits, flagsOK := int64(0), false
 		if err == nil {
@@ -249,7 +249,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// `ip` prints that as LOWER_UP; flags never carries it.
 		if carrier, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "carrier"),
+			path.Join("/sys/class/net/", ifaceName, "carrier"),
 		); err == nil && strings.TrimSpace(string(carrier)) == "1" {
 			iinterface.Flags = insertLinuxFlag(iinterface.Flags, "LOWER_UP")
 		}
@@ -257,7 +257,7 @@ func (n *neti) getLinuxSysfsInterfaces() (interfaces []Interface, err error) {
 		// Read Status
 		operstate, err := afero.ReadFile(
 			n.connection.FileSystem(),
-			filepath.Join("/sys/class/net/", ifaceName, "operstate"),
+			path.Join("/sys/class/net/", ifaceName, "operstate"),
 		)
 		if err == nil {
 			switch strings.TrimSpace(strings.ToLower(string(operstate))) {
@@ -303,7 +303,7 @@ const linuxArphrdEther = "1"
 // linuxInterfaceIsEther reports whether an interface is an Ethernet link, and
 // true when its type can't be read.
 func linuxInterfaceIsEther(fs afero.Fs, name string) bool {
-	typ, err := afero.ReadFile(fs, filepath.Join("/sys/class/net", name, "type"))
+	typ, err := afero.ReadFile(fs, path.Join("/sys/class/net", name, "type"))
 	if err != nil {
 		return true
 	}
@@ -318,7 +318,7 @@ func (n *neti) getLinuxSysfsReceiveFlags(names []string) ([]Interface, error) {
 	for _, name := range names {
 		// `ip addr` names a veth inside a container eth0@if104
 		base, _, _ := strings.Cut(name, "@")
-		raw, err := afero.ReadFile(n.connection.FileSystem(), filepath.Join("/sys/class/net", base, "flags"))
+		raw, err := afero.ReadFile(n.connection.FileSystem(), path.Join("/sys/class/net", base, "flags"))
 		if err != nil {
 			continue
 		}
@@ -529,7 +529,7 @@ func (n *neti) getLinuxSysfsVirtual() ([]Interface, error) {
 // the directory holds carries either, because nothing else is a directory.
 func isLinuxNetworkInterface(fs afero.Fs, name string) bool {
 	for _, marker := range []string{"ifindex", "address"} {
-		if ok, err := afero.Exists(fs, filepath.Join("/sys/class/net", name, marker)); err == nil && ok {
+		if ok, err := afero.Exists(fs, path.Join("/sys/class/net", name, marker)); err == nil && ok {
 			return true
 		}
 	}
@@ -554,17 +554,17 @@ func isLinuxNetworkInterface(fs afero.Fs, name string) bool {
 // /sys/devices/virtual, while a virtio NIC has one and resolves under
 // /sys/devices/platform.
 func linuxInterfaceVirtual(fs afero.Fs, name string) *bool {
-	base := filepath.Join("/sys/class/net", name)
+	base := path.Join("/sys/class/net", name)
 
 	// TrimSpace matters: sysfs ends the value with a newline, so an untrimmed
 	// read matched no case at all and every devtype fell through to nil.
-	if devtype, err := afero.ReadFile(fs, filepath.Join(base, "device/devtype")); err == nil {
+	if devtype, err := afero.ReadFile(fs, path.Join(base, "device/devtype")); err == nil {
 		if virtual := isVirtualDevice(strings.TrimSpace(string(devtype))); virtual != nil {
 			return virtual
 		}
 	}
 
-	hasDevice, err := afero.Exists(fs, filepath.Join(base, "device"))
+	hasDevice, err := afero.Exists(fs, path.Join(base, "device"))
 	if err != nil {
 		return nil
 	}
