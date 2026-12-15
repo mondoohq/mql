@@ -8409,6 +8409,64 @@ cassandra.rackdc @defaults("dc rack") {
   dcSuffix(params) string
 }
 
+// Apache Cassandra logback configuration
+//
+// The logback.xml file next to cassandra.yaml, which decides what a node
+// logs and where: the root logger's level, the level of each named logger,
+// and the appenders that write the log files. `rootLevel` is the level the
+// root logger runs at, logback's default DEBUG when the file sets none, so
+// `cassandra.logback.rootLevel != "OFF"` checks that logging is not switched
+// off. Levels a running node was given with `nodetool setlogginglevel` are
+// not in the file. By default the file is located by probing the well-known
+// paths for Debian/Ubuntu, RPM, and tarball installations; pass an explicit
+// path with `cassandra.logback("/path/to/logback.xml")`. With no file every
+// field is null.
+cassandra.logback @defaults("rootLevel") {
+  init(path? string)
+  // Configuration file
+  file() file
+  // Level of the root logger, such as INFO or OFF
+  //
+  // Upper-cased. DEBUG when the root logger sets no level, as logback
+  // defaults it, and for a name logback does not know. A ${...} substitution
+  // is reported as written.
+  rootLevel() string
+  // Names of the appenders the root logger writes to
+  rootAppenders() []string
+  // Named loggers, such as org.apache.cassandra
+  loggers() []cassandra.logback.logger
+  // Appenders, the destinations log events are written to
+  appenders() []cassandra.logback.appender
+}
+
+// Named logger in a Cassandra logback configuration
+private cassandra.logback.logger @defaults("name level") {
+  // Logger name, a Java package or class such as org.apache.cassandra
+  name string
+  // Level, upper-cased; null when the logger inherits its parent's level
+  level string
+  // Whether events also go to the appenders of the parent loggers
+  //
+  // True unless the logger sets additivity="false".
+  additivity bool
+  // Names of the appenders this logger writes to
+  appenders []string
+}
+
+// Appender in a Cassandra logback configuration
+private cassandra.logback.appender @defaults("name class") {
+  // Appender name, which loggers reference
+  name string
+  // Implementation class, such as ch.qos.logback.core.rolling.RollingFileAppender
+  class string
+  // File the appender writes, as written with ${...} references unexpanded
+  //
+  // Null for an appender that writes no file, such as a console appender.
+  file string
+  // Names of the appenders a wrapping appender, such as an AsyncAppender, forwards to
+  appenders []string
+}
+
 // systemd journald configuration
 //
 // Configuration for the systemd journal daemon parsed from
