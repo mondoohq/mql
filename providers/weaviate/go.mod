@@ -7,6 +7,10 @@ go 1.27.5
 require (
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
+	// weaviate v1.41.3 requires github.com/weaviate/weaviate/grpc/generated/protocol
+	// v0.0.0 through a replace directive, which dependents cannot use. Hold it
+	// at the version github.com/weaviate/weaviate-go-client/v5 requires.
+	// pin v1.38.16-0.20260915093746-7ecf175277a5
 	github.com/weaviate/weaviate v1.38.16-0.20260915093746-7ecf175277a5
 	github.com/weaviate/weaviate-go-client/v5 v5.7.4
 	go.mondoo.com/mql v0.0.0-20261109064811-87180a95a1f3
