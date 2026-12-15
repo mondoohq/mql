@@ -9458,13 +9458,16 @@ private cgroup @defaults("path unitType memoryMax") {
 
 // Docker host
 //
-// Images and containers managed by the local Docker daemon. The `images`
-// field lists every image stored on the host with its ID, tags, digests, size,
-// and labels; `containers` lists running and stopped containers with their
-// state, image, command, and labels. Use it to audit what is deployed on a
-// Docker host, for example `docker.containers.where(status == /Up/)` for
-// currently running workloads. `daemon` reports the configuration the Docker
-// daemon runs with.
+// Images and containers managed by the scanned host's Docker daemon. The
+// `images` field lists every image stored on the host with its ID, tags,
+// digests, size, and labels; `containers` lists running and stopped containers
+// with their state, image, command, and labels. Use it to audit what is
+// deployed on a Docker host, for example
+// `docker.containers.where(status == /Up/)` for currently running workloads.
+// `daemon` reports the configuration the Docker daemon runs with. Over SSH the
+// daemon is reached through the docker CLI on the host
+// (`docker system dial-stdio`), with the connection's sudo settings, so the
+// login user needs access to the daemon's socket or sudo.
 docker {
   // All Docker images stored on the host
   images() []docker.image

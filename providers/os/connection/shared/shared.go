@@ -4,6 +4,7 @@
 package shared
 
 import (
+	"context"
 	"io"
 	"io/fs"
 	"os"
@@ -87,6 +88,23 @@ type ConnectionWithOSFamily interface {
 // named by when it carries no identity of its own.
 type ConnectionWithMountPath interface {
 	MountPath() string
+}
+
+// CommandStream is a command running on the target whose standard input and
+// output the caller reads and writes while it runs. Close ends the command.
+type CommandStream interface {
+	io.ReadWriteCloser
+	// Stderr is what the command has written to standard error so far.
+	Stderr() string
+}
+
+// ConnectionWithCommandStream is implemented by connections that can start a
+// command on the target and talk to it over its standard input and output
+// while it runs, such as SSH. The connection's privilege elevation applies to
+// the command, as it does for RunCommand. The context bounds starting the
+// command, not the stream's lifetime.
+type ConnectionWithCommandStream interface {
+	StreamCommand(ctx context.Context, command string) (CommandStream, error)
 }
 
 type SimpleConnection interface {

@@ -20,15 +20,27 @@ import (
 type typedConnection struct {
 	shared.Connection
 	connType shared.ConnectionType
+	caps     shared.Capabilities
 }
 
-func (c *typedConnection) Type() shared.ConnectionType { return c.connType }
+func (c *typedConnection) Type() shared.ConnectionType       { return c.connType }
+func (c *typedConnection) Capabilities() shared.Capabilities { return c.caps }
 
-// The docker client is built from the provider process's environment, so it
-// reaches the daemon on the machine running mql. For a remote transport that
-// daemon belongs to the scanner, not the asset.
-func TestCheckDockerDaemonIsTheAssets(t *testing.T) {
-	allowed := []shared.ConnectionType{
+// streamingConnection is a remote connection that can stream commands, as SSH
+// does.
+type streamingConnection struct {
+	typedConnection
+}
+
+func (c *streamingConnection) StreamCommand(context.Context, string) (shared.CommandStream, error) {
+	return nil, errors.New("not used")
+}
+
+// The provider process's own daemon serves only local and docker-backed
+// connections. A remote target that streams commands is reached through its
+// own docker CLI; any other transport has no daemon to reach.
+func TestDockerDaemonReach(t *testing.T) {
+	local := []shared.ConnectionType{
 		shared.Type_Local,
 		shared.Type_DockerContainer,
 		shared.Type_DockerImage,
@@ -39,29 +51,62 @@ func TestCheckDockerDaemonIsTheAssets(t *testing.T) {
 		shared.Type_RegistryImage,
 		"mock",
 	}
-	for _, ct := range allowed {
-		t.Run("allows "+ct.String(), func(t *testing.T) {
+	for _, ct := range local {
+		t.Run("local daemon for "+ct.String(), func(t *testing.T) {
 			runtime := &plugin.Runtime{Connection: &typedConnection{connType: ct}}
-			require.NoError(t, checkDockerDaemonIsTheAssets(runtime))
+			streamer, err := dockerDaemonReach(runtime)
+			require.NoError(t, err)
+			assert.Nil(t, streamer)
 		})
 	}
 
+	for _, ct := range []shared.ConnectionType{shared.Type_SSH, shared.Type_Vagrant} {
+		t.Run("target's daemon for "+ct.String(), func(t *testing.T) {
+			conn := &streamingConnection{typedConnection{connType: ct, caps: shared.Capability_RunCommand | shared.Capability_File}}
+			streamer, err := dockerDaemonReach(&plugin.Runtime{Connection: conn})
+			require.NoError(t, err)
+			assert.Same(t, conn, streamer)
+		})
+	}
+
+	t.Run("refuses a streaming connection that cannot run commands", func(t *testing.T) {
+		conn := &streamingConnection{typedConnection{connType: shared.Type_SSH, caps: shared.Capability_File}}
+		_, err := dockerDaemonReach(&plugin.Runtime{Connection: conn})
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrNotApplicable))
+	})
+
 	refused := []shared.ConnectionType{
-		shared.Type_SSH,
 		shared.Type_Winrm,
-		shared.Type_Vagrant,
 		shared.Type_FileSystem,
 		shared.Type_Tar,
 		shared.Type_Device,
 	}
 	for _, ct := range refused {
 		t.Run("refuses "+ct.String(), func(t *testing.T) {
-			runtime := &plugin.Runtime{Connection: &typedConnection{connType: ct}}
-			err := checkDockerDaemonIsTheAssets(runtime)
+			runtime := &plugin.Runtime{Connection: &typedConnection{connType: ct, caps: shared.Capability_RunCommand}}
+			_, err := dockerDaemonReach(runtime)
 			require.Error(t, err, "%s must not be served by the scanner's daemon", ct)
 			assert.Contains(t, err.Error(), ct.String())
+			assert.True(t, errors.Is(err, llx.ErrNotApplicable))
 		})
 	}
+}
+
+func TestIsDialStdioPermissionDenied(t *testing.T) {
+	// Measured: docker:dind (Alpine, Docker 29.10.2) over SSH, login user
+	// outside the docker group, 2026-12-15.
+	denied := errors.New("Error response from daemon: docker system dial-stdio: failed to open the raw stream connection: dial unix /var/run/docker.sock: connect: permission denied")
+	assert.True(t, isDialStdioPermissionDenied(denied))
+	assert.True(t, errors.Is(classifyDockerError(denied), llx.ErrForbidden))
+
+	// Synthetic: the docker CLI is not installed on the target.
+	missing := errors.New("docker system dial-stdio: sh: 1: docker: not found")
+	assert.False(t, isDialStdioPermissionDenied(missing))
+	assert.False(t, errors.Is(classifyDockerError(missing), llx.ErrForbidden))
+
+	// Synthetic: a permission error that did not come from the relay.
+	assert.False(t, isDialStdioPermissionDenied(errors.New("open /etc/shadow: permission denied")))
 }
 
 type fakeContainerLister struct {
