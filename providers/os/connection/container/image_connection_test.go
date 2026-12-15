@@ -10,12 +10,15 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
@@ -473,4 +476,42 @@ func TestAttachResolvedImageClaim(t *testing.T) {
 		container.AttachResolvedImageClaim(asset, failingManifestImage{Image: img}, "example.com/app:1", "amd64")
 		assert.Empty(t, asset.Claims)
 	})
+}
+
+// A registry image is streamed from the registry into one temporary file, the
+// flattened filesystem. Nothing else may be written next to it: a second copy
+// of the layers doubles the disk a scan needs, which is what gets a scan pod
+// evicted for its ephemeral storage on a large image.
+func TestNewRegistryImage_TemporaryFiles(t *testing.T) {
+	srv := httptest.NewServer(registry.New())
+	defer srv.Close()
+
+	const layerSize, layers = 256 * 1024, 3
+	img, err := random.Image(layerSize, layers)
+	require.NoError(t, err)
+	host := strings.TrimPrefix(srv.URL, "http://") + "/test/image:latest"
+	ref, err := name.ParseReference(host)
+	require.NoError(t, err)
+	require.NoError(t, remote.Write(ref, img))
+
+	tmpDir := t.TempDir()
+	t.Setenv("MONDOO_TMP_DIR", tmpDir)
+
+	conf := &inventory.Config{Type: "registry-image", Host: host}
+	conn, err := container.NewRegistryImage(1, conf, &inventory.Asset{})
+	require.NoError(t, err)
+	require.NoError(t, conn.Fetch())
+
+	entries, err := os.ReadDir(tmpDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "only the flattened filesystem tar is kept on disk")
+	assert.False(t, entries[0].IsDir())
+	info, err := entries[0].Info()
+	require.NoError(t, err)
+	assert.Greater(t, info.Size(), int64(layerSize*layers))
+
+	conn.Close()
+	entries, err = os.ReadDir(tmpDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "closing the connection removes its temporary files")
 }
