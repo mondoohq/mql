@@ -15,12 +15,17 @@ import (
 
 // loginPathCmd prints the PATH of the user's login shell. `su -l` starts the
 // user's own shell as a login shell, so /etc/profile, /etc/profile.d and the
-// user's dot files run first. printenv is a program, not shell syntax, so
-// it works whatever the shell is. stdin is closed so that su fails instead
-// of waiting for a password, and timeout stops a dot file that hangs.
+// user's dot files run first. printenv is a program, not shell syntax, so it
+// works whatever the shell is. The login shell runs detached from any
+// terminal (setsid), so a profile cannot inject input into the scanner's
+// terminal, with stdin closed so that su fails instead of waiting for a
+// password, and under timeout so a profile that hangs cannot stall the scan.
+// timeout makes itself a process group leader and runs setsid as its child,
+// so setsid starts the new session in place instead of forking away.
 func loginPathCmd(name string) string {
-	su := "su -l " + shared.ShellEscape(name) + " -c 'printenv PATH' </dev/null"
-	return "if command -v timeout >/dev/null 2>&1; then timeout 30 " + su + "; else " + su + "; fi"
+	return `T=; command -v timeout >/dev/null 2>&1 && T="timeout 30"; ` +
+		`S=; command -v setsid >/dev/null 2>&1 && S=setsid; ` +
+		`$T $S su -l ` + shared.ShellEscape(name) + ` -c 'printenv PATH' </dev/null`
 }
 
 // parseLoginPath reads the output of loginPathCmd. Dot files may print text
@@ -48,6 +53,12 @@ func (u *mqlUser) loginPath() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(shared.Connection)
 	pf := conn.Asset().GetPlatform()
 	if pf == nil || !pf.IsFamily("unix") || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		u.LoginPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// Only root's login PATH is read. Starting another user's login shell
+	// runs dot files that user controls inside the scan, as root.
+	if u.Uid.Data != 0 {
 		u.LoginPath.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}

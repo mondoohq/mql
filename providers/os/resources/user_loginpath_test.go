@@ -33,15 +33,17 @@ func TestUserLoginPath(t *testing.T) {
 	rocky := &inventory.Asset{
 		Platform: &inventory.Platform{Name: "rocky", Version: "9.9", Family: []string{"redhat", "linux", "unix"}},
 	}
-	newUser := func(t *testing.T, name, shell string, cmd *mock.Command) *mqlUser {
-		conn, err := mock.New(0, rocky, mock.WithData(&mock.TomlData{
-			Commands: map[string]*mock.Command{loginPathCmd(name): cmd},
-		}))
+	newUser := func(t *testing.T, name string, uid int64, shell string, cmd *mock.Command) *mqlUser {
+		commands := map[string]*mock.Command{}
+		if cmd != nil {
+			commands[loginPathCmd(name)] = cmd
+		}
+		conn, err := mock.New(0, rocky, mock.WithData(&mock.TomlData{Commands: commands}))
 		require.NoError(t, err)
 		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
 		res, err := CreateResource(rt, "user", map[string]*llx.RawData{
 			"name":    llx.StringData(name),
-			"uid":     llx.IntData(0),
+			"uid":     llx.IntData(uid),
 			"gid":     llx.IntData(0),
 			"sid":     llx.StringData(""),
 			"home":    llx.StringData("/root"),
@@ -53,27 +55,44 @@ func TestUserLoginPath(t *testing.T) {
 	}
 
 	// Measured: Rocky Linux 9.9 as root.
-	u := newUser(t, "root", "/bin/bash", &mock.Command{Stdout: "/root/.local/bin:/root/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n"})
+	u := newUser(t, "root", 0, "/bin/bash", &mock.Command{Stdout: "/root/.local/bin:/root/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n"})
 	path := u.GetLoginPath()
 	require.NoError(t, path.Error)
 	assert.Equal(t, []any{"/root/.local/bin", "/root/bin", "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin"}, path.Data)
 
 	// Measured: Rocky Linux 9.9 as a user without sudo: su asks for a password and fails.
-	u = newUser(t, "root", "/bin/bash", &mock.Command{Stderr: "Password: su: Authentication failure\n", ExitStatus: 1})
+	u = newUser(t, "root", 0, "/bin/bash", &mock.Command{Stderr: "Password: su: Authentication failure\n", ExitStatus: 1})
 	path = u.GetLoginPath()
 	require.Error(t, path.Error)
 	assert.True(t, errors.Is(path.Error, llx.ErrForbidden))
 
-	// An account without a login shell has no login PATH, and su is not run.
-	u = newUser(t, "nobody", "/sbin/nologin", &mock.Command{Stderr: "This account is currently not available.\n", ExitStatus: 1})
+	// A uid 0 account without a login shell has no login PATH, and su is not
+	// run: the mock has no command, so running one would fail.
+	u = newUser(t, "operator0", 0, "/sbin/nologin", nil)
+	path = u.GetLoginPath()
+	require.NoError(t, path.Error)
+	assert.True(t, path.IsNull())
+
+	// Another user's login shell is never started, since it would run that
+	// user's dot files as root: null without a command.
+	u = newUser(t, "rocky", 1000, "/bin/bash", nil)
 	path = u.GetLoginPath()
 	require.NoError(t, path.Error)
 	assert.True(t, path.IsNull())
 
 	// Measured: Rocky Linux 9.9, PATH unset by the login shell: printenv exits 1 without output.
-	u = newUser(t, "root", "/bin/bash", &mock.Command{ExitStatus: 1})
+	u = newUser(t, "root", 0, "/bin/bash", &mock.Command{ExitStatus: 1})
 	path = u.GetLoginPath()
 	require.NoError(t, path.Error)
 	assert.Empty(t, path.Data)
 	assert.False(t, path.IsNull())
+}
+
+func TestLoginPathCmd(t *testing.T) {
+	cmd := loginPathCmd("root")
+	assert.Contains(t, cmd, `$T $S su -l root -c 'printenv PATH' </dev/null`)
+	assert.Contains(t, cmd, `S=setsid`)
+	assert.Contains(t, cmd, `T="timeout 30"`)
+	// Synthetic: a name with shell metacharacters stays one quoted word.
+	assert.Contains(t, loginPathCmd("a;b"), `su -l 'a;b' -c`)
 }
