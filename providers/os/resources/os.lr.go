@@ -333,7 +333,9 @@ const (
 	ResourcePodmanVolume                                   string = "podman.volume"
 	ResourcePodmanNetwork                                  string = "podman.network"
 	ResourceIptables                                       string = "iptables"
+	ResourceIptablesRulesFile                              string = "iptables.rulesFile"
 	ResourceIp6tables                                      string = "ip6tables"
+	ResourceIp6tablesRulesFile                             string = "ip6tables.rulesFile"
 	ResourceIptablesTable                                  string = "iptables.table"
 	ResourceIptablesChain                                  string = "iptables.chain"
 	ResourceIptablesEntry                                  string = "iptables.entry"
@@ -2190,9 +2192,17 @@ func init() {
 			// to override args, implement: initIptables(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIptables,
 		},
+		"iptables.rulesFile": {
+			// to override args, implement: initIptablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIptablesRulesFile,
+		},
 		"ip6tables": {
 			// to override args, implement: initIp6tables(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIp6tables,
+		},
+		"ip6tables.rulesFile": {
+			// to override args, implement: initIp6tablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIp6tablesRulesFile,
 		},
 		"iptables.table": {
 			// to override args, implement: initIptablesTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -13260,6 +13270,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"iptables.outputPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIptables).GetOutputPolicy()).ToDataRes(types.String)
 	},
+	"iptables.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptables).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"iptables.savedRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptables).GetSavedRules()).ToDataRes(types.Resource("iptables.rulesFile"))
+	},
+	"iptables.rulesFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetPath()).ToDataRes(types.String)
+	},
+	"iptables.rulesFile.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"iptables.rulesFile.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"iptables.rulesFile.matchesLoaded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetMatchesLoaded()).ToDataRes(types.Bool)
+	},
 	"ip6tables.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIp6tables).GetInstalled()).ToDataRes(types.Bool)
 	},
@@ -13283,6 +13311,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ip6tables.outputPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIp6tables).GetOutputPolicy()).ToDataRes(types.String)
+	},
+	"ip6tables.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tables).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"ip6tables.savedRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tables).GetSavedRules()).ToDataRes(types.Resource("ip6tables.rulesFile"))
+	},
+	"ip6tables.rulesFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetPath()).ToDataRes(types.String)
+	},
+	"ip6tables.rulesFile.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"ip6tables.rulesFile.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"ip6tables.rulesFile.matchesLoaded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetMatchesLoaded()).ToDataRes(types.Bool)
 	},
 	"iptables.table.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIptablesTable).GetName()).ToDataRes(types.String)
@@ -39905,6 +39951,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIptables).OutputPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"iptables.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptables).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"iptables.savedRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptables).SavedRules, ok = plugin.RawToTValue[*mqlIptablesRulesFile](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).__id, ok = v.Value.(string)
+		return
+	},
+	"iptables.rulesFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.matchesLoaded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).MatchesLoaded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ip6tables.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIp6tables).__id, ok = v.Value.(string)
 		return
@@ -39939,6 +40013,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ip6tables.outputPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIp6tables).OutputPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ip6tables.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tables).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ip6tables.savedRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tables).SavedRules, ok = plugin.RawToTValue[*mqlIp6tablesRulesFile](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).__id, ok = v.Value.(string)
+		return
+	},
+	"ip6tables.rulesFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.matchesLoaded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).MatchesLoaded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"iptables.table.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -96385,6 +96487,8 @@ type mqlIptables struct {
 	InputPolicy   plugin.TValue[string]
 	ForwardPolicy plugin.TValue[string]
 	OutputPolicy  plugin.TValue[string]
+	Ruleset       plugin.TValue[[]any]
+	SavedRules    plugin.TValue[*mqlIptablesRulesFile]
 }
 
 // createIptables creates a new instance of this resource
@@ -96507,6 +96611,108 @@ func (c *mqlIptables) GetOutputPolicy() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlIptables) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIptables) GetSavedRules() *plugin.TValue[*mqlIptablesRulesFile] {
+	return plugin.GetOrCompute[*mqlIptablesRulesFile](&c.SavedRules, func() (*mqlIptablesRulesFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("iptables", c.__id, "savedRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIptablesRulesFile), nil
+			}
+		}
+
+		return c.savedRules()
+	})
+}
+
+// mqlIptablesRulesFile for the iptables.rulesFile resource
+type mqlIptablesRulesFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIptablesRulesFileInternal it will be used here
+	Path          plugin.TValue[string]
+	File          plugin.TValue[*mqlFile]
+	Ruleset       plugin.TValue[[]any]
+	MatchesLoaded plugin.TValue[bool]
+}
+
+// createIptablesRulesFile creates a new instance of this resource
+func createIptablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIptablesRulesFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("iptables.rulesFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIptablesRulesFile) MqlName() string {
+	return "iptables.rulesFile"
+}
+
+func (c *mqlIptablesRulesFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIptablesRulesFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlIptablesRulesFile) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("iptables.rulesFile", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlIptablesRulesFile) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIptablesRulesFile) GetMatchesLoaded() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MatchesLoaded, func() (bool, error) {
+		return c.matchesLoaded()
+	})
+}
+
 // mqlIp6tables for the ip6tables resource
 type mqlIp6tables struct {
 	MqlRuntime *plugin.Runtime
@@ -96520,6 +96726,8 @@ type mqlIp6tables struct {
 	InputPolicy   plugin.TValue[string]
 	ForwardPolicy plugin.TValue[string]
 	OutputPolicy  plugin.TValue[string]
+	Ruleset       plugin.TValue[[]any]
+	SavedRules    plugin.TValue[*mqlIp6tablesRulesFile]
 }
 
 // createIp6tables creates a new instance of this resource
@@ -96639,6 +96847,108 @@ func (c *mqlIp6tables) GetForwardPolicy() *plugin.TValue[string] {
 func (c *mqlIp6tables) GetOutputPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OutputPolicy, func() (string, error) {
 		return c.outputPolicy()
+	})
+}
+
+func (c *mqlIp6tables) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIp6tables) GetSavedRules() *plugin.TValue[*mqlIp6tablesRulesFile] {
+	return plugin.GetOrCompute[*mqlIp6tablesRulesFile](&c.SavedRules, func() (*mqlIp6tablesRulesFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ip6tables", c.__id, "savedRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIp6tablesRulesFile), nil
+			}
+		}
+
+		return c.savedRules()
+	})
+}
+
+// mqlIp6tablesRulesFile for the ip6tables.rulesFile resource
+type mqlIp6tablesRulesFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIp6tablesRulesFileInternal it will be used here
+	Path          plugin.TValue[string]
+	File          plugin.TValue[*mqlFile]
+	Ruleset       plugin.TValue[[]any]
+	MatchesLoaded plugin.TValue[bool]
+}
+
+// createIp6tablesRulesFile creates a new instance of this resource
+func createIp6tablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIp6tablesRulesFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ip6tables.rulesFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIp6tablesRulesFile) MqlName() string {
+	return "ip6tables.rulesFile"
+}
+
+func (c *mqlIp6tablesRulesFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIp6tablesRulesFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlIp6tablesRulesFile) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ip6tables.rulesFile", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlIp6tablesRulesFile) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIp6tablesRulesFile) GetMatchesLoaded() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MatchesLoaded, func() (bool, error) {
+		return c.matchesLoaded()
 	})
 }
 
