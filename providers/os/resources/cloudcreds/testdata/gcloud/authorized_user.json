@@ -1,0 +1,9 @@
+{
+  "account": "",
+  "client_id": "764086051850-example.apps.googleusercontent.com",
+  @json:client_secret@,
+  "quota_project_id": "example-project",
+  @json:refresh_token@,
+  "type": "authorized_user",
+  "universe_domain": "googleapis.com"
+}

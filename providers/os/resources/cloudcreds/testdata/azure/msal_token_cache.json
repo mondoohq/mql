@@ -1,0 +1,18 @@
+{
+  "AccessToken": {
+    "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222-login.microsoftonline.com-accesstoken-04b07795-8ddb-461a-bbee-02f9e1bf7b46-22222222-2222-2222-2222-222222222222-https://management.core.windows.net//user_impersonation https://management.core.windows.net//.default": {"credential_type": "AccessToken", @json:secret@, "home_account_id": "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222", "environment": "login.microsoftonline.com", "client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46", "target": "https://management.core.windows.net//user_impersonation", "realm": "22222222-2222-2222-2222-222222222222", "token_type": "Bearer", "cached_at": "1765230000", "expires_on": "1765233600", "extended_expires_on": "1765233600"}
+  },
+  "Account": {
+    "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222-login.microsoftonline.com-22222222-2222-2222-2222-222222222222": {"home_account_id": "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222", "environment": "login.microsoftonline.com", "realm": "22222222-2222-2222-2222-222222222222", "local_account_id": "aaaaaaaa-0000-0000-0000-000000000001", "username": "alice@example.com", "authority_type": "MSSTS"},
+    "bbbbbbbb-0000-0000-0000-000000000002.44444444-4444-4444-4444-444444444444-login.microsoftonline.com-44444444-4444-4444-4444-444444444444": {"home_account_id": "bbbbbbbb-0000-0000-0000-000000000002.44444444-4444-4444-4444-444444444444", "environment": "login.microsoftonline.com", "realm": "44444444-4444-4444-4444-444444444444", "local_account_id": "bbbbbbbb-0000-0000-0000-000000000002", "username": "bob@example.org", "authority_type": "MSSTS"}
+  },
+  "IdToken": {
+    "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222-login.microsoftonline.com-idtoken-04b07795-8ddb-461a-bbee-02f9e1bf7b46-22222222-2222-2222-2222-222222222222-": {"credential_type": "IdToken", @json:secret@, "home_account_id": "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222", "environment": "login.microsoftonline.com", "realm": "22222222-2222-2222-2222-222222222222", "client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46"}
+  },
+  "RefreshToken": {
+    "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222-login.microsoftonline.com-refreshtoken-04b07795-8ddb-461a-bbee-02f9e1bf7b46--https://management.core.windows.net//user_impersonation https://management.core.windows.net//.default": {"credential_type": "RefreshToken", @json:secret@, "home_account_id": "aaaaaaaa-0000-0000-0000-000000000001.22222222-2222-2222-2222-222222222222", "environment": "login.microsoftonline.com", "client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46", "target": "https://management.core.windows.net//user_impersonation https://management.core.windows.net//.default", "last_modification_time": "1765230000", "family_id": "1"}
+  },
+  "AppMetadata": {
+    "appmetadata-login.microsoftonline.com-04b07795-8ddb-461a-bbee-02f9e1bf7b46": {"client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46", "environment": "login.microsoftonline.com", "family_id": "1"}
+  }
+}

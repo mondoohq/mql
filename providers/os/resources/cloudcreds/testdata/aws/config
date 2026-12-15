@@ -1,0 +1,35 @@
+[default]
+region = us-east-1
+output = json
+
+[profile deploy] # the role profile
+role_arn = arn:aws:iam::123456789012:role/deploy
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/example
+
+[profile helper]
+credential_process = /opt/bin/get-creds --secret @secret@
+
+[profile legacy-sso]
+sso_start_url = https://legacy.awsapps.com/start
+sso_region = us-east-1
+sso_account_id = 123456789012
+sso_role_name = ReadOnly
+
+[profile sso]
+sso_session = corp
+sso_account_id = 210987654321
+sso_role_name = Admin
+
+[profile web-identity]
+role_arn = arn:aws:iam::123456789012:role/web
+web_identity_token_file = /var/run/secrets/token
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+
+[services local]
+s3 =
+  endpoint_url = http://localhost:9000
