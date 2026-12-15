@@ -13182,6 +13182,29 @@ ipfw @defaults("enabled") {
   defaultAccept() bool
 }
 
+// FreeBSD base system updates
+//
+// State of freebsd-update(8), read from disk: the `workDir` it stages updates
+// in, and `pendingInstall`, whether an update set fetched with
+// `freebsd-update fetch` still waits for `freebsd-update install`. For example
+// `freebsd.update.pendingInstall == false` asserts that no fetched base system
+// patch is left uninstalled. Null on hosts without `/etc/freebsd-update.conf`.
+freebsd.update @defaults("pendingInstall workDir") {
+  // Working directory of freebsd-update
+  //
+  // The `WorkDir` setting in `/etc/freebsd-update.conf`, or
+  // `/var/db/freebsd-update` when the file does not set it. A `-d` option
+  // given on the freebsd-update command line is not visible here.
+  workDir() string
+  // Whether a fetched update waits to be installed
+  //
+  // True when the work directory holds the `<hash>-install` link that
+  // `freebsd-update fetch` leaves for the base system at `/`, the same test
+  // `freebsd-update updatesready` makes. False once `freebsd-update install`
+  // has applied the update.
+  pendingInstall() bool
+}
+
 // GELI disk encryption
 //
 // The GELI-encrypted providers attached on a FreeBSD host, as `geli list`

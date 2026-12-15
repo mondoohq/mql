@@ -363,6 +363,7 @@ const (
 	ResourcePfTable                                        string = "pf.table"
 	ResourceIpfilter                                       string = "ipfilter"
 	ResourceIpfw                                           string = "ipfw"
+	ResourceFreebsdUpdate                                  string = "freebsd.update"
 	ResourceGeli                                           string = "geli"
 	ResourceGeliProvider                                   string = "geli.provider"
 	ResourceFstab                                          string = "fstab"
@@ -2319,6 +2320,10 @@ func init() {
 		"ipfw": {
 			// to override args, implement: initIpfw(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIpfw,
+		},
+		"freebsd.update": {
+			// to override args, implement: initFreebsdUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFreebsdUpdate,
 		},
 		"geli": {
 			// to override args, implement: initGeli(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14077,6 +14082,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ipfw.defaultAccept": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIpfw).GetDefaultAccept()).ToDataRes(types.Bool)
+	},
+	"freebsd.update.workDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFreebsdUpdate).GetWorkDir()).ToDataRes(types.String)
+	},
+	"freebsd.update.pendingInstall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFreebsdUpdate).GetPendingInstall()).ToDataRes(types.Bool)
 	},
 	"geli.providers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGeli).GetProviders()).ToDataRes(types.Array(types.Resource("geli.provider")))
@@ -41259,6 +41270,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ipfw.defaultAccept": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIpfw).DefaultAccept, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"freebsd.update.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).__id, ok = v.Value.(string)
+		return
+	},
+	"freebsd.update.workDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).WorkDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"freebsd.update.pendingInstall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).PendingInstall, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"geli.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -100015,6 +100038,64 @@ func (c *mqlIpfw) GetRules() *plugin.TValue[[]any] {
 func (c *mqlIpfw) GetDefaultAccept() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.DefaultAccept, func() (bool, error) {
 		return c.defaultAccept()
+	})
+}
+
+// mqlFreebsdUpdate for the freebsd.update resource
+type mqlFreebsdUpdate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlFreebsdUpdateInternal
+	WorkDir        plugin.TValue[string]
+	PendingInstall plugin.TValue[bool]
+}
+
+// createFreebsdUpdate creates a new instance of this resource
+func createFreebsdUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFreebsdUpdate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("freebsd.update", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFreebsdUpdate) MqlName() string {
+	return "freebsd.update"
+}
+
+func (c *mqlFreebsdUpdate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFreebsdUpdate) GetWorkDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WorkDir, func() (string, error) {
+		return c.workDir()
+	})
+}
+
+func (c *mqlFreebsdUpdate) GetPendingInstall() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PendingInstall, func() (bool, error) {
+		return c.pendingInstall()
 	})
 }
 
