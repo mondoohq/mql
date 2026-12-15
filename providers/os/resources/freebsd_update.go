@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -119,7 +120,18 @@ func (u *mqlFreebsdUpdate) pendingInstall() (bool, error) {
 
 	conn := u.MqlRuntime.Connection.(shared.Connection)
 	link := path.Join(u.confWorkDir, freebsdUpdateInstallLink("/"))
-	mode, err := lstatMode(conn, link)
+	// freebsd-update tests the link with -L. Without lstat the link is
+	// followed to its install.* directory, so there its existence decides.
+	var isLink bool
+	var err error
+	if l, ok := conn.FileSystem().(afero.Lstater); ok {
+		var info os.FileInfo
+		if info, _, err = l.LstatIfPossible(link); err == nil {
+			isLink = info.Mode()&os.ModeSymlink != 0
+		}
+	} else if _, err = conn.FileSystem().Stat(link); err == nil {
+		isLink = true
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
@@ -130,5 +142,5 @@ func (u *mqlFreebsdUpdate) pendingInstall() (bool, error) {
 		}
 		return false, err
 	}
-	return mode&os.ModeSymlink != 0, nil
+	return isLink, nil
 }
