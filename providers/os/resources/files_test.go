@@ -5,9 +5,15 @@ package resources
 
 import (
 	"bytes"
-	"go.mondoo.com/mql/providers/os/fsutil"
+	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"testing"
+
+	"go.mondoo.com/mql/providers/os/fsutil"
+	"go.mondoo.com/mql/providers/os/mountedfs"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -340,4 +346,68 @@ func TestFilesFindLocalOnlyID(t *testing.T) {
 	assert.Equal(t, "/ -xdev", plain)
 	assert.Equal(t, "/ localOnly", local)
 	assert.Equal(t, "/ -xdev localOnly", localXdev)
+}
+
+// A scan of a disk or image tests brokenLink, noUser and noGroup itself, with
+// the accounts of the image's /etc/passwd and /etc/group.
+func TestFilesFindNativeFileTests(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks and numeric owners")
+	}
+	// Synthetic: a mounted directory owned by the current user, with a
+	// dangling link, a link to a file and a link loop.
+	dir := t.TempDir()
+	p := func(elem ...string) string { return filepath.Join(append([]string{dir}, elem...)...) }
+	require.NoError(t, os.MkdirAll(p("etc"), 0o755))
+	require.NoError(t, os.MkdirAll(p("data"), 0o755))
+	require.NoError(t, os.WriteFile(p("data", "f"), nil, 0o644))
+	require.NoError(t, os.Symlink("f", p("data", "ok")))
+	require.NoError(t, os.Symlink("missing", p("data", "dangling")))
+	require.NoError(t, os.Symlink("loop", p("data", "loop")))
+	uid, gid := os.Getuid(), os.Getgid()
+
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	find := func(args map[string]*llx.RawData) ([]string, error) {
+		rt := memFSRuntimeOn(t, mountedfs.NewMountedFs(dir), linux)
+		args["from"] = llx.StringData("/data")
+		return findPaths(t, rt, args)
+	}
+	writeAccounts := func(uid, gid int) {
+		require.NoError(t, os.WriteFile(p("etc", "passwd"), fmt.Appendf(nil, "root:x:0:0::/root:/bin/sh\nme:x:%d:%d::/:/bin/sh\n", uid, gid), 0o644))
+		require.NoError(t, os.WriteFile(p("etc", "group"), fmt.Appendf(nil, "root:x:0:\nme:x:%d:\n", gid), 0o644))
+	}
+
+	broken, err := find(map[string]*llx.RawData{"type": llx.StringData("brokenLink")})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/dangling"}, broken)
+
+	// the current user is known: nothing is unowned
+	writeAccounts(uid, gid)
+	none, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noUser": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, none)
+	none, err = find(map[string]*llx.RawData{"type": llx.StringData("file"), "noGroup": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, none)
+
+	// the current user is unknown: its files, and links to them, are unowned
+	writeAccounts(uid+4242, gid+4242)
+	unowned, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noUser": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/f", "/data/ok"}, unowned)
+	ungrouped, err := find(map[string]*llx.RawData{"type": llx.StringData("file"), "noGroup": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/data/f", "/data/ok"}, ungrouped)
+
+	_, err = find(map[string]*llx.RawData{"xattr": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "xattr")
+}
+
+func TestFilesFindFileTestsID(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	res, err := NewResource(rt, "files.find", map[string]*llx.RawData{
+		"from": llx.StringData("/"), "noUser": llx.BoolData(true), "noGroup": llx.BoolData(true), "xattr": llx.BoolData(true),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "/ -xdev noUser noGroup xattr", res.MqlID())
 }

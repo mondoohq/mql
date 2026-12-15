@@ -5280,6 +5280,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"files.find.localOnly": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFilesFind).GetLocalOnly()).ToDataRes(types.Bool)
 	},
+	"files.find.noUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetNoUser()).ToDataRes(types.Bool)
+	},
+	"files.find.noGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetNoGroup()).ToDataRes(types.Bool)
+	},
+	"files.find.xattr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetXattr()).ToDataRes(types.Bool)
+	},
 	"files.find.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFilesFind).GetList()).ToDataRes(types.Array(types.Resource("file")))
 	},
@@ -28254,6 +28263,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"files.find.localOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFilesFind).LocalOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.noUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).NoUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.noGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).NoGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.xattr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).Xattr, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"files.find.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64396,6 +64417,9 @@ type mqlFilesFind struct {
 	Name        plugin.TValue[string]
 	Depth       plugin.TValue[int64]
 	LocalOnly   plugin.TValue[bool]
+	NoUser      plugin.TValue[bool]
+	NoGroup     plugin.TValue[bool]
+	Xattr       plugin.TValue[bool]
 	List        plugin.TValue[[]any]
 }
 
@@ -64466,6 +64490,18 @@ func (c *mqlFilesFind) GetDepth() *plugin.TValue[int64] {
 
 func (c *mqlFilesFind) GetLocalOnly() *plugin.TValue[bool] {
 	return &c.LocalOnly
+}
+
+func (c *mqlFilesFind) GetNoUser() *plugin.TValue[bool] {
+	return &c.NoUser
+}
+
+func (c *mqlFilesFind) GetNoGroup() *plugin.TValue[bool] {
+	return &c.NoGroup
+}
+
+func (c *mqlFilesFind) GetXattr() *plugin.TValue[bool] {
+	return &c.Xattr
 }
 
 func (c *mqlFilesFind) GetList() *plugin.TValue[[]any] {

@@ -5,6 +5,7 @@ package filesfind
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -16,6 +17,94 @@ var findTypes = map[string]string{
 	"block":     "b",
 	"socket":    "s",
 	"link":      "l",
+}
+
+// TypeBrokenLink is the files.find type of a symlink whose target does not
+// exist. Under `find -L` only such a link is still of type l.
+const TypeBrokenLink = "brokenLink"
+
+// FileTests are the files.find tests on a file's owner, group and extended
+// attributes.
+type FileTests struct {
+	NoUser  bool
+	NoGroup bool
+	Xattr   bool
+	// KnownUIDs and KnownGIDs are the IDs of the target's user and group
+	// accounts. They are only read for a find without -nouser and -nogroup
+	// (FindFlavor.NoOwnerTests), which then excludes every known ID with
+	// -user and -group instead.
+	KnownUIDs []int64
+	KnownGIDs []int64
+}
+
+// expr returns the find expression of the tests, with a leading space.
+func (t FileTests) expr(noOwnerTests bool) string {
+	var b strings.Builder
+	if t.NoUser {
+		if noOwnerTests {
+			b.WriteString(excludeIDs("-user", t.KnownUIDs))
+		} else {
+			b.WriteString(" -nouser")
+		}
+	}
+	if t.NoGroup {
+		if noOwnerTests {
+			b.WriteString(excludeIDs("-group", t.KnownGIDs))
+		} else {
+			b.WriteString(" -nogroup")
+		}
+	}
+	if t.Xattr {
+		b.WriteString(" -xattr")
+	}
+	return b.String()
+}
+
+// excludeIDs returns the find expression that is true for a file whose ID is
+// none of ids: ! \( -user 0 -o -user 1 \). Without a known ID, every file
+// passes, so there is nothing to test.
+func excludeIDs(test string, ids []int64) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(" ! \\(")
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteString(" -o")
+		}
+		b.WriteString(" " + test + " " + strconv.FormatInt(id, 10))
+	}
+	b.WriteString(" \\)")
+	return b.String()
+}
+
+// ParseAccountIDs returns the numeric IDs of an /etc/passwd or /etc/group
+// file, the third field of each entry, sorted and without duplicates. Comments,
+// NIS compat entries (+ and -) and lines without a numeric ID are skipped.
+func ParseAccountIDs(content string) []int64 {
+	seen := map[int64]struct{}{}
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == '+' || line[0] == '-' {
+			continue
+		}
+		fields := strings.Split(line, ":")
+		if len(fields) < 3 {
+			continue
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
+		if err != nil || id < 0 {
+			continue
+		}
+		seen[id] = struct{}{}
+	}
+	ids := make([]int64, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func Octal2string(o int64) string {
@@ -51,6 +140,9 @@ type FindFlavor struct {
 	// and prints nothing; the depth is then kept by pruning every path below
 	// it, which POSIX find supports.
 	NoMaxDepth bool
+	// NoOwnerTests is a find without -nouser and -nogroup (BusyBox), which
+	// rejects them and prints nothing.
+	NoOwnerTests bool
 }
 
 // BuildFilesFindCmd builds the find command of a files.find search. The paths
@@ -58,6 +150,12 @@ type FindFlavor struct {
 // mount points of remote and pseudo filesystems. They are absolute paths below
 // from, which must then be a clean path so that find prints them unchanged.
 func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string) string {
+	return BuildFilesFindCmdWithTests(from, xdev, fileType, regex, permission, search, depth, flavor, prune, FileTests{})
+}
+
+// BuildFilesFindCmdWithTests is BuildFilesFindCmd with the tests on owner,
+// group and extended attributes.
+func BuildFilesFindCmdWithTests(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string, fileTests FileTests) string {
 	hasGNUFind, noMaxDepth := flavor.GNU, flavor.NoMaxDepth
 	var call strings.Builder
 	// find has no "--": a start path with a leading dash would be read as an
@@ -86,7 +184,7 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 	// link apart under -L. They walk with -H, which follows only the start
 	// path; see buildPOSIXFindCmd.
 	if !hasGNUFind {
-		return buildPOSIXFindCmd(from, xdev, fileType, regex, permission, search, depth, noMaxDepth, prune)
+		return buildPOSIXFindCmd(from, xdev, fileType, regex, permission, search, depth, noMaxDepth, prune, fileTests.expr(flavor.NoOwnerTests))
 	}
 
 	call.WriteString("find -L ")
@@ -108,7 +206,10 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 		call.WriteString(" -prune -o")
 	}
 
-	if fileType != "" {
+	if fileType == TypeBrokenLink {
+		// under -L, only a link that cannot be followed is of type l
+		call.WriteString(" -type l")
+	} else if fileType != "" {
 		t, ok := findTypes[fileType]
 		if ok {
 			if t == "l" {
@@ -128,6 +229,8 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 		call.WriteString(" -perm -")
 		call.WriteString(Octal2string(permission))
 	}
+
+	call.WriteString(fileTests.expr(flavor.NoOwnerTests))
 
 	if search != "" {
 		call.WriteString(" -name ")
@@ -158,11 +261,15 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 // without descending into it; `-exec ... {} +` runs it once per batch of
 // links, not once per link. The two walks run one after the other, so their
 // output lines never interleave.
-func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, noMaxDepth bool, prune []string) string {
+//
+// A brokenLink search tests only the symlinks, in the second walk: under -L,
+// a link that cannot be followed is still of type l.
+func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, noMaxDepth bool, prune []string, fileTests string) string {
 	typ := ""
 	if fileType != "" {
 		typ = findTypes[fileType]
 	}
+	brokenLink := fileType == TypeBrokenLink
 
 	// the tests on the path, which are the same for a link and its target
 	var walk strings.Builder
@@ -202,10 +309,15 @@ func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, pe
 		tests.WriteString(" -perm -")
 		tests.WriteString(Octal2string(permission))
 	}
+	tests.WriteString(fileTests)
 
-	// A link search tests the links themselves. Without a type or permission
-	// filter, a link matches whatever it points at.
-	testsTarget := typ != "l" && (typ != "" || (permission != 0o777 && permission != 0))
+	if brokenLink {
+		return walk.String() + " -type l -exec sh -c 'find -L \"$@\" -prune -type l" + tests.String() + " -print' sh {} +"
+	}
+
+	// A link search tests the links themselves. Without a type, permission,
+	// owner or attribute filter, a link matches whatever it points at.
+	testsTarget := typ != "l" && (typ != "" || (permission != 0o777 && permission != 0) || fileTests != "")
 	if !testsTarget {
 		// -prune suppresses find's implicit -print.
 		return walk.String() + tests.String() + " -print"
