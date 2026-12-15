@@ -6977,6 +6977,16 @@ user.sid 9.0.0
 user.sshkeys 9.0.0
 user.system 14.4.1
 user.uid 9.0.0
+useradd 14.68.2
+useradd.defaults 14.68.2
+useradd.defaults.baseDirectory 14.68.2
+useradd.defaults.expire 14.68.2
+useradd.defaults.file 14.68.2
+useradd.defaults.group 14.68.2
+useradd.defaults.inactive 14.68.2
+useradd.defaults.settings 14.68.2
+useradd.defaults.shell 14.68.2
+useradd.defaults.skel 14.68.2
 users 9.0.0
 users.list 9.0.0
 vcpkg.package 13.37.1

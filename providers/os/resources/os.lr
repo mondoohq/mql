@@ -118,6 +118,7 @@ alias os.unix.sudo = sudo
 alias os.unix.sudoers = sudoers
 alias os.unix.sysrc = sysrc
 alias os.unix.umask = umask
+alias os.unix.useradd = useradd
 alias os.unix.wireguard = wireguard
 alias os.unix.zfs = zfs
 alias os.linux.auditd = auditd
@@ -14810,6 +14811,64 @@ logindefs {
   // comments: `PASS_MIN_DAYS 3 # x` has the value `3 # x`, which the shadow
   // tools reject as a number.
   params(content) map[string]string
+}
+
+// useradd account creation tool
+//
+// The account creation tool of Linux and Oracle Solaris. `defaults` holds
+// the values it gives new accounts.
+useradd {}
+
+// Defaults of useradd for new accounts
+//
+// The values `useradd` gives a new account when the command line does not
+// set them: the inactivity period (`inactive`), the expiry date (`expire`),
+// the login `shell`, the skeleton directory (`skel`), the base of home
+// directories (`baseDirectory`), and the primary `group`. On Linux they are
+// read from /etc/default/useradd, and a key the file does not set takes
+// the shadow-utils default where every distribution agrees; on a system
+// without the file and without useradd, such as a busybox-based image,
+// each field reports a not-applicable error. On Oracle
+// Solaris they are what `useradd -D` prints, which includes the RBAC
+// defaults in `settings`. For example `useradd.defaults.inactive >= 1`.
+useradd.defaults @defaults("inactive expire shell") {
+  // File that stores the defaults
+  //
+  // /etc/default/useradd on Linux, /usr/sadm/defadduser on Solaris. Null
+  // when the file does not exist, in which case the built-in defaults
+  // apply.
+  file() file
+  // Every setting, keyed by name
+  //
+  // On Linux the keys the file sets, such as INACTIVE or SHELL, without
+  // built-in defaults. On Solaris every key `useradd -D` prints, such as
+  // inactive, basedir, or roles.
+  settings() map[string]string
+  // Days until an unused account is disabled (INACTIVE, inactive)
+  //
+  // On Linux the days after a password expires until the account is
+  // locked, -1 (the default) for never. On Solaris the days an account may
+  // go unused before it is locked, 0 for never.
+  inactive() int
+  // Date new accounts expire (EXPIRE, expire)
+  //
+  // Null when new accounts do not expire, the default.
+  expire() string
+  // Login shell (SHELL, shell)
+  //
+  // Null on Linux when the file does not set it: the built-in default
+  // differs between distributions.
+  shell() string
+  // Skeleton directory copied into new home directories (SKEL, skel)
+  skel() string
+  // Directory new home directories are created in (HOME, basedir)
+  baseDirectory() string
+  // Primary group (GROUP, group)
+  //
+  // On Linux used only for accounts that get no group of their own. Null
+  // when the group does not exist, or on Linux when the file does not set
+  // it.
+  group() group
 }
 
 // Default file creation mask (umask) of user sessions
