@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 func TestUnmarshalPowershellObjects(t *testing.T) {
@@ -71,4 +74,26 @@ func TestCleanIPString(t *testing.T) {
 			assert.Equal(t, test.expected, cleanIPString(test.ip))
 		})
 	}
+}
+
+func TestWindowsInterfacesWithTwoDefaultGateways(t *testing.T) {
+	// Synthetic: an adapter with an IPv4 and an IPv6 default route, which the
+	// script reports as a list; the shape was checked by running the script
+	// against stubbed cmdlets, no target showed this.
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		powershell.Encode(windowsInterfacesScript): {Stdout: `[{
+			"InterfaceIndex": 5, "InterfaceAlias": "Ethernet0", "NlMtu": 1500, "ConnectionState": 1,
+			"IPAddresses": "[{\"IPAddress\":\"2001:db8::5\",\"PrefixLength\":64},{\"IPAddress\":\"192.168.5.38\",\"PrefixLength\":24}]",
+			"DefaultGateway": ["192.168.5.1", "fe80::1"]
+		}]`},
+	}}))
+	require.NoError(t, err)
+	n := &neti{conn, &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}}}
+
+	interfaces, err := n.detectWindowsInterfaces()
+	require.NoError(t, err)
+	require.Len(t, interfaces, 1)
+	require.Len(t, interfaces[0].IPAddresses, 2)
+	assert.Equal(t, "fe80::1", interfaces[0].IPAddresses[0].Gateway)
+	assert.Equal(t, "192.168.5.1", interfaces[0].IPAddresses[1].Gateway)
 }
