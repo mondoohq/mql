@@ -406,6 +406,8 @@ const (
 	ResourceRsyslogRuleset                                 string = "rsyslog.ruleset"
 	ResourceRsyslogRule                                    string = "rsyslog.rule"
 	ResourceLogindefs                                      string = "logindefs"
+	ResourceUseradd                                        string = "useradd"
+	ResourceUseraddDefaults                                string = "useradd.defaults"
 	ResourceUmask                                          string = "umask"
 	ResourceUmaskSetting                                   string = "umask.setting"
 	ResourceUmaskPamModule                                 string = "umask.pamModule"
@@ -2500,6 +2502,14 @@ func init() {
 		"logindefs": {
 			Init:   initLogindefs,
 			Create: createLogindefs,
+		},
+		"useradd": {
+			// to override args, implement: initUseradd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createUseradd,
+		},
+		"useradd.defaults": {
+			// to override args, implement: initUseraddDefaults(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createUseraddDefaults,
 		},
 		"umask": {
 			Init:   initUmask,
@@ -14989,6 +14999,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"logindefs.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLogindefs).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"useradd.defaults.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"useradd.defaults.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"useradd.defaults.inactive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetInactive()).ToDataRes(types.Int)
+	},
+	"useradd.defaults.expire": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetExpire()).ToDataRes(types.String)
+	},
+	"useradd.defaults.shell": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetShell()).ToDataRes(types.String)
+	},
+	"useradd.defaults.skel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetSkel()).ToDataRes(types.String)
+	},
+	"useradd.defaults.baseDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetBaseDirectory()).ToDataRes(types.String)
+	},
+	"useradd.defaults.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetGroup()).ToDataRes(types.Resource("group"))
 	},
 	"umask.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUmask).GetUser()).ToDataRes(types.String)
@@ -42764,6 +42798,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"logindefs.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLogindefs).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"useradd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseradd).__id, ok = v.Value.(string)
+		return
+	},
+	"useradd.defaults.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).__id, ok = v.Value.(string)
+		return
+	},
+	"useradd.defaults.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.inactive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Inactive, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.expire": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Expire, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.shell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Shell, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.skel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Skel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.baseDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).BaseDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Group, ok = plugin.RawToTValue[*mqlGroup](v.Value, v.Error)
 		return
 	},
 	"umask.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -104601,6 +104675,170 @@ func (c *mqlLogindefs) GetParams() *plugin.TValue[map[string]any] {
 		}
 
 		return c.params(vargContent.Data)
+	})
+}
+
+// mqlUseradd for the useradd resource
+type mqlUseradd struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlUseraddInternal it will be used here
+}
+
+// createUseradd creates a new instance of this resource
+func createUseradd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlUseradd{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("useradd", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlUseradd) MqlName() string {
+	return "useradd"
+}
+
+func (c *mqlUseradd) MqlID() string {
+	return c.__id
+}
+
+// mqlUseraddDefaults for the useradd.defaults resource
+type mqlUseraddDefaults struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlUseraddDefaultsInternal
+	File          plugin.TValue[*mqlFile]
+	Settings      plugin.TValue[map[string]any]
+	Inactive      plugin.TValue[int64]
+	Expire        plugin.TValue[string]
+	Shell         plugin.TValue[string]
+	Skel          plugin.TValue[string]
+	BaseDirectory plugin.TValue[string]
+	Group         plugin.TValue[*mqlGroup]
+}
+
+// createUseraddDefaults creates a new instance of this resource
+func createUseraddDefaults(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlUseraddDefaults{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("useradd.defaults", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlUseraddDefaults) MqlName() string {
+	return "useradd.defaults"
+}
+
+func (c *mqlUseraddDefaults) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlUseraddDefaults) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("useradd.defaults", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetInactive() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Inactive, func() (int64, error) {
+		return c.inactive()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetExpire() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Expire, func() (string, error) {
+		return c.expire()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetShell() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Shell, func() (string, error) {
+		return c.shell()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetSkel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Skel, func() (string, error) {
+		return c.skel()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetBaseDirectory() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BaseDirectory, func() (string, error) {
+		return c.baseDirectory()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetGroup() *plugin.TValue[*mqlGroup] {
+	return plugin.GetOrCompute[*mqlGroup](&c.Group, func() (*mqlGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("useradd.defaults", c.__id, "group")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGroup), nil
+			}
+		}
+
+		return c.group()
 	})
 }
 
