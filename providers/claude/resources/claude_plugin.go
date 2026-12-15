@@ -25,7 +25,7 @@ type mqlClaudeOrganizationPluginInternal struct {
 	// cacheComponents is nil when the API did not enumerate the served
 	// version's components, which is a different answer from a version with
 	// none.
-	cacheComponents []anthropic.BetaPluginComponent
+	cacheComponents []anthropic.PluginComponent
 }
 
 func (r *mqlClaudeOrganization) plugins() ([]any, error) {
@@ -34,9 +34,8 @@ func (r *mqlClaudeOrganization) plugins() ([]any, error) {
 		return nil, err
 	}
 
-	// The SDK sends the plugins beta header on its own.
-	plugins, err := collectCursorPages(client.Beta.Organization.Plugins.List(
-		context.Background(), anthropic.BetaOrganizationPluginListParams{Limit: anthropic.Int(100)}))
+	plugins, err := collectCursorPages(client.Organization.Plugins.List(
+		context.Background(), anthropic.OrganizationPluginListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing plugins: %w", err), endpointUnavailable, pluginReadScopes...)
 	}
@@ -62,7 +61,7 @@ func (r *mqlClaudeOrganization) plugins() ([]any, error) {
 // no organization-wide installation setting, and a version that has not been
 // scanned has no scan result, so those read as null rather than as an empty
 // string or false.
-func pluginArgs(p anthropic.BetaPlugin) map[string]*llx.RawData {
+func pluginArgs(p anthropic.Plugin) map[string]*llx.RawData {
 	inherited := llx.NilData
 	if p.JSON.OrganizationInstallationPreferenceInherited.Valid() {
 		inherited = llx.BoolData(p.OrganizationInstallationPreferenceInherited)
@@ -84,7 +83,7 @@ func pluginArgs(p anthropic.BetaPlugin) map[string]*llx.RawData {
 		"latestVersionId":                 llx.StringDataPtr(nullableString(p.LatestVersionID)),
 		"contentScanStatus":               llx.StringDataPtr(nullableString(string(p.ContentScan.Status))),
 		"contentScanAssessment":           llx.StringDataPtr(nullableString(string(p.ContentScan.Assessment))),
-		"contentScanReason":               llx.StringDataPtr(nullableString(p.ContentScan.Reason)),
+		"contentScanReason":               llx.StringDataPtr(nullableString(string(p.ContentScan.Reason))),
 		"createdByType":                   llx.StringDataPtr(nullableString(p.CreatedBy.Type)),
 		"createdAt":                       llx.TimeDataPtr(nullableTime(p.CreatedAt)),
 		"updatedAt":                       llx.TimeDataPtr(nullableTime(p.UpdatedAt)),
@@ -93,12 +92,12 @@ func pluginArgs(p anthropic.BetaPlugin) map[string]*llx.RawData {
 
 // pluginComponents returns the served version's components, or nil when the
 // API sent components as null.
-func pluginComponents(p anthropic.BetaPlugin) []anthropic.BetaPluginComponent {
+func pluginComponents(p anthropic.Plugin) []anthropic.PluginComponent {
 	if !p.JSON.Components.Valid() {
 		return nil
 	}
 	if p.Components == nil {
-		return []anthropic.BetaPluginComponent{}
+		return []anthropic.PluginComponent{}
 	}
 	return p.Components
 }
@@ -122,7 +121,7 @@ func (r *mqlClaudeOrganizationPlugin) components() ([]any, error) {
 // pluginComponentArgs maps a plugin component onto resource arguments. Two
 // components of different kinds may share a name, such as a skill and a
 // command, so the kind is part of the key.
-func pluginComponentArgs(pluginID string, c anthropic.BetaPluginComponent) map[string]*llx.RawData {
+func pluginComponentArgs(pluginID string, c anthropic.PluginComponent) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":        llx.StringData(pluginID + "/" + string(c.Type) + "/" + c.Name),
 		"name":        llx.StringData(c.Name),
@@ -193,8 +192,8 @@ func (r *mqlClaudeOrganization) pluginMarketplaces() ([]any, error) {
 		return nil, err
 	}
 
-	marketplaces, err := collectCursorPages(client.Beta.Organization.PluginMarketplaces.List(
-		context.Background(), anthropic.BetaOrganizationPluginMarketplaceListParams{Limit: anthropic.Int(1000)}))
+	marketplaces, err := collectCursorPages(client.Organization.PluginMarketplaces.List(
+		context.Background(), anthropic.OrganizationPluginMarketplaceListParams{Limit: anthropic.Int(1000)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing plugin marketplaces: %w", err), endpointUnavailable, pluginReadScopes...)
 	}
@@ -214,7 +213,7 @@ func (r *mqlClaudeOrganization) pluginMarketplaces() ([]any, error) {
 // pluginMarketplaceArgs maps a plugin marketplace onto resource arguments. A
 // manual marketplace has never synchronized, so its sync fields read as null:
 // a zero time would date its last synchronization to year 1.
-func pluginMarketplaceArgs(mp anthropic.BetaPluginMarketplace) map[string]*llx.RawData {
+func pluginMarketplaceArgs(mp anthropic.PluginMarketplace) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":                          llx.StringData(mp.ID),
 		"id":                            llx.StringData(mp.ID),
@@ -224,7 +223,7 @@ func pluginMarketplaceArgs(mp anthropic.BetaPluginMarketplace) map[string]*llx.R
 		"defaultInstallationPreference": llx.StringDataPtr(nullableString(string(mp.DefaultInstallationPreference))),
 		"syncStatus":                    llx.StringDataPtr(nullableString(string(mp.SyncStatus))),
 		"lastSyncEndedAt":               llx.TimeDataPtr(nullableTime(mp.LastSyncEndedAt)),
-		"lastSyncReadSha":               llx.StringDataPtr(nullableString(mp.LastSyncReadSha)),
+		"lastSyncReadSha":               llx.StringDataPtr(nullableString(mp.LastSyncReadSHA)),
 		"createdAt":                     llx.TimeDataPtr(nullableTime(mp.CreatedAt)),
 	}
 }
@@ -284,8 +283,8 @@ func (r *mqlClaudeOrganizationPlugin) shares() ([]any, error) {
 		return nil, err
 	}
 
-	shares, err := collectCursorPages(client.Beta.Organization.Plugins.Shares.List(
-		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginShareListParams{Limit: anthropic.Int(100)}))
+	shares, err := collectCursorPages(client.Organization.Plugins.Shares.List(
+		context.Background(), r.Id.Data, anthropic.OrganizationPluginShareListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing shares of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
 	}
@@ -304,7 +303,7 @@ func (r *mqlClaudeOrganizationPlugin) shares() ([]any, error) {
 	return res, nil
 }
 
-func pluginShareArgs(s anthropic.BetaPluginShare) map[string]*llx.RawData {
+func pluginShareArgs(s anthropic.PluginShare) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":       llx.StringData(s.PluginID + "/share/" + pluginTargetKey(s.Target.Type, s.Target.RBACGroupID, s.Target.UserID)),
 		"targetType": llx.StringData(s.Target.Type),
@@ -349,8 +348,8 @@ func (r *mqlClaudeOrganizationPlugin) installationSettings() ([]any, error) {
 		return nil, err
 	}
 
-	settings, err := collectCursorPages(client.Beta.Organization.Plugins.InstallationSettings.List(
-		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginInstallationSettingListParams{Limit: anthropic.Int(100)}))
+	settings, err := collectCursorPages(client.Organization.Plugins.InstallationSettings.List(
+		context.Background(), r.Id.Data, anthropic.OrganizationPluginInstallationSettingListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing installation settings of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
 	}
@@ -367,9 +366,9 @@ func (r *mqlClaudeOrganizationPlugin) installationSettings() ([]any, error) {
 	return res, nil
 }
 
-func pluginInstallationSettingArgs(s anthropic.BetaPluginInstallationSetting) map[string]*llx.RawData {
+func pluginInstallationSettingArgs(s anthropic.PluginInstallationSetting) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"__id":                   llx.StringData(s.PluginID + "/installationSetting/" + pluginTargetKey(s.Target.Type, s.Target.RBACGroupID, s.Target.UserID)),
+		"__id":                   llx.StringData(s.PluginID + "/installationSetting/" + pluginTargetKey(s.Target.Type, s.Target.RBACGroupID, "")),
 		"targetType":             llx.StringData(s.Target.Type),
 		"installationPreference": llx.StringData(string(s.InstallationPreference)),
 		"createdAt":              llx.TimeDataPtr(nullableTime(s.CreatedAt)),
@@ -396,7 +395,7 @@ type mqlClaudeOrganizationPluginVersionInternal struct {
 	cacheCreatorUserID string
 	// cacheComponents is nil when the API did not enumerate the version's
 	// components, which is a different answer from a version with none.
-	cacheComponents []anthropic.BetaPluginComponent
+	cacheComponents []anthropic.PluginComponent
 }
 
 func (r *mqlClaudeOrganizationPlugin) versions() ([]any, error) {
@@ -405,8 +404,8 @@ func (r *mqlClaudeOrganizationPlugin) versions() ([]any, error) {
 		return nil, err
 	}
 
-	versions, err := collectCursorPages(client.Beta.Organization.Plugins.Versions.List(
-		context.Background(), r.Id.Data, anthropic.BetaOrganizationPluginVersionListParams{Limit: anthropic.Int(100)}))
+	versions, err := collectCursorPages(client.Organization.Plugins.Versions.List(
+		context.Background(), r.Id.Data, anthropic.OrganizationPluginVersionListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing versions of plugin %s: %w", r.Id.Data, err), endpointUnavailable, pluginReadScopes...)
 	}
@@ -428,7 +427,7 @@ func (r *mqlClaudeOrganizationPlugin) versions() ([]any, error) {
 // pluginVersionArgs maps a plugin version onto resource arguments. A version
 // that has not been scanned has no scan result, so the scan fields read as
 // null rather than as an empty string.
-func pluginVersionArgs(v anthropic.BetaPluginVersion) map[string]*llx.RawData {
+func pluginVersionArgs(v anthropic.PluginVersion) map[string]*llx.RawData {
 	createdByType := llx.NilData
 	if v.JSON.CreatedBy.Valid() {
 		createdByType = llx.StringDataPtr(nullableString(v.CreatedBy.Type))
@@ -444,7 +443,7 @@ func pluginVersionArgs(v anthropic.BetaPluginVersion) map[string]*llx.RawData {
 		"releaseNotes":          llx.StringDataPtr(nullableString(v.ReleaseNotes)),
 		"contentScanStatus":     llx.StringDataPtr(nullableString(string(v.ContentScan.Status))),
 		"contentScanAssessment": llx.StringDataPtr(nullableString(string(v.ContentScan.Assessment))),
-		"contentScanReason":     llx.StringDataPtr(nullableString(v.ContentScan.Reason)),
+		"contentScanReason":     llx.StringDataPtr(nullableString(string(v.ContentScan.Reason))),
 		"createdByType":         createdByType,
 		"createdAt":             llx.TimeDataPtr(nullableTime(v.CreatedAt)),
 	}
@@ -452,12 +451,12 @@ func pluginVersionArgs(v anthropic.BetaPluginVersion) map[string]*llx.RawData {
 
 // pluginVersionComponents returns the version's components, or nil when the
 // API sent components as null.
-func pluginVersionComponents(v anthropic.BetaPluginVersion) []anthropic.BetaPluginComponent {
+func pluginVersionComponents(v anthropic.PluginVersion) []anthropic.PluginComponent {
 	if !v.JSON.Components.Valid() {
 		return nil
 	}
 	if v.Components == nil {
-		return []anthropic.BetaPluginComponent{}
+		return []anthropic.PluginComponent{}
 	}
 	return v.Components
 }

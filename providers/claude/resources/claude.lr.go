@@ -1618,6 +1618,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.projectTagKey.allowAnyValue": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationProjectTagKey).GetAllowAnyValue()).ToDataRes(types.Bool)
 	},
+	"claude.organization.projectTagKey.allowOnChatsAndSessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetAllowOnChatsAndSessions()).ToDataRes(types.Bool)
+	},
 	"claude.organization.projectTagKey.archived": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationProjectTagKey).GetArchived()).ToDataRes(types.Bool)
 	},
@@ -2034,6 +2037,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.apiKey.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationApiKey).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.apiKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationApiKey).GetKeyType()).ToDataRes(types.String)
 	},
 	"claude.organization.apiKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationApiKey).GetCreatedAt()).ToDataRes(types.Time)
@@ -2557,6 +2563,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.effectiveSpendLimit.spendLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetSpendLimit()).ToDataRes(types.Resource("claude.organization.spendLimit"))
 	},
+	"claude.organization.effectiveSpendLimit.autoRaiseExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetAutoRaiseExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseRevertsTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetAutoRaiseRevertsTo()).ToDataRes(types.String)
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseRevertsToAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetAutoRaiseRevertsToAmount()).ToDataRes(types.Int)
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseIncreaseRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationEffectiveSpendLimit).GetAutoRaiseIncreaseRequest()).ToDataRes(types.Resource("claude.organization.spendLimitIncreaseRequest"))
+	},
 	"claude.organization.spendLimit.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationSpendLimit).GetId()).ToDataRes(types.String)
 	},
@@ -2596,6 +2614,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.spendLimit.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationSpendLimit).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"claude.organization.spendLimit.autoRaiseExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetAutoRaiseExpiresAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.spendLimit.autoRaiseRevertsTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetAutoRaiseRevertsTo()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimit.autoRaiseRevertsToAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetAutoRaiseRevertsToAmount()).ToDataRes(types.Int)
+	},
+	"claude.organization.spendLimit.autoRaiseIncreaseRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimit).GetAutoRaiseIncreaseRequest()).ToDataRes(types.Resource("claude.organization.spendLimitIncreaseRequest"))
+	},
 	"claude.organization.spendLimitIncreaseRequest.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetId()).ToDataRes(types.String)
 	},
@@ -2619,6 +2649,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.spendLimitIncreaseRequest.resolvedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetResolvedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolutionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetResolutionType()).ToDataRes(types.String)
+	},
+	"claude.organization.spendLimitIncreaseRequest.autoApprovedAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetAutoApprovedAmount()).ToDataRes(types.Int)
+	},
+	"claude.organization.spendLimitIncreaseRequest.autoApprovedIncreaseAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetAutoApprovedIncreaseAmount()).ToDataRes(types.Int)
 	},
 	"claude.organization.spendLimitIncreaseRequest.limitAmount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).GetLimitAmount()).ToDataRes(types.Int)
@@ -4584,6 +4623,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationProjectTagKey).AllowAnyValue, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"claude.organization.projectTagKey.allowOnChatsAndSessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).AllowOnChatsAndSessions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"claude.organization.projectTagKey.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationProjectTagKey).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -5198,6 +5241,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.apiKey.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationApiKey).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.apiKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationApiKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.apiKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5952,6 +5999,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationEffectiveSpendLimit).SpendLimit, ok = plugin.RawToTValue[*mqlClaudeOrganizationSpendLimit](v.Value, v.Error)
 		return
 	},
+	"claude.organization.effectiveSpendLimit.autoRaiseExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationEffectiveSpendLimit).AutoRaiseExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseRevertsTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationEffectiveSpendLimit).AutoRaiseRevertsTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseRevertsToAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationEffectiveSpendLimit).AutoRaiseRevertsToAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.effectiveSpendLimit.autoRaiseIncreaseRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationEffectiveSpendLimit).AutoRaiseIncreaseRequest, ok = plugin.RawToTValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest](v.Value, v.Error)
+		return
+	},
 	"claude.organization.spendLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationSpendLimit).__id, ok = v.Value.(string)
 		return
@@ -6008,6 +6071,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationSpendLimit).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.organization.spendLimit.autoRaiseExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).AutoRaiseExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.autoRaiseRevertsTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).AutoRaiseRevertsTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.autoRaiseRevertsToAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).AutoRaiseRevertsToAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimit.autoRaiseIncreaseRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimit).AutoRaiseIncreaseRequest, ok = plugin.RawToTValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest](v.Value, v.Error)
+		return
+	},
 	"claude.organization.spendLimitIncreaseRequest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).__id, ok = v.Value.(string)
 		return
@@ -6042,6 +6121,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.spendLimitIncreaseRequest.resolvedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).ResolvedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.resolutionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).ResolutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.autoApprovedAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).AutoApprovedAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.spendLimitIncreaseRequest.autoApprovedIncreaseAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSpendLimitIncreaseRequest).AutoApprovedIncreaseAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"claude.organization.spendLimitIncreaseRequest.limitAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10533,13 +10624,14 @@ type mqlClaudeOrganizationProjectTagKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeOrganizationProjectTagKeyInternal it will be used here
-	Id            plugin.TValue[string]
-	Key           plugin.TValue[string]
-	AllowAnyValue plugin.TValue[bool]
-	Archived      plugin.TValue[bool]
-	ArchivedAt    plugin.TValue[*time.Time]
-	CreatedAt     plugin.TValue[*time.Time]
-	Values        plugin.TValue[[]any]
+	Id                      plugin.TValue[string]
+	Key                     plugin.TValue[string]
+	AllowAnyValue           plugin.TValue[bool]
+	AllowOnChatsAndSessions plugin.TValue[bool]
+	Archived                plugin.TValue[bool]
+	ArchivedAt              plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	Values                  plugin.TValue[[]any]
 }
 
 // createClaudeOrganizationProjectTagKey creates a new instance of this resource
@@ -10584,6 +10676,10 @@ func (c *mqlClaudeOrganizationProjectTagKey) GetKey() *plugin.TValue[string] {
 
 func (c *mqlClaudeOrganizationProjectTagKey) GetAllowAnyValue() *plugin.TValue[bool] {
 	return &c.AllowAnyValue
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetAllowOnChatsAndSessions() *plugin.TValue[bool] {
+	return &c.AllowOnChatsAndSessions
 }
 
 func (c *mqlClaudeOrganizationProjectTagKey) GetArchived() *plugin.TValue[bool] {
@@ -12146,6 +12242,7 @@ type mqlClaudeOrganizationApiKey struct {
 	Id                      plugin.TValue[string]
 	Name                    plugin.TValue[string]
 	Status                  plugin.TValue[string]
+	KeyType                 plugin.TValue[string]
 	CreatedAt               plugin.TValue[*time.Time]
 	ExpiresAt               plugin.TValue[*time.Time]
 	PartialKeyHint          plugin.TValue[string]
@@ -12200,6 +12297,10 @@ func (c *mqlClaudeOrganizationApiKey) GetName() *plugin.TValue[string] {
 
 func (c *mqlClaudeOrganizationApiKey) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationApiKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
 }
 
 func (c *mqlClaudeOrganizationApiKey) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -13854,22 +13955,26 @@ type mqlClaudeOrganizationEffectiveSpendLimit struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationEffectiveSpendLimitInternal
-	ActorType         plugin.TValue[string]
-	User              plugin.TValue[*mqlClaudeOrganizationMember]
-	ActorEmail        plugin.TValue[string]
-	ScopedApiKeyId    plugin.TValue[string]
-	Period            plugin.TValue[string]
-	Amount            plugin.TValue[int64]
-	PeriodToDateSpend plugin.TValue[float64]
-	Currency          plugin.TValue[string]
-	ScopeType         plugin.TValue[string]
-	SourceType        plugin.TValue[string]
-	SourceSeatTier    plugin.TValue[string]
-	SourceService     plugin.TValue[string]
-	SourceRbacGroup   plugin.TValue[*mqlClaudeOrganizationRbacGroup]
-	SourceWorkspace   plugin.TValue[*mqlClaudeOrganizationWorkspace]
-	SpendLimitId      plugin.TValue[string]
-	SpendLimit        plugin.TValue[*mqlClaudeOrganizationSpendLimit]
+	ActorType                plugin.TValue[string]
+	User                     plugin.TValue[*mqlClaudeOrganizationMember]
+	ActorEmail               plugin.TValue[string]
+	ScopedApiKeyId           plugin.TValue[string]
+	Period                   plugin.TValue[string]
+	Amount                   plugin.TValue[int64]
+	PeriodToDateSpend        plugin.TValue[float64]
+	Currency                 plugin.TValue[string]
+	ScopeType                plugin.TValue[string]
+	SourceType               plugin.TValue[string]
+	SourceSeatTier           plugin.TValue[string]
+	SourceService            plugin.TValue[string]
+	SourceRbacGroup          plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	SourceWorkspace          plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	SpendLimitId             plugin.TValue[string]
+	SpendLimit               plugin.TValue[*mqlClaudeOrganizationSpendLimit]
+	AutoRaiseExpiresAt       plugin.TValue[*time.Time]
+	AutoRaiseRevertsTo       plugin.TValue[string]
+	AutoRaiseRevertsToAmount plugin.TValue[int64]
+	AutoRaiseIncreaseRequest plugin.TValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest]
 }
 
 // createClaudeOrganizationEffectiveSpendLimit creates a new instance of this resource
@@ -14016,24 +14121,56 @@ func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetSpendLimit() *plugin.TValu
 	})
 }
 
+func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetAutoRaiseExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.AutoRaiseExpiresAt
+}
+
+func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetAutoRaiseRevertsTo() *plugin.TValue[string] {
+	return &c.AutoRaiseRevertsTo
+}
+
+func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetAutoRaiseRevertsToAmount() *plugin.TValue[int64] {
+	return &c.AutoRaiseRevertsToAmount
+}
+
+func (c *mqlClaudeOrganizationEffectiveSpendLimit) GetAutoRaiseIncreaseRequest() *plugin.TValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationSpendLimitIncreaseRequest](&c.AutoRaiseIncreaseRequest, func() (*mqlClaudeOrganizationSpendLimitIncreaseRequest, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.effectiveSpendLimit", c.__id, "autoRaiseIncreaseRequest")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationSpendLimitIncreaseRequest), nil
+			}
+		}
+
+		return c.autoRaiseIncreaseRequest()
+	})
+}
+
 // mqlClaudeOrganizationSpendLimit for the claude.organization.spendLimit resource
 type mqlClaudeOrganizationSpendLimit struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationSpendLimitInternal
-	Id        plugin.TValue[string]
-	Amount    plugin.TValue[int64]
-	Currency  plugin.TValue[string]
-	Enabled   plugin.TValue[bool]
-	Period    plugin.TValue[string]
-	ScopeType plugin.TValue[string]
-	User      plugin.TValue[*mqlClaudeOrganizationMember]
-	RbacGroup plugin.TValue[*mqlClaudeOrganizationRbacGroup]
-	Workspace plugin.TValue[*mqlClaudeOrganizationWorkspace]
-	SeatTier  plugin.TValue[string]
-	Service   plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	UpdatedAt plugin.TValue[*time.Time]
+	Id                       plugin.TValue[string]
+	Amount                   plugin.TValue[int64]
+	Currency                 plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	Period                   plugin.TValue[string]
+	ScopeType                plugin.TValue[string]
+	User                     plugin.TValue[*mqlClaudeOrganizationMember]
+	RbacGroup                plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Workspace                plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	SeatTier                 plugin.TValue[string]
+	Service                  plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	AutoRaiseExpiresAt       plugin.TValue[*time.Time]
+	AutoRaiseRevertsTo       plugin.TValue[string]
+	AutoRaiseRevertsToAmount plugin.TValue[int64]
+	AutoRaiseIncreaseRequest plugin.TValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest]
 }
 
 // createClaudeOrganizationSpendLimit creates a new instance of this resource
@@ -14156,23 +14293,54 @@ func (c *mqlClaudeOrganizationSpendLimit) GetUpdatedAt() *plugin.TValue[*time.Ti
 	return &c.UpdatedAt
 }
 
+func (c *mqlClaudeOrganizationSpendLimit) GetAutoRaiseExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.AutoRaiseExpiresAt
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetAutoRaiseRevertsTo() *plugin.TValue[string] {
+	return &c.AutoRaiseRevertsTo
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetAutoRaiseRevertsToAmount() *plugin.TValue[int64] {
+	return &c.AutoRaiseRevertsToAmount
+}
+
+func (c *mqlClaudeOrganizationSpendLimit) GetAutoRaiseIncreaseRequest() *plugin.TValue[*mqlClaudeOrganizationSpendLimitIncreaseRequest] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationSpendLimitIncreaseRequest](&c.AutoRaiseIncreaseRequest, func() (*mqlClaudeOrganizationSpendLimitIncreaseRequest, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.spendLimit", c.__id, "autoRaiseIncreaseRequest")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationSpendLimitIncreaseRequest), nil
+			}
+		}
+
+		return c.autoRaiseIncreaseRequest()
+	})
+}
+
 // mqlClaudeOrganizationSpendLimitIncreaseRequest for the claude.organization.spendLimitIncreaseRequest resource
 type mqlClaudeOrganizationSpendLimitIncreaseRequest struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationSpendLimitIncreaseRequestInternal
-	Id                plugin.TValue[string]
-	Status            plugin.TValue[string]
-	Period            plugin.TValue[string]
-	RequesterType     plugin.TValue[string]
-	Requester         plugin.TValue[*mqlClaudeOrganizationMember]
-	ResolverType      plugin.TValue[string]
-	ResolvedBy        plugin.TValue[*mqlClaudeOrganizationMember]
-	ResolvedAt        plugin.TValue[*time.Time]
-	LimitAmount       plugin.TValue[int64]
-	PeriodToDateSpend plugin.TValue[float64]
-	Currency          plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
+	Id                         plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	Period                     plugin.TValue[string]
+	RequesterType              plugin.TValue[string]
+	Requester                  plugin.TValue[*mqlClaudeOrganizationMember]
+	ResolverType               plugin.TValue[string]
+	ResolvedBy                 plugin.TValue[*mqlClaudeOrganizationMember]
+	ResolvedAt                 plugin.TValue[*time.Time]
+	ResolutionType             plugin.TValue[string]
+	AutoApprovedAmount         plugin.TValue[int64]
+	AutoApprovedIncreaseAmount plugin.TValue[int64]
+	LimitAmount                plugin.TValue[int64]
+	PeriodToDateSpend          plugin.TValue[float64]
+	Currency                   plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
 }
 
 // createClaudeOrganizationSpendLimitIncreaseRequest creates a new instance of this resource
@@ -14261,6 +14429,18 @@ func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolvedBy() *plugin
 
 func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolvedAt() *plugin.TValue[*time.Time] {
 	return &c.ResolvedAt
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetResolutionType() *plugin.TValue[string] {
+	return &c.ResolutionType
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetAutoApprovedAmount() *plugin.TValue[int64] {
+	return &c.AutoApprovedAmount
+}
+
+func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetAutoApprovedIncreaseAmount() *plugin.TValue[int64] {
+	return &c.AutoApprovedIncreaseAmount
 }
 
 func (c *mqlClaudeOrganizationSpendLimitIncreaseRequest) GetLimitAmount() *plugin.TValue[int64] {

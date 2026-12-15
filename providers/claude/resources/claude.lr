@@ -1562,6 +1562,10 @@ claude.organization.projectTagKey @defaults("key allowAnyValue archived") {
   //
   // When false, a project's value must be one of `values`.
   allowAnyValue bool
+  // Whether the key may also be set on chats and sessions
+  //
+  // Always false while the key is archived.
+  allowOnChatsAndSessions bool
   // Whether the key is archived
   archived bool
   // Timestamp the key was archived
@@ -2168,9 +2172,10 @@ claude.organization.invite @defaults("id email role status") {
 
 // Claude organization API key
 //
-// API key in the Claude organization, including its status, associated
-// workspace, and creation metadata. The `status` field is one of
-// active, inactive, archived, or expired.
+// API key in the Claude organization, including Admin API keys, with its
+// status, kind, associated workspace, and creation metadata. The `status`
+// field is one of active, inactive, archived, or expired, and `keyType`
+// tells an Admin API key (legacy_admin) apart from the others.
 claude.organization.apiKey @defaults("id name status") {
   // API key identifier
   id string
@@ -2180,6 +2185,12 @@ claude.organization.apiKey @defaults("id name status") {
   //
   // One of active, inactive, archived, or expired.
   status string
+  // Kind of API key
+  //
+  // One of user, service_account, legacy_workspace, or legacy_admin.
+  // Anthropic may add values. A legacy_admin key is an Admin API key, which
+  // can manage the whole organization.
+  keyType string
   // Timestamp when the key was created
   createdAt time
   // Timestamp when the key expires, if applicable
@@ -2354,7 +2365,8 @@ claude.organization.costEntry @defaults("startingAt costType") {
   tokenType string
   // API service tier of the token cost
   //
-  // One of standard or batch. Empty for costs that are not token costs.
+  // For example standard, batch, or priority. Empty for costs that are not
+  // token costs.
   serviceTier string
   // Context window class of the token cost
   //
@@ -2970,6 +2982,28 @@ claude.organization.effectiveSpendLimit @defaults("actorEmail period amount peri
   // Null when the entry resolves to no configured limit, or the limit is
   // no longer listed.
   spendLimit() claude.organization.spendLimit
+  // Timestamp an automatic raise of the limit expires
+  //
+  // The start of the limit's next period. Null unless the entry resolves
+  // to the member's own limit and an approved increase request raised it
+  // automatically. The raised amount stays until Anthropic reverts it some
+  // time later, so this can be in the past.
+  autoRaiseExpiresAt time
+  // What the limit returns to when an automatic raise is reverted
+  //
+  // One of amount, when the member's earlier limit is restored, or
+  // inherited, when the member's own limit is removed and an inherited one
+  // applies again. Null unless the limit was raised automatically.
+  autoRaiseRevertsTo string
+  // Limit the member had before an automatic raise, in the minor unit of currency
+  //
+  // Null unless autoRaiseRevertsTo is amount.
+  autoRaiseRevertsToAmount int
+  // Increase request whose automatic approval raised the limit
+  //
+  // Null unless the limit was raised automatically, or when the request is
+  // no longer listed.
+  autoRaiseIncreaseRequest() claude.organization.spendLimitIncreaseRequest
 }
 
 // Claude organization spend limit
@@ -3029,13 +3063,37 @@ claude.organization.spendLimit @defaults("scopeType period amount currency") {
   createdAt time
   // Timestamp when the limit was last modified
   updatedAt time
+  // Timestamp an automatic raise of the limit expires
+  //
+  // The start of the limit's next period. Null unless an approved increase
+  // request raised this per-member limit automatically. The raised amount
+  // stays until Anthropic reverts it some time later, so this can be in the
+  // past.
+  autoRaiseExpiresAt time
+  // What the limit returns to when an automatic raise is reverted
+  //
+  // One of amount, when the member's earlier limit is restored, or
+  // inherited, when this limit is removed and an inherited one applies
+  // again. Null unless the limit was raised automatically.
+  autoRaiseRevertsTo string
+  // Limit the member had before an automatic raise, in the minor unit of currency
+  //
+  // Null unless autoRaiseRevertsTo is amount.
+  autoRaiseRevertsToAmount int
+  // Increase request whose automatic approval raised the limit
+  //
+  // Null unless the limit was raised automatically, or when the request is
+  // no longer listed.
+  autoRaiseIncreaseRequest() claude.organization.spendLimitIncreaseRequest
 }
 
 // Claude organization spend limit increase request
 //
 // Request a member made to raise their spend limit, with whether an admin
-// approved or denied it, who resolved it and when, and the member's limit
-// and spend for the period when the request was made.
+// approved or denied it or it was approved automatically, who resolved it
+// and when, and the member's limit and spend for the period when the request
+// was made. The `resolutionType` field is auto_approval for a request the
+// organization's auto-approval setting approved.
 claude.organization.spendLimitIncreaseRequest @defaults("status period") {
   // Request identifier
   id string
@@ -3070,6 +3128,21 @@ claude.organization.spendLimitIncreaseRequest @defaults("status period") {
   //
   // Null while the request is pending.
   resolvedAt time
+  // How the request was resolved
+  //
+  // One of auto_approval, when the organization's auto-approval setting
+  // approved it, or decision for every other resolution: an approve or deny
+  // through the API, an admin's action in claude.ai, or an action by
+  // Anthropic. Null while the request is pending.
+  resolutionType string
+  // Per-member limit an automatic approval set, in the minor unit of currency
+  //
+  // Null unless resolutionType is auto_approval.
+  autoApprovedAmount int
+  // Amount an automatic approval added to the limit, in the minor unit of currency
+  //
+  // Null unless resolutionType is auto_approval.
+  autoApprovedIncreaseAmount int
   // Effective limit of the requester for the period, in the minor unit of currency
   //
   // Null when no limit applied.
@@ -3217,7 +3290,7 @@ claude.organization.plugin @defaults("name displayName reach installationPrefere
   contentScanAssessment string
   // Main mechanism behind a warn or fail verdict
   //
-  // For example credential-exposure or guardrail-tampering. Null on a
+  // For example credential_exposure or guardrail_tampering. Null on a
   // pass and when no mechanism is reported.
   contentScanReason string
   // Components the served version contains
@@ -3357,7 +3430,7 @@ claude.organization.plugin.version @defaults("id manifestVersion reach contentSc
   contentScanAssessment string
   // Main mechanism behind a warn or fail verdict
   //
-  // For example credential-exposure or guardrail-tampering. Null on a pass
+  // For example credential_exposure or guardrail_tampering. Null on a pass
   // and when no mechanism is reported.
   contentScanReason string
   // Kind of actor that uploaded the version

@@ -41,16 +41,22 @@ func (r *mqlClaudeOrganization) projectTagKeys() ([]any, error) {
 }
 
 // projectTagKeyArgs maps a project tag key onto resource arguments. The API
-// sends archived_at as null while the key is active.
+// sends archived_at as null while the key is active. A response without
+// allow_on_chats_and_sessions leaves that field null rather than false.
 func projectTagKeyArgs(k anthropic.BetaProjectTagKey) map[string]*llx.RawData {
+	onChats := llx.NilData
+	if k.JSON.AllowOnChatsAndSessions.Valid() {
+		onChats = llx.BoolData(k.AllowOnChatsAndSessions)
+	}
 	return map[string]*llx.RawData{
-		"__id":          llx.StringData(k.ID),
-		"id":            llx.StringData(k.ID),
-		"key":           llx.StringData(k.Key),
-		"allowAnyValue": llx.BoolData(k.AllowAnyValue),
-		"archived":      llx.BoolData(!k.ArchivedAt.IsZero()),
-		"archivedAt":    llx.TimeDataPtr(nullableTime(k.ArchivedAt)),
-		"createdAt":     llx.TimeDataPtr(nullableTime(k.CreatedAt)),
+		"__id":                    llx.StringData(k.ID),
+		"id":                      llx.StringData(k.ID),
+		"key":                     llx.StringData(k.Key),
+		"allowAnyValue":           llx.BoolData(k.AllowAnyValue),
+		"allowOnChatsAndSessions": onChats,
+		"archived":                llx.BoolData(!k.ArchivedAt.IsZero()),
+		"archivedAt":              llx.TimeDataPtr(nullableTime(k.ArchivedAt)),
+		"createdAt":               llx.TimeDataPtr(nullableTime(k.CreatedAt)),
 	}
 }
 
