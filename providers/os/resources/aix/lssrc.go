@@ -69,6 +69,8 @@ func ParseInetdSubservers(out string) []InetdSubserver {
 			}
 			continue
 		}
+		// every row has at least a service, a command and a status; a
+		// shorter line is not a subserver row
 		if len(fields) < 3 {
 			continue
 		}
