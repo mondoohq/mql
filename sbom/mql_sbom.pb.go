@@ -341,11 +341,15 @@ type Sbom struct {
 	// protolint:disable:next REPEATED_FIELD_NAMES_PLURALIZED
 	HistoryCoverage []*HistoryCoverage `protobuf:"bytes,8,rep,name=history_coverage,json=historyCoverage,proto3" json:"history_coverage,omitempty"`
 	// 'historical_packages' are the versions that were in a lockfile at some
-	// point in the history walked (see history_coverage) but are not in the
-	// scanned head, such as a release that was installed and then rolled back.
-	// They are not installed and are never listed in 'packages'. A version that
-	// is in 'packages' never appears here: its history is on its
+	// point in the history walked (see history_coverage) but are not among the
+	// scanned packages, such as a release that was installed and then rolled
+	// back. They are not installed and are never listed in 'packages'. A version
+	// that is in 'packages' never appears here: its history is on its
 	// Package.presence_intervals, so a consumer never counts a version twice.
+	// The scanned tree is normally the head the walk ended at, so a historical
+	// version has normally been removed by a commit. When the scanned tree
+	// differs from that head, a version can be in the walked head and still not
+	// be scanned (see HistoricalPackage.presence_intervals).
 	// Empty when no history was read.
 	HistoricalPackages []*HistoricalPackage `protobuf:"bytes,9,rep,name=historical_packages,json=historicalPackages,proto3" json:"historical_packages,omitempty"`
 	unknownFields      protoimpl.UnknownFields
@@ -446,7 +450,7 @@ func (x *Sbom) GetHistoricalPackages() []*HistoricalPackage {
 }
 
 // HistoricalPackage is one version of a package that only appears in the
-// lockfile history walked, not in the scanned head.
+// lockfile history walked, not among the scanned packages.
 type HistoricalPackage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name of the package.
@@ -459,8 +463,14 @@ type HistoricalPackage struct {
 	// Package.type.
 	Type string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
 	// 'presence_intervals' are the windows of history in which this version was
-	// in a lockfile, at least one. All of them are closed: the version is not
-	// in the head, so none is open and each has a last_commit.
+	// in a lockfile, at least one. Normally all of them are closed: the scanned
+	// tree is the head the walk ended at, the version is not in it, so each
+	// interval has a last_commit. An interval is open, with no last_commit and
+	// no last_seen, only when the scanned tree differs from the walked head:
+	// a working tree whose lockfile has changes that are not committed can drop
+	// a version that the walked head still has. That interval stays open, since
+	// no commit removed the version and an end would be made up. A consumer
+	// must not assume that last_commit or last_seen is set.
 	PresenceIntervals []*PresenceInterval `protobuf:"bytes,5,rep,name=presence_intervals,json=presenceIntervals,proto3" json:"presence_intervals,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -676,12 +686,15 @@ type PresenceInterval struct {
 	// so it may have been added before first_seen.
 	AtWalkStart bool `protobuf:"varint,5,opt,name=at_walk_start,json=atWalkStart,proto3" json:"at_walk_start,omitempty"`
 	// 'last_commit' is the first commit without the version, the one that
-	// removed it. Empty while open.
+	// removed it. Empty while open, on a Package and on a HistoricalPackage
+	// alike.
 	LastCommit string `protobuf:"bytes,6,opt,name=last_commit,json=lastCommit,proto3" json:"last_commit,omitempty"`
 	// 'last_seen' is the committer time of last_commit. Empty while open.
 	LastSeen string `protobuf:"bytes,7,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
 	// 'open' is set when the version is in the newest commit read, the
-	// branch's head.
+	// branch's head. That is a statement about the history walked, not about
+	// the scanned tree: on a HistoricalPackage an open interval means the
+	// walked head still has the version while the scanned tree does not.
 	Open          bool `protobuf:"varint,8,opt,name=open,proto3" json:"open,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1533,8 +1546,9 @@ type Package struct {
 	// this version was in a lockfile, for a repository scan that read lockfile
 	// history (see Sbom.history_coverage). A version added, removed and added
 	// again has two. Empty when no history was read. A package is listed
-	// because it is in the scanned head; a version that only appears in history
-	// is not listed as a package but in Sbom.historical_packages.
+	// because it is in the scanned tree; a version that only appears in history
+	// is not listed as a package but in Sbom.historical_packages, also when the
+	// scanned tree differs from the walked head and its interval is still open.
 	PresenceIntervals []*PresenceInterval `protobuf:"bytes,38,rep,name=presence_intervals,json=presenceIntervals,proto3" json:"presence_intervals,omitempty"`
 	// 'version_range' is the declared range a package was listed from when its
 	// source states no installed version: "^4.3.4" in a package.json with no
