@@ -102,6 +102,18 @@ func TestTdnfMetadataRefreshed(t *testing.T) {
 	// Synthetic: an enabled repository with no cache is an error, not a fresh cache.
 	_, err = MetadataRefreshed(newConn(&mock.Command{ExitStatus: 1}))
 	assert.Error(t, err)
+
+	// Synthetic: with every repository disabled there is no metadata to age,
+	// so the result is nil and no lastrefresh file is read.
+	noRepos, err := mock.New(0, photon, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			tdnfRepolistCmd: {Stdout: `[{"Repo":"photon","Enabled":false},{"Repo":"photon-updates","Enabled":false}]`},
+		},
+	}))
+	require.NoError(t, err)
+	got, err = MetadataRefreshed(noRepos)
+	require.NoError(t, err)
+	assert.Nil(t, got)
 }
 
 func TestTdnfLastrefreshCmd(t *testing.T) {

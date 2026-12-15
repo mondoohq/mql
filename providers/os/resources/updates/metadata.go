@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -152,6 +152,8 @@ func tdnfMetadataRefreshed(conn shared.Connection) (*time.Time, error) {
 		}
 	}
 
+	// With no enabled repository there is no metadata to age: oldest stays
+	// nil and the field reads null, not a fresh cache.
 	var oldest *time.Time
 	for _, repo := range repos {
 		t, err := tdnfRepoRefreshed(conn, cachedir, repo)
@@ -168,7 +170,9 @@ func tdnfMetadataRefreshed(conn shared.Connection) (*time.Time, error) {
 // tdnfLastrefreshCmd prints the modification time, in seconds since the
 // epoch, of a repository's lastrefresh file in either directory layout.
 func tdnfLastrefreshCmd(cachedir, repo string) string {
-	base := shared.ShellEscape(filepath.Join(cachedir, repo))
+	// The path is on the target, which is Linux: join with "/", not the
+	// separator of the machine running mql.
+	base := shared.ShellEscape(path.Join(cachedir, repo))
 	return "stat -c %Y " + base + "-*/lastrefresh " + base + "/lastrefresh 2>/dev/null"
 }
 
