@@ -12,7 +12,7 @@ stdout="""
 }
 """
 
-[commands."powershell -c \"(Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime | ConvertTo-Json\""]
+[commands."powershell -c \"(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ConvertTo-Json\""]
 stdout="""
 {
   "Ticks":  2258270365,
