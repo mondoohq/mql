@@ -24,7 +24,8 @@ var RawStdEncoding = base64.StdEncoding.WithPadding(base64.StdPadding)
 type Entry struct {
 	Line int64
 	// Key is nil for a key type golang.org/x/crypto/ssh does not know, such
-	// as OpenSSH's ssh-mldsa44-ed25519; Type and Blob are always set.
+	// as OpenSSH's ssh-mldsa44-ed25519@openssh.com; Type and Blob are always
+	// set.
 	Key     ssh.PublicKey
 	Type    string
 	Blob    []byte
@@ -55,7 +56,7 @@ func (e Entry) Bits() int64 {
 
 	cryptoKey, ok := key.(ssh.CryptoPublicKey)
 	if !ok {
-		return 0
+		return openSSHKeyTypeBits(key.Type())
 	}
 
 	switch k := cryptoKey.CryptoPublicKey().(type) {
@@ -68,8 +69,20 @@ func (e Entry) Bits() int64 {
 	case *dsa.PublicKey:
 		return int64(k.P.BitLen())
 	default:
+		// golang.org/x/crypto/ssh reads ssh-mldsa44-ed25519 from v0.61 on
+		// but reports no size for it.
+		return openSSHKeyTypeBits(key.Type())
+	}
+}
+
+// openSSHKeyTypeBits returns the size ssh-keygen -l prints for a key type
+// sshutil lists, or 0.
+func openSSHKeyTypeBits(keyType string) int64 {
+	t, ok := sshutil.OpenSSHKeyType(keyType)
+	if !ok {
 		return 0
 	}
+	return t.Bits
 }
 
 // maxLineBytes bounds a single authorized_keys line. sshd reads the file

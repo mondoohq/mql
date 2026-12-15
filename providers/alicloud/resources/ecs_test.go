@@ -80,7 +80,7 @@ func TestEcsKeyPairArgs(t *testing.T) {
 	}
 	unknownType := "ssh-future@example.com"
 	unknownKey := keyOfType(unknownType)
-	mldsaType := "ssh-mldsa44-ed25519"
+	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
 	mldsaKey := keyOfType(mldsaType)
 
 	// decode reads one KeyPair entry the way the SDK decodes a
@@ -144,14 +144,15 @@ func TestEcsKeyPairArgs(t *testing.T) {
 			wantPublicKey: unknownKey,
 			wantAlgorithm: unknownType,
 		},
-		// Synthetic: an ML-DSA hybrid key has the size ssh-keygen -l prints
-		// for its type (OpenSSH 10.6).
+		// Synthetic: an ML-DSA hybrid key under the name OpenSSH 10.5 gave it,
+		// which golang.org/x/crypto/ssh does not know (v0.61 reads the
+		// unsuffixed name), has the size ssh-keygen -l prints for its type.
 		{
 			name:          "ML-DSA hybrid",
 			raw:           `{"KeyPairName":"ops","PublicKey":` + quote(mldsaKey) + `}`,
 			wantPublicKey: mldsaKey,
 			wantAlgorithm: mldsaType,
-			wantBits:      int64(512),
+			wantBits:      int64(256),
 		},
 	}
 	for _, tt := range tests {
