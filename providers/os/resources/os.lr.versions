@@ -1935,6 +1935,17 @@ docker.network.subnet.ipRange 14.17.1
 docker.network.subnet.subnet 14.17.1
 docker.network.subnets 14.17.1
 docker.networks 14.17.1
+docker.swarm 14.68.2
+docker.swarm.autoLockManagers 14.68.2
+docker.swarm.clusterId 14.68.2
+docker.swarm.error 14.68.2
+docker.swarm.heartbeatPeriodSeconds 14.68.2
+docker.swarm.localNodeState 14.68.2
+docker.swarm.manager 14.68.2
+docker.swarm.managerAddresses 14.68.2
+docker.swarm.nodeAddr 14.68.2
+docker.swarm.nodeCertExpirySeconds 14.68.2
+docker.swarm.nodeId 14.68.2
 docker.volume 14.17.1
 docker.volume.anonymous 14.17.1
 docker.volume.containers 14.17.1
