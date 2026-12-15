@@ -20484,13 +20484,12 @@ private gcp.project.discoveryEngineService.identityMappingStore @defaults("name"
 //
 // Connector that syncs a third-party or Google source, such as Jira,
 // Confluence, Salesforce, or ServiceNow, into data stores. `dataSource` names
-// the source and `instanceUri` the source instance. Connection parameters
-// carry credentials, so only their names are reported in `paramKeys`, with
-// `secretManagerParamKeys` naming those read from Secret Manager; values
-// are never reported. Sync schedule, network egress (`egressFqdns`,
-// `destinationHosts`, `staticIpAddresses`), access control (`aclEnabled`),
-// encryption (`kmsKey`), and the connector collection's IAM policy are
-// reported as well.
+// the source and `instanceUri` the source instance. `paramKeys` names the
+// connection parameters the API returns; it leaves out credential
+// parameters, and values are never reported. Sync schedule, network egress
+// (`egressFqdns`, `destinationHosts`, `staticIpAddresses`), access control
+// (`aclEnabled`), encryption (`kmsKey`), and the connector collection's IAM
+// policy are reported as well.
 private gcp.project.discoveryEngineService.dataConnector @defaults("dataSource state") {
   // Full resource name
   name string
@@ -20514,12 +20513,23 @@ private gcp.project.discoveryEngineService.dataConnector @defaults("dataSource s
   connectorModes []string
   // URI of the source instance, without user info, query or fragment; empty when not set or not an http(s) URL
   instanceUri string
-  // Authentication type the connector uses, for example OAUTH or API_TOKEN; empty when not set
-  authType string
-  // Names of the connection parameters set on the connector
+  // Authentication type the connector uses
+  //
+  // Always empty, and there is no replacement field. No current data source
+  // accepts an `auth_type` connection parameter.
+  authType @maturity("deprecated") string
+  // Names of the connection parameters the API returns for the connector
+  //
+  // The API leaves out credential parameters such as `client_id`,
+  // `client_secret`, and `refresh_token`, so only settings like
+  // `instance_uri` and `instance_id` appear.
   paramKeys []string
   // Names of the connection parameters whose value is read from Secret Manager
-  secretManagerParamKeys []string
+  //
+  // Always empty, and there is no replacement field. The API does not return
+  // credential parameters, including those that name a Secret Manager secret
+  // version.
+  secretManagerParamKeys @maturity("deprecated") []string
   // Names of the action parameters set on the connector
   actionParamKeys []string
   // Whether the connector has the parameters needed for actions
