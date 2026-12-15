@@ -142,6 +142,28 @@ compiles.
   and what that found in the vm, in the classic executor and in the
   compiler.
 
+## Comparing the two executors on real systems
+
+    MQL_COMPARE=<policy files or directories> make test/vm/compare
+
+runs every check, filter and query of the policies on both executors against
+a system, and fails on any difference in a result, a datapoint or what a scan
+would make of it. It also times a second run of everything on each executor.
+The system is the local one, or
+
+    MQL_COMPARE_ASSET=docker-container:<id>     # <connection type>:<host>
+    MQL_COMPARE_INVENTORY=<inventory file>      # every asset, with credentials
+    MQL_COMPARE_RECORDING=<recording file>      # replayed, not connected
+
+`MQL_COMPARE_DISCOVER` discovers assets under each one, as a scan does (`all`,
+`auto`, or a list like `namespaces,deployments`), and compares them too, up to
+`MQL_COMPARE_LIMIT` assets (100). `MQL_COMPARE_RECORD=<file>` records what a
+live run reads, so that the same comparison can be replayed elsewhere without
+access to the system. It needs
+the providers of the system installed, as a scan does. Filters are not
+applied: every query runs on every asset, and what does not compile for the
+asset is counted and left out.
+
 ## Measuring
 
 These carry the `debugtest` build tag, so they stay out of `go test ./...`
@@ -160,6 +182,11 @@ queries if MQL_FUZZ is not set.
     # every comparison, && and || the queries make on the recorded systems,
     # asked again the other way round: a < b as b > a, a == b as b == a
     MQL_SURVEY=<dir> go test -tags debugtest ./exec/vm -run TestSurveyMirror -v
+
+    # every query of the policies on both executors, on a real system
+    MQL_COMPARE=<files or dirs> go test -tags debugtest ./exec/vm -run TestCompareOnAssets -v
+    #   MQL_COMPARE_ASSET, MQL_COMPARE_INVENTORY, MQL_COMPARE_RECORDING, MQL_COMPARE_RECORD,
+    #   MQL_COMPARE_DISCOVER, MQL_COMPARE_LIMIT
 
     # queries made up at random, run by both executors
     MQL_FUZZ=300000 go test -tags debugtest ./exec/vm -run TestFuzzDifferential -v
