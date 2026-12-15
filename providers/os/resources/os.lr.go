@@ -748,6 +748,7 @@ const (
 	ResourceSolarisIps                                     string = "solaris.ips"
 	ResourceSolarisIpsPublisher                            string = "solaris.ips.publisher"
 	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
+	ResourceSolarisEeprom                                  string = "solaris.eeprom"
 	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
 	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
 	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
@@ -3849,6 +3850,10 @@ func init() {
 		"solaris.coreadm": {
 			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisCoreadm,
+		},
+		"solaris.eeprom": {
+			// to override args, implement: initSolarisEeprom(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisEeprom,
 		},
 		"solaris.securityExtensions": {
 			// to override args, implement: initSolarisSecurityExtensions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22559,6 +22564,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.coreadm.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.eeprom.variables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisEeprom).GetVariables()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"solaris.securityExtensions.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityExtensions).GetList()).ToDataRes(types.Array(types.Resource("solaris.securityExtension")))
@@ -53963,6 +53971,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.coreadm.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisCoreadm).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.eeprom.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisEeprom).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.eeprom.variables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisEeprom).Variables, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"solaris.securityExtensions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -136517,6 +136533,57 @@ func (c *mqlSolarisCoreadm) GetRetentionPolicy() *plugin.TValue[string] {
 func (c *mqlSolarisCoreadm) GetSettings() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
 		return c.settings()
+	})
+}
+
+// mqlSolarisEeprom for the solaris.eeprom resource
+type mqlSolarisEeprom struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisEepromInternal it will be used here
+	Variables plugin.TValue[map[string]any]
+}
+
+// createSolarisEeprom creates a new instance of this resource
+func createSolarisEeprom(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisEeprom{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.eeprom", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisEeprom) MqlName() string {
+	return "solaris.eeprom"
+}
+
+func (c *mqlSolarisEeprom) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisEeprom) GetVariables() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Variables, func() (map[string]any, error) {
+		return c.variables()
 	})
 }
 

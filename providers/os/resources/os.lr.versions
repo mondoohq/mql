@@ -6041,6 +6041,8 @@ solaris.coreadm.processEnabled 14.61.5
 solaris.coreadm.processSetidEnabled 14.61.5
 solaris.coreadm.retentionPolicy 14.61.5
 solaris.coreadm.settings 14.61.5
+solaris.eeprom 14.68.2
+solaris.eeprom.variables 14.68.2
 solaris.ipadm 14.61.5
 solaris.ipadm.interfaceProperties 14.61.5
 solaris.ipadm.interfaceProperty 14.61.5
