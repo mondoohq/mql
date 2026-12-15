@@ -33551,6 +33551,61 @@ java.securityConfigs {
   paths() []string
 }
 
+// Java runtimes installed on the asset
+//
+// Every JDK or JRE found in the locations `java.truststores` searches, and
+// the default runtime when it is installed elsewhere, with the version and
+// vendor each one records in its `release` file. Read from disk, so it works
+// on container images and mounted filesystems. A runtime that several names
+// lead to, such as a Debian JDK and its java-1.N.0 alias, is reported once.
+java.runtimes {
+  []java.runtime(homes)
+  // Home directories of the runtimes that were found
+  homes() []string
+}
+
+// Java runtime
+//
+// A JDK or JRE, read from the `release` file in its home directory: the Java
+// version, the vendor that built it and the vendor's own version string.
+// `java.runtime` without an argument is the default runtime, the one that a
+// `java` command on the default PATH resolves to (on Linux usually
+// /usr/bin/java through /etc/alternatives, on macOS the newest runtime in
+// /Library/Java/JavaVirtualMachines). When no `java` is on the default PATH,
+// /opt/java/openjdk, where the Eclipse Temurin images install the runtime
+// they put on the PATH, is the default. Select another runtime with
+// `java.runtime(home: "/usr/lib/jvm/java-17-openjdk-amd64")`. The default
+// is not determined on Windows.
+java.runtime @defaults("home version vendor") {
+  init(home? string)
+  // Home directory of the runtime
+  home string
+  // Whether this is the default runtime, the one `java` on the default PATH resolves to
+  isDefault bool
+  // Java version (JAVA_VERSION), such as 17.0.9 or 1.8.0_392
+  //
+  // Null when the runtime has no `release` file or the file does not set it.
+  version() string
+  // Full runtime version (JAVA_RUNTIME_VERSION), such as 17.0.9+9
+  //
+  // Null when the `release` file does not set it, as Java 8 runtimes do not.
+  runtimeVersion() string
+  // Vendor that built the runtime (IMPLEMENTOR), such as Eclipse Adoptium
+  //
+  // Null when the `release` file does not set it.
+  vendor() string
+  // Vendor's version string (IMPLEMENTOR_VERSION), such as Temurin-17.0.9+9
+  //
+  // Null when the `release` file does not set it.
+  vendorVersion() string
+  // Every value in the `release` file, by name
+  //
+  // Null when the runtime has no `release` file.
+  release() map[string]string
+  // The `release` file, for ownership and permission checks
+  file() file
+}
+
 // AIX init table
 //
 // The entries of /etc/inittab, which init runs at boot and keeps running:
