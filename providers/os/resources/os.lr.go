@@ -97,6 +97,8 @@ const (
 	ResourceInetd                                          string = "inetd"
 	ResourceInetdConfig                                    string = "inetd.config"
 	ResourceInetdConfigEntry                               string = "inetd.config.entry"
+	ResourceRpc                                            string = "rpc"
+	ResourceRpcProgram                                     string = "rpc.program"
 	ResourceSnmpd                                          string = "snmpd"
 	ResourceSnmpdConfig                                    string = "snmpd.config"
 	ResourceSnmpdConfigUser                                string = "snmpd.config.user"
@@ -1245,6 +1247,14 @@ func init() {
 		"inetd.config.entry": {
 			// to override args, implement: initInetdConfigEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createInetdConfigEntry,
+		},
+		"rpc": {
+			// to override args, implement: initRpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRpc,
+		},
+		"rpc.program": {
+			// to override args, implement: initRpcProgram(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRpcProgram,
 		},
 		"snmpd": {
 			// to override args, implement: initSnmpd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5924,6 +5934,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"inetd.config.entry.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlInetdConfigEntry).GetContext()).ToDataRes(types.Resource("file.context"))
+	},
+	"rpc.programs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpc).GetPrograms()).ToDataRes(types.Array(types.Resource("rpc.program")))
+	},
+	"rpc.program.program": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetProgram()).ToDataRes(types.Int)
+	},
+	"rpc.program.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetVersion()).ToDataRes(types.Int)
+	},
+	"rpc.program.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetProtocol()).ToDataRes(types.String)
+	},
+	"rpc.program.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetPort()).ToDataRes(types.Int)
+	},
+	"rpc.program.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetName()).ToDataRes(types.String)
 	},
 	"snmpd.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnmpdConfig).GetFile()).ToDataRes(types.Resource("file"))
@@ -29179,6 +29207,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"inetd.config.entry.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlInetdConfigEntry).Context, ok = plugin.RawToTValue[*mqlFileContext](v.Value, v.Error)
+		return
+	},
+	"rpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpc).__id, ok = v.Value.(string)
+		return
+	},
+	"rpc.programs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpc).Programs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"rpc.program.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).__id, ok = v.Value.(string)
+		return
+	},
+	"rpc.program.program": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Program, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"rpc.program.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"snmpd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -67971,6 +68031,131 @@ func (c *mqlInetdConfigEntry) GetContext() *plugin.TValue[*mqlFileContext] {
 
 		return c.context()
 	})
+}
+
+// mqlRpc for the rpc resource
+type mqlRpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlRpcInternal it will be used here
+	Programs plugin.TValue[[]any]
+}
+
+// createRpc creates a new instance of this resource
+func createRpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("rpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRpc) MqlName() string {
+	return "rpc"
+}
+
+func (c *mqlRpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRpc) GetPrograms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Programs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("rpc", c.__id, "programs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.programs()
+	})
+}
+
+// mqlRpcProgram for the rpc.program resource
+type mqlRpcProgram struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlRpcProgramInternal it will be used here
+	Program  plugin.TValue[int64]
+	Version  plugin.TValue[int64]
+	Protocol plugin.TValue[string]
+	Port     plugin.TValue[int64]
+	Name     plugin.TValue[string]
+}
+
+// createRpcProgram creates a new instance of this resource
+func createRpcProgram(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRpcProgram{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("rpc.program", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRpcProgram) MqlName() string {
+	return "rpc.program"
+}
+
+func (c *mqlRpcProgram) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRpcProgram) GetProgram() *plugin.TValue[int64] {
+	return &c.Program
+}
+
+func (c *mqlRpcProgram) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlRpcProgram) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlRpcProgram) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlRpcProgram) GetName() *plugin.TValue[string] {
+	return &c.Name
 }
 
 // mqlSnmpd for the snmpd resource

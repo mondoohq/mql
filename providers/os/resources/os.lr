@@ -98,6 +98,7 @@ alias os.unix.aide = aide
 alias os.unix.crontab = crontab
 alias os.unix.exim = exim
 alias os.unix.inetd = inetd
+alias os.unix.rpc = rpc
 alias os.unix.jail = jail
 alias os.unix.ipfilter = ipfilter
 alias os.unix.geli = geli
@@ -2680,6 +2681,41 @@ private inetd.config.entry @defaults("name protocol server") @context("file.cont
   server string
   // Arguments passed to the server program
   arguments string
+}
+
+// ONC RPC programs registered with the portmapper
+//
+// The ONC RPC programs registered with the portmapper (portmap on AIX,
+// rpcbind on Linux and Solaris), as `rpcinfo -p` lists them. `programs`
+// holds one entry per registered program, version and protocol, so
+// `rpc.programs.where(name != "portmapper") == empty` asserts that nothing
+// but the portmapper itself is registered. When the portmapper is not
+// running, nothing is registered and `programs` is empty. Reading it runs
+// rpcinfo, so it needs a connection that can run commands, and it is an
+// error on a host without rpcinfo, where it cannot tell what is registered.
+rpc {
+  // Programs registered with the portmapper
+  programs() []rpc.program
+}
+
+// ONC RPC program registration
+//
+// One registration from `rpcinfo -p`: the program number, its version, the
+// transport protocol and the port it listens on, and its name from
+// /etc/rpc. `name` is empty when /etc/rpc does not name the program, so
+// match on `program` to find one regardless, for example
+// `rpc.programs.where(program == 100001)`.
+private rpc.program @defaults("program version protocol port name") {
+  // Program number, such as 100000 for the portmapper
+  program int
+  // Program version
+  version int
+  // Transport protocol, such as tcp or udp
+  protocol string
+  // Port the program listens on
+  port int
+  // Program name from /etc/rpc, such as portmapper or status; empty when unknown
+  name string
 }
 
 // Net-SNMP daemon (snmpd) namespace
