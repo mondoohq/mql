@@ -9478,6 +9478,8 @@ docker {
   volumes() []docker.volume
   // Engine serving the Docker API: Docker, or Podman through its Docker-compatible API
   engine() docker.engine
+  // Swarm membership and configuration of the Docker host
+  swarm() docker.swarm
 }
 
 // Engine serving the Docker API
@@ -9500,6 +9502,45 @@ private docker.engine @defaults("name version") {
   hostname() string
   // Operating system of the machine the engine runs on (e.g., Ubuntu 24.04.1 LTS, Docker Desktop)
   operatingSystem() string
+}
+
+// Swarm state of the Docker host
+//
+// Whether the Docker host is a swarm node and how the swarm is configured,
+// from the engine's system information. `localNodeState` is `inactive` on a
+// host that is not part of a swarm, and `manager` tells a manager from a
+// worker. The cluster settings (`autoLockManagers`, `nodeCertExpirySeconds`,
+// `heartbeatPeriodSeconds`, `clusterId`) are only known to managers and are
+// null on workers and inactive hosts, for example
+// `docker.swarm.manager == false || docker.swarm.autoLockManagers == true`.
+private docker.swarm @defaults("localNodeState manager") {
+  // State of this node in the swarm: inactive, pending, active, error, or locked
+  localNodeState string
+  // ID of this node in the swarm; empty when inactive
+  nodeId string
+  // Address this node is reached at by other swarm nodes; empty when inactive
+  nodeAddr string
+  // Whether this node is a swarm manager
+  manager bool
+  // Error the node reports for its swarm membership; empty when there is none
+  error string
+  // Addresses of the swarm's managers known to this node (e.g., 10.0.0.5:2377)
+  managerAddresses []string
+  // ID of the swarm; null on a worker or inactive host
+  clusterId string
+  // Whether managers' TLS keys and Raft data are encrypted at rest and must be unlocked after a restart
+  //
+  // Set with `docker swarm init --autolock` or `docker swarm update --autolock`.
+  // Null on a worker or inactive host, which cannot read the cluster settings.
+  autoLockManagers bool
+  // Validity of the node certificates the swarm CA issues, in seconds
+  //
+  // Docker's default is 90 days (7776000). Null on a worker or inactive host.
+  nodeCertExpirySeconds int
+  // Interval at which nodes send heartbeats to the managers, in seconds
+  //
+  // Docker's default is 5. Null on a worker or inactive host.
+  heartbeatPeriodSeconds int
 }
 
 // Dockerfile parser

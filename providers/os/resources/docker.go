@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 	"github.com/rs/zerolog/log"
@@ -391,6 +392,76 @@ func (e *mqlDockerEngine) info() (system.Info, error) {
 // id is fixed: a docker resource reaches one engine.
 func (e *mqlDockerEngine) id() (string, error) {
 	return "docker.engine", nil
+}
+
+// initDockerSwarm resolves a bare `docker.swarm` through docker's accessor,
+// which fills it.
+func initDockerSwarm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+	d, err := NewResource(runtime, "docker", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	sw := d.(*mqlDocker).GetSwarm()
+	if sw.Error != nil {
+		return nil, nil, sw.Error
+	}
+	return nil, sw.Data, nil
+}
+
+// swarm reads the host's swarm state from the engine's system information,
+// the same call docker.engine reads.
+func (p *mqlDocker) swarm() (*mqlDockerSwarm, error) {
+	e := p.GetEngine()
+	if e.Error != nil {
+		return nil, e.Error
+	}
+	info, err := e.Data.info()
+	if err != nil {
+		return nil, err
+	}
+	o, err := CreateResource(p.MqlRuntime, "docker.swarm", dockerSwarmArgs(info.Swarm))
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlDockerSwarm), nil
+}
+
+// dockerSwarmArgs maps the Swarm object of the engine's system information to
+// docker.swarm's fields. Only a manager carries the cluster; its settings are
+// null elsewhere, not false or zero, since a worker cannot read them.
+func dockerSwarmArgs(s swarm.Info) map[string]*llx.RawData {
+	managers := make([]any, 0, len(s.RemoteManagers))
+	for _, m := range s.RemoteManagers {
+		managers = append(managers, m.Addr)
+	}
+	args := map[string]*llx.RawData{
+		"localNodeState":         llx.StringData(string(s.LocalNodeState)),
+		"nodeId":                 llx.StringData(s.NodeID),
+		"nodeAddr":               llx.StringData(s.NodeAddr),
+		"manager":                llx.BoolData(s.ControlAvailable),
+		"error":                  llx.StringData(s.Error),
+		"managerAddresses":       llx.ArrayData(managers, types.String),
+		"clusterId":              llx.NilData,
+		"autoLockManagers":       llx.NilData,
+		"nodeCertExpirySeconds":  llx.NilData,
+		"heartbeatPeriodSeconds": llx.NilData,
+	}
+	if c := s.Cluster; c != nil {
+		args["clusterId"] = llx.StringData(c.ID)
+		args["autoLockManagers"] = llx.BoolData(c.Spec.EncryptionConfig.AutoLockManagers)
+		args["nodeCertExpirySeconds"] = llx.IntData(int64(c.Spec.CAConfig.NodeCertExpiry.Seconds()))
+		args["heartbeatPeriodSeconds"] = llx.IntData(int64(c.Spec.Dispatcher.HeartbeatPeriod.Seconds()))
+	}
+	return args
+}
+
+// id is fixed: a docker resource reaches one engine, which is in at most one
+// swarm.
+func (s *mqlDockerSwarm) id() (string, error) {
+	return "docker.swarm", nil
 }
 
 // dockerEngineName names the engine from the components its version lists:

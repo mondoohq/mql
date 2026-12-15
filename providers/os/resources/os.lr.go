@@ -273,6 +273,7 @@ const (
 	ResourceCgroup                                         string = "cgroup"
 	ResourceDocker                                         string = "docker"
 	ResourceDockerEngine                                   string = "docker.engine"
+	ResourceDockerSwarm                                    string = "docker.swarm"
 	ResourceDockerFile                                     string = "docker.file"
 	ResourceDockerFileStage                                string = "docker.file.stage"
 	ResourceDockerFileOci                                  string = "docker.file.oci"
@@ -1949,6 +1950,10 @@ func init() {
 		"docker.engine": {
 			Init:   initDockerEngine,
 			Create: createDockerEngine,
+		},
+		"docker.swarm": {
+			Init:   initDockerSwarm,
+			Create: createDockerSwarm,
 		},
 		"docker.file": {
 			Init:   initDockerFile,
@@ -11250,6 +11255,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.engine": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDocker).GetEngine()).ToDataRes(types.Resource("docker.engine"))
 	},
+	"docker.swarm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDocker).GetSwarm()).ToDataRes(types.Resource("docker.swarm"))
+	},
 	"docker.engine.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerEngine).GetName()).ToDataRes(types.String)
 	},
@@ -11270,6 +11278,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.engine.operatingSystem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerEngine).GetOperatingSystem()).ToDataRes(types.String)
+	},
+	"docker.swarm.localNodeState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetLocalNodeState()).ToDataRes(types.String)
+	},
+	"docker.swarm.nodeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeId()).ToDataRes(types.String)
+	},
+	"docker.swarm.nodeAddr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeAddr()).ToDataRes(types.String)
+	},
+	"docker.swarm.manager": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetManager()).ToDataRes(types.Bool)
+	},
+	"docker.swarm.error": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetError()).ToDataRes(types.String)
+	},
+	"docker.swarm.managerAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetManagerAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"docker.swarm.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetClusterId()).ToDataRes(types.String)
+	},
+	"docker.swarm.autoLockManagers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetAutoLockManagers()).ToDataRes(types.Bool)
+	},
+	"docker.swarm.nodeCertExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeCertExpirySeconds()).ToDataRes(types.Int)
+	},
+	"docker.swarm.heartbeatPeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetHeartbeatPeriodSeconds()).ToDataRes(types.Int)
 	},
 	"docker.file.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFile).GetFile()).ToDataRes(types.Resource("file"))
@@ -36981,6 +37019,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDocker).Engine, ok = plugin.RawToTValue[*mqlDockerEngine](v.Value, v.Error)
 		return
 	},
+	"docker.swarm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDocker).Swarm, ok = plugin.RawToTValue[*mqlDockerSwarm](v.Value, v.Error)
+		return
+	},
 	"docker.engine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerEngine).__id, ok = v.Value.(string)
 		return
@@ -37011,6 +37053,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.engine.operatingSystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerEngine).OperatingSystem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.swarm.localNodeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).LocalNodeState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeAddr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeAddr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.manager": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).Manager, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.error": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).Error, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.managerAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).ManagerAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.autoLockManagers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).AutoLockManagers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeCertExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeCertExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.heartbeatPeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).HeartbeatPeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"docker.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -89018,6 +89104,7 @@ type mqlDocker struct {
 	Networks   plugin.TValue[[]any]
 	Volumes    plugin.TValue[[]any]
 	Engine     plugin.TValue[*mqlDockerEngine]
+	Swarm      plugin.TValue[*mqlDockerSwarm]
 }
 
 // createDocker creates a new instance of this resource
@@ -89148,6 +89235,22 @@ func (c *mqlDocker) GetEngine() *plugin.TValue[*mqlDockerEngine] {
 	})
 }
 
+func (c *mqlDocker) GetSwarm() *plugin.TValue[*mqlDockerSwarm] {
+	return plugin.GetOrCompute[*mqlDockerSwarm](&c.Swarm, func() (*mqlDockerSwarm, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker", c.__id, "swarm")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerSwarm), nil
+			}
+		}
+
+		return c.swarm()
+	})
+}
+
 // mqlDockerEngine for the docker.engine resource
 type mqlDockerEngine struct {
 	MqlRuntime *plugin.Runtime
@@ -89229,6 +89332,100 @@ func (c *mqlDockerEngine) GetOperatingSystem() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OperatingSystem, func() (string, error) {
 		return c.operatingSystem()
 	})
+}
+
+// mqlDockerSwarm for the docker.swarm resource
+type mqlDockerSwarm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerSwarmInternal it will be used here
+	LocalNodeState         plugin.TValue[string]
+	NodeId                 plugin.TValue[string]
+	NodeAddr               plugin.TValue[string]
+	Manager                plugin.TValue[bool]
+	Error                  plugin.TValue[string]
+	ManagerAddresses       plugin.TValue[[]any]
+	ClusterId              plugin.TValue[string]
+	AutoLockManagers       plugin.TValue[bool]
+	NodeCertExpirySeconds  plugin.TValue[int64]
+	HeartbeatPeriodSeconds plugin.TValue[int64]
+}
+
+// createDockerSwarm creates a new instance of this resource
+func createDockerSwarm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerSwarm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.swarm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerSwarm) MqlName() string {
+	return "docker.swarm"
+}
+
+func (c *mqlDockerSwarm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerSwarm) GetLocalNodeState() *plugin.TValue[string] {
+	return &c.LocalNodeState
+}
+
+func (c *mqlDockerSwarm) GetNodeId() *plugin.TValue[string] {
+	return &c.NodeId
+}
+
+func (c *mqlDockerSwarm) GetNodeAddr() *plugin.TValue[string] {
+	return &c.NodeAddr
+}
+
+func (c *mqlDockerSwarm) GetManager() *plugin.TValue[bool] {
+	return &c.Manager
+}
+
+func (c *mqlDockerSwarm) GetError() *plugin.TValue[string] {
+	return &c.Error
+}
+
+func (c *mqlDockerSwarm) GetManagerAddresses() *plugin.TValue[[]any] {
+	return &c.ManagerAddresses
+}
+
+func (c *mqlDockerSwarm) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlDockerSwarm) GetAutoLockManagers() *plugin.TValue[bool] {
+	return &c.AutoLockManagers
+}
+
+func (c *mqlDockerSwarm) GetNodeCertExpirySeconds() *plugin.TValue[int64] {
+	return &c.NodeCertExpirySeconds
+}
+
+func (c *mqlDockerSwarm) GetHeartbeatPeriodSeconds() *plugin.TValue[int64] {
+	return &c.HeartbeatPeriodSeconds
 }
 
 // mqlDockerFile for the docker.file resource
