@@ -477,6 +477,7 @@ const (
 	ResourceContainerRepository                            string = "container.repository"
 	ResourceKubelet                                        string = "kubelet"
 	ResourcePython                                         string = "python"
+	ResourcePythonInterpreter                              string = "python.interpreter"
 	ResourcePythonPackage                                  string = "python.package"
 	ResourceNpmPackages                                    string = "npm.packages"
 	ResourceNpmPackage                                     string = "npm.package"
@@ -2776,6 +2777,10 @@ func init() {
 		"python": {
 			Init:   initPython,
 			Create: createPython,
+		},
+		"python.interpreter": {
+			Init:   initPythonInterpreter,
+			Create: createPythonInterpreter,
 		},
 		"python.package": {
 			Init:   initPythonPackage,
@@ -16374,6 +16379,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"python.toplevel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPython).GetToplevel()).ToDataRes(types.Array(types.Resource("python.package")))
+	},
+	"python.interpreters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPython).GetInterpreters()).ToDataRes(types.Array(types.Resource("python.interpreter")))
+	},
+	"python.interpreter.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetPath()).ToDataRes(types.String)
+	},
+	"python.interpreter.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"python.interpreter.virtualEnv": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetVirtualEnv()).ToDataRes(types.Bool)
+	},
+	"python.interpreter.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetVersion()).ToDataRes(types.String)
+	},
+	"python.interpreter.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetFile()).ToDataRes(types.Resource("file"))
 	},
 	"python.package.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPythonPackage).GetId()).ToDataRes(types.String)
@@ -44782,6 +44805,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"python.toplevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPython).Toplevel, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"python.interpreters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPython).Interpreters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).__id, ok = v.Value.(string)
+		return
+	},
+	"python.interpreter.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.virtualEnv": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).VirtualEnv, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"python.package.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -110884,9 +110935,10 @@ type mqlPython struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlPythonInternal it will be used here
-	Path     plugin.TValue[string]
-	Packages plugin.TValue[[]any]
-	Toplevel plugin.TValue[[]any]
+	Path         plugin.TValue[string]
+	Packages     plugin.TValue[[]any]
+	Toplevel     plugin.TValue[[]any]
+	Interpreters plugin.TValue[[]any]
 }
 
 // createPython creates a new instance of this resource
@@ -110959,6 +111011,105 @@ func (c *mqlPython) GetToplevel() *plugin.TValue[[]any] {
 		}
 
 		return c.toplevel()
+	})
+}
+
+func (c *mqlPython) GetInterpreters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Interpreters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("python", c.__id, "interpreters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interpreters()
+	})
+}
+
+// mqlPythonInterpreter for the python.interpreter resource
+type mqlPythonInterpreter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPythonInterpreterInternal it will be used here
+	Path       plugin.TValue[string]
+	IsDefault  plugin.TValue[bool]
+	VirtualEnv plugin.TValue[bool]
+	Version    plugin.TValue[string]
+	File       plugin.TValue[*mqlFile]
+}
+
+// createPythonInterpreter creates a new instance of this resource
+func createPythonInterpreter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPythonInterpreter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("python.interpreter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPythonInterpreter) MqlName() string {
+	return "python.interpreter"
+}
+
+func (c *mqlPythonInterpreter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPythonInterpreter) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlPythonInterpreter) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlPythonInterpreter) GetVirtualEnv() *plugin.TValue[bool] {
+	return &c.VirtualEnv
+}
+
+func (c *mqlPythonInterpreter) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+func (c *mqlPythonInterpreter) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("python.interpreter", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
 	})
 }
 
