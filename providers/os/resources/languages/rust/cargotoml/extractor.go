@@ -5,6 +5,8 @@ package cargotoml
 
 import (
 	"io"
+	"regexp"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 	"go.mondoo.com/mql/providers/os/resources/languages"
@@ -121,12 +123,42 @@ func (ct *cargoToml) Transitive() languages.Packages {
 	return all
 }
 
+// makePackage reports a declared dependency.
+//
+// Cargo.toml states version REQUIREMENTS, not resolved versions: `http = "0.1"`
+// is the caret requirement ^0.1 and resolves to whatever 0.1.x the lockfile
+// picked. Reporting "0.1" as the installed version, with a purl, makes a
+// consumer match advisories against a release that is not the one in use. So
+// the requirement is kept in Version for reference, and a purl and CPEs are
+// only generated when the requirement pins one exact release (`=x.y.z`).
 func makePackage(dep resolvedDep, evidence []string) *languages.Package {
-	return &languages.Package{
+	pkg := &languages.Package{
 		Name:         dep.Name,
 		Version:      dep.Version,
-		Purl:         rust.NewPackageUrl(dep.Name, dep.Version),
-		Cpes:         rust.NewCpes(dep.Name, dep.Version),
 		EvidenceList: rust.NewEvidenceList(evidence),
 	}
+
+	if version, ok := exactVersion(dep.Version); ok {
+		pkg.Version = version
+		pkg.Purl = rust.NewPackageUrl(dep.Name, version)
+		pkg.Cpes = rust.NewCpes(dep.Name, version)
+	}
+
+	return pkg
+}
+
+// exactRequirement matches the only Cargo requirement that names a single
+// release: the `=` operator followed by a full major.minor.patch version.
+var exactRequirement = regexp.MustCompile(`^=\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$`)
+
+// exactVersion returns the version a Cargo requirement pins, and false when the
+// requirement can resolve to more than one release. A bare "1.0.91" is a caret
+// requirement, "=1.2" matches every 1.2.x, and a missing requirement (a git,
+// path or workspace dependency) says nothing about the version.
+func exactVersion(requirement string) (string, bool) {
+	m := exactRequirement.FindStringSubmatch(strings.TrimSpace(requirement))
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
 }
