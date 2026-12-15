@@ -26113,6 +26113,23 @@ solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled"
   settings() map[string]string
 }
 
+// Solaris firmware variables
+//
+// Variables `eeprom` reports. On SPARC these are the OpenBoot PROM
+// variables, such as `security-mode`, which decides whether the firmware
+// asks for a password before it boots or accepts commands, and
+// `auto-boot?`. On x86 they are the boot environment variables of
+// /boot/solaris/bootenv.rc, such as `console`. The value of
+// `security-password` is never returned. Oracle Solaris only.
+solaris.eeprom {
+  // Variables and their values, keyed by name (eeprom)
+  //
+  // A variable the firmware does not hold is absent. A multi-line value,
+  // such as nvramrc on SPARC, keeps its line breaks. security-password is
+  // always absent.
+  variables() map[string]string
+}
+
 // Solaris security extensions
 //
 // Every security extension `sxadm status` reports, such as aslr, nxstack,
