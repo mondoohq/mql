@@ -128,7 +128,18 @@ type aptRelease struct {
 	// release can be neither the operating system's nor someone else's.
 	osSigned   bool
 	trustKnown bool
+	// issuers are the key IDs and fingerprints of the release signature,
+	// whether or not the operating system's keys are known. Empty for an
+	// unsigned release.
+	issuers []string
+	// osRepo is true when the release serves the host's base system, whoever
+	// signed it (see markBaseReleases). Set by dpkgSources, not read from disk.
+	osRepo bool
 }
+
+// isOS reports whether the release is the operating system's: signed by its
+// keyring, or serving its base system.
+func (r *aptRelease) isOS() bool { return r.osSigned || r.osRepo }
 
 func (r *aptRelease) name() string {
 	switch {
@@ -164,6 +175,8 @@ type aptIndexes struct {
 // the exact (name, version, architecture):
 //
 //   - listed by an index the operating system signed: os
+//   - listed by an index that serves the host's base system (dpkg, libc6 and
+//     base-files), or is signed by the same key as one: os, whoever signed it
 //   - listed only by indexes signed by other keys: vendor-repository
 //   - the name in no index, with an index for every enabled component:
 //     direct, installed from a local .deb
@@ -173,7 +186,13 @@ type aptIndexes struct {
 //   - the version in no index, the name also in a third-party index: null. A
 //     name match would send an outdated Debian nginx to nginx.org's index.
 //   - no indexes on the system: null
+//
+// A release also counts as the operating system's when it serves the host's
+// base system, whoever signed it, and when it shares a signing key with such a
+// release (markBaseReleases). That covers a mirror that republishes the
+// distribution under its own key.
 func dpkgSources(pkgs []Package, idx aptIndexes, platform string) []Source {
+	markBaseReleases(pkgs, idx)
 	out := make([]Source, len(pkgs))
 	for i := range pkgs {
 		pkg := &pkgs[i]
@@ -188,6 +207,79 @@ func dpkgSources(pkgs []Package, idx aptIndexes, platform string) []Source {
 		out[i] = dpkgSource(pkg, idx.byName[pkg.Name], idx.complete, platform)
 	}
 	return out
+}
+
+// dpkgBaseAnchors are packages every Debian-family installation has and no
+// vendor repository ships.
+var dpkgBaseAnchors = []string{"dpkg", "libc6", "base-files"}
+
+// markBaseReleases flags the releases that are the operating system's although
+// no keyring package vouches for their key: a repository that serves the
+// host's base system is an operating system repository, whoever signed it.
+// A mirror run with Pulp, Artifactory or aptly republishes Debian or Ubuntu
+// under its own key, so every package of the host would otherwise read as a
+// vendor's.
+//
+// A release is a base release when its index lists the name of every
+// installed anchor package (dpkgBaseAnchors); with fewer than two anchors
+// installed the rule does not apply. A vendor repository does not ship them,
+// and one that lists only base-files, as Armbian's does, does not qualify.
+// A mirror's -security and -updates suites are separate releases that often
+// list no anchor but carry the same signature, so every release signed by a
+// key that signed a base release is the operating system's too. An unsigned
+// release can only qualify as a base release itself.
+//
+// The failure direction: a repository that merges a distribution mirror with
+// vendor packages under one key reports the vendor packages as the operating
+// system's. A match on the name and version in such an index already did that
+// for the distribution's packages, and the other direction, reporting the
+// distribution's builds as a vendor's, is the error this rule removes.
+func markBaseReleases(pkgs []Package, idx aptIndexes) {
+	installed := map[string]bool{}
+	for i := range pkgs {
+		if pkgs[i].Format == DpkgPkgFormat {
+			installed[pkgs[i].Name] = true
+		}
+	}
+	var anchors []string
+	for _, a := range dpkgBaseAnchors {
+		if installed[a] {
+			anchors = append(anchors, a)
+		}
+	}
+	if len(anchors) < 2 {
+		return
+	}
+	listed := map[*aptRelease]map[string]bool{}
+	for name, entries := range idx.byName {
+		for _, e := range entries {
+			if listed[e.release] == nil {
+				listed[e.release] = map[string]bool{}
+			}
+			listed[e.release][name] = true
+		}
+	}
+	baseIssuers := map[string]bool{}
+	for r, names := range listed {
+		base := true
+		for _, a := range anchors {
+			base = base && names[a]
+		}
+		if !base {
+			continue
+		}
+		r.osRepo = true
+		for _, iss := range r.issuers {
+			baseIssuers[iss] = true
+		}
+	}
+	for r := range listed {
+		for _, iss := range r.issuers {
+			if baseIssuers[iss] {
+				r.osRepo = true
+			}
+		}
+	}
 }
 
 func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform string) Source {
@@ -210,15 +302,17 @@ func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform s
 	for _, e := range entries {
 		exact := e.version == pkg.Version && (e.arch == pkg.Arch || e.arch == "" || pkg.Arch == "")
 		switch {
+		case e.release.isOS():
+			// also when the keys are unknown: a base release is the
+			// operating system's whatever its key
+			nameOS = true
+			if exact && exactOS == nil {
+				exactOS = e.release
+			}
 		case !e.release.trustKnown:
 			nameUnknown = true
 			if exact && exactUnknown == nil {
 				exactUnknown = e.release
-			}
-		case e.release.osSigned:
-			nameOS = true
-			if exact && exactOS == nil {
-				exactOS = e.release
 			}
 		default:
 			nameOther = true
@@ -927,6 +1021,9 @@ func (l *aptLists) releaseOf(pkgBase string) *aptRelease {
 				if gpg, err := l.files.read(path.Join(aptListsDir, f+".gpg")); err == nil {
 					sig = gpg
 				}
+			}
+			if sig != nil {
+				r.issuers = signatureIssuers(sig)
 			}
 			r.osSigned = l.keysKnown && sig != nil && l.osKeys.verifies(signed, sig)
 		}
