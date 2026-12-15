@@ -154808,7 +154808,7 @@ func (c *mqlJavaSecurityConfigs) GetList() *plugin.TValue[[]any] {
 type mqlJavaRuntimes struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJavaRuntimesInternal it will be used here
+	mqlJavaRuntimesInternal
 	Homes plugin.TValue[[]any]
 	List  plugin.TValue[[]any]
 }
