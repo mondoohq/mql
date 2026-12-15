@@ -1900,6 +1900,13 @@ docker.image.exposedPorts 14.17.1
 docker.image.hasHealthcheck 14.17.1
 docker.image.healthcheckInterval 14.17.1
 docker.image.healthcheckTest 14.17.1
+docker.image.history 14.68.2
+docker.image.historyStep 14.68.2
+docker.image.historyStep.comment 14.68.2
+docker.image.historyStep.createdAt 14.68.2
+docker.image.historyStep.createdBy 14.68.2
+docker.image.historyStep.emptyLayer 14.68.2
+docker.image.historyStep.size 14.68.2
 docker.image.id 9.0.0
 docker.image.labels 9.0.0
 docker.image.layers 14.17.1

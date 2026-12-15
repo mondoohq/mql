@@ -10245,8 +10245,33 @@ docker.image {
   // same whichever registry or compression the image came from, so a layer of
   // a known base image can be found in images built from it.
   layers() []string
+  // Build history of the image, one entry per step, base image's steps first
+  //
+  // The instruction behind each step, untruncated, as `docker history
+  // --no-trunc` shows it but in build order. Steps of the base image come
+  // first, for example
+  // `docker.images.all(history.none(createdBy == /apk update\s*(# buildkit)?$/))`
+  // finds images that refresh the package index in a step of its own.
+  history() []docker.image.historyStep
   // Containers created from the image, running or stopped
   containers() []docker.container
+}
+
+// Step of a Docker image's build history
+private docker.image.historyStep @defaults("createdBy") {
+  // Instruction that created the step (e.g., RUN /bin/sh -c apk add curl # buildkit)
+  createdBy string
+  // Time the step ran, null when the image does not record it
+  createdAt time
+  // Size in bytes of the layer the step added, 0 when it added none
+  size int
+  // Whether the step only changed the image's metadata, such as ENV, LABEL, or USER
+  //
+  // True when the step added no layer content (`size` is 0), as the engine
+  // reports for the image config's empty layers.
+  emptyLayer bool
+  // Comment the builder recorded for the step (e.g., buildkit.dockerfile.v0), empty when there is none
+  comment string
 }
 
 // Single Docker container on the host
