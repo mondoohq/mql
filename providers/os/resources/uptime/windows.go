@@ -5,11 +5,14 @@ package uptime
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/wmiquery"
 )
 
 type WindowsUptime struct {
@@ -40,6 +43,30 @@ func (s *Windows) Name() string {
 }
 
 func (s *Windows) Duration() (time.Duration, error) {
+	if shared.WindowsNative(s.conn) {
+		d, err := nativeWindowsUptime()
+		if err == nil {
+			return d, nil
+		}
+		log.Debug().Err(err).Msg("could not read the uptime natively, falling back to PowerShell")
+	}
+	return s.powershellDuration()
+}
+
+// uptimeFromRows returns the time between the LastBootUpTime of a
+// Win32_OperatingSystem row and now.
+func uptimeFromRows(rows []wmiquery.Row, now time.Time) (time.Duration, error) {
+	if len(rows) == 0 {
+		return 0, errors.New("Win32_OperatingSystem returned no instance")
+	}
+	boot, ok := rows[0].Time("LastBootUpTime")
+	if !ok {
+		return 0, errors.New("Win32_OperatingSystem reported no LastBootUpTime")
+	}
+	return now.Sub(boot), nil
+}
+
+func (s *Windows) powershellDuration() (time.Duration, error) {
 	cmd, err := s.conn.RunCommand(powershell.Wrap(WindowsUptimeCmd))
 	if err != nil {
 		return 0, err
