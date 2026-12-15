@@ -16837,6 +16837,48 @@ python {
 
   // List of all packages that were specifically installed (i.e., not auto-installed as a dependency)
   toplevel() []python.package
+
+  // Python interpreters installed on the asset
+  //
+  // Every pythonX.Y executable in /usr/local/bin, /usr/bin, /bin,
+  // /opt/homebrew/bin and the python.org framework on macOS, one entry per
+  // file however many names lead to it, plus every virtual environment (a
+  // directory holding a pyvenv.cfg file) in the locations `packages`
+  // searches. The default interpreter is included even when it is installed
+  // elsewhere. Read from disk, so it works on container images and mounted
+  // filesystems. Not available on Windows.
+  interpreters() []python.interpreter
+}
+
+// Python interpreter
+//
+// A Python executable and the version it runs, read from disk without
+// running it. `python.interpreter` without an argument is the default
+// interpreter, the one that `python3` (or `python` when there is no
+// `python3`) on the default PATH resolves to. On macOS, where /usr/bin/python3
+// is a launcher for the Command Line Tools, that is the Command Line Tools'
+// Python. Select another with `python.interpreter(path: "/usr/bin/python3.12")`.
+python.interpreter @defaults("path version") {
+  init(path? string)
+  // Path of the executable, with links resolved for an installed interpreter
+  //
+  // For a virtual environment, the python3 (or python) executable in the
+  // environment's bin directory.
+  path string
+  // Whether this is the default interpreter, the one `python3` on the default PATH resolves to
+  isDefault bool
+  // Whether the interpreter belongs to a virtual environment (a pyvenv.cfg file sits above its bin directory)
+  virtualEnv bool
+  // Python version, such as 3.12.8
+  //
+  // From the virtual environment's pyvenv.cfg, from the PY_VERSION in the
+  // installation's patchlevel.h, or from the version string compiled into
+  // the interpreter or its libpython library, in that order. When none of
+  // them carries it, the major and minor version from the executable's name,
+  // such as 3.12. Null when not even that is known.
+  version() string
+  // Executable file, for ownership and permission checks
+  file() file
 }
 
 // Python package information

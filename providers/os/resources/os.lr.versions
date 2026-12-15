@@ -5654,6 +5654,13 @@ pwquality.settings.ucredit 14.20.0
 pwquality.settings.usercheck 14.20.0
 pwquality.settings.usersubstr 14.20.0
 python 9.0.1
+python.interpreter 14.68.2
+python.interpreter.file 14.68.2
+python.interpreter.isDefault 14.68.2
+python.interpreter.path 14.68.2
+python.interpreter.version 14.68.2
+python.interpreter.virtualEnv 14.68.2
+python.interpreters 14.68.2
 python.package 9.0.1
 python.package.author 9.0.1
 python.package.authorEmail 9.0.1
