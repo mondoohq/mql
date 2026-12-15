@@ -55,6 +55,12 @@ type sizeLimitedReader struct {
 	read  int64
 }
 
+// Read checks the total after the read, not before it. The bytes of the read
+// that crosses the limit are returned with the error, so the caller may write
+// up to one read buffer past the limit (32 KiB with io.Copy). That is fine for
+// a limit that guards disk space, and it keeps the check exact: refusing a
+// read because its buffer could cross the limit would fail an image that
+// fits.
 func (s *sizeLimitedReader) Read(p []byte) (int, error) {
 	n, err := s.ReadCloser.Read(p)
 	s.read += int64(n)
