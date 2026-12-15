@@ -1,7 +1,7 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-package jira
+package shared
 
 import (
 	"testing"
@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestNormalizeAndValidateHost(t *testing.T) {
+func TestNormalizeHost(t *testing.T) {
 	tests := []struct {
 		name          string
 		input         string
@@ -75,7 +75,7 @@ func TestNormalizeAndValidateHost(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := normalizeAndValidateHost(tt.input)
+			result, err := NormalizeHost(tt.input)
 
 			if tt.shouldError {
 				assert.Error(t, err)
