@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"errors"
+	"os"
 	"sync"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/mql/utils/syncx"
@@ -130,10 +133,22 @@ func TestInitOptionalFeatureUsesTargetedLookup(t *testing.T) {
 
 func newOptionalFeatureRuntime(t *testing.T, commands map[string]*mock.Command) (*plugin.Runtime, *optionalFeatureRecordingConnection) {
 	t.Helper()
+	return newWindowsRuntime(t, "", commands)
+}
+
+// newWindowsRuntime builds a mock Windows runtime whose platform carries the
+// given product type ("1" client, "3" server; "" leaves the label out).
+func newWindowsRuntime(t *testing.T, productType string, commands map[string]*mock.Command) (*plugin.Runtime, *optionalFeatureRecordingConnection) {
+	t.Helper()
+	labels := map[string]string{}
+	if productType != "" {
+		labels["windows.mondoo.com/product-type"] = productType
+	}
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
 			Name:   "windows",
 			Family: []string{"windows"},
+			Labels: labels,
 		},
 	}, mock.WithData(&mock.TomlData{Commands: commands}))
 	require.NoError(t, err)
@@ -221,7 +236,8 @@ func TestInitOptionalFeatureRemembersNotFound(t *testing.T) {
 		_, _, err := initWindowsOptionalFeature(runtime, map[string]*llx.RawData{
 			"name": llx.StringData("NoSuchFeature"),
 		})
-		require.EqualError(t, err, "could not find feature NoSuchFeature")
+		require.ErrorIs(t, err, llx.ErrNotFound)
+		assert.EqualError(t, err, `windows.optionalFeature "NoSuchFeature" not found: DISM lists no feature with that name`)
 	}
 	assert.Equal(t, []string{missingCmd}, conn.commands)
 }
@@ -241,7 +257,8 @@ func TestInitOptionalFeatureRequiresExactName(t *testing.T) {
 		_, _, err := initWindowsOptionalFeature(runtime, map[string]*llx.RawData{
 			"name": llx.StringData("SMB1*"),
 		})
-		require.EqualError(t, err, "could not find feature SMB1*")
+		require.ErrorIs(t, err, llx.ErrNotFound)
+		assert.EqualError(t, err, `windows.optionalFeature "SMB1*" not found: DISM lists no feature with that name`)
 	}
 	assert.Equal(t, []string{wildcardCmd}, conn.commands)
 }
@@ -262,4 +279,89 @@ func TestInitOptionalFeatureDoesNotCacheFailedQuery(t *testing.T) {
 		require.EqualError(t, err, "could not query optional feature SMB1Protocol: The requested operation requires elevation.")
 	}
 	assert.Equal(t, []string{smbCmd, smbCmd}, conn.commands, "a failed query is run again")
+}
+
+// Measured: Get-WindowsFeature on Windows Server 2022 (fixture from #10392).
+func serverFeatureRuntime(t *testing.T) (*plugin.Runtime, *optionalFeatureRecordingConnection) {
+	t.Helper()
+	data, err := os.ReadFile("windows/testdata/features-2022.json")
+	require.NoError(t, err)
+	return newWindowsRuntime(t, "3", map[string]*mock.Command{
+		powershell.Encode(windows.QUERY_FEATURES): {Stdout: string(data)},
+	})
+}
+
+func TestInitServerFeatureFindsName(t *testing.T) {
+	runtime, _ := serverFeatureRuntime(t)
+	_, res, err := initWindowsServerFeature(runtime, map[string]*llx.RawData{
+		"name": llx.StringData("AD-Domain-Services"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "AD-Domain-Services", res.(*mqlWindowsServerFeature).Name.Data)
+}
+
+// An unknown name is not an uninstalled feature: the lookup cannot answer, so
+// it is a not-found error, never installed == false. A near miss names the
+// feature the author probably meant.
+func TestInitServerFeatureNotFoundSuggestsName(t *testing.T) {
+	runtime, _ := serverFeatureRuntime(t)
+	_, _, err := initWindowsServerFeature(runtime, map[string]*llx.RawData{
+		"name": llx.StringData("AD-Domain-Servicess"),
+	})
+	require.ErrorIs(t, err, llx.ErrNotFound)
+	assert.EqualError(t, err, `windows.serverFeature "AD-Domain-Servicess" not found: Get-WindowsFeature lists no feature with that name; did you mean "AD-Domain-Services"?`)
+}
+
+func TestInitServerFeatureNotFoundWithoutSuggestion(t *testing.T) {
+	runtime, _ := serverFeatureRuntime(t)
+	_, _, err := initWindowsServerFeature(runtime, map[string]*llx.RawData{
+		"name": llx.StringData("NoSuchRole"),
+	})
+	require.ErrorIs(t, err, llx.ErrNotFound)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
+// Synthetic: client editions have no ServerManager module, so a server feature
+// is not applicable there, and no command is run to find that out.
+func TestInitServerFeatureNotApplicableOnClient(t *testing.T) {
+	runtime, conn := newWindowsRuntime(t, "1", nil)
+	_, _, err := initWindowsServerFeature(runtime, map[string]*llx.RawData{
+		"name": llx.StringData("AD-Domain-Services"),
+	})
+	require.ErrorIs(t, err, llx.ErrNotApplicable)
+	assert.Empty(t, conn.commands)
+}
+
+// Synthetic: a query that fails is not a missing feature and keeps no kind.
+func TestInitServerFeatureFailedQueryIsNotNotFound(t *testing.T) {
+	runtime, _ := newWindowsRuntime(t, "3", map[string]*mock.Command{
+		powershell.Encode(windows.QUERY_FEATURES): {ExitStatus: 1, Stderr: "Get-WindowsFeature : access denied"},
+	})
+	_, _, err := initWindowsServerFeature(runtime, map[string]*llx.RawData{
+		"name": llx.StringData("AD-Domain-Services"),
+	})
+	require.Error(t, err)
+	assert.False(t, errors.Is(err, llx.ErrNotFound))
+}
+
+// Measured: Get-HotFix on Windows Server 2022.
+func TestInitHotfixNotFound(t *testing.T) {
+	data, err := os.ReadFile("packages/testdata/windows-hotfix-2022.json")
+	require.NoError(t, err)
+	runtime, _ := newWindowsRuntime(t, "3", map[string]*mock.Command{
+		powershell.Encode(packages.WINDOWS_QUERY_HOTFIXES): {Stdout: string(data)},
+	})
+	_, _, err = initWindowsHotfix(runtime, map[string]*llx.RawData{
+		"hotfixId": llx.StringData("KB0000000"),
+	})
+	require.ErrorIs(t, err, llx.ErrNotFound)
+}
+
+func TestClosestName(t *testing.T) {
+	names := []string{"Web-Server", "Web-Mgmt-Tools", "AD-Domain-Services", "DNS", "DHCP"}
+	// Synthetic: one typo, a case-only difference, too far, and a tie.
+	assert.Equal(t, "AD-Domain-Services", closestName("AD-Domain-Servicess", names))
+	assert.Equal(t, "Web-Server", closestName("web-server", names))
+	assert.Equal(t, "", closestName("Hyper-V", names))
+	assert.Equal(t, "", closestName("DNSP", []string{"DNS", "DNSX"}))
 }

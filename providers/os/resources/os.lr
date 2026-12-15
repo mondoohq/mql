@@ -20414,7 +20414,11 @@ windows.hotpatch @defaults("eligible enrolled") {
 // `windows.serverFeature(name: "Web-Server")`, to check whether a role such
 // as IIS, DNS, or Hyper-V is present. `installed` is the simple boolean check,
 // while `installState` distinguishes fully installed from removed or
-// available-for-install states.
+// available-for-install states. A name that `Get-WindowsFeature` does not
+// list is reported as not found rather than as `installed == false`, and on a
+// client edition the lookup is not applicable. To pass when a feature is
+// absent, check the list instead:
+// `windows.serverFeatures.none(name == "Web-Server" && installed)`.
 private windows.serverFeature @defaults("name") {
   init(name string)
   // Feature full path
