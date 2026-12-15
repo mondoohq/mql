@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"unsafe"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sys/windows"
@@ -20,11 +19,6 @@ var (
 	// registers (GUID_DEVINTERFACE_HECI in Intel's metee library).
 	guidDevInterfaceHECI = windows.GUID{Data1: 0xE2D1FF34, Data2: 0x3458, Data3: 0x49A9,
 		Data4: [8]byte{0x88, 0xDA, 0x8E, 0x69, 0x15, 0xCE, 0x9B, 0xE5}}
-	// guidMKHI is the MKHI firmware client of the CSME, TXE and SPS. The
-	// graphics system controller of a discrete Intel GPU has no such client,
-	// so connecting to it skips that device.
-	guidMKHI = windows.GUID{Data1: 0x8E6A6715, Data2: 0x9ABC, Data3: 0x4043,
-		Data4: [8]byte{0x88, 0xEF, 0x9E, 0x39, 0xC6, 0xF6, 0x3E, 0x0F}}
 )
 
 const (
@@ -79,17 +73,17 @@ func mkhiFirmwareVersion(devicePath string) (string, error) {
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
 
-	guid := new(windows.GUID)
-	*guid = guidMKHI
+	// The GUID goes in as bytes, so no unsafe conversion of a windows.GUID
+	// is needed.
+	in := mkhiClientGUID()
 	client := make([]byte, fwClientSize)
 	if _, err := heciOverlapped(h, func(ov *windows.Overlapped) error {
 		return windows.DeviceIoControl(h, ioctlTeeDriverConnectClient,
-			(*byte)(unsafe.Pointer(guid)), uint32(unsafe.Sizeof(*guid)),
-			&client[0], uint32(len(client)), nil, ov)
+			&in[0], uint32(len(in)), &client[0], uint32(len(client)), nil, ov)
 	}); err != nil {
 		return "", fmt.Errorf("connect to the MKHI client: %w", err)
 	}
-	runtime.KeepAlive(guid)
+	runtime.KeepAlive(in)
 
 	maxLen := int(uint32(client[0]) | uint32(client[1])<<8 | uint32(client[2])<<16 | uint32(client[3])<<24)
 	if maxLen < mkhiHeaderSize+mkhiVersionBlockSize || maxLen > maxMKHIMessage {

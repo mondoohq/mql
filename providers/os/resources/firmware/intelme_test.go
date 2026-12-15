@@ -245,3 +245,15 @@ func TestIsIntelME(t *testing.T) {
 	assert.True(t, IsIntelME(Device{Name: "ME", Plugin: "intel_me_pci", VersionFormat: "quad", Version: "16.1.32.2473"}))
 	assert.True(t, IsIntelME(NewIntelMEDevice("16.1.32.2473", IntelMEPluginSysfs, "")))
 }
+
+// The bytes the MEI driver expects for the MKHI client: the GUID in Windows
+// memory order, as Intel's metee library passes a GUID struct.
+func TestMKHIClientGUIDIsWindowsMemoryOrder(t *testing.T) {
+	want, err := hex.DecodeString("15676a8ebc9a434088ef9e39c6f63e0f")
+	require.NoError(t, err)
+	assert.Equal(t, want, mkhiClientGUID())
+
+	a := mkhiClientGUID()
+	a[0] = 0
+	assert.Equal(t, want, mkhiClientGUID(), "each call returns its own slice")
+}

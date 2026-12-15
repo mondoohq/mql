@@ -222,6 +222,22 @@ const (
 // MKHIGetFwVersionRequest is the GET_FW_VERSION request message.
 var MKHIGetFwVersionRequest = []byte{mkhiGroupGen, mkhiCmdGetFwVersion, 0, 0}
 
+// mkhiClientGUID returns the MKHI firmware client of the CSME, TXE and SPS
+// (8E6A6715-9ABC-4043-88EF-9E39C6F63E0F) as IOCTL_TEEDRIVER_CONNECT_CLIENT
+// takes it: a Windows GUID in memory order, Data1, Data2 and Data3
+// little-endian, then Data4. Linux's mei driver names the same client
+// UUID_LE(0x8e6a6715, 0x9abc, 0x4043, 0x88, 0xef, ...). The graphics system
+// controller of a discrete Intel GPU has no such client, so connecting to it
+// skips that device. Each call returns a new slice: the driver reads it.
+func mkhiClientGUID() []byte {
+	b := make([]byte, 16)
+	binary.LittleEndian.PutUint32(b[0:4], 0x8E6A6715)
+	binary.LittleEndian.PutUint16(b[4:6], 0x9ABC)
+	binary.LittleEndian.PutUint16(b[6:8], 0x4043)
+	copy(b[8:], []byte{0x88, 0xEF, 0x9E, 0x39, 0xC6, 0xF6, 0x3E, 0x0F})
+	return b
+}
+
 // ParseMKHIFwVersion returns the running firmware version from the answer to
 // a GET_FW_VERSION request. The first version block after the header is the
 // running code: a 16-bit minor, the major and platform bytes, then a 16-bit
