@@ -16155,6 +16155,26 @@ mount.point @defaults("device path fstype") {
   // block device backs, such as tmpfs, proc, overlay, or network filesystems,
   // and for Windows volumes.
   blockDevice() lsblk.entry
+  // Whether user quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no user quota support, when the quota tools are not installed, and
+  // where commands cannot run. The `usrquota` mount option alone does not
+  // turn enforcement on, so check both: for example
+  // `mount.point(path: "/home").userQuotaEnabled == true`.
+  userQuotaEnabled() bool
+  // Whether group quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no group quota support, when the quota tools are not installed, and
+  // where commands cannot run.
+  groupQuotaEnabled() bool
+  // Whether project quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no project quota support, when the quota tools are not installed,
+  // and where commands cannot run.
+  projectQuotaEnabled() bool
 }
 
 // Shadow password file (/etc/shadow)
