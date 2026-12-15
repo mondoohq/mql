@@ -55,17 +55,18 @@ func initJavaRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 
 	conn := runtime.Connection.(shared.Connection)
-	def := javaDefaultHomeOf(conn)
 
 	if x, ok := args["home"]; ok {
 		home, ok := x.Value.(string)
 		if !ok {
 			return nil, nil, errors.New("wrong type for 'home' in java.runtime initialization, it must be a string")
 		}
+		def := javaDefaultHomeOf(conn)
 		args["isDefault"] = llx.BoolData(def != "" && javaSameHome(conn, home, def))
 		return args, nil, nil
 	}
 
+	def := javaDefaultHomeOf(conn)
 	if def == "" {
 		return nil, nil, errors.New("no default Java runtime found: no java on the default PATH")
 	}
@@ -189,6 +190,23 @@ func parseJavaRelease(r io.Reader) (map[string]string, error) {
 	return res, scanner.Err()
 }
 
+type mqlJavaRuntimesInternal struct {
+	defLock   sync.Mutex
+	defLoaded bool
+	def       string
+}
+
+// defaultHome resolves the default runtime once for both homes and list.
+func (r *mqlJavaRuntimes) defaultHome(conn shared.Connection) string {
+	r.defLock.Lock()
+	defer r.defLock.Unlock()
+	if !r.defLoaded {
+		r.def = javaDefaultHomeOf(conn)
+		r.defLoaded = true
+	}
+	return r.def
+}
+
 func (r *mqlJavaRuntimes) id() (string, error) {
 	return "java.runtimes", nil
 }
@@ -220,7 +238,7 @@ func (r *mqlJavaRuntimes) homes() ([]any, error) {
 	}
 
 	found := javaRuntimeCandidates(afs, userHomes)
-	if def := javaDefaultHomeOf(conn); def != "" && !slices.Contains(found, def) {
+	if def := r.defaultHome(conn); def != "" && !slices.Contains(found, def) {
 		found = append(found, def)
 	}
 	return stringsToAny(dedupeJavaHomes(found, resolveTruststorePaths(conn, found))), nil
@@ -234,7 +252,7 @@ func (r *mqlJavaRuntimes) list(homes []any) ([]any, error) {
 			names = append(names, home)
 		}
 	}
-	def := javaDefaultHomeOf(conn)
+	def := r.defaultHome(conn)
 	var real map[string]string
 	if def != "" {
 		real = resolveTruststorePaths(conn, append(slices.Clone(names), def))
