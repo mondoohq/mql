@@ -207,3 +207,94 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 		assert.Equal(t, tt.ExpectedCmd, cmd)
 	}
 }
+
+func TestUnixFilesCmdGenerationFileTests(t *testing.T) {
+	tests := []struct {
+		name        string
+		fileType    string
+		flavor      FindFlavor
+		tests       FileTests
+		expectedCmd string
+	}{
+		{
+			// Synthetic: GNU find tests owner and group itself
+			name:        "gnu noUser noGroup",
+			flavor:      FindFlavor{GNU: true},
+			tests:       FileTests{NoUser: true, NoGroup: true},
+			expectedCmd: "find -L '/' -xdev \\( -path '/' -o -xtype l -prune -o -true \\) -nouser -nogroup -print",
+		},
+		{
+			// Synthetic: under -L, only a link that cannot be followed is type l
+			name:        "gnu brokenLink",
+			fileType:    TypeBrokenLink,
+			flavor:      FindFlavor{GNU: true},
+			expectedCmd: "find -L '/' -xdev \\( -path '/' -o -xtype l -prune -o -true \\) -type l -print",
+		},
+		{
+			// Synthetic: a link is tested by its target, in the second walk
+			name:  "posix noUser",
+			tests: FileTests{NoUser: true},
+			expectedCmd: "find -H '/' -xdev ! -type l -nouser -print; " +
+				"find -H '/' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -nouser -print' sh {} +",
+		},
+		{
+			// Synthetic: Solaris find has -xattr
+			name:     "posix xattr file",
+			fileType: "file",
+			flavor:   FindFlavor{NoMaxDepth: true},
+			tests:    FileTests{Xattr: true},
+			expectedCmd: "find -H '/' -xdev ! -type l -type f -xattr -print; " +
+				"find -H '/' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -xattr -print' sh {} +",
+		},
+		{
+			// Synthetic: only links reach the -L test that finds the broken ones
+			name:        "posix brokenLink",
+			fileType:    TypeBrokenLink,
+			expectedCmd: "find -H '/' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type l -print' sh {} +",
+		},
+		{
+			// Synthetic: BusyBox find has no -nouser, so the known IDs are excluded
+			name:   "busybox noUser noGroup",
+			flavor: FindFlavor{NoOwnerTests: true},
+			tests:  FileTests{NoUser: true, NoGroup: true, KnownUIDs: []int64{0, 65534}, KnownGIDs: []int64{0}},
+			expectedCmd: "find -H '/' -xdev ! -type l ! \\( -user 0 -o -user 65534 \\) ! \\( -group 0 \\) -print; " +
+				"find -H '/' -xdev -type l -exec sh -c 'find -L \"$@\" -prune ! \\( -user 0 -o -user 65534 \\) ! \\( -group 0 \\) -print' sh {} +",
+		},
+		{
+			// Synthetic: without a known account every file is unowned
+			name:        "busybox noUser without accounts",
+			flavor:      FindFlavor{NoOwnerTests: true},
+			tests:       FileTests{NoUser: true},
+			expectedCmd: "find -H '/' -xdev -print",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := BuildFilesFindCmdWithTests("/", false, tt.fileType, "", 0o777, "", nil, tt.flavor, nil, tt.tests)
+			assert.Equal(t, tt.expectedCmd, cmd)
+		})
+	}
+}
+
+func TestParseAccountIDs(t *testing.T) {
+	// Measured: /etc/passwd of the debian:stable-slim image, 2026-12-15 (first lines)
+	passwd := `root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+bin:x:2:2:bin:/bin:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+`
+	assert.Equal(t, []int64{0, 1, 2, 65534}, ParseAccountIDs(passwd))
+
+	// Measured: /etc/group of the alpine image, 2026-12-15 (first lines)
+	group := `root:x:0:root
+bin:x:1:root,bin,daemon
+daemon:x:2:root,bin,daemon
+`
+	assert.Equal(t, []int64{0, 1, 2}, ParseAccountIDs(group))
+
+	// Synthetic: comments, NIS compat entries, short and non-numeric lines,
+	// a duplicate ID and CRLF line ends are skipped or folded.
+	odd := "# comment\r\n+::::::\n-baduser::::::\nshort:x\nbad:x:abc:0::\nneg:x:-1:0::\nb:x:5:0::\r\na:x:5:0::\n\n"
+	assert.Equal(t, []int64{5}, ParseAccountIDs(odd))
+	assert.Empty(t, ParseAccountIDs(""))
+}

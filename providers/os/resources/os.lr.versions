@@ -2076,9 +2076,12 @@ files.find.from 9.0.0
 files.find.list 9.0.0
 files.find.localOnly 14.61.5
 files.find.name 9.0.0
+files.find.noGroup 14.68.2
+files.find.noUser 14.68.2
 files.find.permissions 9.0.0
 files.find.regex 9.0.0
 files.find.type 9.0.0
+files.find.xattr 14.68.2
 files.find.xdev 9.0.0
 firefox 11.4.86
 firefox.addon 11.4.86

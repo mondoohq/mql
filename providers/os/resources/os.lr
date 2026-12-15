@@ -1261,8 +1261,10 @@ files {}
 // Narrow the walk with `type` (file, directory, device, and so on),
 // `regex` (path/name pattern), `permissions` (octal mode floor),
 // `name` (filename glob), `depth` (maximum traversal depth), `xdev`
-// (whether to cross into other mounted filesystems), and `localOnly`
-// (skip remote and pseudo filesystems). Resolves
+// (whether to cross into other mounted filesystems), `localOnly`
+// (skip remote and pseudo filesystems), `noUser` and `noGroup` (owner
+// or group that no account resolves), and `xattr` (extended attributes
+// present). Resolves
 // to the matching `[]file` list, so content, ownership, and permission
 // checks can be layered on the result. For example
 // `files.find(from: "/etc", type: "file", permissions: 0002) { path }`
@@ -1278,8 +1280,9 @@ files.find {
   xdev bool
   // Restrict results to a single file type
   //
-  // One of file, directory, link, character, block, or socket. Empty
-  // matches every type.
+  // One of file, directory, link, brokenLink, character, block, or socket.
+  // Empty matches every type. brokenLink matches symlinks whose target does
+  // not exist, for example `files.find(from: "/", localOnly: true, type: "brokenLink")`.
   type string
   // Regular expression matched against the full path of each candidate
   regex string
@@ -1307,6 +1310,27 @@ files.find {
   // example `files.find(from: "/", localOnly: true, permissions: 04000)`
   // finds every SUID file on local filesystems. Not supported on Windows.
   localOnly bool
+  // Whether to match only files whose owner no user account resolves
+  //
+  // Matches files whose numeric user ID has no entry in the user database
+  // (find's -nouser), for example files left behind by a deleted user:
+  // `files.find(from: "/", localOnly: true, noUser: true)`. Like the other
+  // filters, it tests the target of a symlink. A scan of a disk or image reads
+  // the accounts from its /etc/passwd. Not supported on Windows.
+  noUser bool
+  // Whether to match only files whose group no group account resolves
+  //
+  // Matches files whose numeric group ID has no entry in the group database
+  // (find's -nogroup), for example `files.find(from: "/", localOnly: true, noGroup: true)`.
+  // A scan of a disk or image reads the groups from its /etc/group. Not
+  // supported on Windows.
+  noGroup bool
+  // Whether to match only files that carry extended attributes
+  //
+  // Uses find's -xattr, which only Oracle Solaris and macOS find provide.
+  // On any other system, and on a scan of a disk or image, the search is an
+  // error rather than an empty list.
+  xattr bool
 }
 
 // Parse INI configuration files

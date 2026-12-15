@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	iofs "io/fs"
 	"path"
 	"regexp"
 	"strconv"
@@ -65,6 +66,16 @@ func (l *mqlFilesFind) id() (string, error) {
 		id.WriteString(" permissions=" + filesfind.Octal2string(l.Permissions.Data))
 	}
 
+	if l.NoUser.Data {
+		id.WriteString(" noUser")
+	}
+	if l.NoGroup.Data {
+		id.WriteString(" noGroup")
+	}
+	if l.Xattr.Data {
+		id.WriteString(" xattr")
+	}
+
 	return id.String(), nil
 }
 
@@ -99,6 +110,9 @@ func (l *mqlFilesFind) list() ([]any, error) {
 		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("unix") {
 			found, err = l.unixFilesFindCmd(conn, root.path, root.depth, prune)
 		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("windows") {
+			if l.NoUser.Data || l.NoGroup.Data || l.Xattr.Data || l.Type.Data == filesfind.TypeBrokenLink {
+				return nil, errors.New("files.find noUser, noGroup, xattr and type brokenLink are not supported on Windows")
+			}
 			found, err = l.windowsPowershellCmd()
 		} else {
 			return nil, errors.New("find is not supported for your platform")
@@ -191,6 +205,9 @@ func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearch
 
 func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth *int64, prune []string) ([]string, error) {
 	log.Debug().Msgf("use native files find approach")
+	if l.Xattr.Data {
+		return nil, errors.New("files.find xattr needs the find command of Oracle Solaris or macOS, and is not supported on this connection")
+	}
 	fs := conn.FileSystem()
 	fsSearch, ok := fs.(interface {
 		FindWithOptions(string, *regexp.Regexp, string, *uint32, *int, fsutil.FindOptions) ([]string, error)
@@ -225,17 +242,119 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 		return nil, err
 	}
 
-	found, err := fsSearch.FindWithOptions(from, compiledRegexp, l.Type.Data, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data, Prune: prune})
-	if err != nil || matchesName == nil {
+	// The native search knows no broken links: it finds every link, and a
+	// link whose target cannot be read is kept below.
+	typ := l.Type.Data
+	if typ == filesfind.TypeBrokenLink {
+		typ = "link"
+	}
+
+	found, err := fsSearch.FindWithOptions(from, compiledRegexp, typ, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data, Prune: prune})
+	if err != nil {
 		return found, err
+	}
+	keep, err := l.nativeFileTests(conn)
+	if err != nil {
+		return nil, err
+	}
+	if matchesName == nil && keep == nil {
+		return found, nil
 	}
 	res := found[:0]
 	for _, p := range found {
-		if matchesName(p) {
-			res = append(res, p)
+		if matchesName != nil && !matchesName(p) {
+			continue
 		}
+		if keep != nil {
+			ok, err := keep(p)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+		}
+		res = append(res, p)
 	}
 	return res, nil
+}
+
+// nativeFileTests returns the test of a native search for brokenLink, noUser
+// and noGroup, nil when none is set. The native search runs on a disk, image
+// or snapshot, so the accounts come from its own /etc/passwd and /etc/group.
+func (l *mqlFilesFind) nativeFileTests(conn shared.Connection) (func(string) (bool, error), error) {
+	brokenLink := l.Type.Data == filesfind.TypeBrokenLink
+	if !brokenLink && !l.NoUser.Data && !l.NoGroup.Data {
+		return nil, nil
+	}
+	fs := conn.FileSystem()
+	var uids, gids map[int64]struct{}
+	if l.NoUser.Data {
+		ids, err := readAccountIDs(fs, "/etc/passwd")
+		if err != nil {
+			return nil, err
+		}
+		uids = idSet(ids)
+	}
+	if l.NoGroup.Data {
+		ids, err := readAccountIDs(fs, "/etc/group")
+		if err != nil {
+			return nil, err
+		}
+		gids = idSet(ids)
+	}
+
+	return func(p string) (bool, error) {
+		if brokenLink {
+			_, err := fs.Stat(p)
+			if err == nil {
+				return false, nil
+			}
+			if !errors.Is(err, iofs.ErrNotExist) {
+				// a link loop, which find -L reports as an error and skips
+				return false, nil
+			}
+		}
+		if uids == nil && gids == nil {
+			return true, nil
+		}
+		info, err := conn.FileInfo(p)
+		if err != nil {
+			return false, nil
+		}
+		if uids != nil {
+			if _, ok := uids[info.Uid]; ok {
+				return false, nil
+			}
+		}
+		if gids != nil {
+			if _, ok := gids[info.Gid]; ok {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil
+}
+
+// readAccountIDs reads the IDs of an /etc/passwd or /etc/group file. A missing
+// file has no accounts.
+func readAccountIDs(fs afero.Fs, p string) ([]int64, error) {
+	data, err := afero.ReadFile(fs, p)
+	if err != nil {
+		if errors.Is(err, iofs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("files.find cannot read %s: %w", p, err)
+	}
+	return filesfind.ParseAccountIDs(string(data)), nil
+}
+
+func idSet(ids []int64) map[int64]struct{} {
+	set := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set
 }
 
 // findNameMatcher returns a test for files.find's name filter, which is a
@@ -269,7 +388,28 @@ func (w walkFileSearch) FindWithOptions(from string, r *regexp.Regexp, typ strin
 }
 
 func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, depth *int64, prune []string) ([]string, error) {
-	callCmd := filesfind.BuildFilesFindCmd(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()}, prune)
+	flavor := filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()}
+	tests := filesfind.FileTests{NoUser: l.NoUser.Data, NoGroup: l.NoGroup.Data, Xattr: l.Xattr.Data}
+	if tests.Xattr && (flavor.GNU || !findHasXattr(conn)) {
+		return nil, errors.New("files.find xattr needs the find command of Oracle Solaris or macOS")
+	}
+	if (tests.NoUser || tests.NoGroup) && !flavor.GNU && l.findLacksOwnerTests() {
+		// BusyBox find has no -nouser and -nogroup, but has -user and -group
+		// with a numeric ID, so every ID that an account has is excluded.
+		flavor.NoOwnerTests = true
+		var err error
+		if tests.NoUser {
+			if tests.KnownUIDs, err = readAccountIDs(conn.FileSystem(), "/etc/passwd"); err != nil {
+				return nil, err
+			}
+		}
+		if tests.NoGroup {
+			if tests.KnownGIDs, err = readAccountIDs(conn.FileSystem(), "/etc/group"); err != nil {
+				return nil, err
+			}
+		}
+	}
+	callCmd := filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -314,6 +454,33 @@ func (l *mqlFilesFind) hasGNUFind() bool {
 	}
 	out := raw.(*mqlCommand).GetStdout()
 	return out.Error == nil && strings.Contains(out.Data, "GNU findutils")
+}
+
+// findLacksOwnerTests reports whether the target's find rejects -nouser and
+// -nogroup, as BusyBox find does ("find: unrecognized: -nouser"). The probe
+// tests only the root directory.
+func (l *mqlFilesFind) findLacksOwnerTests() bool {
+	raw, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData("find / -prune -nouser -nogroup"),
+	})
+	if err != nil {
+		return false
+	}
+	exit := raw.(*mqlCommand).GetExitcode()
+	return exit.Error == nil && exit.Data != 0
+}
+
+// findHasXattr reports whether the target's find has -xattr: Oracle Solaris
+// and macOS find. GNU, BSD, BusyBox and AIX find reject it and print nothing.
+func findHasXattr(conn shared.Connection) bool {
+	if conn.Asset() == nil || conn.Asset().Platform == nil {
+		return false
+	}
+	switch conn.Asset().Platform.Name {
+	case "solaris", "macos":
+		return true
+	}
+	return false
 }
 
 // findLacksMaxDepth reports whether the target's find rejects -maxdepth, as

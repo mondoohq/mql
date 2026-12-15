@@ -272,3 +272,59 @@ func TestBuildFilesFindCmd_Prune(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildFilesFindCmd_BrokenLink(t *testing.T) {
+	// Synthetic: a dangling link, a link to a file, a link to a directory and
+	// a link to another dangling link, created in a temporary directory.
+	root := t.TempDir()
+	p := func(elem ...string) string { return filepath.Join(append([]string{root}, elem...)...) }
+	require.NoError(t, os.MkdirAll(p("dir"), 0o755))
+	require.NoError(t, os.WriteFile(p("dir", "f"), nil, 0o644))
+	require.NoError(t, os.Symlink("dir/f", p("ok-file")))
+	require.NoError(t, os.Symlink("dir", p("ok-dir")))
+	require.NoError(t, os.Symlink("missing", p("dangling")))
+	require.NoError(t, os.Symlink("dangling", p("dir", "chain")))
+
+	for _, f := range []struct {
+		name   string
+		flavor FindFlavor
+	}{
+		{"posix", FindFlavor{}},
+		{"gnu", FindFlavor{GNU: true}},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			if f.flavor.GNU {
+				requireGNUFind(t)
+			}
+			broken := runFind(t, BuildFilesFindCmd(root, false, TypeBrokenLink, "", 0o777, "", nil, f.flavor, nil))
+			assert.Equal(t, []string{p("dangling"), p("dir", "chain")}, broken)
+
+			// every link, broken or not, is still a link
+			links := runFind(t, BuildFilesFindCmd(root, false, "link", "", 0o777, "", nil, f.flavor, nil))
+			assert.Equal(t, []string{p("dangling"), p("dir", "chain"), p("ok-dir"), p("ok-file")}, links)
+		})
+	}
+}
+
+// Unowned files need root to create, so this tests the BusyBox form of
+// noUser and noGroup, which excludes the known IDs with -user and -group:
+// the files of the current user are unowned only when its IDs are unknown.
+func TestBuildFilesFindCmd_ExcludeKnownIDs(t *testing.T) {
+	// Synthetic: files of the current user in a temporary directory.
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "f"), nil, 0o644))
+	require.NoError(t, os.Symlink("f", filepath.Join(root, "link")))
+	uid, gid := int64(os.Getuid()), int64(os.Getgid())
+	other := uid + 4242
+
+	flavor := FindFlavor{NoOwnerTests: true}
+	find := func(tests FileTests) []string {
+		return runFind(t, BuildFilesFindCmdWithTests(root, false, "file", "", 0o777, "", nil, flavor, nil, tests))
+	}
+	all := []string{filepath.Join(root, "f"), filepath.Join(root, "link")}
+
+	assert.Empty(t, find(FileTests{NoUser: true, KnownUIDs: []int64{other, uid}}))
+	assert.Equal(t, all, find(FileTests{NoUser: true, KnownUIDs: []int64{other}}))
+	assert.Empty(t, find(FileTests{NoGroup: true, KnownGIDs: []int64{gid}}))
+	assert.Equal(t, all, find(FileTests{NoGroup: true, KnownGIDs: []int64{gid + 4242}}))
+}
