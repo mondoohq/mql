@@ -808,15 +808,6 @@ func accessTestFile(t *testing.T, runtime *plugin.Runtime, p string) *mqlFile {
 	return raw.(*mqlFile)
 }
 
-func userNames(t *testing.T, list []any) []string {
-	t.Helper()
-	res := []string{}
-	for _, u := range list {
-		res = append(res, u.(*mqlUser).Name.Data)
-	}
-	return res
-}
-
 func TestFileAccess_Fields(t *testing.T) {
 	linux := []string{"debian", "linux", "unix", "os"}
 	noACLs := &mock.Command{Stdout: ""}
