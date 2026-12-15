@@ -64,6 +64,15 @@ var pythonFrameworkVersion = regexp.MustCompile(`/Versions/(\d+\.\d+)/`)
 // tens of MB.
 const pythonMaxScanSize = 128 << 20
 
+// pythonScanChunk is how much of a binary is held in memory at a time while
+// looking for its version string.
+const pythonScanChunk = 1 << 20
+
+// pythonScanOverlap is carried from one chunk to the next so that a version
+// string split across the boundary is still found: the NUL before it, up to
+// 16 bytes of version, and the NUL after it.
+const pythonScanOverlap = 32
+
 func initPythonInterpreter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
@@ -125,8 +134,8 @@ func (r *mqlPython) interpreters() ([]any, error) {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	installed := pythonInstalledCandidates(afs)
-	real := resolveTruststorePaths(conn, installed)
-	paths := dedupePythonInterpreters(installed, real)
+	resolved := resolveTruststorePaths(conn, installed)
+	paths := dedupePythonInterpreters(installed, resolved)
 
 	def := pythonDefaultInterpreterOf(conn)
 	if def != "" && !slices.Contains(paths, def) {
@@ -409,11 +418,28 @@ func pythonBinaryVersion(afs *afero.Afero, p string, xy string) string {
 		return ""
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, pythonMaxScanSize))
-	if err != nil {
-		return ""
+	return pythonScanVersion(io.LimitReader(f, pythonMaxScanSize), xy)
+}
+
+// pythonScanVersion reads r in chunks and returns the first version string
+// pythonVersionInBinary finds, so a large binary is never held in memory
+// whole.
+func pythonScanVersion(r io.Reader, xy string) string {
+	buf := make([]byte, 0, pythonScanChunk+pythonScanOverlap)
+	chunk := make([]byte, pythonScanChunk)
+	for {
+		n, err := io.ReadFull(r, chunk)
+		buf = append(buf, chunk[:n]...)
+		if v := pythonVersionInBinary(buf, xy); v != "" {
+			return v
+		}
+		if err != nil {
+			return ""
+		}
+		if len(buf) > pythonScanOverlap {
+			buf = append(buf[:0], buf[len(buf)-pythonScanOverlap:]...)
+		}
 	}
-	return pythonVersionInBinary(data, xy)
 }
 
 func pythonVersionInBinary(data []byte, xy string) string {

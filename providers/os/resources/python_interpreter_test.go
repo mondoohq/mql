@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -176,4 +177,15 @@ func TestPythonVenvInterpreters(t *testing.T) {
 		"/srv/notavenv/lib/python3.12": "",
 	})
 	assert.Equal(t, []string{"/app/.venv/bin/python3", "/opt/tool/venv/bin/python"}, pythonVenvInterpreters(afs, unixPythonPaths))
+}
+
+// Synthetic: a version string that straddles the boundary between two read
+// chunks, and one that sits past the first chunk.
+func TestPythonScanVersionAcrossChunks(t *testing.T) {
+	for _, at := range []int{pythonScanChunk - 4, pythonScanChunk + 1000, 0} {
+		data := make([]byte, 3*pythonScanChunk)
+		copy(data[at:], "\x003.12.16\x00")
+		assert.Equal(t, "3.12.16", pythonScanVersion(bytes.NewReader(data), "3.12"), "at %d", at)
+	}
+	assert.Equal(t, "", pythonScanVersion(bytes.NewReader(make([]byte, 2*pythonScanChunk)), "3.12"))
 }
