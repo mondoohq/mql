@@ -95,6 +95,7 @@ const (
 	ResourceSshKnownHosts                                  string = "ssh.knownHosts"
 	ResourceSshKnownHostsEntry                             string = "ssh.knownHosts.entry"
 	ResourceInetd                                          string = "inetd"
+	ResourceInetdService                                   string = "inetd.service"
 	ResourceInetdConfig                                    string = "inetd.config"
 	ResourceInetdConfigEntry                               string = "inetd.config.entry"
 	ResourceRpc                                            string = "rpc"
@@ -1255,6 +1256,10 @@ func init() {
 		"inetd": {
 			// to override args, implement: initInetd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createInetd,
+		},
+		"inetd.service": {
+			// to override args, implement: initInetdService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createInetdService,
 		},
 		"inetd.config": {
 			Init:   initInetdConfig,
@@ -5987,6 +5992,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ssh.knownHosts.entry.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshKnownHostsEntry).GetContext()).ToDataRes(types.Resource("file.context"))
+	},
+	"inetd.running": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetd).GetRunning()).ToDataRes(types.Bool)
+	},
+	"inetd.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetd).GetServices()).ToDataRes(types.Array(types.Resource("inetd.service")))
+	},
+	"inetd.service.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetName()).ToDataRes(types.String)
+	},
+	"inetd.service.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetCommand()).ToDataRes(types.String)
+	},
+	"inetd.service.arguments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetArguments()).ToDataRes(types.String)
+	},
+	"inetd.service.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetActive()).ToDataRes(types.Bool)
 	},
 	"inetd.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlInetdConfig).GetFile()).ToDataRes(types.Resource("file"))
@@ -29501,6 +29524,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"inetd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlInetd).__id, ok = v.Value.(string)
+		return
+	},
+	"inetd.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetd).Running, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"inetd.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetd).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"inetd.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).__id, ok = v.Value.(string)
+		return
+	},
+	"inetd.service.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.arguments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Arguments, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"inetd.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68549,6 +68600,8 @@ type mqlInetd struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlInetdInternal it will be used here
+	Running  plugin.TValue[bool]
+	Services plugin.TValue[[]any]
 }
 
 // createInetd creates a new instance of this resource
@@ -68562,7 +68615,12 @@ func createInetd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.
 		return res, err
 	}
 
-	// to override __id implement: id() (string, error)
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("inetd", res.__id)
@@ -68581,6 +68639,87 @@ func (c *mqlInetd) MqlName() string {
 
 func (c *mqlInetd) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlInetd) GetRunning() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Running, func() (bool, error) {
+		return c.running()
+	})
+}
+
+func (c *mqlInetd) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("inetd", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+// mqlInetdService for the inetd.service resource
+type mqlInetdService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlInetdServiceInternal it will be used here
+	Name      plugin.TValue[string]
+	Command   plugin.TValue[string]
+	Arguments plugin.TValue[string]
+	Active    plugin.TValue[bool]
+}
+
+// createInetdService creates a new instance of this resource
+func createInetdService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlInetdService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("inetd.service", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlInetdService) MqlName() string {
+	return "inetd.service"
+}
+
+func (c *mqlInetdService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlInetdService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlInetdService) GetCommand() *plugin.TValue[string] {
+	return &c.Command
+}
+
+func (c *mqlInetdService) GetArguments() *plugin.TValue[string] {
+	return &c.Arguments
+}
+
+func (c *mqlInetdService) GetActive() *plugin.TValue[bool] {
+	return &c.Active
 }
 
 // mqlInetdConfig for the inetd.config resource

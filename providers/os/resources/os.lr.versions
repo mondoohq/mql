@@ -3155,6 +3155,13 @@ inetd.config.entry.wait 13.24.1
 inetd.config.file 13.24.1
 inetd.config.files 13.24.1
 inetd.config.serviceNames 13.24.1
+inetd.running 14.68.2
+inetd.service 14.68.2
+inetd.service.active 14.68.2
+inetd.service.arguments 14.68.2
+inetd.service.command 14.68.2
+inetd.service.name 14.68.2
+inetd.services 14.68.2
 ip6tables 9.0.0
 ip6tables.forward 13.2.9
 ip6tables.forwardPolicy 13.2.9
