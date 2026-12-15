@@ -5378,6 +5378,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"user.hasLoginShell": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetHasLoginShell()).ToDataRes(types.Bool)
 	},
+	"user.loginPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUser).GetLoginPath()).ToDataRes(types.Array(types.String))
+	},
 	"privatekey.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetPem()).ToDataRes(types.String)
 	},
@@ -28347,6 +28350,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"user.hasLoginShell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUser).HasLoginShell, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"user.loginPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUser).LoginPath, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"privatekey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64875,6 +64882,7 @@ type mqlUser struct {
 	NtuserDat      plugin.TValue[string]
 	System         plugin.TValue[bool]
 	HasLoginShell  plugin.TValue[bool]
+	LoginPath      plugin.TValue[[]any]
 }
 
 // createUser creates a new instance of this resource
@@ -65026,6 +65034,12 @@ func (c *mqlUser) GetSystem() *plugin.TValue[bool] {
 func (c *mqlUser) GetHasLoginShell() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasLoginShell, func() (bool, error) {
 		return c.hasLoginShell()
+	})
+}
+
+func (c *mqlUser) GetLoginPath() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoginPath, func() ([]any, error) {
+		return c.loginPath()
 	})
 }
 

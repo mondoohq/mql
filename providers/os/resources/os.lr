@@ -1510,6 +1510,16 @@ user @defaults("name uid gid") {
   // consulted: login and sshd do not read it, and some distributions list
   // /bin/false in it. Null on Windows.
   hasLoginShell() bool
+  // Directories in the PATH of the user's login shell
+  //
+  // The PATH `su -l <user>` sets up after /etc/profile, /etc/profile.d, and
+  // the user's own dot files, which is not the scanner's own `os.path`. An
+  // empty entry, from `::` or a leading or trailing `:`, is kept as an empty
+  // string, since the shell searches the current directory for it. Starting
+  // the login shell needs root, so a scan without it returns an error. Null
+  // for accounts without a login shell, and where commands cannot run. For
+  // example `user(name: "root").loginPath.containsNone([".", ""])`.
+  loginPath() []string
 }
 
 // Private key on disk
