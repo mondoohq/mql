@@ -57,7 +57,9 @@ func (n *neti) detectWindowsInterfaces() ([]Interface, error) {
 // windowsInterfacesScript reads every cmdlet once and joins the results on the
 // interface index. Each cmdlet call is a CIM query of its own, so a lookup per
 // Get-NetIPInterface row (one per interface and address family) took most of
-// the script's time on a host with many adapters.
+// the script's time on a host with many adapters. The gateways are joined into
+// one string: Windows PowerShell 5.1 writes a list of them as an object with
+// the keys value and Count, PowerShell 7 as an array.
 const windowsInterfacesScript = `
   $adapters = @{}
   Get-NetAdapter | ForEach-Object { $adapters["$($_.InterfaceIndex)"] = $_ }
@@ -73,7 +75,7 @@ const windowsInterfacesScript = `
       $ips = $addresses["$($_.InterfaceIndex)"]
       if ($ips) { $ips | Select-Object InterfaceAlias, AddressFamily, IPAddress, PrefixLength | ConvertTo-Json }
     } },
-    @{ Name='DefaultGateway'; Expression={ $gateways["$($_.InterfaceIndex)"] } },
+    @{ Name='DefaultGateway'; Expression={ $gateways["$($_.InterfaceIndex)"] -join ',' } },
     @{ Name='Virtual'; Expression={ $adapters["$($_.InterfaceIndex)"].Virtual } } |
     ConvertTo-Json
 	`
@@ -131,18 +133,10 @@ func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interfac
 			iinterface.Virtual = &virtual
 		}
 
-		// Get default gateways. One gateway is a string, several (an IPv4 and an
-		// IPv6 one) are a list.
+		// Get default gateways, one per default route
 		var gateways []string
-		switch value := adapter["DefaultGateway"].(type) {
-		case string:
-			gateways = append(gateways, value)
-		case []any:
-			for _, v := range value {
-				if gateway, ok := v.(string); ok {
-					gateways = append(gateways, gateway)
-				}
-			}
+		if value, ok := adapter["DefaultGateway"].(string); ok && value != "" {
+			gateways = strings.Split(value, ",")
 		}
 
 		var ips []IPAddress
