@@ -12006,6 +12006,43 @@ iptables {
   forwardPolicy() string
   // Default policy for the OUTPUT chain (e.g., ACCEPT, DROP)
   outputPolicy() string
+  // Loaded ruleset as `iptables-save` prints it, one line per entry
+  //
+  // Tables, chain declarations, rules, and `COMMIT` lines in the order
+  // `iptables-save` uses, without comments, blank lines, or packet and byte
+  // counters, so that it compares equal to a rules file saved from it.
+  ruleset() []string
+  // Rules file restored at boot
+  //
+  // The first of `/etc/sysconfig/iptables` (Red Hat), `/etc/iptables/rules.v4`
+  // (Debian iptables-persistent), or `/etc/iptables/iptables.rules` (Arch)
+  // that exists. Null when none does. Compare it with the loaded ruleset
+  // through `matchesLoaded`, for example
+  // `iptables.savedRules.matchesLoaded == true`.
+  savedRules() iptables.rulesFile
+}
+
+// iptables rules file
+//
+// A file in `iptables-save` format, such as the one the iptables service
+// restores at boot. `ruleset` holds its lines without comments and counters, and
+// `matchesLoaded` says whether that is the ruleset loaded in the kernel.
+// Select a file with `iptables.rulesFile("/etc/sysconfig/iptables")`.
+iptables.rulesFile @defaults("path") {
+  init(path string)
+  // Path to the rules file
+  path string
+  // Rules file
+  file() file
+  // Rules in the file, normalized like `iptables.ruleset`
+  //
+  // Null when the file does not exist.
+  ruleset() []string
+  // Whether the file holds the loaded ruleset
+  //
+  // True when `ruleset` equals `iptables.ruleset`, line for line. False when
+  // the file does not exist.
+  matchesLoaded() bool
 }
 
 // IPv6 packet filter (ip6tables)
@@ -12035,6 +12072,43 @@ ip6tables {
   forwardPolicy() string
   // Default policy for the OUTPUT chain (e.g., ACCEPT, DROP)
   outputPolicy() string
+  // Loaded ruleset as `ip6tables-save` prints it, one line per entry
+  //
+  // Tables, chain declarations, rules, and `COMMIT` lines in the order
+  // `ip6tables-save` uses, without comments, blank lines, or packet and byte
+  // counters, so that it compares equal to a rules file saved from it.
+  ruleset() []string
+  // Rules file restored at boot
+  //
+  // The first of `/etc/sysconfig/ip6tables` (Red Hat), `/etc/iptables/rules.v6`
+  // (Debian iptables-persistent), or `/etc/iptables/ip6tables.rules` (Arch)
+  // that exists. Null when none does. Compare it with the loaded ruleset
+  // through `matchesLoaded`, for example
+  // `ip6tables.savedRules.matchesLoaded == true`.
+  savedRules() ip6tables.rulesFile
+}
+
+// ip6tables rules file
+//
+// A file in `ip6tables-save` format, such as the one the ip6tables service
+// restores at boot. `ruleset` holds its lines without comments and counters, and
+// `matchesLoaded` says whether that is the ruleset loaded in the kernel.
+// Select a file with `ip6tables.rulesFile("/etc/sysconfig/ip6tables")`.
+ip6tables.rulesFile @defaults("path") {
+  init(path string)
+  // Path to the rules file
+  path string
+  // Rules file
+  file() file
+  // Rules in the file, normalized like `ip6tables.ruleset`
+  //
+  // Null when the file does not exist.
+  ruleset() []string
+  // Whether the file holds the loaded ruleset
+  //
+  // True when `ruleset` equals `ip6tables.ruleset`, line for line. False when
+  // the file does not exist.
+  matchesLoaded() bool
 }
 
 // iptables table (filter, nat, mangle, raw)

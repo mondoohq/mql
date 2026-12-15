@@ -81,6 +81,8 @@ type SavedTable struct {
 // SavedDump is the full parsed output of one iptables-save invocation.
 type SavedDump struct {
 	Tables []*SavedTable
+	// Raw is the iptables-save output the dump was parsed from.
+	Raw string
 }
 
 // reCounterPrefix matches the `[pkts:bytes]` counter prefix that

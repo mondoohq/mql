@@ -3119,6 +3119,13 @@ ip6tables.inputPolicy 13.2.9
 ip6tables.installed 14.25.1
 ip6tables.output 9.0.0
 ip6tables.outputPolicy 13.2.9
+ip6tables.rulesFile 14.68.2
+ip6tables.rulesFile.file 14.68.2
+ip6tables.rulesFile.matchesLoaded 14.68.2
+ip6tables.rulesFile.path 14.68.2
+ip6tables.rulesFile.ruleset 14.68.2
+ip6tables.ruleset 14.68.2
+ip6tables.savedRules 14.68.2
 ip6tables.tables 13.15.2
 ipAddress 11.3.42
 ipAddress.broadcast 11.3.42
@@ -3172,6 +3179,13 @@ iptables.inputPolicy 13.2.9
 iptables.installed 14.25.1
 iptables.output 9.0.0
 iptables.outputPolicy 13.2.9
+iptables.rulesFile 14.68.2
+iptables.rulesFile.file 14.68.2
+iptables.rulesFile.matchesLoaded 14.68.2
+iptables.rulesFile.path 14.68.2
+iptables.rulesFile.ruleset 14.68.2
+iptables.ruleset 14.68.2
+iptables.savedRules 14.68.2
 iptables.table 13.15.2
 iptables.table.chains 13.15.2
 iptables.table.name 13.15.2
