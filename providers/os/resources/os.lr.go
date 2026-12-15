@@ -243,6 +243,9 @@ const (
 	ResourceCassandraConf                                  string = "cassandra.conf"
 	ResourceCassandraEnv                                   string = "cassandra.env"
 	ResourceCassandraRackdc                                string = "cassandra.rackdc"
+	ResourceCassandraLogback                               string = "cassandra.logback"
+	ResourceCassandraLogbackLogger                         string = "cassandra.logback.logger"
+	ResourceCassandraLogbackAppender                       string = "cassandra.logback.appender"
 	ResourceJournaldConfig                                 string = "journald.config"
 	ResourceJournaldConfigSection                          string = "journald.config.section"
 	ResourceJournaldConfigSectionParam                     string = "journald.config.section.param"
@@ -1842,6 +1845,18 @@ func init() {
 		"cassandra.rackdc": {
 			Init:   initCassandraRackdc,
 			Create: createCassandraRackdc,
+		},
+		"cassandra.logback": {
+			Init:   initCassandraLogback,
+			Create: createCassandraLogback,
+		},
+		"cassandra.logback.logger": {
+			// to override args, implement: initCassandraLogbackLogger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCassandraLogbackLogger,
+		},
+		"cassandra.logback.appender": {
+			// to override args, implement: initCassandraLogbackAppender(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCassandraLogbackAppender,
 		},
 		"journald.config": {
 			Init:   initJournaldConfig,
@@ -10690,6 +10705,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cassandra.rackdc.dcSuffix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraRackdc).GetDcSuffix()).ToDataRes(types.String)
+	},
+	"cassandra.logback.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"cassandra.logback.rootLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetRootLevel()).ToDataRes(types.String)
+	},
+	"cassandra.logback.rootAppenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetRootAppenders()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.logback.loggers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetLoggers()).ToDataRes(types.Array(types.Resource("cassandra.logback.logger")))
+	},
+	"cassandra.logback.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetAppenders()).ToDataRes(types.Array(types.Resource("cassandra.logback.appender")))
+	},
+	"cassandra.logback.logger.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetName()).ToDataRes(types.String)
+	},
+	"cassandra.logback.logger.level": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetLevel()).ToDataRes(types.String)
+	},
+	"cassandra.logback.logger.additivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetAdditivity()).ToDataRes(types.Bool)
+	},
+	"cassandra.logback.logger.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetAppenders()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.logback.appender.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetName()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.class": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetClass()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetFile()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetAppenders()).ToDataRes(types.Array(types.String))
 	},
 	"journald.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJournaldConfig).GetFile()).ToDataRes(types.Resource("file"))
@@ -36300,6 +36354,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cassandra.rackdc.dcSuffix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraRackdc).DcSuffix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.rootLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).RootLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.rootAppenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).RootAppenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.loggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).Loggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.logger.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.level": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Level, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.additivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Additivity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.appender.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.class": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Class, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"journald.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87022,6 +87140,233 @@ func (c *mqlCassandraRackdc) GetDcSuffix() *plugin.TValue[string] {
 
 		return c.dcSuffix(vargParams.Data)
 	})
+}
+
+// mqlCassandraLogback for the cassandra.logback resource
+type mqlCassandraLogback struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCassandraLogbackInternal
+	File          plugin.TValue[*mqlFile]
+	RootLevel     plugin.TValue[string]
+	RootAppenders plugin.TValue[[]any]
+	Loggers       plugin.TValue[[]any]
+	Appenders     plugin.TValue[[]any]
+}
+
+// createCassandraLogback creates a new instance of this resource
+func createCassandraLogback(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogback{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogback) MqlName() string {
+	return "cassandra.logback"
+}
+
+func (c *mqlCassandraLogback) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogback) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlCassandraLogback) GetRootLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RootLevel, func() (string, error) {
+		return c.rootLevel()
+	})
+}
+
+func (c *mqlCassandraLogback) GetRootAppenders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootAppenders, func() ([]any, error) {
+		return c.rootAppenders()
+	})
+}
+
+func (c *mqlCassandraLogback) GetLoggers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Loggers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "loggers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loggers()
+	})
+}
+
+func (c *mqlCassandraLogback) GetAppenders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Appenders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "appenders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.appenders()
+	})
+}
+
+// mqlCassandraLogbackLogger for the cassandra.logback.logger resource
+type mqlCassandraLogbackLogger struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCassandraLogbackLoggerInternal it will be used here
+	Name       plugin.TValue[string]
+	Level      plugin.TValue[string]
+	Additivity plugin.TValue[bool]
+	Appenders  plugin.TValue[[]any]
+}
+
+// createCassandraLogbackLogger creates a new instance of this resource
+func createCassandraLogbackLogger(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogbackLogger{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback.logger", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogbackLogger) MqlName() string {
+	return "cassandra.logback.logger"
+}
+
+func (c *mqlCassandraLogbackLogger) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogbackLogger) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCassandraLogbackLogger) GetLevel() *plugin.TValue[string] {
+	return &c.Level
+}
+
+func (c *mqlCassandraLogbackLogger) GetAdditivity() *plugin.TValue[bool] {
+	return &c.Additivity
+}
+
+func (c *mqlCassandraLogbackLogger) GetAppenders() *plugin.TValue[[]any] {
+	return &c.Appenders
+}
+
+// mqlCassandraLogbackAppender for the cassandra.logback.appender resource
+type mqlCassandraLogbackAppender struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCassandraLogbackAppenderInternal it will be used here
+	Name      plugin.TValue[string]
+	Class     plugin.TValue[string]
+	File      plugin.TValue[string]
+	Appenders plugin.TValue[[]any]
+}
+
+// createCassandraLogbackAppender creates a new instance of this resource
+func createCassandraLogbackAppender(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogbackAppender{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback.appender", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogbackAppender) MqlName() string {
+	return "cassandra.logback.appender"
+}
+
+func (c *mqlCassandraLogbackAppender) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogbackAppender) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCassandraLogbackAppender) GetClass() *plugin.TValue[string] {
+	return &c.Class
+}
+
+func (c *mqlCassandraLogbackAppender) GetFile() *plugin.TValue[string] {
+	return &c.File
+}
+
+func (c *mqlCassandraLogbackAppender) GetAppenders() *plugin.TValue[[]any] {
+	return &c.Appenders
 }
 
 // mqlJournaldConfig for the journald.config resource
