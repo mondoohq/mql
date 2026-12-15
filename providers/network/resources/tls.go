@@ -668,6 +668,37 @@ func (s *mqlTls) TLSEnabled(socket *mqlSocket, domainName string) (enabled bool,
 
 	return
 }
+
+// certificatesWithFallback returns the leaf chain to report. It prefers the
+// chain the live crypto/tls connection negotiated. When that handshake failed,
+// it falls back to the chain the handshake tester already read off the wire
+// during detection.
+//
+// The fallback matters for an endpoint that offers only RSA key exchange or
+// 3DES. Go 1.27 removed both from its TLS client, and no GODEBUG restores them,
+// so tls.DialWithDialer cannot complete a handshake and gatherTlsCertificates
+// returns nothing. The handshake tester speaks the protocol on a raw
+// connection and does not depend on crypto/tls negotiating a shared suite, so
+// it still receives and parses the server's Certificate message. Surfacing that
+// chain lets such legacy endpoints report certificate posture instead of
+// leaving every certificate check unevaluated. The live chain is still
+// preferred whenever it is available, because it is the chain the reported
+// connection parameters describe.
+func certificatesWithFallback(dialed []*x509.Certificate, dialErr error, tester *tlsshake.Tester) ([]*x509.Certificate, error) {
+	if dialErr == nil {
+		return dialed, nil
+	}
+	if tester != nil {
+		if certs := tester.Findings.Certificates; len(certs) != 0 {
+			return certs, nil
+		}
+		if certs := tester.Findings.NonSNIcertificates; len(certs) != 0 {
+			return certs, nil
+		}
+	}
+	return nil, dialErr
+}
+
 func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) error {
 	enabled, err := s.TLSEnabled(socket, domainName)
 	if err != nil {
@@ -686,6 +717,7 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 	proto := socket.Protocol.Data
 
 	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
+	certs, err = certificatesWithFallback(certs, err, s.tester)
 	if err != nil {
 		err = explainRefusedHandshake(err, s.tls13Probed())
 		s.Certificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
