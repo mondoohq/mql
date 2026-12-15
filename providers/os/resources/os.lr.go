@@ -15767,6 +15767,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mount.point.blockDevice": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMountPoint).GetBlockDevice()).ToDataRes(types.Resource("lsblk.entry"))
 	},
+	"mount.point.userQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetUserQuotaEnabled()).ToDataRes(types.Bool)
+	},
+	"mount.point.groupQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetGroupQuotaEnabled()).ToDataRes(types.Bool)
+	},
+	"mount.point.projectQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetProjectQuotaEnabled()).ToDataRes(types.Bool)
+	},
 	"shadow.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShadow).GetList()).ToDataRes(types.Array(types.Resource("shadow.entry")))
 	},
@@ -43734,6 +43743,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mount.point.blockDevice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMountPoint).BlockDevice, ok = plugin.RawToTValue[*mqlLsblkEntry](v.Value, v.Error)
+		return
+	},
+	"mount.point.userQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).UserQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mount.point.groupQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).GroupQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mount.point.projectQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).ProjectQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"shadow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -107797,16 +107818,19 @@ func (c *mqlNfsMount) GetOptions() *plugin.TValue[[]any] {
 type mqlMountPoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMountPointInternal it will be used here
-	Device      plugin.TValue[string]
-	Path        plugin.TValue[string]
-	Fstype      plugin.TValue[string]
-	Options     plugin.TValue[map[string]any]
-	Mounted     plugin.TValue[bool]
-	Size        plugin.TValue[int64]
-	Used        plugin.TValue[int64]
-	Available   plugin.TValue[int64]
-	BlockDevice plugin.TValue[*mqlLsblkEntry]
+	mqlMountPointInternal
+	Device              plugin.TValue[string]
+	Path                plugin.TValue[string]
+	Fstype              plugin.TValue[string]
+	Options             plugin.TValue[map[string]any]
+	Mounted             plugin.TValue[bool]
+	Size                plugin.TValue[int64]
+	Used                plugin.TValue[int64]
+	Available           plugin.TValue[int64]
+	BlockDevice         plugin.TValue[*mqlLsblkEntry]
+	UserQuotaEnabled    plugin.TValue[bool]
+	GroupQuotaEnabled   plugin.TValue[bool]
+	ProjectQuotaEnabled plugin.TValue[bool]
 }
 
 // createMountPoint creates a new instance of this resource
@@ -107897,6 +107921,24 @@ func (c *mqlMountPoint) GetBlockDevice() *plugin.TValue[*mqlLsblkEntry] {
 		}
 
 		return c.blockDevice()
+	})
+}
+
+func (c *mqlMountPoint) GetUserQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UserQuotaEnabled, func() (bool, error) {
+		return c.userQuotaEnabled()
+	})
+}
+
+func (c *mqlMountPoint) GetGroupQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GroupQuotaEnabled, func() (bool, error) {
+		return c.groupQuotaEnabled()
+	})
+}
+
+func (c *mqlMountPoint) GetProjectQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProjectQuotaEnabled, func() (bool, error) {
+		return c.projectQuotaEnabled()
 	})
 }
 

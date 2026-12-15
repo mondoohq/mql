@@ -4458,11 +4458,14 @@ mount.point.available 13.2.8
 mount.point.blockDevice 14.2.1
 mount.point.device 9.0.1
 mount.point.fstype 9.0.1
+mount.point.groupQuotaEnabled 14.68.2
 mount.point.mounted 9.0.1
 mount.point.options 9.0.1
 mount.point.path 9.0.1
+mount.point.projectQuotaEnabled 14.68.2
 mount.point.size 13.2.8
 mount.point.used 13.2.8
+mount.point.userQuotaEnabled 14.68.2
 mysql 13.39.1
 mysql.conf 13.39.1
 mysql.conf.allowSuspiciousUdfs 13.39.1
