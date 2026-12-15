@@ -26871,6 +26871,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aix.security.limit.nofilesHard": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityLimit).GetNofilesHard()).ToDataRes(types.Int)
 	},
+	"aix.security.passwd.missing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetMissing()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"aix.security.passwd.orphaned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetOrphaned()).ToDataRes(types.Array(types.Resource("aix.security.passwd.entry")))
+	},
+	"aix.security.passwd.unshadowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetUnshadowed()).ToDataRes(types.Array(types.Resource("user")))
+	},
 	"aix.security.passwd.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityPasswd).GetList()).ToDataRes(types.Array(types.Resource("aix.security.passwd.entry")))
 	},
@@ -26891,6 +26900,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aix.security.passwd.entry.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityPasswdEntry).GetFlags()).ToDataRes(types.Array(types.String))
+	},
+	"aix.security.passwd.entry.invalidAttributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswdEntry).GetInvalidAttributes()).ToDataRes(types.Array(types.String))
 	},
 	"aix.trustedExecution.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixTrustedExecution).GetEnabled()).ToDataRes(types.Bool)
@@ -60353,6 +60365,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAixSecurityPasswd).__id, ok = v.Value.(string)
 		return
 	},
+	"aix.security.passwd.missing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Missing, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.orphaned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Orphaned, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.unshadowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Unshadowed, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aix.security.passwd.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAixSecurityPasswd).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -60383,6 +60407,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aix.security.passwd.entry.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAixSecurityPasswdEntry).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.entry.invalidAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswdEntry).InvalidAttributes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aix.trustedExecution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -154022,8 +154050,11 @@ func (c *mqlAixSecurityLimit) GetNofilesHard() *plugin.TValue[int64] {
 type mqlAixSecurityPasswd struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAixSecurityPasswdInternal it will be used here
-	List plugin.TValue[[]any]
+	mqlAixSecurityPasswdInternal
+	Missing    plugin.TValue[[]any]
+	Orphaned   plugin.TValue[[]any]
+	Unshadowed plugin.TValue[[]any]
+	List       plugin.TValue[[]any]
 }
 
 // createAixSecurityPasswd creates a new instance of this resource
@@ -154063,6 +154094,54 @@ func (c *mqlAixSecurityPasswd) MqlID() string {
 	return c.__id
 }
 
+func (c *mqlAixSecurityPasswd) GetMissing() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Missing, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "missing")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.missing()
+	})
+}
+
+func (c *mqlAixSecurityPasswd) GetOrphaned() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Orphaned, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "orphaned")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.orphaned()
+	})
+}
+
+func (c *mqlAixSecurityPasswd) GetUnshadowed() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Unshadowed, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "unshadowed")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.unshadowed()
+	})
+}
+
 func (c *mqlAixSecurityPasswd) GetList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -154084,12 +154163,13 @@ type mqlAixSecurityPasswdEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAixSecurityPasswdEntryInternal it will be used here
-	Name          plugin.TValue[string]
-	User          plugin.TValue[*mqlUser]
-	State         plugin.TValue[string]
-	HashAlgorithm plugin.TValue[string]
-	LastUpdate    plugin.TValue[*time.Time]
-	Flags         plugin.TValue[[]any]
+	Name              plugin.TValue[string]
+	User              plugin.TValue[*mqlUser]
+	State             plugin.TValue[string]
+	HashAlgorithm     plugin.TValue[string]
+	LastUpdate        plugin.TValue[*time.Time]
+	Flags             plugin.TValue[[]any]
+	InvalidAttributes plugin.TValue[[]any]
 }
 
 // createAixSecurityPasswdEntry creates a new instance of this resource
@@ -154158,6 +154238,10 @@ func (c *mqlAixSecurityPasswdEntry) GetLastUpdate() *plugin.TValue[*time.Time] {
 
 func (c *mqlAixSecurityPasswdEntry) GetFlags() *plugin.TValue[[]any] {
 	return &c.Flags
+}
+
+func (c *mqlAixSecurityPasswdEntry) GetInvalidAttributes() *plugin.TValue[[]any] {
+	return &c.InvalidAttributes
 }
 
 // mqlAixTrustedExecution for the aix.trustedExecution resource
