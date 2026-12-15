@@ -70,8 +70,21 @@ func newImageTarConnection(id uint32, conf *inventory.Config, asset *inventory.A
 
 	return tar.NewConnection(id, conf, asset,
 		tar.WithFetchFn(func() (string, error) {
+			removeTmpFiles := func() {
+				_ = extractedFsTar.Close()
+				_ = os.Remove(extractedFsTar.Name())
+				if ociTar != nil {
+					_ = ociTar.Close()
+					_ = os.Remove(ociTar.Name())
+				}
+			}
+			limit, err := imageSizeLimit()
+			if err != nil {
+				removeTmpFiles()
+				return "", err
+			}
 			log.Debug().Str("tar", extractedFsTar.Name()).Msg("tar> starting image extract to temporary file")
-			if err := tar.StreamToTmpFile(mutate.Extract(img), extractedFsTar); err != nil {
+			if err := tar.StreamToTmpFile(limitImageSize(mutate.Extract(img), limit), extractedFsTar); err != nil {
 				log.Debug().Str("tar", extractedFsTar.Name()).Msg("tar> failed to save image tar")
 				_ = os.Remove(extractedFsTar.Name())
 				if ociTar != nil {

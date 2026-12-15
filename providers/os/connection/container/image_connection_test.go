@@ -515,3 +515,69 @@ func TestNewRegistryImage_TemporaryFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries, "closing the connection removes its temporary files")
 }
+
+// pushRandomImage serves a random image of the given layers from an
+// in-process registry and returns its reference.
+func pushRandomImage(t *testing.T, layerSize, layers int64) string {
+	t.Helper()
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+	img, err := random.Image(layerSize, layers)
+	require.NoError(t, err)
+	host := strings.TrimPrefix(srv.URL, "http://") + "/test/image:latest"
+	ref, err := name.ParseReference(host)
+	require.NoError(t, err)
+	require.NoError(t, remote.Write(ref, img))
+	return host
+}
+
+// An image whose filesystem is larger than MONDOO_IMAGE_SIZE_LIMIT is not
+// scanned: the fetch fails with ErrImageTooLarge and leaves no temporary
+// file behind. Without the limit the extract fills the temporary directory,
+// and a Kubernetes scan pod is evicted for its ephemeral storage, which ends
+// the scan of every other image too.
+func TestNewRegistryImage_SizeLimit(t *testing.T) {
+	const layerSize, layers = 256 * 1024, 3
+	host := pushRandomImage(t, layerSize, layers)
+
+	fetch := func(t *testing.T, limit string) ([]os.DirEntry, error) {
+		tmpDir := t.TempDir()
+		t.Setenv("MONDOO_TMP_DIR", tmpDir)
+		t.Setenv("MONDOO_IMAGE_SIZE_LIMIT", limit)
+		conf := &inventory.Config{Type: "registry-image", Host: host}
+		conn, err := container.NewRegistryImage(1, conf, &inventory.Asset{})
+		require.NoError(t, err)
+		t.Cleanup(conn.Close)
+		fetchErr := conn.Fetch()
+		entries, err := os.ReadDir(tmpDir)
+		require.NoError(t, err)
+		return entries, fetchErr
+	}
+
+	t.Run("image over the limit is refused", func(t *testing.T) {
+		entries, err := fetch(t, "500000")
+		require.ErrorIs(t, err, container.ErrImageTooLarge)
+		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
+		assert.Empty(t, entries, "the partial extract is removed")
+	})
+
+	t.Run("image under the limit is scanned", func(t *testing.T) {
+		entries, err := fetch(t, "2000000")
+		require.NoError(t, err)
+		assert.Len(t, entries, 1)
+	})
+
+	t.Run("no limit by default", func(t *testing.T) {
+		entries, err := fetch(t, "")
+		require.NoError(t, err)
+		assert.Len(t, entries, 1)
+	})
+
+	t.Run("an invalid limit fails the fetch", func(t *testing.T) {
+		entries, err := fetch(t, "10Gi")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, container.ErrImageTooLarge)
+		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
+		assert.Empty(t, entries)
+	})
+}
