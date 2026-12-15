@@ -421,7 +421,11 @@ func (p *mqlDockerContainer) running() (*llx.AssetValue, error) {
 	}
 	// MqlAsset connects to the container through the daemon on the machine
 	// running mql. A container of a remote target's daemon is not there.
-	if streamer, err := dockerDaemonReach(p.MqlRuntime); err != nil || streamer != nil {
+	streamer, err := dockerDaemonReach(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	if streamer != nil {
 		return nil, llx.NotApplicable(errors.New(
 			"connecting to a container as its own asset needs its Docker daemon on the machine running mql, not on the scanned host"))
 	}
