@@ -5814,6 +5814,14 @@ roo.skill.purl 13.40.10
 roo.skill.sha256 13.13.1
 roo.skill.source 13.13.1
 roo.skills 13.13.1
+rpc 14.68.2
+rpc.program 14.68.2
+rpc.program.name 14.68.2
+rpc.program.port 14.68.2
+rpc.program.program 14.68.2
+rpc.program.protocol 14.68.2
+rpc.program.version 14.68.2
+rpc.programs 14.68.2
 rsyslog.action 13.16.10
 rsyslog.action.condition 14.0.2
 rsyslog.action.fileCreateMode 14.0.2
