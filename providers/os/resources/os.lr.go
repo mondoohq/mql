@@ -5064,6 +5064,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"os.base.updates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetUpdates()).ToDataRes(types.Array(types.Resource("os.update")))
 	},
+	"os.base.updatesMetadataAge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOsBase).GetUpdatesMetadataAge()).ToDataRes(types.Time)
+	},
 	"os.base.lastUpdate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetLastUpdate()).ToDataRes(types.Time)
 	},
@@ -27914,6 +27917,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"os.base.updates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOsBase).Updates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"os.base.updatesMetadataAge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOsBase).UpdatesMetadataAge, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"os.base.lastUpdate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63044,23 +63051,24 @@ type mqlOsBase struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOsBaseInternal
-	Machine          plugin.TValue[*mqlMachine]
-	Hypervisor       plugin.TValue[string]
-	Machineid        plugin.TValue[string]
-	Date             plugin.TValue[*mqlOsDate]
-	Name             plugin.TValue[string]
-	Env              plugin.TValue[map[string]any]
-	Path             plugin.TValue[[]any]
-	Uptime           plugin.TValue[*time.Time]
-	Updates          plugin.TValue[[]any]
-	LastUpdate       plugin.TValue[*time.Time]
-	LastUpdateAge    plugin.TValue[*time.Time]
-	LastUpdateSource plugin.TValue[string]
-	Rebootpending    plugin.TValue[bool]
-	Elevated         plugin.TValue[bool]
-	Hostname         plugin.TValue[string]
-	Groups           plugin.TValue[*mqlGroups]
-	Users            plugin.TValue[*mqlUsers]
+	Machine            plugin.TValue[*mqlMachine]
+	Hypervisor         plugin.TValue[string]
+	Machineid          plugin.TValue[string]
+	Date               plugin.TValue[*mqlOsDate]
+	Name               plugin.TValue[string]
+	Env                plugin.TValue[map[string]any]
+	Path               plugin.TValue[[]any]
+	Uptime             plugin.TValue[*time.Time]
+	Updates            plugin.TValue[[]any]
+	UpdatesMetadataAge plugin.TValue[*time.Time]
+	LastUpdate         plugin.TValue[*time.Time]
+	LastUpdateAge      plugin.TValue[*time.Time]
+	LastUpdateSource   plugin.TValue[string]
+	Rebootpending      plugin.TValue[bool]
+	Elevated           plugin.TValue[bool]
+	Hostname           plugin.TValue[string]
+	Groups             plugin.TValue[*mqlGroups]
+	Users              plugin.TValue[*mqlUsers]
 }
 
 // createOsBase creates a new instance of this resource
@@ -63186,6 +63194,12 @@ func (c *mqlOsBase) GetUpdates() *plugin.TValue[[]any] {
 		}
 
 		return c.updates()
+	})
+}
+
+func (c *mqlOsBase) GetUpdatesMetadataAge() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatesMetadataAge, func() (*time.Time, error) {
+		return c.updatesMetadataAge()
 	})
 }
 

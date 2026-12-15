@@ -5123,6 +5123,7 @@ os.base.name 9.0.0
 os.base.path 9.0.0
 os.base.rebootpending 9.0.0
 os.base.updates 9.0.0
+os.base.updatesMetadataAge 14.68.2
 os.base.uptime 9.0.0
 os.base.users 9.0.0
 os.date 13.2.6

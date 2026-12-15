@@ -36,8 +36,8 @@ type OperatingSystemUpdateManager interface {
 
 // ResolveSystemUpdateManager picks the update manager for the platform: zypper
 // patches on SUSE, dnf or yum advisories on the Red Hat family, Amazon Linux
-// and openEuler, apt upgrades on the Debian family, Windows Update and macOS
-// software update.
+// and openEuler, tdnf advisories on Photon OS, apt upgrades on the Debian
+// family, Windows Update and macOS software update.
 func ResolveSystemUpdateManager(conn shared.Connection) (OperatingSystemUpdateManager, error) {
 	pf := conn.Asset().Platform
 	if pf == nil {
@@ -49,6 +49,8 @@ func ResolveSystemUpdateManager(conn shared.Connection) (OperatingSystemUpdateMa
 		return &SuseUpdateManager{conn: conn}, nil
 	case pf.IsFamily("redhat") || pf.IsFamily("euler") || pf.Name == "amazonlinux":
 		return &DnfUpdateManager{conn: conn}, nil
+	case pf.Name == "photon":
+		return &TdnfUpdateManager{conn: conn}, nil
 	case pf.IsFamily("debian"):
 		return &AptUpdateManager{conn: conn}, nil
 	case pf.Name == "windows":

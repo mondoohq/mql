@@ -897,13 +897,24 @@ os.base @root {
   // List of available OS updates
   //
   // Pending patches on SUSE (zypper), advisories on Red Hat family systems,
-  // Fedora, Amazon Linux, and openEuler (dnf or yum), upgradable packages on
-  // Debian-family systems (apt), Windows Update, and macOS software update.
-  // dnf, yum, and apt answer from the repository metadata already on the
-  // system without refreshing it (yum downloads it only when it has none),
-  // so the list is as current as the system's last metadata refresh. An
-  // error when there is no metadata to read.
+  // Fedora, Amazon Linux, and openEuler (dnf or yum) and on Photon OS
+  // (tdnf), upgradable packages on Debian-family systems (apt), Windows
+  // Update, and macOS software update. dnf, yum, tdnf, and apt answer from
+  // the repository metadata already on the system without refreshing it
+  // (yum downloads it only when it has none), so the list is as current as
+  // the system's last metadata refresh, which `updatesMetadataAge` reports.
+  // An error when there is no metadata to read.
   updates() []os.update
+  // Time since the repository metadata behind `updates` was refreshed
+  //
+  // A duration, like `lastUpdateAge`, measured from the oldest refresh among
+  // the enabled repositories, since `updates` is only as current as its
+  // stalest repository. Read from what dnf (version 4), yum, and tdnf record
+  // for each repository, without refreshing anything. A check that no
+  // security update is pending can require recent metadata, for example
+  // `os.base.updatesMetadataAge.days < 2 && os.base.updates.none(category == "security")`.
+  // Null on systems with other package managers, including dnf5.
+  updatesMetadataAge() time
   // Time the most recent operating system update was installed
   //
   // Newest completed update the platform's own update mechanism recorded
