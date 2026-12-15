@@ -911,6 +911,8 @@ const (
 	ResourceJavaTruststores                                string = "java.truststores"
 	ResourceJavaSecurityConfig                             string = "java.securityConfig"
 	ResourceJavaSecurityConfigs                            string = "java.securityConfigs"
+	ResourceJavaRuntimes                                   string = "java.runtimes"
+	ResourceJavaRuntime                                    string = "java.runtime"
 	ResourceAixInittab                                     string = "aix.inittab"
 	ResourceAixInittabEntry                                string = "aix.inittab.entry"
 	ResourceAixDevice                                      string = "aix.device"
@@ -4513,6 +4515,14 @@ func init() {
 		"java.securityConfigs": {
 			// to override args, implement: initJavaSecurityConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createJavaSecurityConfigs,
+		},
+		"java.runtimes": {
+			// to override args, implement: initJavaRuntimes(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJavaRuntimes,
+		},
+		"java.runtime": {
+			Init:   initJavaRuntime,
+			Create: createJavaRuntime,
 		},
 		"aix.inittab": {
 			// to override args, implement: initAixInittab(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -26888,6 +26898,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"java.securityConfigs.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaSecurityConfigs).GetList()).ToDataRes(types.Array(types.Resource("java.securityConfig")))
+	},
+	"java.runtimes.homes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntimes).GetHomes()).ToDataRes(types.Array(types.String))
+	},
+	"java.runtimes.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntimes).GetList()).ToDataRes(types.Array(types.Resource("java.runtime")))
+	},
+	"java.runtime.home": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetHome()).ToDataRes(types.String)
+	},
+	"java.runtime.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"java.runtime.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVendor()).ToDataRes(types.String)
+	},
+	"java.runtime.vendorVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVendorVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.release": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetRelease()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"java.runtime.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetFile()).ToDataRes(types.Resource("file"))
 	},
 	"aix.inittab.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixInittab).GetList()).ToDataRes(types.Array(types.Resource("aix.inittab.entry")))
@@ -60553,6 +60593,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"java.securityConfigs.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJavaSecurityConfigs).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.runtimes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).__id, ok = v.Value.(string)
+		return
+	},
+	"java.runtimes.homes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).Homes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.runtimes.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.runtime.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).__id, ok = v.Value.(string)
+		return
+	},
+	"java.runtime.home": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Home, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"java.runtime.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Vendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.vendorVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).VendorVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.release": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Release, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"java.runtime.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"aix.inittab.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -154713,6 +154801,185 @@ func (c *mqlJavaSecurityConfigs) GetList() *plugin.TValue[[]any] {
 		}
 
 		return c.list(vargPaths.Data)
+	})
+}
+
+// mqlJavaRuntimes for the java.runtimes resource
+type mqlJavaRuntimes struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJavaRuntimesInternal it will be used here
+	Homes plugin.TValue[[]any]
+	List  plugin.TValue[[]any]
+}
+
+// createJavaRuntimes creates a new instance of this resource
+func createJavaRuntimes(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaRuntimes{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.runtimes", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaRuntimes) MqlName() string {
+	return "java.runtimes"
+}
+
+func (c *mqlJavaRuntimes) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaRuntimes) GetHomes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Homes, func() ([]any, error) {
+		return c.homes()
+	})
+}
+
+func (c *mqlJavaRuntimes) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.runtimes", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargHomes := c.GetHomes()
+		if vargHomes.Error != nil {
+			return nil, vargHomes.Error
+		}
+
+		return c.list(vargHomes.Data)
+	})
+}
+
+// mqlJavaRuntime for the java.runtime resource
+type mqlJavaRuntime struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJavaRuntimeInternal
+	Home           plugin.TValue[string]
+	IsDefault      plugin.TValue[bool]
+	Version        plugin.TValue[string]
+	RuntimeVersion plugin.TValue[string]
+	Vendor         plugin.TValue[string]
+	VendorVersion  plugin.TValue[string]
+	Release        plugin.TValue[map[string]any]
+	File           plugin.TValue[*mqlFile]
+}
+
+// createJavaRuntime creates a new instance of this resource
+func createJavaRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaRuntime{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.runtime", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaRuntime) MqlName() string {
+	return "java.runtime"
+}
+
+func (c *mqlJavaRuntime) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaRuntime) GetHome() *plugin.TValue[string] {
+	return &c.Home
+}
+
+func (c *mqlJavaRuntime) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlJavaRuntime) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+func (c *mqlJavaRuntime) GetRuntimeVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RuntimeVersion, func() (string, error) {
+		return c.runtimeVersion()
+	})
+}
+
+func (c *mqlJavaRuntime) GetVendor() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Vendor, func() (string, error) {
+		return c.vendor()
+	})
+}
+
+func (c *mqlJavaRuntime) GetVendorVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VendorVersion, func() (string, error) {
+		return c.vendorVersion()
+	})
+}
+
+func (c *mqlJavaRuntime) GetRelease() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Release, func() (map[string]any, error) {
+		return c.release()
+	})
+}
+
+func (c *mqlJavaRuntime) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.runtime", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
 	})
 }
 
