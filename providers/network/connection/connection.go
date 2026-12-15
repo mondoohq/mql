@@ -4,9 +4,11 @@
 package connection
 
 import (
+	"context"
 	"crypto/tls"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -15,6 +17,11 @@ import (
 
 const (
 	OPTION_FOLLOW_REDIRECTS = "follow-redirects"
+	// OPTION_SERVER_NAME is the domain a host (an address) is probed for: the
+	// connection dials Conf.Host, the address, and sends this name as TLS SNI
+	// and as the HTTP Host header. The network provider sets it on the hosts it
+	// discovers for a domain.
+	OPTION_SERVER_NAME = "server-name"
 )
 
 type HostConnection struct {
@@ -23,15 +30,18 @@ type HostConnection struct {
 	FollowRedirects bool
 	asset           *inventory.Asset
 	transport       *http.Transport
+	serverName      string
 }
 
 func NewHostConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) *HostConnection {
+	serverName := conf.Options[OPTION_SERVER_NAME]
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
+		Proxy:       http.ProxyFromEnvironment,
+		DialContext: pinnedDialContext(dialer, serverName, conf.Host),
 		// HTTP/2 needs TLS 1.2+; against a TLS 1.0/1.1 server Go falls back to HTTP/1.1.
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
@@ -63,7 +73,36 @@ func NewHostConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 		asset:           asset,
 		transport:       transport,
 		FollowRedirects: followRedirects,
+		serverName:      serverName,
 	}
+}
+
+// pinnedDialContext dials address in place of serverName, so a request for the
+// domain reaches the host being scanned and not whichever address a new lookup
+// returns. A request for any other name (a redirect elsewhere) dials that name.
+// Without a server name it is the dialer's own DialContext.
+func pinnedDialContext(dialer *net.Dialer, serverName, address string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if serverName == "" || address == "" {
+		return dialer.DialContext
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, port, err := net.SplitHostPort(addr); err == nil && strings.EqualFold(host, serverName) {
+			addr = net.JoinHostPort(address, port)
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+}
+
+// ServerName is the name a probe sends as TLS SNI and HTTP Host: the domain a
+// discovered host is probed for, else the target itself.
+func (p *HostConnection) ServerName() string {
+	if p.serverName != "" {
+		return p.serverName
+	}
+	if p.Conf == nil {
+		return ""
+	}
+	return p.Conf.Host
 }
 
 func (h *HostConnection) Name() string {

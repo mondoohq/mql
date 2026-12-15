@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/package-url/packageurl-go"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -26,6 +27,12 @@ func TestNewPackageUrl(t *testing.T) {
 		t.Run(tt.artifactId, func(t *testing.T) {
 			result := NewPackageUrl(tt.groupId, tt.artifactId, tt.version)
 			assert.Equal(t, tt.expected, result)
+			// The output parses back to the same coordinates, with the
+			// namespace a maven purl requires.
+			p, err := packageurl.FromString(result)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.groupId, p.Namespace)
+			assert.Equal(t, tt.artifactId, p.Name)
 		})
 	}
 }
@@ -70,5 +77,14 @@ func TestConcreteVersion(t *testing.T) {
 	}
 	for _, in := range []string{"1.+", "[1.0, 2.0[", "(1.0, 2.0)", "latest.release", "latest.integration", ""} {
 		assert.Empty(t, ConcreteVersion(in), "names a set, not a release: %q", in)
+	}
+}
+
+func TestIsArchiveExtension(t *testing.T) {
+	for _, ext := range []string{".jar", ".war", ".ear", ".JAR", ".hpi", ".jpi", ".nar"} {
+		assert.True(t, IsArchiveExtension(ext), ext)
+	}
+	for _, ext := range []string{"", ".zip", ".txt", "jar"} {
+		assert.False(t, IsArchiveExtension(ext), ext)
 	}
 }

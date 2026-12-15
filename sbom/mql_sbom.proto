@@ -97,6 +97,33 @@ message Sbom {
   // version with no interval was not seen in that window, nothing more.
   // protolint:disable:next REPEATED_FIELD_NAMES_PLURALIZED
   repeated HistoryCoverage history_coverage = 8;
+
+  // 'historical_packages' are the versions that were in a lockfile at some
+  // point in the history walked (see history_coverage) but are not in the
+  // scanned head, such as a release that was installed and then rolled back.
+  // They are not installed and are never listed in 'packages'. A version that
+  // is in 'packages' never appears here: its history is on its
+  // Package.presence_intervals, so a consumer never counts a version twice.
+  // Empty when no history was read.
+  repeated HistoricalPackage historical_packages = 9;
+}
+
+// HistoricalPackage is one version of a package that only appears in the
+// lockfile history walked, not in the scanned head.
+message HistoricalPackage {
+  // The name of the package.
+  string name = 1;
+  // The version of the package.
+  string version = 2;
+  // The Package URL (pURL) of this version. Empty when none was established.
+  string purl = 3;
+  // 'type' indicates the type of package, such as npm or gem, as in
+  // Package.type.
+  string type = 4;
+  // 'presence_intervals' are the windows of history in which this version was
+  // in a lockfile, at least one. All of them are closed: the version is not
+  // in the head, so none is open and each has a last_commit.
+  repeated PresenceInterval presence_intervals = 5;
 }
 
 // HistoryCoverage is how much history one lockfile's walk on one branch read.
@@ -469,8 +496,20 @@ message Package {
   // history (see Sbom.history_coverage). A version added, removed and added
   // again has two. Empty when no history was read. A package is listed
   // because it is in the scanned head; a version that only appears in history
-  // is not listed as a package.
+  // is not listed as a package but in Sbom.historical_packages.
   repeated PresenceInterval presence_intervals = 38;
+
+  // 'version_range' is the declared range a package was listed from when its
+  // source states no installed version: "^4.3.4" in a package.json with no
+  // lockfile. It is never written as the version, which consumers match
+  // advisories against.
+  string version_range = 39;
+
+  // 'version_is_floor' is true when 'version' is the lower bound of
+  // 'version_range' rather than an installed version. A floor is matched as if
+  // it were installed, which reports what was fixed after it. Unset means the
+  // version was resolved.
+  optional bool version_is_floor = 40;
 }
 
 // IdentityEvidence is how one field of a package's identity was concluded,
@@ -579,6 +618,12 @@ message Hash {
 enum EvidenceType {
   EVIDENCE_TYPE_UNSPECIFIED = 0;
   EVIDENCE_TYPE_FILE = 1;
+  // The package was observed on a network service, for example read from its
+  // banner. The value is the service as `<host>:<port>/<transport>`: the host
+  // is the name or the address the service was reached through (an IPv6
+  // address in brackets), the transport is `tcp`, `udp` or `sctp`. For example
+  // `www.example.com:443/tcp` or `[2001:db8::7]:161/udp`.
+  EVIDENCE_TYPE_NETWORK = 2;
 }
 
 message Evidence {

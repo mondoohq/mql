@@ -21,7 +21,7 @@ func TestPluginShareArgsKeysAreDistinct(t *testing.T) {
 		`{"plugin_id": "plg_01", "target": {"type": "organization_member", "user_id": "user_01"}}`,
 		`{"plugin_id": "plg_01", "target": {"type": "rbac_group", "rbac_group_id": "grp_02"}}`,
 	} {
-		args := pluginShareArgs(decodeAPI[anthropic.BetaPluginShare](t, payload))
+		args := pluginShareArgs(decodeAPI[anthropic.PluginShare](t, payload))
 		ids[args["__id"].Value] = true
 	}
 	assert.Len(t, ids, 4)
@@ -30,7 +30,7 @@ func TestPluginShareArgsKeysAreDistinct(t *testing.T) {
 // Synthetic: an unscanned version uploaded by no recorded actor, and a
 // scanned one with a failing verdict.
 func TestPluginVersionArgs(t *testing.T) {
-	unscanned := decodeAPI[anthropic.BetaPluginVersion](t, `{
+	unscanned := decodeAPI[anthropic.PluginVersion](t, `{
 		"id": "plgv_01", "plugin_id": "plg_01", "type": "plugin_version",
 		"components": null, "content_scan": null, "created_by": null,
 		"display_name": null, "description": null, "manifest_version": null,
@@ -44,7 +44,7 @@ func TestPluginVersionArgs(t *testing.T) {
 	// Components that were not enumerated are nil, unlike a version with none.
 	assert.Nil(t, pluginVersionComponents(unscanned))
 
-	scanned := decodeAPI[anthropic.BetaPluginVersion](t, `{
+	scanned := decodeAPI[anthropic.PluginVersion](t, `{
 		"id": "plgv_02", "plugin_id": "plg_01",
 		"components": [],
 		"content_scan": {"status": "completed", "assessment": "fail", "reason": "credential-exposure"},

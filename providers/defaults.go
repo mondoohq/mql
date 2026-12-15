@@ -934,6 +934,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"meraki": {
+		Provider: &plugin.Provider{
+			Name:            "meraki",
+			ID:              "go.mondoo.com/mql/providers/meraki",
+			ConnectionTypes: []string{"meraki"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "meraki",
+					Use:   "meraki",
+					Short: "a Cisco Meraki organization",
+				},
+			},
+		},
+	},
+
 	"mikrotik": {
 		Provider: &plugin.Provider{
 			Name:            "mikrotik",

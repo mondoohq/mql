@@ -4,11 +4,17 @@ on:
   pull_request:
     paths:
       - '.github/scripts/**'
+      - 'scripts/changed*'
+      - 'scripts/provider_ci*'
+      - 'scripts/provider_bundler*'
       - '.github/workflows/test-scripts.yml'
   push:
     branches: [main, v13]
     paths:
       - '.github/scripts/**'
+      - 'scripts/changed*'
+      - 'scripts/provider_ci*'
+      - 'scripts/provider_bundler*'
       - '.github/workflows/test-scripts.yml'
 
 permissions:
@@ -19,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test CI selection and sharding
+        run: python3 -m unittest discover -s scripts -p '*_test.py'
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
       - name: Run bats tests

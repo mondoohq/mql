@@ -49,23 +49,32 @@ version:
 
 prep: prep/tools
 
-prep/tools/windows:
-	go get -u google.golang.org/protobuf
-	go get -u gotest.tools/gotestsum
+GOTESTSUM_VERSION := v1.13.0
+MOCKGEN_VERSION := v0.6.0
+PROTOLINT_VERSION := v0.59.1
+GOLANGCI_LINT_VERSION := v2.14.0
+COPYWRITE_VERSION := v0.25.2
 
+.PHONY: prep/tools prep/tools/windows prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
+prep/tools/windows: prep/tools/gotestsum
 
 prep/tools/protolint:
 	# protobuf linting
-	go install github.com/yoheimuta/protolint/cmd/protolint@latest
+	go install github.com/yoheimuta/protolint/cmd/protolint@$(PROTOLINT_VERSION)
 
-prep/tools: prep/tools/protolint prep/tools/mockgen
-	# additional helper
-	go install gotest.tools/gotestsum@latest
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-	go install github.com/hashicorp/copywrite@latest
+prep/tools: prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
 
 prep/tools/mockgen:
-	go install go.uber.org/mock/mockgen@latest
+	go install go.uber.org/mock/mockgen@$(MOCKGEN_VERSION)
+
+prep/tools/gotestsum:
+	go install gotest.tools/gotestsum@$(GOTESTSUM_VERSION)
+
+prep/tools/golangci-lint:
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+prep/tools/copywrite:
+	go install github.com/hashicorp/copywrite@$(COPYWRITE_VERSION)
 
 #   🌙 MQL/MOTOR   #
 
@@ -416,6 +425,33 @@ TEST_PROVIDERS := \
 
 providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
 
+# Keep CI's provider inventory tied to the build/test targets, including the
+# builtin providers. The planner uses these two lists instead of duplicating
+# them in a workflow.
+.PHONY: providers/ci-list
+providers/ci-list:
+	@printf 'build %s\n' core iac $(PROVIDERS)
+	@printf 'test %s\n' $(TEST_PROVIDERS)
+
+# Unit tests compile every package (including main) themselves. They need the
+# generated schemas, but do not launch the standalone provider executable.
+# Inherit SKIP_COMPILE through providers/test/% to its generation prerequisite.
+# Integration tests retain providers/build/% and build the executable they use.
+providers/test-unit/%: SKIP_COMPILE = yes
+providers/test-unit/%: providers/test/%
+	@:
+
+# Providers outside TEST_PROVIDERS still receive the full compile/link check.
+# Generate their schemas first, then discard the binary rather than packaging
+# it in dist. The builtin iac provider has no main package.
+providers/compile-check/%: SKIP_COMPILE = yes
+providers/compile-check/%: providers/build/%
+	@if [ -f "providers/$*/main.go" ]; then \
+		cd providers/$* && go build -o /dev/null .; \
+	else \
+		cd providers/$* && go build -o /dev/null ./...; \
+	fi
+
 # Test one provider without building it first; `providers/test/%` builds it.
 providers/test-run/%:
 	@$(if $(wildcard providers/$*/go.mod),$(call testGoModProvider, providers/$*),$(call testProvider, providers/$*))
@@ -530,7 +566,7 @@ test/go/plain:
 # testutils only needs mock/core/os/network built, so we no longer build every
 # provider here. Provider packages are tested separately via `providers/test`
 # (all) or `providers/test/<name>` (one), in the go-test-providers CI job.
-test/go/plain-ci: prep/tools test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
+test/go/plain-ci: prep/tools/gotestsum test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
 	gotestsum --junitfile report.xml --format pkgname -- -cover $(shell go list ./... | grep -v '/vendor/' | grep -v '/providers/' | grep -v '/test/')
 
 test/integration:
@@ -544,7 +580,7 @@ test/integration:
 test/packages/matrix:
 	go test -tags debugtest -count=1 -timeout 60m -v ./test/providers/ -run "TestPackagesMatrix|TestPackageSourceMatrix"
 
-test/go-cli/plain-ci: prep/tools test/generate providers/build
+test/go-cli/plain-ci: prep/tools/gotestsum test/generate providers/build
 	gotestsum --junitfile report.xml --format pkgname -- -cover -p 1 $(shell go list ./... | grep '/test/')
 
 .PHONY: test/lint/staticcheck
@@ -556,11 +592,11 @@ test/lint/govet:
 	go vet $(shell go list ./... | grep -v /providers/slack)
 
 .PHONY: test/lint/golangci-lint/run
-test/lint/golangci-lint/run: prep/tools
+test/lint/golangci-lint/run: prep/tools/golangci-lint
 	golangci-lint --version
 	golangci-lint run
 
-test/lint/extended: prep/tools test/generate
+test/lint/extended: prep/tools/golangci-lint test/generate
 	golangci-lint run --config=.github/.golangci.yaml --timeout=30m
 
 test/lint/proto: prep/tools/protolint

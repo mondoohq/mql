@@ -1,0 +1,32 @@
+# Measured: quay.io/hummingbird/curl:8 (linux/amd64), pulled 2026-12-14. The
+# nginx:1, python:3, core-runtime:2 and core-runtime:2.42-builder images carry
+# the same files.
+#
+# /etc/redhat-release and /etc/system-release link to /etc/hummingbird-release,
+# which has no release number; /etc/os-release links to /usr/lib/os-release.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[files."/etc/redhat-release"]
+content = "Hummingbird OS release\n"
+
+[files."/etc/hummingbird-release"]
+content = "Hummingbird OS release\n"
+
+[files."/etc/os-release"]
+content = """
+NAME="Hummingbird OS"
+VERSION="20251124"
+ID="hummingbird"
+ID_LIKE="fedora rhel"
+VERSION_ID="20251124"
+PRETTY_NAME="Hummingbird OS 20251124"
+CPE_NAME="cpe:/a:redhat:hummingbird:1"
+HOME_URL="https://project-hummingbird.io/"
+VENDOR_NAME="Red Hat"
+VENDOR_URL="https://project-hummingbird.io/"
+BUG_REPORT_URL="https://issues.redhat.com/"
+"""

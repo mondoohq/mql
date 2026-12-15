@@ -155,14 +155,15 @@ func TestSpdxHashes(t *testing.T) {
 // and dropped every package whose purpose was unstated.
 //
 // The failure was silent in the worst way: Render then Parse of this
-// three-package SBOM returned ZERO packages, so `xgrep scan --sbom <spdx>` read
+// three-package SBOM returned ZERO packages, so a scan of an SPDX file read
 // a real document as a project with no dependencies rather than as one it could
 // not interpret. Verified against the parent commit, where this returns 0.
 func TestSpdxParseKeepsPackagesWithoutAPurpose(t *testing.T) {
 	out := bytes.Buffer{}
 	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&out, graphBom()))
-	// The fixture states no purpose for any package, which is the ordinary case.
-	assert.NotContains(t, out.String(), "primaryPackagePurpose")
+	// The fixture states no purpose for any package, which is the ordinary
+	// case. Only the described root carries one.
+	assert.Equal(t, 1, strings.Count(out.String(), "primaryPackagePurpose"))
 
 	got, err := sbom.NewProtobom().Parse(bytes.NewReader(out.Bytes()))
 	require.NoError(t, err)

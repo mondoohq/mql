@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func TestNormalizeMAC(t *testing.T) {
@@ -19,6 +20,7 @@ func TestNormalizeMAC(t *testing.T) {
 		{"a:b:c:d:e:f", "0a:0b:0c:0d:0e:0f"},       // macOS unpadded octets
 		{"(incomplete)", ""},                       // macOS incomplete entry
 		{"00:00:00:00:00:00", ""},                  // all-zero
+		{"2:0:0:0:0:0", "02:00:00:00:00:00"},       // macOS 27 placeholder as ndp prints it
 		{"", ""},                                   // empty
 	}
 	for _, tt := range tests {
@@ -104,4 +106,83 @@ func TestParseWindowsNeighbors(t *testing.T) {
 	empty, err := parseWindowsNeighbors("")
 	require.NoError(t, err)
 	require.Empty(t, empty)
+}
+
+// Measured: macOS 27.2 VM, `ndp -an` run by mql as a regular user, 2026-12-05.
+// `arp -an` printed nothing in the same scan; both exited 0.
+const ndpRedacted = `Neighbor                                Linklayer Address  Netif Expire    St Flgs Prbs
+fd21:3187:d082:e052:1486:7bdd:97ae:aa32 2:0:0:0:0:0          en0 permanent R      
+fe80::1%lo0                             (incomplete)         lo0 permanent R      
+fe80::143b:7df1:e6ce:9628%en0           2:0:0:0:0:0          en0 permanent R      
+fe80::4af3:43d6:a5ca:1d31%utun0         (incomplete)       utun0 permanent R      
+`
+
+// Measured: the same VM as root, 2026-12-05.
+const (
+	arpRoot = `? (192.168.64.1) at 86:2f:57:d2:12:64 on en0 ifscope [ethernet]
+? (192.168.64.255) at ff:ff:ff:ff:ff:ff on en0 ifscope [ethernet]
+? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]
+`
+	ndpRoot = `Neighbor                                Linklayer Address  Netif Expire    St Flgs Prbs
+fd21:3187:d082:e052:1486:7bdd:97ae:aa32 12:f:f3:92:83:40     en0 permanent R      
+fe80::1%lo0                             (incomplete)         lo0 permanent R      
+fe80::842f:57ff:fed2:1264%en0           86:2f:57:d2:12:64    en0 23h59m41s S  R   
+`
+)
+
+func TestDetectUnixNeighbors(t *testing.T) {
+	t.Run("redacted ndp", func(t *testing.T) {
+		n := darwinNeti(t, map[string]*mock.Command{
+			"arp -an":  {Stdout: ""},
+			"ndp -an":  {Stdout: ndpRedacted},
+			"ifconfig": {Stdout: ifconfigEn0Redacted},
+		})
+		got, err := n.detectUnixNeighbors()
+		require.ErrorIs(t, err, ErrLinkLayerRedacted)
+		require.Nil(t, got)
+	})
+
+	// Synthetic: a host with no IPv6 neighbors, so only ifconfig shows the
+	// placeholder; no target showed this.
+	t.Run("empty tables, redacted ifconfig", func(t *testing.T) {
+		n := darwinNeti(t, map[string]*mock.Command{
+			"arp -an":  {Stdout: ""},
+			"ndp -an":  {Stdout: "Neighbor Linklayer Address Netif Expire St Flgs Prbs\n"},
+			"ifconfig": {Stdout: ifconfigEn0Redacted},
+		})
+		_, err := n.detectUnixNeighbors()
+		require.ErrorIs(t, err, ErrLinkLayerRedacted)
+	})
+
+	// Synthetic: a disconnected host with nothing in its tables is an honest
+	// empty answer; no target showed this.
+	t.Run("empty tables, real ifconfig", func(t *testing.T) {
+		n := darwinNeti(t, map[string]*mock.Command{
+			"arp -an":  {Stdout: ""},
+			"ndp -an":  {Stdout: ""},
+			"ifconfig": {Stdout: ifconfigEn0Root},
+		})
+		got, err := n.detectUnixNeighbors()
+		require.NoError(t, err)
+		require.Empty(t, got)
+	})
+
+	t.Run("root", func(t *testing.T) {
+		n := darwinNeti(t, map[string]*mock.Command{
+			"arp -an": {Stdout: arpRoot},
+			"ndp -an": {Stdout: ndpRoot},
+		})
+		got, err := n.detectUnixNeighbors()
+		require.NoError(t, err)
+		require.Len(t, got, 6)
+		require.Equal(t, Neighbor{IP: "192.168.64.1", MAC: "86:2f:57:d2:12:64", Interface: "en0", State: "reachable"}, got[0])
+		require.Equal(t, Neighbor{IP: "fd21:3187:d082:e052:1486:7bdd:97ae:aa32", MAC: "12:0f:f3:92:83:40", Interface: "en0", State: "permanent"}, got[3])
+	})
+}
+
+func TestIfconfigHasRedactedMAC(t *testing.T) {
+	require.True(t, ifconfigHasRedactedMAC(ifconfigEn0Redacted))
+	require.False(t, ifconfigHasRedactedMAC(ifconfigEn0Root))
+	// Synthetic: interfaces without a hardware address; no target showed this.
+	require.False(t, ifconfigHasRedactedMAC("lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\tinet 127.0.0.1 netmask 0xff000000\n"))
 }

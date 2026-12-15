@@ -6,6 +6,9 @@ Accepted. Implemented in the os provider; the sections below were corrected
 on 2026-10-05 where the implementation, run against real systems, disproved
 what this ADR first said. Each correction says what it replaces.
 
+Amended 2026-12-15: a deb repository that serves the base system is an
+operating system repository, whoever signed it (see "dpkg cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -128,7 +131,7 @@ re-signs its EPEL mirror (`ol9_developer_EPEL`) with its release key.
 | Backend | `osProvided` | null when | Verified |
 |---|---|---|---|
 | rpm | The package's signature key ID (`RSAHEADER`, `DSAHEADER`, `SIGPGP` or `SIGGPG`) is a key, or a subkey, in a file owned by the OS key package. SUSE signs with version 3 signature packets, which the OpenPGP library skips, so those are read directly. | the platform has no entry in the key package list | almalinux:9 (container, image, EC2), amazonlinux:2023 (EC2); the matrix below |
-| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
+| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring, or when that index serves the host's base system (`dpkg`, `libc6` and `base-files`), or is signed by a key that signed such an index, whoever that key is. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
 | macOS | The bundle's leaf signing certificate (`signed_by[0]`) is `macOS Software Signing`, or the bundle is under `/System/`. The second covers Safari, which lives on the App cryptex under `/System/Cryptexes` and which mql lists without a signer, and the applications mql finds by listing the folders. | never | macOS 27.0 |
 | AppX | See "How each platform resolves it". | the package was found on disk without PowerShell and is not under `SystemApps` | Windows 11 24H2 |
 | Win32 (registry) | `true` only for Edge, WebView2 and Edge Update when Edge Update records Windows as their install source, and for the .NET Framework 4.x runtime. | every other program: Windows records nothing that says it came with Windows | Windows 11 24H2 |
@@ -141,12 +144,21 @@ spells out every case:
 | Installed `(name, version)` | `osProvided` |
 |---|---|
 | in an index signed by the OS keyring | `true` |
+| in an index that lists the host's installed base packages, or that shares a signing key with one, whoever signed it | `true` |
 | only in indexes signed by other keys | `false` |
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
 | version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
 | version in no index, name also in a third-party index | null |
 | no indexes on the host | null |
+
+An index serves the host's base system when it lists every one of the installed
+`dpkg`, `libc6` and `base-files`. The rule applies only when at least two of
+the three are installed. A mirror that republishes Debian or Ubuntu under its
+own key (Pulp, Katello, Artifactory, aptly) passes it, and so does a
+repository for another suite of the same mirror that lists none of the three
+but carries the same signature. An unsigned index can qualify only on its own
+list. *Added 2026-12-15.*
 
 The null rows are null on purpose. An Ubuntu cloud image ships the main and
 restricted indexes and none for universe until the first `apt-get update`, so
@@ -179,6 +191,16 @@ Both vendor repositories keep old versions in their index. nginx.org still
 listed `1.30.4-1~bookworm` next to the installed `1.30.5`. Docker listed
 `29.8.1`, `29.8.0` and `29.7.2` next to `29.8.2`. So a host that skipped vendor
 updates still matches its vendor repository exactly.
+
+**dpkg, re-signed mirrors.** *Added 2026-12-15.* A mirror that republishes
+the distribution under its own key (Pulp or Katello, Artifactory) is not signed
+by a key in the OS keyring, so every package of the host matched only that
+index and read `vendor-repository`, although the mirror serves the
+distribution's own packages. The key cannot tell this mirror from a vendor.
+What the index lists can: it carries `dpkg`, `libc6` and `base-files`, which a
+vendor repository normally does not ship. The rule is in "dpkg cases". Not measured against a
+live mirror: the cases are covered by `TestDpkgSourcesBaseRelease` with
+synthetic indexes.
 
 **rpm.** On `almalinux:9` with Docker's repository added:
 
@@ -235,8 +257,10 @@ repositories embed tokens there.
 
 #### How each platform resolves it
 
-**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, by
-another key `vendor-repository`. A name in no index is `direct`. dnf: the repo
+**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, as is
+one in an index that serves the host's base system or shares a signing key
+with one (*amended 2026-12-15*); a match signed by another key is
+`vendor-repository`. A name in no index is `direct`. dnf: the repo
 id in the transaction history (`/var/lib/dnf/history.sqlite`,
 `/usr/lib/sysimage/libdnf5/transaction_history.sqlite`), with the signing key
 deciding `os` against `vendor-repository`. `@commandline`, or no history entry
@@ -747,6 +771,22 @@ and named `apt-cache policy` as the SSH mitigation.
   changes.
 
 ## Alternatives Considered
+
+### Trust the key only, for dpkg
+
+This was the rule until 2026-12-15. It is exact for a key nobody else uses, and
+wrong for a mirror that re-signs the distribution. The base-package rule
+replaces it for those mirrors and keeps the key rule next to it. The trade-off
+is real, in both directions:
+
+- A third-party repository that itself ships `dpkg`, `libc6` and `base-files`,
+  such as a derivative distribution's repository added to a Debian host, now
+  reads `os`, for every package it lists. So does a repository that merges a
+  distribution mirror with vendor packages under one key.
+- A mirror that serves only a subset without the base packages, and is signed
+  by a key no base release uses, stays `vendor-repository`.
+- A repository that lists only some of the anchors, as Armbian's lists only
+  `base-files`, does not qualify.
 
 ### Report evidence only, and classify on the platform
 

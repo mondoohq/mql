@@ -54,11 +54,14 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			// Deterministic (was a per-render UUID) so the document's root
 			// component id is stable across renders.
 			BOMRef: "root:" + subject,
-			// TODO: understand the device type
-			// Type: cyclonedx.ComponentTypeContainer,
-			Type: cyclonedx.ComponentTypeDevice,
+			// What the BOM describes. Never `device`,
+			// which CycloneDX defines as a piece of hardware.
+			Type: subjectOf(bom).cycloneDXType(),
 			Name: subject,
 		},
+	}
+	if history := documentHistoryProperties(bom); len(history) > 0 {
+		sbom.Metadata.Properties = &history
 	}
 
 	components := []cyclonedx.Component{}
@@ -184,12 +187,13 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			componentType = cyclonedx.ComponentTypeApplication
 		}
 
+		purl := emittablePurl(pkg)
 		bomPkg := cyclonedx.Component{
 			BOMRef:      ref,
 			Type:        componentType,
 			Name:        pkg.Name,
 			Version:     pkg.Version,
-			PackageURL:  pkg.Purl,
+			PackageURL:  purl,
 			CPE:         cpe,
 			Evidence:    evidence,
 			Description: pkg.Description,
@@ -203,6 +207,20 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			bomPkg.Scope = cyclonedx.ScopeExcluded
 		}
 		bomPkg.Properties = packageProperties(pkg)
+		if intervals := presenceIntervalProperties(pkg); len(intervals) > 0 {
+			if bomPkg.Properties == nil {
+				bomPkg.Properties = &[]cyclonedx.Property{}
+			}
+			*bomPkg.Properties = append(*bomPkg.Properties, intervals...)
+		}
+		if ccx.opts.IncludeEvidence {
+			if network := networkEvidenceProperties(pkg); len(network) > 0 {
+				if bomPkg.Properties == nil {
+					bomPkg.Properties = &[]cyclonedx.Property{}
+				}
+				*bomPkg.Properties = append(*bomPkg.Properties, network...)
+			}
+		}
 		if len(pkg.Hashes) > 0 {
 			hashes := make([]cyclonedx.Hash, 0, len(pkg.Hashes))
 			for _, h := range pkg.Hashes {
@@ -387,6 +405,10 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			}
 		}
 
+		if ccx.opts.IncludeEvidence && component.Type != cyclonedx.ComponentTypeOS {
+			pkg.EvidenceList = append(pkg.EvidenceList, networkEvidenceFromProperties(component.Properties)...)
+		}
+
 		switch component.Type {
 		case cyclonedx.ComponentTypeOS:
 			sbom.Asset.Platform.Name = component.Name
@@ -405,14 +427,15 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			// should expect.
 			applyPlatformProperties(sbom.Asset.Platform, component.Properties)
 			sbom.Packages = append(sbom.Packages, pkg)
-		case cyclonedx.ComponentTypeLibrary:
+		case cyclonedx.ComponentTypeLibrary, cyclonedx.ComponentTypeApplication:
 			applyPackageProperties(pkg, component.Properties)
-			sbom.Packages = append(sbom.Packages, pkg)
-		case cyclonedx.ComponentTypeApplication:
-			applyPackageProperties(pkg, component.Properties)
+			pkg.PresenceIntervals = presenceIntervalsFromProperties(cdxProperties(component.Properties))
 			sbom.Packages = append(sbom.Packages, pkg)
 		}
 	}
+
+	sbom.HistoryCoverage = historyCoverageFromProperties(cdxProperties(bom.Metadata.Properties))
+	sbom.HistoricalPackages = historicalPackagesFromProperties(cdxProperties(bom.Metadata.Properties))
 
 	sbom.Dependencies = cycloneDXDependencies(bom)
 
@@ -749,23 +772,41 @@ func isSPDXIdentifierShaped(s string) bool {
 // cycloneDXIdentityEvidence renders how a package's identity was concluded as
 // CycloneDX evidence.identity entries, one per concluded field, or nil when
 // there is none.
+//
+// A confidence of 0 means no score was attached, and is left out: CycloneDX
+// reads a written 0 as "not confident at all", which no producer said. A
+// negative one is outside the (0,1] the model allows, and is left out the
+// same way rather than written as a score.
+//
+// The model keeps one confidence per entry, so the identity and its method
+// are written with the same value. Where a document scored only the method,
+// the identity's confidence here is that score, not one the document stated.
 func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceIdentity {
 	var identities []cyclonedx.EvidenceIdentity
 	for _, e := range list {
-		if e.GetField() == "" || e.GetTechnique() == "" {
+		if e.GetField() == "" {
 			continue
 		}
-		confidence := float32(e.GetConfidence())
-		identities = append(identities, cyclonedx.EvidenceIdentity{
+		var confidence *float32
+		if c := e.GetConfidence(); c > 0 {
+			f := float32(c)
+			confidence = &f
+		}
+		id := cyclonedx.EvidenceIdentity{
 			Field:          cyclonedx.EvidenceIdentityFieldType(e.GetField()),
-			Confidence:     &confidence,
+			Confidence:     confidence,
 			ConcludedValue: e.GetConcludedValue(),
-			Methods: &[]cyclonedx.EvidenceIdentityMethod{{
+		}
+		// A method needs its technique. An identity read from a document
+		// that named none is written without one, as it was read.
+		if e.GetTechnique() != "" {
+			id.Methods = &[]cyclonedx.EvidenceIdentityMethod{{
 				Technique:  cyclonedx.EvidenceIdentityTechnique(e.GetTechnique()),
-				Confidence: &confidence,
+				Confidence: confidence,
 				Value:      e.GetValue(),
-			}},
-		})
+			}}
+		}
+		identities = append(identities, id)
 	}
 	if len(identities) == 0 {
 		return nil
@@ -775,6 +816,11 @@ func cycloneDXIdentityEvidence(list []*IdentityEvidence) *[]cyclonedx.EvidenceId
 
 // identityEvidenceFromCycloneDX reads evidence.identity back, one entry per
 // method, in either the array form or the single object of CycloneDX 1.5.
+//
+// methods is optional. An identity without one still states its field, its
+// concluded value and its confidence, and is kept as one entry with no
+// technique. A method without a confidence of its own takes the identity's.
+// A confidence that is absent stays 0, which means no score was attached.
 func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*IdentityEvidence {
 	if choice == nil {
 		return nil
@@ -788,7 +834,19 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 	}
 	var res []*IdentityEvidence
 	for _, id := range identities {
-		if id.Methods == nil {
+		if id.Field == "" {
+			continue
+		}
+		var idConfidence float64
+		if id.Confidence != nil {
+			idConfidence = float64(*id.Confidence)
+		}
+		if id.Methods == nil || len(*id.Methods) == 0 {
+			res = append(res, &IdentityEvidence{
+				Field:          string(id.Field),
+				ConcludedValue: id.ConcludedValue,
+				Confidence:     idConfidence,
+			})
 			continue
 		}
 		for _, m := range *id.Methods {
@@ -797,6 +855,7 @@ func identityEvidenceFromCycloneDX(choice *cyclonedx.EvidenceIdentityChoice) []*
 				ConcludedValue: id.ConcludedValue,
 				Technique:      string(m.Technique),
 				Value:          m.Value,
+				Confidence:     idConfidence,
 			}
 			if m.Confidence != nil {
 				e.Confidence = float64(*m.Confidence)

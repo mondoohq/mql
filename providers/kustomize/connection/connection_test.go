@@ -45,8 +45,7 @@ func TestLoadKustomizations_BasicFixtureStillWorks(t *testing.T) {
 // A one-level subdir scan silently missed the canonical Kustomize layout:
 // base/ alongside overlays/<env>/, where the real deployment overlays live
 // two levels below the root. Pointing at the root found only base/ and
-// dropped every overlay. The scan now recurses, stopping at each directory
-// that owns a kustomization.
+// dropped every overlay. The scan now recurses.
 func TestLoadKustomizations_RecursesIntoNestedOverlays(t *testing.T) {
 	entries, err := loadKustomizations("../testdata/nested-overlays")
 	require.NoError(t, err)
@@ -61,23 +60,54 @@ func TestLoadKustomizations_RecursesIntoNestedOverlays(t *testing.T) {
 	assert.Len(t, entries, 3)
 }
 
-// A directory that owns a kustomization owns its whole subtree; the scan must
-// not descend into it and emit a second entry for a nested resources/ dir that
-// happens to carry its own kustomization file.
-func TestLoadKustomizations_DoesNotDescendIntoOwnedSubtree(t *testing.T) {
+// Synthetic: a base at the scanned root with overlays below it, the common
+// layout of a repository that keeps its base in the root directory. Every
+// overlay is an entry, and so is a component nested in one.
+func TestLoadKustomizations_DescendsBelowAKustomization(t *testing.T) {
 	tmp := t.TempDir()
-	// Root has no kustomization, so the scan recurses.
-	overlay := filepath.Join(tmp, "overlay")
-	nested := filepath.Join(overlay, "components", "extra")
-	require.NoError(t, os.MkdirAll(nested, 0o755))
 	kust := []byte("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n")
-	require.NoError(t, os.WriteFile(filepath.Join(overlay, "kustomization.yaml"), kust, 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(nested, "kustomization.yaml"), kust, 0o644))
+	component := []byte("apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n")
+	prod := filepath.Join(tmp, "overlays", "prod")
+	staging := filepath.Join(tmp, "overlays", "staging")
+	extra := filepath.Join(prod, "components", "extra")
+	require.NoError(t, os.MkdirAll(extra, 0o755))
+	require.NoError(t, os.MkdirAll(staging, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, "kustomization.yaml"), kust, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(prod, "kustomization.yaml"), kust, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(staging, "kustomization.yaml"), kust, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(extra, "kustomization.yaml"), component, 0o644))
 
 	entries, err := loadKustomizations(tmp)
 	require.NoError(t, err)
-	require.Len(t, entries, 1, "only the owning overlay dir should be discovered, not its nested subtree")
-	assert.Equal(t, overlay, entries[0].Path)
+	var paths []string
+	for _, e := range entries {
+		paths = append(paths, e.Path)
+	}
+	assert.Equal(t, []string{tmp, prod, extra, staging}, paths)
+}
+
+// Synthetic: a kustomization below the root that won't parse fails the
+// connection, naming every broken directory, instead of dropping it.
+func TestLoadKustomizations_MalformedNestedFails(t *testing.T) {
+	tmp := t.TempDir()
+	kust := []byte("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n")
+	base := filepath.Join(tmp, "base")
+	prod := filepath.Join(tmp, "overlays", "prod")
+	dup := filepath.Join(tmp, "overlays", "dup")
+	for _, d := range []string{base, prod, dup} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(base, "kustomization.yaml"), kust, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(prod, "kustomization.yaml"), []byte("resourcez:\n  - ../../base\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dup, "kustomization.yaml"), kust, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dup, "kustomization.yml"), kust, 0o644))
+
+	entries, err := loadKustomizations(tmp)
+	require.Error(t, err)
+	assert.Nil(t, entries)
+	assert.Contains(t, err.Error(), "kustomization in "+prod+":")
+	assert.Contains(t, err.Error(), "found multiple kustomization files under "+dup)
+	assert.NotContains(t, err.Error(), base)
 }
 
 // FixKustomization reconciles deprecated field aliases into the modern

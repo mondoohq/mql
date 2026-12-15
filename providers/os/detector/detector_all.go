@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -230,6 +231,68 @@ var cleanstart = &PlatformResolver{
 	IsFamily: false,
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		return pf.Name == "cleanstart", nil
+	},
+}
+
+// Docker Hardened Images (DHI) are Docker's minimal container images, built on
+// either Debian or Alpine from packages Docker rebuilds and signs itself
+// (Debian versions carry a "+dhi" suffix, Alpine packages come from
+// dhi.io/apk). Both bases are the same product and report as one platform,
+// "dhi"; the family tells the bases apart, and so does the version (13 for
+// Debian trixie, 3.24 for Alpine 3.24).
+//
+// Current images set ID=dhi with ID_LIKE=debian or ID_LIKE=alpine. The Alpine
+// 3.23 images still set ID=alpine, and only NAME says what they are ("Docker
+// Hardened Images (Alpine)"), so the name is checked as well as the ID.
+// Neither base ships /etc/alpine-release, and the Debian images keep Debian's
+// own /usr/lib/os-release behind theirs in /etc.
+func isDockerHardenedImage(osr map[string]string) bool {
+	return osr["ID"] == "dhi" || strings.HasPrefix(osr["NAME"], "Docker Hardened Images")
+}
+
+// dhiBase reports whether os-release names base as the distribution the image
+// is built on, through ID or ID_LIKE.
+func dhiBase(osr map[string]string, base string) bool {
+	if osr["ID"] == base {
+		return true
+	}
+	return slices.Contains(strings.Fields(osr["ID_LIKE"]), base)
+}
+
+// dhiDebian claims the Debian-based Docker Hardened Images. It sits first in
+// the debian family, ahead of the debian resolver, so the images keep the
+// debian family (and with it the dpkg package manager) under their own name.
+var dhiDebian = &PlatformResolver{
+	Name:     "dhi",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		osr, err := NewOSReleaseDetector(conn).osrelease()
+		if err != nil || !isDockerHardenedImage(osr) || !dhiBase(osr, "debian") {
+			return false, nil
+		}
+		pf.Name = "dhi"
+		return true, nil
+	},
+}
+
+// dhiAlpine claims the Alpine-based Docker Hardened Images. It runs before the
+// alpine resolver, which would otherwise take the 3.23 images that still say
+// ID=alpine.
+//
+// It emits the same name as dhiDebian. The catalog has one entry per name, and
+// this resolver comes later in the tree, so the catalog lists dhi under the
+// linux family the two bases share, not under debian.
+var dhiAlpine = &PlatformResolver{
+	Name:     "dhi-alpine",
+	IsFamily: false,
+	Emits:    []string{"dhi"},
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		osr, err := NewOSReleaseDetector(conn).osrelease()
+		if err != nil || !isDockerHardenedImage(osr) || !dhiBase(osr, "alpine") {
+			return false, nil
+		}
+		pf.Name = "dhi"
+		return true, nil
 	},
 }
 
@@ -644,11 +707,50 @@ var nobara = &PlatformResolver{
 	},
 }
 
+// hasRedhatLineage reports whether os-release declares a Red Hat lineage
+// through ID_LIKE.
+func hasRedhatLineage(osr map[string]string) bool {
+	for like := range strings.FieldsSeq(osr["ID_LIKE"]) {
+		switch like {
+		case "rhel", "fedora", "centos":
+			return true
+		}
+	}
+	return false
+}
+
+// Hummingbird OS is the distribution behind Red Hat's Project Hummingbird
+// hardened container images (quay.io/hummingbird). os-release sets
+// ID=hummingbird, ID_LIKE="fedora rhel" and a date stamp as VERSION_ID
+// ("20251124"). /etc/redhat-release links to /etc/hummingbird-release, which
+// reads "Hummingbird OS release" with no number, so the family takes the
+// system by its ID_LIKE. The packages are in an rpm database at
+// /usr/lib/sysimage/rpm.
+var hummingbird = &PlatformResolver{
+	Name:     "hummingbird",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		return pf.Name == "hummingbird", nil
+	},
+}
+
 var qubes = &PlatformResolver{
 	Name:     "qubes",
 	IsFamily: false,
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		if pf.Name == "qubes" {
+			return true, nil
+		}
+		return false, nil
+	},
+}
+
+var netscoutHardenedOS = &PlatformResolver{
+	Name:     "netscout-hardened-os",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		if pf.Name == "NetScout Hardened OS" {
+			pf.Name = "netscout-hardened-os"
 			return true, nil
 		}
 		return false, nil
@@ -939,6 +1041,19 @@ var anolis = &PlatformResolver{
 // Its releases are numbered 2 and 3, not after the RHEL release they track
 // (3 is built on Anolis OS 8), so anything that reads a redhat version number
 // as a RHEL major has to treat it separately.
+// Sangoma Linux is the CentOS 7 rebuild under the FreePBX 15 and 16
+// distribution. os-release sets ID=sangoma and ID_LIKE="centos rhel fedora";
+// /etc/redhat-release links to /etc/sangoma-release ("Sangoma Linux release
+// 7.8.2003 (Core)"), which the family reads the version from. It runs before
+// centos, which a rebuild can otherwise fall to.
+var sangoma = &PlatformResolver{
+	Name:     "sangoma",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		return pf.Name == "sangoma", nil
+	},
+}
+
 var alinux = &PlatformResolver{
 	Name:     "alinux",
 	IsFamily: false,
@@ -1268,11 +1383,42 @@ var nixos = &PlatformResolver{
 		if nixStoreExists {
 			pf.Name = "nixos"
 			pf.Title = "NixOS"
+			if pf.Version == "" {
+				pf.Version, pf.Build = nixpkgsChannelRelease(conn)
+			}
 			return true, nil
 		}
 
 		return false, nil
 	},
+}
+
+// nixpkgsChannelPath is the nixpkgs source of root's default channel. The
+// nixos/nix image links /nix/var/nix/profiles/per-user/root/channels to a
+// channel-nixos store path whose nixpkgs entry links to the nixpkgs source.
+const nixpkgsChannelPath = "/nix/var/nix/profiles/per-user/root/channels/nixpkgs"
+
+// nixpkgsChannelRelease returns the nixpkgs release of an image's default
+// channel, in the shape NixOS's own os-release gives VERSION_ID and BUILD_ID:
+// lib/.version is the release ("26.11"), and .version-suffix the channel
+// build (".2320.ff8c1669a92f"). An image without the channel, such as one
+// built with dockerTools, has no release to read and keeps an empty version.
+func nixpkgsChannelRelease(conn shared.Connection) (version, build string) {
+	fs := conn.FileSystem()
+	raw, err := afero.ReadFile(fs, nixpkgsChannelPath+"/lib/.version")
+	if err != nil {
+		return "", ""
+	}
+	version = strings.TrimSpace(string(raw))
+	if version == "" {
+		return "", ""
+	}
+	if suffix, err := afero.ReadFile(fs, nixpkgsChannelPath+"/.version-suffix"); err == nil {
+		if s := strings.TrimSpace(string(suffix)); s != "" {
+			build = version + s
+		}
+	}
+	return version, build
 }
 
 var gentoo = &PlatformResolver{
@@ -1766,7 +1912,9 @@ var redhatFamily = &PlatformResolver{
 	// so it also has to be resolved before redhat.
 	// NOTE: cloudlinux, anolis and alinux run before centos, whose last resort is the
 	// mere existence of /etc/centos-release, which a rebuild may ship for compatibility
-	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, fedora, scientific, eurolinux, nobara, qubes},
+	// NOTE: netscoutHardenedOS runs before fedora, which claims any system that ships
+	// /etc/fedora-release, as this Fedora-based appliance OS does
+	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, sangoma, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes, hummingbird},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		f, err := conn.FileSystem().Open("/etc/redhat-release")
 		if err != nil {
@@ -1807,6 +1955,14 @@ var redhatFamily = &PlatformResolver{
 			return true, nil
 		}
 
+		// A release file with no release number in it ("Hummingbird OS
+		// release") does not parse. os-release can still place the system in
+		// the family by its lineage; a child resolver has to claim it by name,
+		// and when none does, the system resolves elsewhere as before.
+		if osr, err := NewOSReleaseDetector(conn).osrelease(); err == nil && hasRedhatLineage(osr) {
+			return true, nil
+		}
+
 		return false, nil
 	},
 }
@@ -1814,7 +1970,7 @@ var redhatFamily = &PlatformResolver{
 var debianFamily = &PlatformResolver{
 	Name:     "debian",
 	IsFamily: true,
-	Children: []*PlatformResolver{mxlinux, debian, ubuntu, raspbian, kali, linuxmint, popos, elementary, zorin, parrot, cumulus, gardenlinux, tails, kdeneon, elxr, deepin, openkylin, debianLike},
+	Children: []*PlatformResolver{dhiDebian, mxlinux, debian, ubuntu, raspbian, kali, linuxmint, popos, elementary, zorin, parrot, cumulus, gardenlinux, tails, kdeneon, elxr, deepin, openkylin, debianLike},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		return true, nil
 	},
@@ -1904,7 +2060,7 @@ var yocto = &PlatformResolver{
 		if err != nil {
 			return false, nil
 		}
-		codename := osr["VERSION_CODENAME"]
+		codename := yoctoCodename(osr)
 		if osr["ID"] != "poky" && !yoctoReleaseCodenames[codename] {
 			return false, nil
 		}
@@ -1921,12 +2077,38 @@ var yocto = &PlatformResolver{
 	},
 }
 
+// yoctoCodename returns the Yocto release codename an os-release names. poky's
+// os-release recipe writes it as VERSION_CODENAME from scarthgap (5.0) on, and
+// as DISTRO_CODENAME up to kirkstone (4.0), dunfell included. Both releases
+// append it to VERSION in parentheses ("1.0 (dunfell)"), which is read last,
+// for a distro that trimmed the field list, and only for a known codename.
+func yoctoCodename(osr map[string]string) string {
+	if c := osr["VERSION_CODENAME"]; c != "" {
+		return c
+	}
+	if c := osr["DISTRO_CODENAME"]; c != "" {
+		return c
+	}
+	v := strings.TrimSpace(osr["VERSION"])
+	if !strings.HasSuffix(v, ")") {
+		return ""
+	}
+	i := strings.LastIndex(v, " (")
+	if i < 0 {
+		return ""
+	}
+	if c := v[i+2 : len(v)-1]; yoctoReleaseCodenames[c] {
+		return c
+	}
+	return ""
+}
+
 var linuxFamily = &PlatformResolver{
 	Name:     inventory.FAMILY_LINUX,
 	IsFamily: true,
 	// NOTE: altlinux runs before the redhat family, whose members probe
 	// /etc/redhat-release and /etc/fedora-release, both of which ALT ships.
-	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, yocto, defaultLinux},
+	Children: []*PlatformResolver{archFamily, altlinux, redhatFamily, debianFamily, suseFamily, eulerFamily, bottlerocket, amazonlinux, alpaquita, bellsoftHardenedContainers, chainguard, minimos, echo, cleanstart, dhiAlpine, wizos, alpine, wolfi, nixos, gentoo, voidlinux, clearlinux, busybox, photon, windriver, lede, openwrt, plcnext, mageia, azurelinux, cos, flatcar, talos, opencloudos, cirros, yocto, defaultLinux},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		detected := false
 		osrd := NewOSReleaseDetector(conn)

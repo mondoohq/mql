@@ -22,7 +22,7 @@ import (
 // producer sends these yet.
 func lockfileHistorySbom() *Sbom {
 	return &Sbom{
-		Generator: &Generator{Vendor: "Mondoo, Inc.", Name: "xgrep", Version: "1.0.0"},
+		Generator: &Generator{Vendor: "Mondoo, Inc.", Name: "mql", Version: "1.0.0"},
 		Timestamp: "2026-11-26T09:00:00Z",
 		Status:    Status_STATUS_SUCCEEDED,
 		Packages: []*Package{{

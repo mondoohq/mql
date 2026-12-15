@@ -31,3 +31,17 @@ func TestSecretGeneratorType(t *testing.T) {
 	require.Len(t, configMaps, 1)
 	assert.Equal(t, "", configMaps[0].(*mqlKustomizeGenerator).SecretType.Data)
 }
+
+// Synthetic: an unset behavior reads as kustomize's default, create; a set
+// one is reported as written.
+func TestGeneratorBehavior(t *testing.T) {
+	rt := newTestRuntime()
+	gens, err := newMqlConfigMapGenerators(rt, "k", []kustomizeTypes.ConfigMapArgs{
+		{GeneratorArgs: kustomizeTypes.GeneratorArgs{Name: "unset"}},
+		{GeneratorArgs: kustomizeTypes.GeneratorArgs{Name: "merged", Behavior: "merge"}},
+	})
+	require.NoError(t, err)
+	require.Len(t, gens, 2)
+	assert.Equal(t, "create", gens[0].(*mqlKustomizeGenerator).Behavior.Data)
+	assert.Equal(t, "merge", gens[1].(*mqlKustomizeGenerator).Behavior.Data)
+}

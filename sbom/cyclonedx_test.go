@@ -5,7 +5,9 @@ package sbom_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/CycloneDX/cyclonedx-go"
@@ -307,4 +309,167 @@ func TestCycloneDXImportDropsSelfAndEmptyEdges(t *testing.T) {
 	require.Len(t, out.Dependencies, 1, "the targetless entry must not become an edge")
 	assert.Equal(t, []string{"pkg:maven/g/b@2"}, out.Dependencies[0].DependencyRefs,
 		"the self-edge must be dropped")
+}
+
+// TestCycloneDXRootTypeFollowsTheSubject: the root
+// was hardcoded to `device`, which CycloneDX defines as hardware, for every
+// subject including a source tree.
+func TestCycloneDXRootTypeFollowsTheSubject(t *testing.T) {
+	render := func(asset *sbom.Asset) string {
+		var buf bytes.Buffer
+		require.NoError(t, sbom.NewCycloneDX("json").Render(&buf, &sbom.Sbom{Asset: asset}))
+		var doc struct {
+			Metadata struct {
+				Component struct {
+					Type string `json:"type"`
+				} `json:"component"`
+			} `json:"metadata"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+		return doc.Metadata.Component.Type
+	}
+	// Measured: the asset a filesystem scan of a source tree builds.
+	assert.Equal(t, "application", render(&sbom.Asset{Name: "hugo", Platform: &sbom.Platform{Name: "filesystem"}}))
+	// Synthetic: a host scan.
+	assert.Equal(t, "operating-system", render(&sbom.Asset{Name: "web-1",
+		Platform: &sbom.Platform{Name: "ubuntu", Version: "24.04", Family: []string{"debian", "linux", "unix", "os"}}}))
+	// Synthetic: an image.
+	assert.Equal(t, "container", render(&sbom.Asset{Name: "alpine:3.19",
+		PlatformIds: []string{"//platformid.api.mondoo.app/runtime/docker/images/sha256:abc"},
+		Platform:    &sbom.Platform{Name: "alpine", Family: []string{"alpine", "linux"}}}))
+}
+
+// parseCycloneDXWithEvidence reads a CycloneDX JSON document with evidence.
+func parseCycloneDXWithEvidence(t *testing.T, doc string) *sbom.Sbom {
+	t.Helper()
+	cdx := sbom.NewCycloneDX(sbom.FormatCycloneDxJSON)
+	cdx.ApplyOptions(sbom.WithEvidence())
+	out, err := cdx.Parse(strings.NewReader(doc))
+	require.NoError(t, err)
+	return out
+}
+
+// renderCycloneDXIdentities renders a BOM with evidence and returns the
+// evidence.identity entries of its components, keyed by component name.
+func renderCycloneDXIdentities(t *testing.T, bom *sbom.Sbom) map[string][]map[string]any {
+	t.Helper()
+	cdx := sbom.NewCycloneDX(sbom.FormatCycloneDxJSON)
+	cdx.ApplyOptions(sbom.WithEvidence())
+	var buf bytes.Buffer
+	require.NoError(t, cdx.Render(&buf, bom))
+	var doc struct {
+		Components []struct {
+			Name     string `json:"name"`
+			Evidence struct {
+				Identity []map[string]any `json:"identity"`
+			} `json:"evidence"`
+		} `json:"components"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	out := map[string][]map[string]any{}
+	for _, c := range doc.Components {
+		out[c.Name] = c.Evidence.Identity
+	}
+	return out
+}
+
+func identityOf(t *testing.T, bom *sbom.Sbom, name string) []*sbom.IdentityEvidence {
+	t.Helper()
+	for _, p := range bom.Packages {
+		if p.Name == name {
+			return p.GetIdentityEvidence()
+		}
+	}
+	require.FailNow(t, "package not found", name)
+	return nil
+}
+
+// Measured: cdxgen 13.8.0 `-t js --spec-version 1.6` of a project holding
+// packagelockjson/testdata/lockfile-v3.json as its package-lock.json,
+// 2026-12-13. cdxgen states the identity's confidence and its method's.
+// Syft 1.49.0 and Trivy 0.76.0 wrote no identity evidence for the same
+// project.
+func TestCycloneDXImportsCdxgenIdentity(t *testing.T) {
+	data, err := os.ReadFile("testdata/cdxgen-13.8.0-npm.cdx.json")
+	require.NoError(t, err)
+	bom := parseCycloneDXWithEvidence(t, string(data))
+
+	ids := identityOf(t, bom, "string-locale-compare")
+	require.Len(t, ids, 1)
+	assert.Equal(t, "purl", ids[0].Field)
+	assert.Equal(t, "manifest-analysis", ids[0].Technique)
+	assert.Equal(t, "package-lock.json", ids[0].Value)
+	assert.Equal(t, 1.0, ids[0].Confidence)
+
+	rendered := renderCycloneDXIdentities(t, bom)["string-locale-compare"]
+	require.Len(t, rendered, 1)
+	assert.Equal(t, 1.0, rendered[0]["confidence"])
+}
+
+// cdxIdentityDoc is a CycloneDX 1.6 document with one component whose
+// evidence.identity is given.
+func cdxIdentityDoc(identity string) string {
+	return `{"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+  "metadata": {"component": {"type": "application", "name": "app", "bom-ref": "app"}},
+  "components": [{"type": "library", "name": "left-pad", "version": "1.3.0",
+    "purl": "pkg:npm/left-pad@1.3.0", "bom-ref": "pkg:npm/left-pad@1.3.0",
+    "evidence": {"identity": ` + identity + `}}]}`
+}
+
+// Synthetic: identity shapes CycloneDX allows that no tool measured wrote.
+// methods is optional, and a confidence may be stated on the identity only.
+func TestCycloneDXImportsIdentityConfidence(t *testing.T) {
+	t.Run("an identity without methods keeps its confidence", func(t *testing.T) {
+		bom := parseCycloneDXWithEvidence(t, cdxIdentityDoc(
+			`[{"field": "version", "concludedValue": "1.3.0", "confidence": 0.4}]`))
+		ids := identityOf(t, bom, "left-pad")
+		require.Len(t, ids, 1)
+		assert.Equal(t, "version", ids[0].Field)
+		assert.Equal(t, "1.3.0", ids[0].ConcludedValue)
+		assert.InDelta(t, 0.4, ids[0].Confidence, 0.0001)
+		assert.Empty(t, ids[0].Technique)
+
+		// Written back as it was read: the identity and its confidence,
+		// with no method.
+		rendered := renderCycloneDXIdentities(t, bom)["left-pad"]
+		require.Len(t, rendered, 1)
+		assert.InDelta(t, 0.4, rendered[0]["confidence"], 0.0001)
+		assert.NotContains(t, rendered[0], "methods")
+	})
+
+	t.Run("the CycloneDX 1.5 single identity object", func(t *testing.T) {
+		bom := parseCycloneDXWithEvidence(t, cdxIdentityDoc(
+			`{"field": "name", "concludedValue": "left-pad", "confidence": 0.8}`))
+		ids := identityOf(t, bom, "left-pad")
+		require.Len(t, ids, 1)
+		assert.InDelta(t, 0.8, ids[0].Confidence, 0.0001)
+	})
+
+	t.Run("a method without a confidence takes the identity's", func(t *testing.T) {
+		bom := parseCycloneDXWithEvidence(t, cdxIdentityDoc(
+			`[{"field": "version", "concludedValue": "1.3.0", "confidence": 0.7,
+			   "methods": [{"technique": "filename", "value": "left-pad-1.3.0.tgz"}]}]`))
+		ids := identityOf(t, bom, "left-pad")
+		require.Len(t, ids, 1)
+		assert.Equal(t, "filename", ids[0].Technique)
+		assert.InDelta(t, 0.7, ids[0].Confidence, 0.0001)
+	})
+
+	t.Run("no confidence stays unknown", func(t *testing.T) {
+		bom := parseCycloneDXWithEvidence(t, cdxIdentityDoc(
+			`[{"field": "version", "concludedValue": "1.3.0",
+			   "methods": [{"technique": "filename", "value": "left-pad-1.3.0.tgz"}]}]`))
+		ids := identityOf(t, bom, "left-pad")
+		require.Len(t, ids, 1)
+		assert.Zero(t, ids[0].Confidence)
+
+		// 0 is "no score", and is not written as a confidence of 0.
+		rendered := renderCycloneDXIdentities(t, bom)["left-pad"]
+		require.Len(t, rendered, 1)
+		assert.NotContains(t, rendered[0], "confidence")
+		methods, ok := rendered[0]["methods"].([]any)
+		require.True(t, ok)
+		require.Len(t, methods, 1)
+		assert.NotContains(t, methods[0], "confidence")
+	})
 }

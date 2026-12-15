@@ -201,7 +201,7 @@ type BomFields struct {
 	KernelLivepatch *KernelLivepatchState `json:"kernel.livepatch,omitempty"`
 	// WindowsHotpatch and WindowsHotpatchUpdates are the SBOM pack's two
 	// Windows hotpatch queries. The updates are their own query so that a
-	// provider without windows.hotpatch.updates (before os 14.67.1) fails
+	// provider without windows.hotpatch.updates (before os 14.68.2) fails
 	// only it, and the state survives.
 	WindowsHotpatch        *WindowsHotpatchState   `json:"windows.hotpatch,omitempty"`
 	WindowsHotpatchUpdates []WindowsHotpatchUpdate `json:"windows.hotpatch.updates,omitempty"`

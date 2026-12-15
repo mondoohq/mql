@@ -877,6 +877,54 @@ func TestCollectNpmPackagesInPaths_nestedNodeModulesOfModuleRoots(t *testing.T) 
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "tar@7.5.1", "npm@9.2.0"}, packageNames(transitive))
 }
 
+// Fails if a Debian module root is not searched below a package that declares
+// bundled dependencies: npm.packages listed only npm, corepack and yarn on
+// dhi.io/node:22-debian13-dev, leaving out the 140 modules bundled in npm.
+// Also fails if packages that declare none are searched.
+func TestCollectNpmPackagesInPaths_debianModuleRootBundledDependencies(t *testing.T) {
+	// Measured: dhi.io/node:22-debian13-dev (linux/amd64), 2026-12-14,
+	// /usr/lib/nodejs. Manifests trimmed to name, version and
+	// bundleDependencies (npm's list cut to two of its 65 entries).
+	mockFS := afero.NewMemMapFs()
+	const npmDir = "/usr/lib/nodejs/npm"
+	require.NoError(t, afero.WriteFile(mockFS, npmDir+"/package.json",
+		[]byte(`{"name":"npm","version":"11.21.3","bundleDependencies":["@npmcli/arborist","tar"]}`), 0o644))
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tar", "tar", "7.5.21")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/@npmcli/arborist", "@npmcli/arborist", "9.9.4")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/minimatch", "minimatch", "10.2.5+dhi.1")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tinyglobby", "tinyglobby", "0.2.17")
+	writeNpmManifest(t, mockFS, npmDir+"/node_modules/tinyglobby/node_modules/picomatch", "picomatch", "4.0.4")
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/corepack", "corepack", "0.37.0")
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/yarn", "yarn", "1.22.22")
+	// Synthetic: a package that declares no bundles is not searched below,
+	// whatever is there
+	writeNpmManifest(t, mockFS, "/usr/lib/nodejs/yarn/node_modules/left-pad", "left-pad", "1.3.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/usr/lib/nodejs"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.21.3", "corepack@0.37.0", "yarn@1.22.22"}, packageNames(direct))
+	assert.ElementsMatch(t, []string{
+		"npm@11.21.3", "corepack@0.37.0", "yarn@1.22.22",
+		"tar@7.5.21", "@npmcli/arborist@9.9.4", "minimatch@10.2.5+dhi.1", "tinyglobby@0.2.17", "picomatch@4.0.4",
+	}, packageNames(transitive))
+}
+
+// Fails if /usr/share/node_modules is dropped from unixNpmPaths: yarn and
+// corepack were missing from npm.packages on dhi.io/node:22-alpine3.24-dev.
+func TestCollectNpmPackagesInPaths_usrShareNodeModules(t *testing.T) {
+	// Measured: dhi.io/node:22-alpine3.24-dev (linux/amd64), 2026-12-14
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules/npm", "npm", "11.21.3")
+	writeNpmManifest(t, mockFS, "/usr/share/node_modules/yarn", "yarn", "1.22.22")
+	writeNpmManifest(t, mockFS, "/usr/share/node_modules/corepack", "corepack", "0.37.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.21.3", "yarn@1.22.22", "corepack@0.37.0"}, packageNames(direct))
+}
+
 // A Windows asset is searched with Windows paths only and any other asset with
 // Unix paths only. On Windows the target resolves /Users/* and /home/* to
 // C:\Users and probes every profile, one WinRM round trip each.
@@ -889,4 +937,10 @@ func TestNpmSearchPaths(t *testing.T) {
 	}
 	assert.Contains(t, npmSearchPaths(true), `C:\Users\*\AppData\Roaming\npm`)
 	assert.Contains(t, npmSearchPaths(false), "/usr/local/lib")
+}
+
+func TestDefaultNpmPaths_windowsSystemProfile(t *testing.T) {
+	// npm install -g run as LocalSystem installs into the SYSTEM profile,
+	// which is not under C:\Users
+	assert.Contains(t, npmSearchPaths(true), `C:\Windows\System32\config\systemprofile\AppData\Roaming\npm`)
 }
