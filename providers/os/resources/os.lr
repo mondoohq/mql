@@ -25780,6 +25780,47 @@ private solaris.ipadm.interfaceProperty @defaults("interface protocol name curre
   possible []string
 }
 
+// Solaris routing and forwarding options
+//
+// The IP forwarding and routing options as `routeadm -p` reports them:
+// whether IPv4 and IPv6 packets are forwarded (`ipv4-forwarding`,
+// `ipv6-forwarding`), whether a routing daemon runs (`ipv4-routing`,
+// `ipv6-routing`), the legacy routing daemon settings, and the routing
+// services. Each option has the value in effect now, the value set to
+// apply after the next boot, and the default. Read one option with
+// `solaris.routeadm.option`, for example
+// `solaris.routeadm.option(name: "ipv4-forwarding").current`. Oracle
+// Solaris only.
+solaris.routeadm {
+  // Options (routeadm -p)
+  options() []solaris.routeadm.option
+}
+
+// Solaris routing or forwarding option
+//
+// One option as `routeadm -p` reports it, such as ipv4-forwarding or
+// ipv6-routing. The `name` field selects the option, for example
+// `solaris.routeadm.option(name: "ipv4-routing").current == "disabled"`.
+// Oracle Solaris only.
+solaris.routeadm.option @defaults("name current persistent") {
+  init(name string)
+  // Option name, such as ipv4-forwarding, ipv6-routing, or routing-svcs
+  name string
+  // Value set to apply after the next boot (persistent)
+  //
+  // enabled or disabled for the forwarding and routing options, the
+  // configured string for the others. Null when routeadm reports
+  // persistent=default, which leaves the option at its default.
+  persistent string
+  // Default value (default)
+  default string
+  // Value in effect now (current)
+  //
+  // enabled or disabled. Null for the routing daemon and routing services
+  // options, which routeadm reports no current value for.
+  current string
+}
+
 // Solaris auditing
 //
 // The audit service as `auditconfig` reports it: whether auditing runs

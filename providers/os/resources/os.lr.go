@@ -741,6 +741,8 @@ const (
 	ResourceSolarisIpadm                                   string = "solaris.ipadm"
 	ResourceSolarisIpadmProperty                           string = "solaris.ipadm.property"
 	ResourceSolarisIpadmInterfaceProperty                  string = "solaris.ipadm.interfaceProperty"
+	ResourceSolarisRouteadm                                string = "solaris.routeadm"
+	ResourceSolarisRouteadmOption                          string = "solaris.routeadm.option"
 	ResourceSolarisAudit                                   string = "solaris.audit"
 	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
 	ResourceSolarisIps                                     string = "solaris.ips"
@@ -3819,6 +3821,14 @@ func init() {
 		"solaris.ipadm.interfaceProperty": {
 			// to override args, implement: initSolarisIpadmInterfaceProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisIpadmInterfaceProperty,
+		},
+		"solaris.routeadm": {
+			// to override args, implement: initSolarisRouteadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisRouteadm,
+		},
+		"solaris.routeadm.option": {
+			Init:   initSolarisRouteadmOption,
+			Create: createSolarisRouteadmOption,
 		},
 		"solaris.audit": {
 			// to override args, implement: initSolarisAudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22399,6 +22409,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.ipadm.interfaceProperty.possible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpadmInterfaceProperty).GetPossible()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.routeadm.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadm).GetOptions()).ToDataRes(types.Array(types.Resource("solaris.routeadm.option")))
+	},
+	"solaris.routeadm.option.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetName()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.persistent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetPersistent()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetDefault()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetCurrent()).ToDataRes(types.String)
 	},
 	"solaris.audit.condition": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisAudit).GetCondition()).ToDataRes(types.String)
@@ -53710,6 +53735,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.ipadm.interfaceProperty.possible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisIpadmInterfaceProperty).Possible, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.routeadm.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadm).Options, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.routeadm.option.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.persistent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Persistent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Default, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"solaris.audit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -135817,6 +135870,131 @@ func (c *mqlSolarisIpadmInterfaceProperty) GetDefault() *plugin.TValue[string] {
 
 func (c *mqlSolarisIpadmInterfaceProperty) GetPossible() *plugin.TValue[[]any] {
 	return &c.Possible
+}
+
+// mqlSolarisRouteadm for the solaris.routeadm resource
+type mqlSolarisRouteadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisRouteadmInternal it will be used here
+	Options plugin.TValue[[]any]
+}
+
+// createSolarisRouteadm creates a new instance of this resource
+func createSolarisRouteadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisRouteadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.routeadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisRouteadm) MqlName() string {
+	return "solaris.routeadm"
+}
+
+func (c *mqlSolarisRouteadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisRouteadm) GetOptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Options, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.routeadm", c.__id, "options")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.options()
+	})
+}
+
+// mqlSolarisRouteadmOption for the solaris.routeadm.option resource
+type mqlSolarisRouteadmOption struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisRouteadmOptionInternal it will be used here
+	Name       plugin.TValue[string]
+	Persistent plugin.TValue[string]
+	Default    plugin.TValue[string]
+	Current    plugin.TValue[string]
+}
+
+// createSolarisRouteadmOption creates a new instance of this resource
+func createSolarisRouteadmOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisRouteadmOption{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.routeadm.option", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisRouteadmOption) MqlName() string {
+	return "solaris.routeadm.option"
+}
+
+func (c *mqlSolarisRouteadmOption) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisRouteadmOption) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisRouteadmOption) GetPersistent() *plugin.TValue[string] {
+	return &c.Persistent
+}
+
+func (c *mqlSolarisRouteadmOption) GetDefault() *plugin.TValue[string] {
+	return &c.Default
+}
+
+func (c *mqlSolarisRouteadmOption) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
 }
 
 // mqlSolarisAudit for the solaris.audit resource
