@@ -372,8 +372,8 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 			}
 		}
 		applyPackageSources(bom.Packages, packageSources)
-		bom.Asset.Kernels = withLivepatch(kernels, livepatch)
-		bom.Asset.WindowsHotpatch = windowsHotpatch(hotpatch, hotpatchUpdates)
+		bom.Asset.Kernels = WithLivepatch(kernels, livepatch)
+		bom.Asset.WindowsHotpatch = NewWindowsHotpatch(hotpatch, hotpatchUpdates)
 
 		if len(fieldErrors) > 0 {
 			if decodedCount == 0 {
@@ -546,11 +546,12 @@ func applyPackageSources(pkgs []*sbom.Package, sources map[string]BomPackage) {
 	}
 }
 
-// withLivepatch puts the live patch state on the running kernel and returns
+// WithLivepatch puts the live patch state on the running kernel and returns
 // the kernels. A live patch changes only the kernel in memory, so the other
 // installed kernels never carry one. A state without a running kernel to hold
-// it, because the kernel query failed, is dropped.
-func withLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.Kernel {
+// it, because the kernel query failed, is dropped. state is the result of the
+// SBOM pack's kernel.livepatch query, decoded into KernelLivepatchState.
+func WithLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.Kernel {
 	if state == nil {
 		return kernels
 	}
@@ -581,9 +582,11 @@ func withLivepatch(kernels []*sbom.Kernel, state *KernelLivepatchState) []*sbom.
 	return kernels
 }
 
-// windowsHotpatch builds the SBOM's hotpatch state from the two hotpatch
-// queries. Either can fail on its own; nil when neither returned anything.
-func windowsHotpatch(state *WindowsHotpatchState, updates []WindowsHotpatchUpdate) *sbom.WindowsHotpatch {
+// NewWindowsHotpatch builds the SBOM's hotpatch state from the results of the
+// SBOM pack's windows.hotpatch and windows.hotpatch.updates queries, decoded
+// into WindowsHotpatchState and WindowsHotpatchUpdate. Either query can fail on
+// its own; nil when neither returned anything.
+func NewWindowsHotpatch(state *WindowsHotpatchState, updates []WindowsHotpatchUpdate) *sbom.WindowsHotpatch {
 	if state == nil && len(updates) == 0 {
 		return nil
 	}
