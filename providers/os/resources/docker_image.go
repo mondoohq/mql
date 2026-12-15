@@ -260,3 +260,75 @@ func (p *mqlDockerImage) containers() ([]any, error) {
 	}
 	return res, nil
 }
+
+// history reads the image's build history, one docker.image.historyStep per
+// step, base image's steps first.
+func (p *mqlDockerImage) history() ([]any, error) {
+	cl, err := dockerClient(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+
+	res, err := cl.ImageHistory(context.Background(), p.Id.Data)
+	if err != nil {
+		return nil, classifyDockerError(err)
+	}
+
+	steps := dockerImageHistorySteps(res.Items)
+	out := make([]any, 0, len(steps))
+	for i, step := range steps {
+		args := step.args()
+		args["__id"] = llx.StringData(fmt.Sprintf("%s/history/%d", p.Id.Data, i))
+		r, err := CreateResource(p.MqlRuntime, "docker.image.historyStep", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// dockerImageHistoryStep is one step of an image's build history.
+type dockerImageHistoryStep struct {
+	createdBy  string
+	createdAt  *time.Time
+	size       int64
+	emptyLayer bool
+	comment    string
+}
+
+func (s dockerImageHistoryStep) args() map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"createdBy":  llx.StringData(s.createdBy),
+		"createdAt":  llx.TimeDataPtr(s.createdAt),
+		"size":       llx.IntData(s.size),
+		"emptyLayer": llx.BoolData(s.emptyLayer),
+		"comment":    llx.StringData(s.comment),
+	}
+}
+
+// dockerImageHistorySteps puts the engine's history in build order. The
+// engine lists the newest step first, as `docker history` does. A step the
+// image config marks as an empty layer has size 0 in the engine's answer; a
+// step that ran but changed nothing still adds a layer with a size. An image
+// that records no build time reports Created 0.
+func dockerImageHistorySteps(items []image.HistoryResponseItem) []dockerImageHistoryStep {
+	steps := make([]dockerImageHistoryStep, 0, len(items))
+	for i := len(items) - 1; i >= 0; i-- {
+		item := items[i]
+		var created *time.Time
+		if item.Created > 0 {
+			t := time.Unix(item.Created, 0).UTC()
+			created = &t
+		}
+		steps = append(steps, dockerImageHistoryStep{
+			createdBy:  item.CreatedBy,
+			createdAt:  created,
+			size:       item.Size,
+			emptyLayer: item.Size == 0,
+			comment:    item.Comment,
+		})
+	}
+	return steps
+}

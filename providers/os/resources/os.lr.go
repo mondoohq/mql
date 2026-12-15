@@ -296,6 +296,7 @@ const (
 	ResourceDockerFileStopsignal                           string = "docker.file.stopsignal"
 	ResourceDockerFileOnbuild                              string = "docker.file.onbuild"
 	ResourceDockerImage                                    string = "docker.image"
+	ResourceDockerImageHistoryStep                         string = "docker.image.historyStep"
 	ResourceDockerContainer                                string = "docker.container"
 	ResourceDockerContainerUlimit                          string = "docker.container.ulimit"
 	ResourceDockerContainerPort                            string = "docker.container.port"
@@ -2053,6 +2054,10 @@ func init() {
 		"docker.image": {
 			Init:   initDockerImage,
 			Create: createDockerImage,
+		},
+		"docker.image.historyStep": {
+			// to override args, implement: initDockerImageHistoryStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDockerImageHistoryStep,
 		},
 		"docker.container": {
 			Init:   initDockerContainer,
@@ -11853,8 +11858,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.image.layers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerImage).GetLayers()).ToDataRes(types.Array(types.String))
 	},
+	"docker.image.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImage).GetHistory()).ToDataRes(types.Array(types.Resource("docker.image.historyStep")))
+	},
 	"docker.image.containers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerImage).GetContainers()).ToDataRes(types.Array(types.Resource("docker.container")))
+	},
+	"docker.image.historyStep.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"docker.image.historyStep.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"docker.image.historyStep.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetSize()).ToDataRes(types.Int)
+	},
+	"docker.image.historyStep.emptyLayer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetEmptyLayer()).ToDataRes(types.Bool)
+	},
+	"docker.image.historyStep.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetComment()).ToDataRes(types.String)
 	},
 	"docker.container.running": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetRunning()).ToDataRes(types.Asset("os.any"))
@@ -38047,8 +38070,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerImage).Layers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.image.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImage).History, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.image.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerImage).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.image.historyStep.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.emptyLayer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).EmptyLayer, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"docker.container.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91750,6 +91801,7 @@ type mqlDockerImage struct {
 	HealthcheckTest     plugin.TValue[[]any]
 	HealthcheckInterval plugin.TValue[int64]
 	Layers              plugin.TValue[[]any]
+	History             plugin.TValue[[]any]
 	Containers          plugin.TValue[[]any]
 }
 
@@ -91900,6 +91952,22 @@ func (c *mqlDockerImage) GetLayers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDockerImage) GetHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.History, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.image", c.__id, "history")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.history()
+	})
+}
+
 func (c *mqlDockerImage) GetContainers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -91914,6 +91982,70 @@ func (c *mqlDockerImage) GetContainers() *plugin.TValue[[]any] {
 
 		return c.containers()
 	})
+}
+
+// mqlDockerImageHistoryStep for the docker.image.historyStep resource
+type mqlDockerImageHistoryStep struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerImageHistoryStepInternal it will be used here
+	CreatedBy  plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	Size       plugin.TValue[int64]
+	EmptyLayer plugin.TValue[bool]
+	Comment    plugin.TValue[string]
+}
+
+// createDockerImageHistoryStep creates a new instance of this resource
+func createDockerImageHistoryStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerImageHistoryStep{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.image.historyStep", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerImageHistoryStep) MqlName() string {
+	return "docker.image.historyStep"
+}
+
+func (c *mqlDockerImageHistoryStep) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerImageHistoryStep) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlDockerImageHistoryStep) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDockerImageHistoryStep) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlDockerImageHistoryStep) GetEmptyLayer() *plugin.TValue[bool] {
+	return &c.EmptyLayer
+}
+
+func (c *mqlDockerImageHistoryStep) GetComment() *plugin.TValue[string] {
+	return &c.Comment
 }
 
 // mqlDockerContainer for the docker.container resource
