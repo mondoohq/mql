@@ -1010,8 +1010,14 @@ func arrayContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64
 		return nil, 0, errors.New("cannot compare array entries")
 	}
 
-	org := bind.Value.([]any)
-	filters := arg.Value.([]any)
+	org, ok := bind.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("cannot call containsNone on a non-array")}, 0, nil
+	}
+	filters, ok := arg.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("containsNone needs an array argument")}, 0, nil
+	}
 
 	res := make([]any, 0)
 	for i := range org {
