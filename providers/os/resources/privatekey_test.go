@@ -1017,7 +1017,10 @@ func TestPrivatekeyFingerprint_PubFileIsBoundedRegularFile(t *testing.T) {
 // header of an OpenSSH-format key, gets the fingerprint authorized_keys
 // gives the same key: the hash of the public key as it stands.
 func TestPrivatekeyFingerprint_UnknownTypeJoinsAuthorizedKey(t *testing.T) {
-	const keyType = "ssh-mldsa44-ed25519"
+	// OpenSSH 10.5's name for the ML-DSA hybrid type. golang.org/x/crypto/ssh
+	// reads the unsuffixed name from v0.61 on and rejects this synthetic blob
+	// as a broken key of that type, so only the suffixed name stays unknown.
+	const keyType = "ssh-mldsa44-ed25519@openssh.com"
 	blob := ssh.Marshal(struct{ T, K string }{keyType, strings.Repeat("k", 1344)})
 	want, err := newAuthorizedkeysEntry(keyType, base64.StdEncoding.EncodeToString(blob)).fingerprint()
 	require.NoError(t, err)
