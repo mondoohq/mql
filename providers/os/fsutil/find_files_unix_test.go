@@ -33,6 +33,12 @@ func TestFindFilesPermissionFilter(t *testing.T) {
 	mkFile(t, fs, "root/c/file4")
 	mkFile(t, fs, "root/c/d/file5")
 
+	// Start every file from the mode os.Create leaves under a 022 umask.
+	// afero's MemMapFs creates files 0o666 from v1.16, which would match the
+	// 0o002 mask below.
+	for _, name := range []string{"root/file0", "root/a/file1", "root/a/file2", "root/b/file1", "root/c/d/file5"} {
+		require.NoError(t, fs.Chmod(name, 0o644))
+	}
 	require.NoError(t, fs.Chmod("root/c/file4", 0o002))
 
 	perm := uint32(0o002)

@@ -402,7 +402,10 @@ func TestReadBLSEntryDirsSkipsUntriggeredAutomount(t *testing.T) {
 		assert.False(t, strings.HasPrefix(name, "/efi/"), "opened %s under the automount", name)
 	}
 
-	// once the partition is mounted the entries there are read as before
+	// once the partition is mounted the entries there are read as before.
+	// mountinfo is read-only, which afero's MemMapFs enforces from v1.16, so
+	// replace it rather than write over it.
+	require.NoError(t, mem.Remove("/proc/self/mountinfo"))
 	require.NoError(t, afero.WriteFile(mem, "/proc/self/mountinfo", []byte(cs9MountinfoTriggered), 0o444))
 	entries, err = readBLSEntryDirs(fs, blsEntriesDirs, map[string]string{})
 	require.NoError(t, err)

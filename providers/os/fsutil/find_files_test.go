@@ -5,6 +5,7 @@ package fsutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -456,7 +457,55 @@ func TestFindFilesFollowsSymlinkWithStatLinkBit(t *testing.T) {
 	assert.Equal(t, []string{"etc/products.d/baseproduct"}, found)
 }
 
+// opaqueFindFS hides the file metadata of the filesystem it wraps: every
+// FileInfo it hands out has a nil Sys, as a wrapper with opaque metadata
+// would. afero's MemMapFs returns a *syscall.Stat_t on Unix from v1.16, so
+// the wrapper must strip it rather than rely on the filesystem underneath.
 type opaqueFindFS struct{ fs.FS }
+
+func (o opaqueFindFS) Open(name string) (fs.File, error) {
+	f, err := o.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return opaqueFile{f}, nil
+}
+
+type opaqueFile struct{ fs.File }
+
+func (f opaqueFile) Stat() (fs.FileInfo, error) {
+	info, err := f.File.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return opaqueInfo{info}, nil
+}
+
+func (f opaqueFile) ReadDir(n int) ([]fs.DirEntry, error) {
+	dir, ok := f.File.(fs.ReadDirFile)
+	if !ok {
+		return nil, &fs.PathError{Op: "readdir", Err: errors.New("not a directory")}
+	}
+	entries, err := dir.ReadDir(n)
+	for i, e := range entries {
+		entries[i] = opaqueEntry{e}
+	}
+	return entries, err
+}
+
+type opaqueEntry struct{ fs.DirEntry }
+
+func (e opaqueEntry) Info() (fs.FileInfo, error) {
+	info, err := e.DirEntry.Info()
+	if err != nil {
+		return nil, err
+	}
+	return opaqueInfo{info}, nil
+}
+
+type opaqueInfo struct{ fs.FileInfo }
+
+func (opaqueInfo) Sys() any { return nil }
 
 func TestFindFilesRejectsOpaqueNilStatMetadata(t *testing.T) {
 	f := afero.NewMemMapFs()
