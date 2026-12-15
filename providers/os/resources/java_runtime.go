@@ -196,8 +196,9 @@ func (r *mqlJavaRuntimes) id() (string, error) {
 func (r *mqlJavaRuntimes) homes() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	asset := conn.Asset()
 
-	if conn.Asset().Platform.IsFamily("windows") {
+	if asset != nil && asset.Platform != nil && asset.Platform.IsFamily("windows") {
 		var found []string
 		for _, home := range javaWindowsHomes(afs) {
 			if javaIsHome(afs, home, `\`) {
@@ -208,7 +209,7 @@ func (r *mqlJavaRuntimes) homes() ([]any, error) {
 	}
 
 	var userHomes []string
-	if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("darwin") {
+	if asset != nil && asset.Platform != nil && asset.Platform.IsFamily("darwin") {
 		users, err := targetUserHomes(r.MqlRuntime)
 		if err != nil {
 			log.Debug().Err(err).Msg("could not list user homes for per-user JVMs")
