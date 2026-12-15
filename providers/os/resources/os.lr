@@ -26072,6 +26072,21 @@ private solaris.ips.publisher @defaults("name enabled origins") {
   proxies map[string]string
 }
 
+// Solaris auxiliary consoles
+//
+// Auxiliary console devices as `consadm` reports them: serial devices that
+// receive console messages besides the system console and that root can log
+// in on in single-user mode. `activeDevices` are the ones in use now,
+// `persistentDevices` the ones enabled again at every boot. Both are empty
+// when no auxiliary console is configured. Reading them requires root;
+// without it each field reports a permission error. Oracle Solaris only.
+solaris.consadm {
+  // Auxiliary console devices in use now (consadm), such as /dev/term/a
+  activeDevices() []string
+  // Auxiliary console devices enabled at every boot (consadm -p)
+  persistentDevices() []string
+}
+
 // Solaris core file configuration
 //
 // How the system writes core files, as `coreadm` reports it: the global
