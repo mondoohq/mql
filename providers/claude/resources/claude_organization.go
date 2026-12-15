@@ -233,13 +233,23 @@ func (r *mqlClaudeOrganization) apiKeys() ([]any, error) {
 		return nil, err
 	}
 
-	pager := client.Beta.Organization.APIKeys.ListAutoPaging(
-		context.Background(), anthropic.BetaOrganizationAPIKeyListParams{})
+	// The list leaves out Admin API keys unless asked for them by type.
+	// Asking for every type by name would in turn leave out any type
+	// Anthropic adds later, so the default list is read first and the
+	// admin keys second.
+	keys, err := listAPIKeys(client, anthropic.BetaOrganizationAPIKeyListParams{})
+	if err != nil {
+		return nil, err
+	}
+	adminKeys, err := listAPIKeys(client, anthropic.BetaOrganizationAPIKeyListParams{
+		KeyTypes: []anthropic.BetaAPIKeyType{anthropic.BetaAPIKeyTypeLegacyAdmin},
+	})
+	if err != nil {
+		return nil, err
+	}
 
-	var res []any
-	for pager.Next() {
-		k := pager.Current()
-
+	res := make([]any, 0, len(keys)+len(adminKeys))
+	for _, k := range mergeAPIKeys(keys, adminKeys) {
 		mqlKey, err := CreateResource(r.MqlRuntime, "claude.organization.apiKey", apiKeyArgs(k))
 		if err != nil {
 			return nil, err
@@ -253,11 +263,37 @@ func (r *mqlClaudeOrganization) apiKeys() ([]any, error) {
 
 		res = append(res, mqlKey)
 	}
+
+	return res, nil
+}
+
+func listAPIKeys(client *anthropic.Client, params anthropic.BetaOrganizationAPIKeyListParams) ([]anthropic.BetaAPIKey, error) {
+	pager := client.Beta.Organization.APIKeys.ListAutoPaging(context.Background(), params)
+	var keys []anthropic.BetaAPIKey
+	for pager.Next() {
+		keys = append(keys, pager.Current())
+	}
 	if err := pager.Err(); err != nil {
 		return nil, fmt.Errorf("listing api keys: %w", err)
 	}
+	return keys, nil
+}
 
-	return res, nil
+// mergeAPIKeys appends the keys of extra that lists does not already hold,
+// so a key both lists return is reported once.
+func mergeAPIKeys(list, extra []anthropic.BetaAPIKey) []anthropic.BetaAPIKey {
+	seen := make(map[string]struct{}, len(list))
+	for _, k := range list {
+		seen[k.ID] = struct{}{}
+	}
+	for _, k := range extra {
+		if _, ok := seen[k.ID]; ok {
+			continue
+		}
+		seen[k.ID] = struct{}{}
+		list = append(list, k)
+	}
+	return list
 }
 
 // apiKeyArgs maps an organization API key onto resource arguments.
@@ -267,6 +303,7 @@ func apiKeyArgs(k anthropic.BetaAPIKey) map[string]*llx.RawData {
 		"id":        llx.StringData(k.ID),
 		"name":      llx.StringData(k.Name),
 		"status":    llx.StringData(string(k.Status)),
+		"keyType":   llx.StringDataPtr(nullableString(string(k.KeyType))),
 		"createdAt": llx.TimeDataPtr(nullableTime(k.CreatedAt)),
 		// A key that never expires reports no expiry at all. The zero time
 		// would date it to year 1, which an expiry check reads as long

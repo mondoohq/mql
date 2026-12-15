@@ -19,9 +19,10 @@ const spendLimitReadsBeta anthropic.AnthropicBeta = "spend-limit-reads-2026-09-2
 // claude.organization.spendLimit
 
 type mqlClaudeOrganizationSpendLimitInternal struct {
-	cacheUserID      string
-	cacheRbacGroupID string
-	cacheWorkspaceID string
+	cacheUserID             string
+	cacheRbacGroupID        string
+	cacheWorkspaceID        string
+	cacheAutoRaiseRequestID string
 }
 
 func (r *mqlClaudeOrganization) spendLimits() ([]any, error) {
@@ -53,6 +54,7 @@ func (r *mqlClaudeOrganization) spendLimits() ([]any, error) {
 		ref.cacheUserID = l.Scope.UserID
 		ref.cacheRbacGroupID = l.Scope.RBACGroupID
 		ref.cacheWorkspaceID = l.Scope.WorkspaceID
+		ref.cacheAutoRaiseRequestID = l.AutoRaise.SpendLimitIncreaseRequestID
 		res = append(res, mqlLimit)
 	}
 	return res, nil
@@ -66,7 +68,11 @@ func spendLimitArgs(l anthropic.BetaSpendLimit) (map[string]*llx.RawData, error)
 	if err != nil {
 		return nil, fmt.Errorf("spend limit %s: %w", l.ID, err)
 	}
-	return map[string]*llx.RawData{
+	raise, err := autoRaiseArgs(l.AutoRaise, l.JSON.AutoRaise.Valid())
+	if err != nil {
+		return nil, fmt.Errorf("spend limit %s: %w", l.ID, err)
+	}
+	return mergeArgs(raise, map[string]*llx.RawData{
 		"__id":      llx.StringData(l.ID),
 		"id":        llx.StringData(l.ID),
 		"amount":    amount,
@@ -78,7 +84,57 @@ func spendLimitArgs(l anthropic.BetaSpendLimit) (map[string]*llx.RawData, error)
 		"service":   llx.StringDataPtr(nullableString(l.Scope.Service)),
 		"createdAt": llx.TimeDataPtr(nullableTime(l.CreatedAt)),
 		"updatedAt": llx.TimeDataPtr(nullableTime(l.UpdatedAt)),
-	}, nil
+	}), nil
+}
+
+// mergeArgs copies extra into args and returns args.
+func mergeArgs(extra, args map[string]*llx.RawData) map[string]*llx.RawData {
+	for k, v := range extra {
+		args[k] = v
+	}
+	return args
+}
+
+// autoRaiseArgs maps the automatic raise of a limit onto the autoRaise*
+// fields, all null when the limit was not raised automatically.
+func autoRaiseArgs(ar anthropic.BetaSpendLimitAutoRaise, present bool) (map[string]*llx.RawData, error) {
+	args := map[string]*llx.RawData{
+		"autoRaiseExpiresAt":       llx.NilData,
+		"autoRaiseRevertsTo":       llx.NilData,
+		"autoRaiseRevertsToAmount": llx.NilData,
+	}
+	if !present {
+		return args, nil
+	}
+	args["autoRaiseExpiresAt"] = llx.TimeDataPtr(nullableTime(ar.ExpiresAt))
+	args["autoRaiseRevertsTo"] = llx.StringDataPtr(nullableString(ar.RevertsTo.Type))
+	if ar.RevertsTo.Type == "amount" {
+		amount, err := minorUnits(ar.RevertsTo.Amount)
+		if err != nil {
+			return nil, err
+		}
+		args["autoRaiseRevertsToAmount"] = amount
+	}
+	return args, nil
+}
+
+// lookupSpendLimitIncreaseRequest resolves an increase request id through the
+// organization's cached request list.
+func lookupSpendLimitIncreaseRequest(runtime *plugin.Runtime, id string) (*mqlClaudeOrganizationSpendLimitIncreaseRequest, bool, error) {
+	return lookupOrganizationChild[*mqlClaudeOrganizationSpendLimitIncreaseRequest](
+		runtime, id, (*mqlClaudeOrganization).GetSpendLimitIncreaseRequests)
+}
+
+func (r *mqlClaudeOrganizationSpendLimit) autoRaiseIncreaseRequest() (*mqlClaudeOrganizationSpendLimitIncreaseRequest, error) {
+	req, ok, err := lookupSpendLimitIncreaseRequest(r.MqlRuntime, r.cacheAutoRaiseRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.AutoRaiseIncreaseRequest.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return req, nil
 }
 
 func (r *mqlClaudeOrganizationSpendLimit) user() (*mqlClaudeOrganizationMember, error) {
@@ -195,18 +251,36 @@ func spendLimitIncreaseRequestArgs(req anthropic.BetaSpendLimitIncreaseRequest) 
 		resolverType = llx.StringDataPtr(nullableString(req.ResolvedBy.Type))
 	}
 
+	resolutionType := llx.NilData
+	autoAmount, autoIncrease := llx.NilData, llx.NilData
+	if req.JSON.Resolution.Valid() {
+		resolutionType = llx.StringDataPtr(nullableString(req.Resolution.Type))
+		if req.Resolution.Type == "auto_approval" {
+			var err error
+			if autoAmount, err = minorUnits(req.Resolution.Amount); err != nil {
+				return nil, fmt.Errorf("spend limit increase request %s: %w", req.ID, err)
+			}
+			if autoIncrease, err = minorUnits(req.Resolution.IncreaseAmount); err != nil {
+				return nil, fmt.Errorf("spend limit increase request %s: %w", req.ID, err)
+			}
+		}
+	}
+
 	return map[string]*llx.RawData{
-		"__id":              llx.StringData(req.ID),
-		"id":                llx.StringData(req.ID),
-		"status":            llx.StringData(string(req.Status)),
-		"period":            llx.StringData(string(req.Period)),
-		"requesterType":     llx.StringDataPtr(nullableString(req.Actor.Type)),
-		"resolverType":      resolverType,
-		"resolvedAt":        llx.TimeDataPtr(nullableTime(req.ResolvedAt)),
-		"limitAmount":       limit,
-		"periodToDateSpend": spend,
-		"currency":          llx.StringDataPtr(nullableString(req.SpendSummary.Currency)),
-		"createdAt":         llx.TimeDataPtr(nullableTime(req.CreatedAt)),
+		"resolutionType":             resolutionType,
+		"autoApprovedAmount":         autoAmount,
+		"autoApprovedIncreaseAmount": autoIncrease,
+		"__id":                       llx.StringData(req.ID),
+		"id":                         llx.StringData(req.ID),
+		"status":                     llx.StringData(string(req.Status)),
+		"period":                     llx.StringData(string(req.Period)),
+		"requesterType":              llx.StringDataPtr(nullableString(req.Actor.Type)),
+		"resolverType":               resolverType,
+		"resolvedAt":                 llx.TimeDataPtr(nullableTime(req.ResolvedAt)),
+		"limitAmount":                limit,
+		"periodToDateSpend":          spend,
+		"currency":                   llx.StringDataPtr(nullableString(req.SpendSummary.Currency)),
+		"createdAt":                  llx.TimeDataPtr(nullableTime(req.CreatedAt)),
 	}, nil
 }
 

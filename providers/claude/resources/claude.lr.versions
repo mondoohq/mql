@@ -306,6 +306,7 @@ claude.organization.apiKey.createdAt 13.0.0
 claude.organization.apiKey.createdBy 13.0.0
 claude.organization.apiKey.expiresAt 13.0.0
 claude.organization.apiKey.id 13.0.0
+claude.organization.apiKey.keyType 14.9.1
 claude.organization.apiKey.name 13.0.0
 claude.organization.apiKey.partialKeyHint 13.0.0
 claude.organization.apiKey.principalServiceAccount 13.1.3
@@ -357,6 +358,10 @@ claude.organization.effectiveSpendLimit 14.0.2
 claude.organization.effectiveSpendLimit.actorEmail 14.0.2
 claude.organization.effectiveSpendLimit.actorType 14.0.2
 claude.organization.effectiveSpendLimit.amount 14.0.2
+claude.organization.effectiveSpendLimit.autoRaiseExpiresAt 14.9.1
+claude.organization.effectiveSpendLimit.autoRaiseIncreaseRequest 14.9.1
+claude.organization.effectiveSpendLimit.autoRaiseRevertsTo 14.9.1
+claude.organization.effectiveSpendLimit.autoRaiseRevertsToAmount 14.9.1
 claude.organization.effectiveSpendLimit.currency 14.0.2
 claude.organization.effectiveSpendLimit.period 14.0.2
 claude.organization.effectiveSpendLimit.periodToDateSpend 14.0.2
@@ -549,6 +554,7 @@ claude.organization.pluginMarketplaces 14.0.2
 claude.organization.plugins 14.0.2
 claude.organization.projectTagKey 14.8.2
 claude.organization.projectTagKey.allowAnyValue 14.8.2
+claude.organization.projectTagKey.allowOnChatsAndSessions 14.9.1
 claude.organization.projectTagKey.archived 14.8.2
 claude.organization.projectTagKey.archivedAt 14.8.2
 claude.organization.projectTagKey.createdAt 14.8.2
@@ -638,6 +644,10 @@ claude.organization.slackWorkspace.updatedAt 14.5.1
 claude.organization.slackWorkspaces 14.5.1
 claude.organization.spendLimit 14.4.1
 claude.organization.spendLimit.amount 14.4.1
+claude.organization.spendLimit.autoRaiseExpiresAt 14.9.1
+claude.organization.spendLimit.autoRaiseIncreaseRequest 14.9.1
+claude.organization.spendLimit.autoRaiseRevertsTo 14.9.1
+claude.organization.spendLimit.autoRaiseRevertsToAmount 14.9.1
 claude.organization.spendLimit.createdAt 14.4.1
 claude.organization.spendLimit.currency 14.4.1
 claude.organization.spendLimit.enabled 14.4.1
@@ -651,6 +661,8 @@ claude.organization.spendLimit.updatedAt 14.4.1
 claude.organization.spendLimit.user 14.4.1
 claude.organization.spendLimit.workspace 14.4.1
 claude.organization.spendLimitIncreaseRequest 14.4.1
+claude.organization.spendLimitIncreaseRequest.autoApprovedAmount 14.9.1
+claude.organization.spendLimitIncreaseRequest.autoApprovedIncreaseAmount 14.9.1
 claude.organization.spendLimitIncreaseRequest.createdAt 14.4.1
 claude.organization.spendLimitIncreaseRequest.currency 14.4.1
 claude.organization.spendLimitIncreaseRequest.id 14.4.1
@@ -659,6 +671,7 @@ claude.organization.spendLimitIncreaseRequest.period 14.4.1
 claude.organization.spendLimitIncreaseRequest.periodToDateSpend 14.4.1
 claude.organization.spendLimitIncreaseRequest.requester 14.4.1
 claude.organization.spendLimitIncreaseRequest.requesterType 14.4.1
+claude.organization.spendLimitIncreaseRequest.resolutionType 14.9.1
 claude.organization.spendLimitIncreaseRequest.resolvedAt 14.4.1
 claude.organization.spendLimitIncreaseRequest.resolvedBy 14.4.1
 claude.organization.spendLimitIncreaseRequest.resolverType 14.4.1
