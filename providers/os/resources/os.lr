@@ -626,8 +626,15 @@ memory @defaults("total available") {
 // The devices on this system that report a firmware version: on Linux the
 // devices fwupd manages, on macOS the boot ROM and the storage, USB,
 // Thunderbolt, Bluetooth and display controllers, on Windows the system BIOS
-// and the storage and display devices. Asking on another platform, or over a
-// connection that cannot run commands, is a not-applicable error.
+// and the storage and display devices. On Linux and Windows the list also
+// holds the Intel Management Engine (CSME, TXE or SPS firmware): where fwupd
+// does not report it, it is read from the kernel's mei driver, the SMBIOS
+// table or the Windows MEI driver, and listed with the name
+// `Intel Management Engine` and the version format `intel-me`. Where fwupd
+// is not installed or fails, the Intel Management Engine is the only device
+// listed, and with no Intel Management Engine either the fwupd error is the
+// answer. Asking on another platform, or over a connection that cannot run
+// commands, is a not-applicable error.
 firmware @defaults("devices") {
   // All firmware devices detected on the system
   devices() []firmware.device
@@ -656,6 +663,12 @@ private firmware.device @defaults("name version vendor") {
   // Device GUIDs
   guid []string
   // Plugin or data source name
+  //
+  // The fwupd plugin on Linux, the system_profiler data type on macOS, the
+  // CIM class or Windows API on Windows. For the Intel Management Engine read
+  // without fwupd: `mei-sysfs` (the kernel's mei driver), `smbios-fvi` (the
+  // firmware version record the BIOS writes into the SMBIOS table) or
+  // `heci-mkhi` (a version request through the Windows MEI driver)
   plugin string
   // Firmware update protocols, joined by "," when there are several
   protocol string
