@@ -33610,9 +33610,21 @@ aix.security.limit @defaults("name core fsize") {
 //
 // The password record of every user in /etc/security/passwd: how the
 // password is stored, when it last changed, and its flags. The hash itself
-// is never read into a field. Reading the file requires root. AIX only.
+// is never read into a field. `missing`, `orphaned` and `unshadowed` compare
+// the records with /etc/passwd the way `pwdck -n ALL` does, so
+// `aix.security.passwd { missing == empty orphaned == empty unshadowed == empty }`
+// asserts the two files agree. Reading the file requires root. AIX only.
 aix.security.passwd {
   []aix.security.passwd.entry
+  // Users whose /etc/passwd password field is `!` but who have no record in /etc/security/passwd
+  missing() []user
+  // Records in /etc/security/passwd for a name that /etc/passwd does not list
+  orphaned() []aix.security.passwd.entry
+  // Users whose /etc/passwd password field is not `!`
+  //
+  // The field is empty (no password is asked), `*`, or holds a password hash
+  // in /etc/passwd itself. pwdck expects `!` for every user.
+  unshadowed() []user
 }
 
 // AIX password record of one user
@@ -33636,6 +33648,13 @@ private aix.security.passwd.entry @defaults("name state hashAlgorithm") {
   lastUpdate time
   // Password flags, such as ADMCHG, ADMIN and NOCHECK (flags)
   flags []string
+  // Attributes of the record that pwdck rejects
+  //
+  // `lastupdate` when it is not a number of seconds or lies in the future,
+  // and `flags` when it holds a keyword other than ADMIN, ADMCHG and
+  // NOCHECK. Empty for a valid record. A record without a password is
+  // reported by `state`.
+  invalidAttributes []string
 }
 
 // AIX Trusted Execution

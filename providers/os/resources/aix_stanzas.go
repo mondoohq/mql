@@ -15,23 +15,33 @@ import (
 // readAixStanzas reads an AIX attribute file through the file resource, so
 // it works on a running system and on an image alike.
 func readAixStanzas(runtime *plugin.Runtime, path string) (*aix.Stanzas, error) {
+	content, err := readAixFile(runtime, path)
+	if err != nil {
+		return nil, err
+	}
+	return aix.ParseStanzas(strings.NewReader(content))
+}
+
+// readAixFile returns the content of a file, and a NotFound error when it
+// does not exist.
+func readAixFile(runtime *plugin.Runtime, path string) (string, error) {
 	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(path),
 	})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	file := f.(*mqlFile)
 	exists := file.GetExists()
 	if exists.Error != nil {
-		return nil, exists.Error
+		return "", exists.Error
 	}
 	if !exists.Data {
-		return nil, llx.NotFound(fmt.Errorf("%s does not exist", path))
+		return "", llx.NotFound(fmt.Errorf("%s does not exist", path))
 	}
 	content := file.GetContent()
 	if content.Error != nil {
-		return nil, content.Error
+		return "", content.Error
 	}
-	return aix.ParseStanzas(strings.NewReader(content.Data))
+	return content.Data, nil
 }

@@ -180,11 +180,15 @@ aix.security.passwd 14.19.1
 aix.security.passwd.entry 14.19.1
 aix.security.passwd.entry.flags 14.19.1
 aix.security.passwd.entry.hashAlgorithm 14.19.1
+aix.security.passwd.entry.invalidAttributes 14.68.2
 aix.security.passwd.entry.lastUpdate 14.19.1
 aix.security.passwd.entry.name 14.19.1
 aix.security.passwd.entry.state 14.19.1
 aix.security.passwd.entry.user 14.19.1
 aix.security.passwd.list 14.19.1
+aix.security.passwd.missing 14.68.2
+aix.security.passwd.orphaned 14.68.2
+aix.security.passwd.unshadowed 14.68.2
 aix.security.user 14.19.1
 aix.security.user.accountLocked 14.19.1
 aix.security.user.admin 14.19.1
