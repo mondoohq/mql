@@ -181,6 +181,91 @@ func TestSPDXKeepsLockfileHistoryThroughRoundTrip(t *testing.T) {
 	assertHistoryKept(t, in, out)
 }
 
+// A historical version can have an open interval: the scanned tree differs
+// from the head the walk ended at, so the walked head still has the version
+// while the scan does not. The interval is kept open, with no last_commit and
+// no last_seen, through every format, next to a closed one of the same
+// version.
+func TestHistoricalPackageKeepsOpenIntervalThroughRoundTrip(t *testing.T) {
+	bom := func() *Sbom {
+		return &Sbom{
+			Asset: &Asset{Name: "repo", Platform: &Platform{Name: "debian", Version: "12"}},
+			HistoryCoverage: []*HistoryCoverage{
+				{Lockfile: "package-lock.json", Branch: "main", Since: "2025-01-03T10:00:00Z", Commits: 9},
+			},
+			Packages: []*Package{
+				{Name: "left-pad", Version: "1.3.0", Purl: "pkg:npm/left-pad@1.3.0", Type: "npm"},
+			},
+			HistoricalPackages: []*HistoricalPackage{
+				{
+					// In the walked head, dropped by a change to the
+					// lockfile that is not committed.
+					Name:    "lodash",
+					Version: "4.17.20",
+					Purl:    "pkg:npm/lodash@4.17.20",
+					Type:    "npm",
+					PresenceIntervals: []*PresenceInterval{
+						{
+							Lockfile:    "package-lock.json",
+							Branch:      "main",
+							FirstCommit: "aaaa",
+							FirstSeen:   "2025-01-03T10:00:00Z",
+							AtWalkStart: true,
+							LastCommit:  "bbbb",
+							LastSeen:    "2025-02-01T09:00:00Z",
+						},
+						{
+							Lockfile:    "package-lock.json",
+							Branch:      "main",
+							FirstCommit: "cccc",
+							FirstSeen:   "2025-03-01T08:00:00Z",
+							Open:        true,
+						},
+					},
+				},
+			},
+		}
+	}
+
+	for _, format := range []string{FormatCycloneDxJSON, FormatCycloneDxXML, FormatSpdxJSON, FormatSpdxTagValue} {
+		t.Run(format, func(t *testing.T) {
+			in := bom()
+			h := New(format)
+			buf := bytes.Buffer{}
+			require.NoError(t, h.Render(&buf, in))
+			out, err := h.Parse(bytes.NewReader(buf.Bytes()))
+			require.NoError(t, err)
+			assertHistoryKept(t, in, out)
+
+			require.Len(t, out.GetHistoricalPackages(), 1)
+			intervals := out.GetHistoricalPackages()[0].GetPresenceIntervals()
+			require.Len(t, intervals, 2)
+			assert.True(t, intervals[1].GetOpen())
+			assert.Empty(t, intervals[1].GetLastCommit())
+			assert.Empty(t, intervals[1].GetLastSeen())
+		})
+	}
+
+	// The open interval is written without an end: no lastCommit or lastSeen
+	// key, never one with a made-up value.
+	var doc struct {
+		Metadata struct {
+			Properties []struct{ Name, Value string } `json:"properties"`
+		} `json:"metadata"`
+	}
+	var b strings.Builder
+	require.NoError(t, New(FormatCycloneDxJSON).Render(&b, bom()))
+	require.NoError(t, json.Unmarshal([]byte(b.String()), &doc))
+	var historical []string
+	for _, p := range doc.Metadata.Properties {
+		if p.Name == propHistoricalPackage {
+			historical = append(historical, p.Value)
+		}
+	}
+	require.Len(t, historical, 1)
+	assert.Equal(t, `{"name":"lodash","version":"4.17.20","purl":"pkg:npm/lodash@4.17.20","type":"npm","presenceIntervals":[{"lockfile":"package-lock.json","branch":"main","firstCommit":"aaaa","firstSeen":"2025-01-03T10:00:00Z","atWalkStart":true,"lastCommit":"bbbb","lastSeen":"2025-02-01T09:00:00Z"},{"lockfile":"package-lock.json","branch":"main","firstCommit":"cccc","firstSeen":"2025-03-01T08:00:00Z","open":true}]}`, historical[0])
+}
+
 // The properties are written in the namespaced form, one per entry, and an
 // empty field is left out of the value rather than written as "".
 func TestCycloneDXHistoryPropertyShape(t *testing.T) {
