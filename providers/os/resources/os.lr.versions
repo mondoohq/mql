@@ -5609,6 +5609,7 @@ process.command 9.0.1
 process.executable 9.0.1
 process.flags 9.0.1
 process.pid 9.0.1
+process.selinuxContext 14.68.2
 process.state 9.0.1
 processes 9.0.1
 processes.list 9.0.1
@@ -5923,6 +5924,12 @@ selinux.boolean.name 13.2.6
 selinux.boolean.value 13.2.6
 selinux.booleans 13.2.6
 selinux.configMode 13.2.6
+selinux.context 14.68.2
+selinux.context.label 14.68.2
+selinux.context.level 14.68.2
+selinux.context.role 14.68.2
+selinux.context.type 14.68.2
+selinux.context.user 14.68.2
 selinux.installed 13.2.6
 selinux.mode 13.2.6
 selinux.module 13.2.6

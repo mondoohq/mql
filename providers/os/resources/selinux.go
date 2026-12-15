@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
@@ -24,6 +25,10 @@ type mqlSelinuxInternal struct {
 	getenforceMode  string
 	getenforceAvail bool
 	lock            sync.Mutex
+
+	kernelOnce sync.Once
+	kernelOn   bool
+	kernelErr  error
 }
 
 func (s *mqlSelinux) id() (string, error) {
@@ -436,4 +441,68 @@ func (s *mqlSelinux) modules() ([]any, error) {
 		res = append(res, r)
 	}
 	return res, nil
+}
+
+// selinuxContext is an SELinux security context split into its parts.
+type selinuxContext struct {
+	Label string
+	User  string
+	Role  string
+	Type  string
+	// Level is empty when the policy has no MLS or MCS levels.
+	Level string
+}
+
+// parseSelinuxContext splits a security context as the kernel reports it in
+// /proc/<pid>/attr/current: `user:role:type[:level]`, terminated by a NUL
+// byte. The level may itself hold colons (s0-s0:c0.c1023), so only the first
+// three separate fields.
+func parseSelinuxContext(raw string) (selinuxContext, error) {
+	label := strings.TrimSpace(strings.TrimRight(raw, "\x00\n"))
+	parts := strings.SplitN(label, ":", 4)
+	if len(parts) < 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return selinuxContext{}, fmt.Errorf("unexpected SELinux context %q", label)
+	}
+	c := selinuxContext{Label: label, User: parts[0], Role: parts[1], Type: parts[2]}
+	if len(parts) == 4 {
+		c.Level = parts[3]
+	}
+	return c, nil
+}
+
+func (c *mqlSelinuxContext) id() (string, error) {
+	return "selinux.context:" + c.Label.Data, nil
+}
+
+// newSelinuxContext creates the selinux.context resource for a parsed
+// context. Contexts with the same label are the same resource.
+func newSelinuxContext(runtime *plugin.Runtime, c selinuxContext) (*mqlSelinuxContext, error) {
+	level := llx.StringData(c.Level)
+	if c.Level == "" {
+		level = llx.NilData
+	}
+	res, err := CreateResource(runtime, "selinux.context", map[string]*llx.RawData{
+		"label": llx.StringData(c.Label),
+		"user":  llx.StringData(c.User),
+		"role":  llx.StringData(c.Role),
+		"type":  llx.StringData(c.Type),
+		"level": level,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlSelinuxContext), nil
+}
+
+// kernelEnabled reports whether SELinux is enabled in the running kernel,
+// which mounts selinuxfs while it is. Read once per scan.
+func (s *mqlSelinux) kernelEnabled() (bool, error) {
+	s.kernelOnce.Do(func() {
+		conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+		if !ok {
+			return
+		}
+		s.kernelOn, s.kernelErr = afero.Exists(conn.FileSystem(), selinuxfsPath+"/enforce")
+	})
+	return s.kernelOn, s.kernelErr
 }

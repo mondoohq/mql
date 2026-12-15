@@ -342,3 +342,44 @@ func TestParseSelinuxConfigAfterLongLine(t *testing.T) {
 	assert.Equal(t, "permissive", mode)
 	assert.Equal(t, "targeted", policyType)
 }
+
+func TestParseSelinuxContext(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want selinuxContext
+	}{
+		{
+			// Measured: Rocky Linux 9.9 (SELinux enforcing, targeted), sshd's /proc/<pid>/attr/current, 2026-12-15.
+			// The MCS range holds a colon of its own, and the kernel ends the context with a NUL byte.
+			name: "mcs range",
+			raw:  "system_u:system_r:sshd_t:s0-s0:c0.c1023\x00",
+			want: selinuxContext{Label: "system_u:system_r:sshd_t:s0-s0:c0.c1023", User: "system_u", Role: "system_r", Type: "sshd_t", Level: "s0-s0:c0.c1023"},
+		},
+		{
+			// Measured: Rocky Linux 9.9, a binary in /opt started by systemd-run, 2026-12-15.
+			name: "unconfined service",
+			raw:  "system_u:system_r:unconfined_service_t:s0\x00",
+			want: selinuxContext{Label: "system_u:system_r:unconfined_service_t:s0", User: "system_u", Role: "system_r", Type: "unconfined_service_t", Level: "s0"},
+		},
+		{
+			// Synthetic: a policy without MLS or MCS has no level.
+			name: "no level",
+			raw:  "system_u:system_r:initrc_t\x00",
+			want: selinuxContext{Label: "system_u:system_r:initrc_t", User: "system_u", Role: "system_r", Type: "initrc_t"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseSelinuxContext(tt.raw)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	// Synthetic: AppArmor's label in the same file is not an SELinux context.
+	for _, raw := range []string{"unconfined\n", "/usr/sbin/cupsd (enforce)\n", "", "a::b:s0"} {
+		_, err := parseSelinuxContext(raw)
+		assert.Error(t, err, raw)
+	}
+}

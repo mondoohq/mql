@@ -432,6 +432,7 @@ const (
 	ResourceSelinux                                        string = "selinux"
 	ResourceSelinuxBoolean                                 string = "selinux.boolean"
 	ResourceSelinuxModule                                  string = "selinux.module"
+	ResourceSelinuxContext                                 string = "selinux.context"
 	ResourcePolkit                                         string = "polkit"
 	ResourcePolkitAction                                   string = "polkit.action"
 	ResourcePolkitRule                                     string = "polkit.rule"
@@ -2585,6 +2586,10 @@ func init() {
 		"selinux.module": {
 			// to override args, implement: initSelinuxModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSelinuxModule,
+		},
+		"selinux.context": {
+			// to override args, implement: initSelinuxContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSelinuxContext,
 		},
 		"polkit": {
 			// to override args, implement: initPolkit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14259,6 +14264,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetFlags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"process.selinuxContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetSelinuxContext()).ToDataRes(types.Resource("selinux.context"))
+	},
 	"processes.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcesses).GetList()).ToDataRes(types.Array(types.Resource("process")))
 	},
@@ -15434,6 +15442,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"selinux.module.priority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSelinuxModule).GetPriority()).ToDataRes(types.Int)
+	},
+	"selinux.context.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetLabel()).ToDataRes(types.String)
+	},
+	"selinux.context.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetUser()).ToDataRes(types.String)
+	},
+	"selinux.context.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetRole()).ToDataRes(types.String)
+	},
+	"selinux.context.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetType()).ToDataRes(types.String)
+	},
+	"selinux.context.level": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetLevel()).ToDataRes(types.String)
 	},
 	"polkit.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPolkit).GetInstalled()).ToDataRes(types.Bool)
@@ -41397,6 +41420,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlProcess).Flags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"process.selinuxContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).SelinuxContext, ok = plugin.RawToTValue[*mqlSelinuxContext](v.Value, v.Error)
+		return
+	},
 	"processes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcesses).__id, ok = v.Value.(string)
 		return
@@ -43199,6 +43226,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"selinux.module.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSelinuxModule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"selinux.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).__id, ok = v.Value.(string)
+		return
+	},
+	"selinux.context.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.level": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Level, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"polkit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -100394,11 +100445,12 @@ type mqlProcess struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlProcessInternal
-	Pid        plugin.TValue[int64]
-	State      plugin.TValue[string]
-	Executable plugin.TValue[string]
-	Command    plugin.TValue[string]
-	Flags      plugin.TValue[map[string]any]
+	Pid            plugin.TValue[int64]
+	State          plugin.TValue[string]
+	Executable     plugin.TValue[string]
+	Command        plugin.TValue[string]
+	Flags          plugin.TValue[map[string]any]
+	SelinuxContext plugin.TValue[*mqlSelinuxContext]
 }
 
 // createProcess creates a new instance of this resource
@@ -100463,6 +100515,22 @@ func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 func (c *mqlProcess) GetFlags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Flags, func() (map[string]any, error) {
 		return c.flags()
+	})
+}
+
+func (c *mqlProcess) GetSelinuxContext() *plugin.TValue[*mqlSelinuxContext] {
+	return plugin.GetOrCompute[*mqlSelinuxContext](&c.SelinuxContext, func() (*mqlSelinuxContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "selinuxContext")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSelinuxContext), nil
+			}
+		}
+
+		return c.selinuxContext()
 	})
 }
 
@@ -106204,6 +106272,75 @@ func (c *mqlSelinuxModule) GetStatus() *plugin.TValue[string] {
 
 func (c *mqlSelinuxModule) GetPriority() *plugin.TValue[int64] {
 	return &c.Priority
+}
+
+// mqlSelinuxContext for the selinux.context resource
+type mqlSelinuxContext struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSelinuxContextInternal it will be used here
+	Label plugin.TValue[string]
+	User  plugin.TValue[string]
+	Role  plugin.TValue[string]
+	Type  plugin.TValue[string]
+	Level plugin.TValue[string]
+}
+
+// createSelinuxContext creates a new instance of this resource
+func createSelinuxContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSelinuxContext{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("selinux.context", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSelinuxContext) MqlName() string {
+	return "selinux.context"
+}
+
+func (c *mqlSelinuxContext) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSelinuxContext) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlSelinuxContext) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlSelinuxContext) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlSelinuxContext) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSelinuxContext) GetLevel() *plugin.TValue[string] {
+	return &c.Level
 }
 
 // mqlPolkit for the polkit resource
