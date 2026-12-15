@@ -747,6 +747,7 @@ const (
 	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
 	ResourceSolarisIps                                     string = "solaris.ips"
 	ResourceSolarisIpsPublisher                            string = "solaris.ips.publisher"
+	ResourceSolarisConsadm                                 string = "solaris.consadm"
 	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
 	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
 	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
@@ -3845,6 +3846,10 @@ func init() {
 		"solaris.ips.publisher": {
 			// to override args, implement: initSolarisIpsPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisIpsPublisher,
+		},
+		"solaris.consadm": {
+			// to override args, implement: initSolarisConsadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisConsadm,
 		},
 		"solaris.coreadm": {
 			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22517,6 +22522,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.ips.publisher.proxies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpsPublisher).GetProxies()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.consadm.activeDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisConsadm).GetActiveDevices()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.consadm.persistentDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisConsadm).GetPersistentDevices()).ToDataRes(types.Array(types.String))
 	},
 	"solaris.coreadm.globalPattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetGlobalPattern()).ToDataRes(types.String)
@@ -53903,6 +53914,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.ips.publisher.proxies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisIpsPublisher).Proxies, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.consadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.consadm.activeDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).ActiveDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.consadm.persistentDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).PersistentDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"solaris.coreadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -136376,6 +136399,64 @@ func (c *mqlSolarisIpsPublisher) GetMirrors() *plugin.TValue[[]any] {
 
 func (c *mqlSolarisIpsPublisher) GetProxies() *plugin.TValue[map[string]any] {
 	return &c.Proxies
+}
+
+// mqlSolarisConsadm for the solaris.consadm resource
+type mqlSolarisConsadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisConsadmInternal it will be used here
+	ActiveDevices     plugin.TValue[[]any]
+	PersistentDevices plugin.TValue[[]any]
+}
+
+// createSolarisConsadm creates a new instance of this resource
+func createSolarisConsadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisConsadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.consadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisConsadm) MqlName() string {
+	return "solaris.consadm"
+}
+
+func (c *mqlSolarisConsadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisConsadm) GetActiveDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveDevices, func() ([]any, error) {
+		return c.activeDevices()
+	})
+}
+
+func (c *mqlSolarisConsadm) GetPersistentDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentDevices, func() ([]any, error) {
+		return c.persistentDevices()
+	})
 }
 
 // mqlSolarisCoreadm for the solaris.coreadm resource

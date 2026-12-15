@@ -37,6 +37,11 @@ func TestSolarisCommandError(t *testing.T) {
 	err = solarisCommandError("coreadm", 1, "coreadm: Permission denied")
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 
+	// Measured: Solaris 11.4.97, OCI, 2026-12-15. stderr of `consadm -p`
+	// run by the opc user.
+	err = solarisCommandError("consadm -p", 1, "consadm: must be root to run this program\n")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+
 	// Measured: an unknown property is no refusal.
 	err = solarisCommandError("ipadm show-prop -p nosuchprop tcp", 1, "ipadm: warning: 'nosuchprop' is not a valid property; ignoring\nipadm: no valid protocol properties specified\n")
 	assert.False(t, errors.Is(err, llx.ErrForbidden))
