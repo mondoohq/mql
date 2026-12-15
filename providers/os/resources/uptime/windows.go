@@ -16,8 +16,7 @@ type WindowsUptime struct {
 	TotalMilliseconds float64 `json:"TotalMilliseconds"`
 }
 
-// ParseWindowsUptime parses the json output of gcim LastBootUpTime
-// (Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime | ConvertTo-Json
+// ParseWindowsUptime parses the json output of WindowsUptimeCmd.
 func ParseWindowsUptime(uptime string) (time.Duration, error) {
 	var winUptime WindowsUptime
 	err := json.Unmarshal([]byte(uptime), &winUptime)
@@ -29,7 +28,10 @@ func ParseWindowsUptime(uptime string) (time.Duration, error) {
 	return time.Duration(int64(milli)), nil
 }
 
-const WindowsUptimeCmd = "(Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime | ConvertTo-Json"
+// WindowsUptimeCmd spells out Get-CimInstance. PowerShell searches every
+// installed module to resolve its alias gcim, which took 28 seconds on a
+// Windows Server 2022 host with large modules.
+const WindowsUptimeCmd = "(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ConvertTo-Json"
 
 type Windows struct {
 	conn shared.Connection
