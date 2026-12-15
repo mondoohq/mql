@@ -19903,6 +19903,16 @@ windows.hotpatch @defaults("eligible enrolled") {
   // (enabled and running). Null when WMI cannot be queried, such as in a scan
   // of a disk image or without an elevated session.
   vbsRunning() bool
+  // Hotpatch updates installed on the host
+  //
+  // One entry per installed hotpatch package of the Windows servicing store
+  // (`Package_for_HotpatchFix_<n>`): `kbId` from the package manifest, the
+  // package name as `updateId`, and the install `date`. The version at the
+  // end of the package name, such as `26100.33922.1.0`, is the OS build the
+  // hotpatch raises the host to. Read from the servicing store, not the
+  // Windows Update history, which has no record of a hotpatch that came with
+  // the image. Empty when no hotpatch is installed.
+  updates() []windows.update.entry
 }
 
 // Windows Server role, role service, or feature

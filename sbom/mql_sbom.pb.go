@@ -998,9 +998,12 @@ type Asset struct {
 	// this will be empty.
 	TraceId string `protobuf:"bytes,19,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	// In case this is a Linux asset, you can specify the different kernels here.
-	Kernels       []*Kernel `protobuf:"bytes,20,rep,name=kernels,proto3" json:"kernels,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Kernels []*Kernel `protobuf:"bytes,20,rep,name=kernels,proto3" json:"kernels,omitempty"`
+	// On Windows, whether the host receives security updates without a reboot
+	// (hotpatch), and the hotpatches installed on it. Unset on other platforms.
+	WindowsHotpatch *WindowsHotpatch `protobuf:"bytes,21,opt,name=windows_hotpatch,json=windowsHotpatch,proto3" json:"windows_hotpatch,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Asset) Reset() {
@@ -1082,6 +1085,217 @@ func (x *Asset) GetKernels() []*Kernel {
 	return nil
 }
 
+func (x *Asset) GetWindowsHotpatch() *WindowsHotpatch {
+	if x != nil {
+		return x.WindowsHotpatch
+	}
+	return nil
+}
+
+// WindowsHotpatch is the hotpatch state of a Windows host. A hotpatch raises
+// the OS build like any other update, so the platform build already reflects
+// it; this says that the host is on the hotpatch track and which hotpatch
+// packages brought it to that build.
+type WindowsHotpatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the OS, edition, build and architecture allow hotpatch. Unset when
+	// the product type or build is unknown.
+	Eligible *bool `protobuf:"varint,1,opt,name=eligible,proto3,oneof" json:"eligible,omitempty"`
+	// Whether the host is set up to receive hotpatches. Unset when the product
+	// type or build is unknown.
+	Enrolled *bool `protobuf:"varint,2,opt,name=enrolled,proto3,oneof" json:"enrolled,omitempty"`
+	// The installed hotpatch enrollment package, such as `Hotpatch Enrollment
+	// Package`. Empty when absent, which is normal on clients and on Azure
+	// Edition.
+	EnrollmentPackage string `protobuf:"bytes,3,opt,name=enrollment_package,json=enrollmentPackage,proto3" json:"enrollment_package,omitempty"`
+	// The servicing branch the OS runs from. It contains `hotpatch`, such as
+	// `lt_release_svc_hotpatch_im`, while a hotpatch is applied. Empty when
+	// absent, which is normal on clients.
+	ServicingBranch string `protobuf:"bytes,4,opt,name=servicing_branch,json=servicingBranch,proto3" json:"servicing_branch,omitempty"`
+	// The hotpatch table size the memory manager reserves. Unset when absent.
+	HotPatchTableSize *int64 `protobuf:"varint,5,opt,name=hot_patch_table_size,json=hotPatchTableSize,proto3,oneof" json:"hot_patch_table_size,omitempty"`
+	// Whether the client hotpatch policy (AllowRebootlessUpdates) is on. Unset
+	// on servers and when absent.
+	RebootlessUpdatesPolicy *bool `protobuf:"varint,6,opt,name=rebootless_updates_policy,json=rebootlessUpdatesPolicy,proto3,oneof" json:"rebootless_updates_policy,omitempty"`
+	// Whether Virtualization-Based Security is configured. Unset when absent.
+	VbsConfigured *bool `protobuf:"varint,7,opt,name=vbs_configured,json=vbsConfigured,proto3,oneof" json:"vbs_configured,omitempty"`
+	// Whether Virtualization-Based Security is running. Unset when it cannot be
+	// read, as in a scan of a disk image.
+	VbsRunning *bool `protobuf:"varint,8,opt,name=vbs_running,json=vbsRunning,proto3,oneof" json:"vbs_running,omitempty"`
+	// The hotpatch packages installed on the host.
+	Updates       []*WindowsHotpatchUpdate `protobuf:"bytes,9,rep,name=updates,proto3" json:"updates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WindowsHotpatch) Reset() {
+	*x = WindowsHotpatch{}
+	mi := &file_mql_sbom_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WindowsHotpatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WindowsHotpatch) ProtoMessage() {}
+
+func (x *WindowsHotpatch) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WindowsHotpatch.ProtoReflect.Descriptor instead.
+func (*WindowsHotpatch) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *WindowsHotpatch) GetEligible() bool {
+	if x != nil && x.Eligible != nil {
+		return *x.Eligible
+	}
+	return false
+}
+
+func (x *WindowsHotpatch) GetEnrolled() bool {
+	if x != nil && x.Enrolled != nil {
+		return *x.Enrolled
+	}
+	return false
+}
+
+func (x *WindowsHotpatch) GetEnrollmentPackage() string {
+	if x != nil {
+		return x.EnrollmentPackage
+	}
+	return ""
+}
+
+func (x *WindowsHotpatch) GetServicingBranch() string {
+	if x != nil {
+		return x.ServicingBranch
+	}
+	return ""
+}
+
+func (x *WindowsHotpatch) GetHotPatchTableSize() int64 {
+	if x != nil && x.HotPatchTableSize != nil {
+		return *x.HotPatchTableSize
+	}
+	return 0
+}
+
+func (x *WindowsHotpatch) GetRebootlessUpdatesPolicy() bool {
+	if x != nil && x.RebootlessUpdatesPolicy != nil {
+		return *x.RebootlessUpdatesPolicy
+	}
+	return false
+}
+
+func (x *WindowsHotpatch) GetVbsConfigured() bool {
+	if x != nil && x.VbsConfigured != nil {
+		return *x.VbsConfigured
+	}
+	return false
+}
+
+func (x *WindowsHotpatch) GetVbsRunning() bool {
+	if x != nil && x.VbsRunning != nil {
+		return *x.VbsRunning
+	}
+	return false
+}
+
+func (x *WindowsHotpatch) GetUpdates() []*WindowsHotpatchUpdate {
+	if x != nil {
+		return x.Updates
+	}
+	return nil
+}
+
+// WindowsHotpatchUpdate is one installed hotpatch package.
+type WindowsHotpatchUpdate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The knowledge base id, such as `KB5143588`.
+	Kb string `protobuf:"bytes,1,opt,name=kb,proto3" json:"kb,omitempty"`
+	// The servicing package, such as
+	// `Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0`.
+	PackageName string `protobuf:"bytes,2,opt,name=package_name,json=packageName,proto3" json:"package_name,omitempty"`
+	// The OS build the hotpatch raises the host to, from the package version,
+	// such as `26100.33922`. Empty when the package name carries no version.
+	Build string `protobuf:"bytes,3,opt,name=build,proto3" json:"build,omitempty"`
+	// When the package was installed, RFC 3339 in UTC. Empty when unknown.
+	InstalledAt   string `protobuf:"bytes,4,opt,name=installed_at,json=installedAt,proto3" json:"installed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WindowsHotpatchUpdate) Reset() {
+	*x = WindowsHotpatchUpdate{}
+	mi := &file_mql_sbom_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WindowsHotpatchUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WindowsHotpatchUpdate) ProtoMessage() {}
+
+func (x *WindowsHotpatchUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WindowsHotpatchUpdate.ProtoReflect.Descriptor instead.
+func (*WindowsHotpatchUpdate) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *WindowsHotpatchUpdate) GetKb() string {
+	if x != nil {
+		return x.Kb
+	}
+	return ""
+}
+
+func (x *WindowsHotpatchUpdate) GetPackageName() string {
+	if x != nil {
+		return x.PackageName
+	}
+	return ""
+}
+
+func (x *WindowsHotpatchUpdate) GetBuild() string {
+	if x != nil {
+		return x.Build
+	}
+	return ""
+}
+
+func (x *WindowsHotpatchUpdate) GetInstalledAt() string {
+	if x != nil {
+		return x.InstalledAt
+	}
+	return ""
+}
+
 // Platform describes the technical platform or environment of an asset. This
 // could be an operating system, a hardware architecture, a cloud resource or
 // another defining characteristic of the asset's environment.
@@ -1111,7 +1325,7 @@ type Platform struct {
 
 func (x *Platform) Reset() {
 	*x = Platform{}
-	mi := &file_mql_sbom_proto_msgTypes[8]
+	mi := &file_mql_sbom_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1123,7 +1337,7 @@ func (x *Platform) String() string {
 func (*Platform) ProtoMessage() {}
 
 func (x *Platform) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[8]
+	mi := &file_mql_sbom_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1136,7 +1350,7 @@ func (x *Platform) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Platform.ProtoReflect.Descriptor instead.
 func (*Platform) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{8}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Platform) GetName() string {
@@ -1338,7 +1552,7 @@ type Package struct {
 
 func (x *Package) Reset() {
 	*x = Package{}
-	mi := &file_mql_sbom_proto_msgTypes[9]
+	mi := &file_mql_sbom_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1350,7 +1564,7 @@ func (x *Package) String() string {
 func (*Package) ProtoMessage() {}
 
 func (x *Package) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[9]
+	mi := &file_mql_sbom_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1363,7 +1577,7 @@ func (x *Package) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Package.ProtoReflect.Descriptor instead.
 func (*Package) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{9}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Package) GetName() string {
@@ -1585,7 +1799,7 @@ type IdentityEvidence struct {
 
 func (x *IdentityEvidence) Reset() {
 	*x = IdentityEvidence{}
-	mi := &file_mql_sbom_proto_msgTypes[10]
+	mi := &file_mql_sbom_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1811,7 @@ func (x *IdentityEvidence) String() string {
 func (*IdentityEvidence) ProtoMessage() {}
 
 func (x *IdentityEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[10]
+	mi := &file_mql_sbom_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1824,7 @@ func (x *IdentityEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityEvidence.ProtoReflect.Descriptor instead.
 func (*IdentityEvidence) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{10}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *IdentityEvidence) GetField() string {
@@ -1666,7 +1880,7 @@ type CodeSignature struct {
 
 func (x *CodeSignature) Reset() {
 	*x = CodeSignature{}
-	mi := &file_mql_sbom_proto_msgTypes[11]
+	mi := &file_mql_sbom_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1678,7 +1892,7 @@ func (x *CodeSignature) String() string {
 func (*CodeSignature) ProtoMessage() {}
 
 func (x *CodeSignature) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[11]
+	mi := &file_mql_sbom_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1691,7 +1905,7 @@ func (x *CodeSignature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodeSignature.ProtoReflect.Descriptor instead.
 func (*CodeSignature) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{11}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CodeSignature) GetStatus() string {
@@ -1733,7 +1947,7 @@ type PackageSource struct {
 
 func (x *PackageSource) Reset() {
 	*x = PackageSource{}
-	mi := &file_mql_sbom_proto_msgTypes[12]
+	mi := &file_mql_sbom_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1745,7 +1959,7 @@ func (x *PackageSource) String() string {
 func (*PackageSource) ProtoMessage() {}
 
 func (x *PackageSource) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[12]
+	mi := &file_mql_sbom_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1758,7 +1972,7 @@ func (x *PackageSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageSource.ProtoReflect.Descriptor instead.
 func (*PackageSource) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{12}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PackageSource) GetChannel() string {
@@ -1827,7 +2041,7 @@ type License struct {
 
 func (x *License) Reset() {
 	*x = License{}
-	mi := &file_mql_sbom_proto_msgTypes[13]
+	mi := &file_mql_sbom_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1839,7 +2053,7 @@ func (x *License) String() string {
 func (*License) ProtoMessage() {}
 
 func (x *License) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[13]
+	mi := &file_mql_sbom_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1852,7 +2066,7 @@ func (x *License) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use License.ProtoReflect.Descriptor instead.
 func (*License) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{13}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *License) GetSpdxId() string {
@@ -1911,7 +2125,7 @@ type Hash struct {
 
 func (x *Hash) Reset() {
 	*x = Hash{}
-	mi := &file_mql_sbom_proto_msgTypes[14]
+	mi := &file_mql_sbom_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1923,7 +2137,7 @@ func (x *Hash) String() string {
 func (*Hash) ProtoMessage() {}
 
 func (x *Hash) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[14]
+	mi := &file_mql_sbom_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1936,7 +2150,7 @@ func (x *Hash) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hash.ProtoReflect.Descriptor instead.
 func (*Hash) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{14}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Hash) GetAlg() string {
@@ -1967,7 +2181,7 @@ type Evidence struct {
 
 func (x *Evidence) Reset() {
 	*x = Evidence{}
-	mi := &file_mql_sbom_proto_msgTypes[15]
+	mi := &file_mql_sbom_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1979,7 +2193,7 @@ func (x *Evidence) String() string {
 func (*Evidence) ProtoMessage() {}
 
 func (x *Evidence) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[15]
+	mi := &file_mql_sbom_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1992,7 +2206,7 @@ func (x *Evidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Evidence.ProtoReflect.Descriptor instead.
 func (*Evidence) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{15}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Evidence) GetType() EvidenceType {
@@ -2017,14 +2231,18 @@ type Kernel struct {
 	// The version of the kernel.
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// Is the kernel currently running or not
-	Running       bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	Running bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	// The live patch state of this kernel. Set only on the running kernel;
+	// unset when the running kernel's state cannot be read, as in an image or
+	// filesystem scan.
+	Livepatch     *KernelLivepatch `protobuf:"bytes,4,opt,name=livepatch,proto3" json:"livepatch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Kernel) Reset() {
 	*x = Kernel{}
-	mi := &file_mql_sbom_proto_msgTypes[16]
+	mi := &file_mql_sbom_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2036,7 +2254,7 @@ func (x *Kernel) String() string {
 func (*Kernel) ProtoMessage() {}
 
 func (x *Kernel) ProtoReflect() protoreflect.Message {
-	mi := &file_mql_sbom_proto_msgTypes[16]
+	mi := &file_mql_sbom_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2049,7 +2267,7 @@ func (x *Kernel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kernel.ProtoReflect.Descriptor instead.
 func (*Kernel) Descriptor() ([]byte, []int) {
-	return file_mql_sbom_proto_rawDescGZIP(), []int{16}
+	return file_mql_sbom_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Kernel) GetName() string {
@@ -2069,6 +2287,171 @@ func (x *Kernel) GetVersion() string {
 func (x *Kernel) GetRunning() bool {
 	if x != nil {
 		return x.Running
+	}
+	return false
+}
+
+func (x *Kernel) GetLivepatch() *KernelLivepatch {
+	if x != nil {
+		return x.Livepatch
+	}
+	return nil
+}
+
+// KernelLivepatch is the live patch state of the running kernel. It mirrors
+// the MQL resource kernel.livepatch.
+type KernelLivepatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tool that applied the live patches: `canonical-livepatch` when the
+	// Canonical Livepatch client is installed or one of its patches is loaded,
+	// `klp` for patches from another source, such as kpatch.
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// The patch version the live patch client reports, such as `121.4`. Only
+	// the Canonical Livepatch client reports one.
+	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// The patch state the live patch client reports, such as `applied` or
+	// `nothing-to-apply`. Only the Canonical Livepatch client reports one.
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// The CVEs the live patch client reports as fixed in the running kernel,
+	// such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
+	// them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
+	// kpatch-patch package, whose advisories name the CVEs it fixes.
+	Cves []string `protobuf:"bytes,4,rep,name=cves,proto3" json:"cves,omitempty"`
+	// The live patches loaded into the kernel, from /sys/kernel/livepatch,
+	// whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
+	// Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE.
+	Patches       []*KernelLivepatchPatch `protobuf:"bytes,5,rep,name=patches,proto3" json:"patches,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KernelLivepatch) Reset() {
+	*x = KernelLivepatch{}
+	mi := &file_mql_sbom_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KernelLivepatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KernelLivepatch) ProtoMessage() {}
+
+func (x *KernelLivepatch) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KernelLivepatch.ProtoReflect.Descriptor instead.
+func (*KernelLivepatch) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *KernelLivepatch) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *KernelLivepatch) GetCves() []string {
+	if x != nil {
+		return x.Cves
+	}
+	return nil
+}
+
+func (x *KernelLivepatch) GetPatches() []*KernelLivepatchPatch {
+	if x != nil {
+		return x.Patches
+	}
+	return nil
+}
+
+// KernelLivepatchPatch is one live patch loaded into the running kernel. It
+// mirrors the MQL resource kernel.livepatch.patch.
+type KernelLivepatchPatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The patch name, which is also the name of the kernel module that carries
+	// it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether the patch is enabled
+	Enabled bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Whether tasks are still moving to or from the patched code
+	Transition    bool `protobuf:"varint,3,opt,name=transition,proto3" json:"transition,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KernelLivepatchPatch) Reset() {
+	*x = KernelLivepatchPatch{}
+	mi := &file_mql_sbom_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KernelLivepatchPatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KernelLivepatchPatch) ProtoMessage() {}
+
+func (x *KernelLivepatchPatch) ProtoReflect() protoreflect.Message {
+	mi := &file_mql_sbom_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KernelLivepatchPatch.ProtoReflect.Descriptor instead.
+func (*KernelLivepatchPatch) Descriptor() ([]byte, []int) {
+	return file_mql_sbom_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *KernelLivepatchPatch) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *KernelLivepatchPatch) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *KernelLivepatchPatch) GetTransition() bool {
+	if x != nil {
+		return x.Transition
 	}
 	return false
 }
@@ -2127,7 +2510,7 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\n" +
 	"ExternalID\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.mondoo.sbom.v1.ExternalIDTypeR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xf6\x02\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xc2\x03\n" +
 	"\x05Asset\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12!\n" +
 	"\fplatform_ids\x18\x04 \x03(\tR\vplatformIds\x12=\n" +
@@ -2135,10 +2518,33 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\bplatform\x18\x06 \x01(\v2\x18.mondoo.sbom.v1.PlatformR\bplatform\x129\n" +
 	"\x06labels\x18\x12 \x03(\v2!.mondoo.sbom.v1.Asset.LabelsEntryR\x06labels\x12\x19\n" +
 	"\btrace_id\x18\x13 \x01(\tR\atraceId\x120\n" +
-	"\akernels\x18\x14 \x03(\v2\x16.mondoo.sbom.v1.KernelR\akernels\x1a9\n" +
+	"\akernels\x18\x14 \x03(\v2\x16.mondoo.sbom.v1.KernelR\akernels\x12J\n" +
+	"\x10windows_hotpatch\x18\x15 \x01(\v2\x1f.mondoo.sbom.v1.WindowsHotpatchR\x0fwindowsHotpatch\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9d\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xab\x04\n" +
+	"\x0fWindowsHotpatch\x12\x1f\n" +
+	"\beligible\x18\x01 \x01(\bH\x00R\beligible\x88\x01\x01\x12\x1f\n" +
+	"\benrolled\x18\x02 \x01(\bH\x01R\benrolled\x88\x01\x01\x12-\n" +
+	"\x12enrollment_package\x18\x03 \x01(\tR\x11enrollmentPackage\x12)\n" +
+	"\x10servicing_branch\x18\x04 \x01(\tR\x0fservicingBranch\x124\n" +
+	"\x14hot_patch_table_size\x18\x05 \x01(\x03H\x02R\x11hotPatchTableSize\x88\x01\x01\x12?\n" +
+	"\x19rebootless_updates_policy\x18\x06 \x01(\bH\x03R\x17rebootlessUpdatesPolicy\x88\x01\x01\x12*\n" +
+	"\x0evbs_configured\x18\a \x01(\bH\x04R\rvbsConfigured\x88\x01\x01\x12$\n" +
+	"\vvbs_running\x18\b \x01(\bH\x05R\n" +
+	"vbsRunning\x88\x01\x01\x12?\n" +
+	"\aupdates\x18\t \x03(\v2%.mondoo.sbom.v1.WindowsHotpatchUpdateR\aupdatesB\v\n" +
+	"\t_eligibleB\v\n" +
+	"\t_enrolledB\x17\n" +
+	"\x15_hot_patch_table_sizeB\x1c\n" +
+	"\x1a_rebootless_updates_policyB\x11\n" +
+	"\x0f_vbs_configuredB\x0e\n" +
+	"\f_vbs_running\"\x83\x01\n" +
+	"\x15WindowsHotpatchUpdate\x12\x0e\n" +
+	"\x02kb\x18\x01 \x01(\tR\x02kb\x12!\n" +
+	"\fpackage_name\x18\x02 \x01(\tR\vpackageName\x12\x14\n" +
+	"\x05build\x18\x03 \x01(\tR\x05build\x12!\n" +
+	"\finstalled_at\x18\x04 \x01(\tR\vinstalledAt\"\x9d\x02\n" +
 	"\bPlatform\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04arch\x18\x03 \x01(\tR\x04arch\x12\x14\n" +
@@ -2215,11 +2621,24 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"R\n" +
 	"\bEvidence\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mondoo.sbom.v1.EvidenceTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"P\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x8f\x01\n" +
 	"\x06Kernel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
-	"\arunning\x18\x03 \x01(\bR\arunning*}\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\x12=\n" +
+	"\tlivepatch\x18\x04 \x01(\v2\x1f.mondoo.sbom.v1.KernelLivepatchR\tlivepatch\"\xb1\x01\n" +
+	"\x0fKernelLivepatch\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x12\n" +
+	"\x04cves\x18\x04 \x03(\tR\x04cves\x12>\n" +
+	"\apatches\x18\x05 \x03(\v2$.mondoo.sbom.v1.KernelLivepatchPatchR\apatches\"d\n" +
+	"\x14KernelLivepatchPatch\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1e\n" +
+	"\n" +
+	"transition\x18\x03 \x01(\bR\n" +
+	"transition*}\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10STATUS_SUCCEEDED\x10\x01\x12\x1e\n" +
@@ -2255,61 +2674,69 @@ func file_mql_sbom_proto_rawDescGZIP() []byte {
 }
 
 var file_mql_sbom_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_mql_sbom_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_mql_sbom_proto_goTypes = []any{
-	(Status)(0),               // 0: mondoo.sbom.v1.Status
-	(ExternalIDType)(0),       // 1: mondoo.sbom.v1.ExternalIDType
-	(LicenseAcquisition)(0),   // 2: mondoo.sbom.v1.LicenseAcquisition
-	(EvidenceType)(0),         // 3: mondoo.sbom.v1.EvidenceType
-	(*Sbom)(nil),              // 4: mondoo.sbom.v1.Sbom
-	(*HistoricalPackage)(nil), // 5: mondoo.sbom.v1.HistoricalPackage
-	(*HistoryCoverage)(nil),   // 6: mondoo.sbom.v1.HistoryCoverage
-	(*PresenceInterval)(nil),  // 7: mondoo.sbom.v1.PresenceInterval
-	(*Dependency)(nil),        // 8: mondoo.sbom.v1.Dependency
-	(*Generator)(nil),         // 9: mondoo.sbom.v1.Generator
-	(*ExternalID)(nil),        // 10: mondoo.sbom.v1.ExternalID
-	(*Asset)(nil),             // 11: mondoo.sbom.v1.Asset
-	(*Platform)(nil),          // 12: mondoo.sbom.v1.Platform
-	(*Package)(nil),           // 13: mondoo.sbom.v1.Package
-	(*IdentityEvidence)(nil),  // 14: mondoo.sbom.v1.IdentityEvidence
-	(*CodeSignature)(nil),     // 15: mondoo.sbom.v1.CodeSignature
-	(*PackageSource)(nil),     // 16: mondoo.sbom.v1.PackageSource
-	(*License)(nil),           // 17: mondoo.sbom.v1.License
-	(*Hash)(nil),              // 18: mondoo.sbom.v1.Hash
-	(*Evidence)(nil),          // 19: mondoo.sbom.v1.Evidence
-	(*Kernel)(nil),            // 20: mondoo.sbom.v1.Kernel
-	nil,                       // 21: mondoo.sbom.v1.Asset.LabelsEntry
-	nil,                       // 22: mondoo.sbom.v1.Platform.LabelsEntry
+	(Status)(0),                   // 0: mondoo.sbom.v1.Status
+	(ExternalIDType)(0),           // 1: mondoo.sbom.v1.ExternalIDType
+	(LicenseAcquisition)(0),       // 2: mondoo.sbom.v1.LicenseAcquisition
+	(EvidenceType)(0),             // 3: mondoo.sbom.v1.EvidenceType
+	(*Sbom)(nil),                  // 4: mondoo.sbom.v1.Sbom
+	(*HistoricalPackage)(nil),     // 5: mondoo.sbom.v1.HistoricalPackage
+	(*HistoryCoverage)(nil),       // 6: mondoo.sbom.v1.HistoryCoverage
+	(*PresenceInterval)(nil),      // 7: mondoo.sbom.v1.PresenceInterval
+	(*Dependency)(nil),            // 8: mondoo.sbom.v1.Dependency
+	(*Generator)(nil),             // 9: mondoo.sbom.v1.Generator
+	(*ExternalID)(nil),            // 10: mondoo.sbom.v1.ExternalID
+	(*Asset)(nil),                 // 11: mondoo.sbom.v1.Asset
+	(*WindowsHotpatch)(nil),       // 12: mondoo.sbom.v1.WindowsHotpatch
+	(*WindowsHotpatchUpdate)(nil), // 13: mondoo.sbom.v1.WindowsHotpatchUpdate
+	(*Platform)(nil),              // 14: mondoo.sbom.v1.Platform
+	(*Package)(nil),               // 15: mondoo.sbom.v1.Package
+	(*IdentityEvidence)(nil),      // 16: mondoo.sbom.v1.IdentityEvidence
+	(*CodeSignature)(nil),         // 17: mondoo.sbom.v1.CodeSignature
+	(*PackageSource)(nil),         // 18: mondoo.sbom.v1.PackageSource
+	(*License)(nil),               // 19: mondoo.sbom.v1.License
+	(*Hash)(nil),                  // 20: mondoo.sbom.v1.Hash
+	(*Evidence)(nil),              // 21: mondoo.sbom.v1.Evidence
+	(*Kernel)(nil),                // 22: mondoo.sbom.v1.Kernel
+	(*KernelLivepatch)(nil),       // 23: mondoo.sbom.v1.KernelLivepatch
+	(*KernelLivepatchPatch)(nil),  // 24: mondoo.sbom.v1.KernelLivepatchPatch
+	nil,                           // 25: mondoo.sbom.v1.Asset.LabelsEntry
+	nil,                           // 26: mondoo.sbom.v1.Platform.LabelsEntry
 }
 var file_mql_sbom_proto_depIdxs = []int32{
 	9,  // 0: mondoo.sbom.v1.Sbom.generator:type_name -> mondoo.sbom.v1.Generator
 	0,  // 1: mondoo.sbom.v1.Sbom.status:type_name -> mondoo.sbom.v1.Status
 	11, // 2: mondoo.sbom.v1.Sbom.asset:type_name -> mondoo.sbom.v1.Asset
-	13, // 3: mondoo.sbom.v1.Sbom.packages:type_name -> mondoo.sbom.v1.Package
+	15, // 3: mondoo.sbom.v1.Sbom.packages:type_name -> mondoo.sbom.v1.Package
 	8,  // 4: mondoo.sbom.v1.Sbom.dependencies:type_name -> mondoo.sbom.v1.Dependency
 	6,  // 5: mondoo.sbom.v1.Sbom.history_coverage:type_name -> mondoo.sbom.v1.HistoryCoverage
 	5,  // 6: mondoo.sbom.v1.Sbom.historical_packages:type_name -> mondoo.sbom.v1.HistoricalPackage
 	7,  // 7: mondoo.sbom.v1.HistoricalPackage.presence_intervals:type_name -> mondoo.sbom.v1.PresenceInterval
 	1,  // 8: mondoo.sbom.v1.ExternalID.type:type_name -> mondoo.sbom.v1.ExternalIDType
 	10, // 9: mondoo.sbom.v1.Asset.external_ids:type_name -> mondoo.sbom.v1.ExternalID
-	12, // 10: mondoo.sbom.v1.Asset.platform:type_name -> mondoo.sbom.v1.Platform
-	21, // 11: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
-	20, // 12: mondoo.sbom.v1.Asset.kernels:type_name -> mondoo.sbom.v1.Kernel
-	22, // 13: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
-	19, // 14: mondoo.sbom.v1.Package.evidence_list:type_name -> mondoo.sbom.v1.Evidence
-	18, // 15: mondoo.sbom.v1.Package.hashes:type_name -> mondoo.sbom.v1.Hash
-	17, // 16: mondoo.sbom.v1.Package.licenses:type_name -> mondoo.sbom.v1.License
-	14, // 17: mondoo.sbom.v1.Package.identity_evidence:type_name -> mondoo.sbom.v1.IdentityEvidence
-	15, // 18: mondoo.sbom.v1.Package.signature:type_name -> mondoo.sbom.v1.CodeSignature
-	16, // 19: mondoo.sbom.v1.Package.source:type_name -> mondoo.sbom.v1.PackageSource
-	7,  // 20: mondoo.sbom.v1.Package.presence_intervals:type_name -> mondoo.sbom.v1.PresenceInterval
-	2,  // 21: mondoo.sbom.v1.License.acquisition:type_name -> mondoo.sbom.v1.LicenseAcquisition
-	3,  // 22: mondoo.sbom.v1.Evidence.type:type_name -> mondoo.sbom.v1.EvidenceType
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	14, // 10: mondoo.sbom.v1.Asset.platform:type_name -> mondoo.sbom.v1.Platform
+	25, // 11: mondoo.sbom.v1.Asset.labels:type_name -> mondoo.sbom.v1.Asset.LabelsEntry
+	22, // 12: mondoo.sbom.v1.Asset.kernels:type_name -> mondoo.sbom.v1.Kernel
+	12, // 13: mondoo.sbom.v1.Asset.windows_hotpatch:type_name -> mondoo.sbom.v1.WindowsHotpatch
+	13, // 14: mondoo.sbom.v1.WindowsHotpatch.updates:type_name -> mondoo.sbom.v1.WindowsHotpatchUpdate
+	26, // 15: mondoo.sbom.v1.Platform.labels:type_name -> mondoo.sbom.v1.Platform.LabelsEntry
+	21, // 16: mondoo.sbom.v1.Package.evidence_list:type_name -> mondoo.sbom.v1.Evidence
+	20, // 17: mondoo.sbom.v1.Package.hashes:type_name -> mondoo.sbom.v1.Hash
+	19, // 18: mondoo.sbom.v1.Package.licenses:type_name -> mondoo.sbom.v1.License
+	16, // 19: mondoo.sbom.v1.Package.identity_evidence:type_name -> mondoo.sbom.v1.IdentityEvidence
+	17, // 20: mondoo.sbom.v1.Package.signature:type_name -> mondoo.sbom.v1.CodeSignature
+	18, // 21: mondoo.sbom.v1.Package.source:type_name -> mondoo.sbom.v1.PackageSource
+	7,  // 22: mondoo.sbom.v1.Package.presence_intervals:type_name -> mondoo.sbom.v1.PresenceInterval
+	2,  // 23: mondoo.sbom.v1.License.acquisition:type_name -> mondoo.sbom.v1.LicenseAcquisition
+	3,  // 24: mondoo.sbom.v1.Evidence.type:type_name -> mondoo.sbom.v1.EvidenceType
+	23, // 25: mondoo.sbom.v1.Kernel.livepatch:type_name -> mondoo.sbom.v1.KernelLivepatch
+	24, // 26: mondoo.sbom.v1.KernelLivepatch.patches:type_name -> mondoo.sbom.v1.KernelLivepatchPatch
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_mql_sbom_proto_init() }
@@ -2317,14 +2744,15 @@ func file_mql_sbom_proto_init() {
 	if File_mql_sbom_proto != nil {
 		return
 	}
-	file_mql_sbom_proto_msgTypes[9].OneofWrappers = []any{}
+	file_mql_sbom_proto_msgTypes[8].OneofWrappers = []any{}
+	file_mql_sbom_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mql_sbom_proto_rawDesc), len(file_mql_sbom_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   19,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
