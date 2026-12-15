@@ -210,6 +210,7 @@ alias os.any.sudoers = sudoers
 alias os.any.sysrc = sysrc
 alias os.any.ufw = ufw
 alias os.any.umask = umask
+alias os.any.useradd = useradd
 alias os.any.usb = usb
 alias os.any.windows = windows
 alias os.any.zfs = zfs
