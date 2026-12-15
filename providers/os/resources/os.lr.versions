@@ -6117,6 +6117,13 @@ solaris.ips.publisher.syspub 14.63.2
 solaris.ips.publishers 14.63.2
 solaris.ips.signaturePolicy 14.63.2
 solaris.ips.signatureRequiredNames 14.63.2
+solaris.poweradm 14.68.2
+solaris.poweradm.properties 14.68.2
+solaris.poweradm.property 14.68.2
+solaris.poweradm.property.current 14.68.2
+solaris.poweradm.property.name 14.68.2
+solaris.poweradm.property.platform 14.68.2
+solaris.poweradm.property.smf 14.68.2
 solaris.routeadm 14.68.2
 solaris.routeadm.option 14.68.2
 solaris.routeadm.option.current 14.68.2

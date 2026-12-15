@@ -756,6 +756,8 @@ const (
 	ResourceSolarisEeprom                                  string = "solaris.eeprom"
 	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
 	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
+	ResourceSolarisPoweradm                                string = "solaris.poweradm"
+	ResourceSolarisPoweradmProperty                        string = "solaris.poweradm.property"
 	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
 	ResourceSolarisSecurityDefaultLogin                    string = "solaris.security.defaultLogin"
 	ResourceSolarisSecurityPolicyConf                      string = "solaris.security.policyConf"
@@ -3887,6 +3889,14 @@ func init() {
 		"solaris.securityExtension": {
 			Init:   initSolarisSecurityExtension,
 			Create: createSolarisSecurityExtension,
+		},
+		"solaris.poweradm": {
+			// to override args, implement: initSolarisPoweradm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisPoweradm,
+		},
+		"solaris.poweradm.property": {
+			Init:   initSolarisPoweradmProperty,
+			Create: createSolarisPoweradmProperty,
 		},
 		"solaris.security.defaultPasswd": {
 			// to override args, implement: initSolarisSecurityDefaultPasswd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22745,6 +22755,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.securityExtension.pending": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityExtension).GetPending()).ToDataRes(types.Bool)
+	},
+	"solaris.poweradm.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradm).GetProperties()).ToDataRes(types.Array(types.Resource("solaris.poweradm.property")))
+	},
+	"solaris.poweradm.property.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetName()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetCurrent()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.smf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetSmf()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetPlatform()).ToDataRes(types.String)
 	},
 	"solaris.security.defaultPasswd.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityDefaultPasswd).GetFile()).ToDataRes(types.Resource("file"))
@@ -54347,6 +54372,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.securityExtension.pending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisSecurityExtension).Pending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.poweradm.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradm).Properties, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.poweradm.property.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.smf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Smf, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"solaris.security.defaultPasswd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -137558,6 +137611,131 @@ func (c *mqlSolarisSecurityExtension) GetRebootRequired() *plugin.TValue[bool] {
 
 func (c *mqlSolarisSecurityExtension) GetPending() *plugin.TValue[bool] {
 	return &c.Pending
+}
+
+// mqlSolarisPoweradm for the solaris.poweradm resource
+type mqlSolarisPoweradm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisPoweradmInternal it will be used here
+	Properties plugin.TValue[[]any]
+}
+
+// createSolarisPoweradm creates a new instance of this resource
+func createSolarisPoweradm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisPoweradm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.poweradm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisPoweradm) MqlName() string {
+	return "solaris.poweradm"
+}
+
+func (c *mqlSolarisPoweradm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisPoweradm) GetProperties() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Properties, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.poweradm", c.__id, "properties")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.properties()
+	})
+}
+
+// mqlSolarisPoweradmProperty for the solaris.poweradm.property resource
+type mqlSolarisPoweradmProperty struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisPoweradmPropertyInternal it will be used here
+	Name     plugin.TValue[string]
+	Current  plugin.TValue[string]
+	Smf      plugin.TValue[string]
+	Platform plugin.TValue[string]
+}
+
+// createSolarisPoweradmProperty creates a new instance of this resource
+func createSolarisPoweradmProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisPoweradmProperty{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.poweradm.property", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisPoweradmProperty) MqlName() string {
+	return "solaris.poweradm.property"
+}
+
+func (c *mqlSolarisPoweradmProperty) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisPoweradmProperty) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisPoweradmProperty) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
+}
+
+func (c *mqlSolarisPoweradmProperty) GetSmf() *plugin.TValue[string] {
+	return &c.Smf
+}
+
+func (c *mqlSolarisPoweradmProperty) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
 }
 
 // mqlSolarisSecurityDefaultPasswd for the solaris.security.defaultPasswd resource

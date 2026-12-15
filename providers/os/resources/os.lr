@@ -26282,6 +26282,47 @@ solaris.securityExtension @defaults("name status configuration") {
   pending bool
 }
 
+// Solaris power management
+//
+// Power management properties as `poweradm list` reports them, such as
+// `suspend/suspend-enable`, which decides whether the system can be
+// suspended, and `active_control/administrative-authority`, which decides
+// whether the values in effect come from SMF or from the platform. Read one
+// property with `solaris.poweradm.property`, for example
+// `solaris.poweradm.property(name: "suspend/suspend-enable").current`.
+// poweradm is part of the system/kernel/power package; on a system without
+// it each field reports a not-applicable error. Oracle Solaris only.
+solaris.poweradm {
+  // Properties (poweradm list)
+  properties() []solaris.poweradm.property
+}
+
+// Solaris power management property
+//
+// One property as `poweradm list` reports it: the value in effect
+// (`current`), the value stored in the svc:/system/power SMF service
+// (`smf`), and the value the platform supplies (`platform`). The value in
+// effect follows SMF or the platform depending on
+// `active_control/administrative-authority`. The `name` field selects the
+// property as poweradm lists it, with its property group, for example
+// `solaris.poweradm.property(name: "suspend/suspend-enable").current == "false"`.
+// Oracle Solaris only.
+solaris.poweradm.property @defaults("name current smf") {
+  init(name string)
+  // Property name with its property group, such as suspend/suspend-enable or platform-disabled
+  name string
+  // Value in effect (current)
+  current string
+  // Value stored in SMF (smf)
+  //
+  // Null when poweradm reports no SMF value, as for platform-disabled.
+  smf string
+  // Value the platform supplies (platform)
+  //
+  // Null when poweradm reports no platform value, as for administrative-authority and suspend-enable.
+  platform string
+}
+
 // Solaris password policy defaults
 //
 // Settings of /etc/default/passwd that passwd(1) applies when a password
