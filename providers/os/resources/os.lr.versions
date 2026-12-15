@@ -2185,6 +2185,9 @@ firmware.release.summary 14.65.1
 firmware.release.upgrade 14.65.1
 firmware.release.vendor 14.65.1
 firmware.release.version 14.65.1
+freebsd.update 14.68.2
+freebsd.update.pendingInstall 14.68.2
+freebsd.update.workDir 14.68.2
 frr 14.22.1
 frr.bgp.neighbor 14.32.2
 frr.bgp.neighbor.addressFamilies 14.32.2
