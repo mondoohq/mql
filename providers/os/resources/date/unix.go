@@ -558,7 +558,8 @@ func findMatchingZoneinfo(fs afero.Fs, base string, localtime []byte) (string, e
 			return nil // skip unreadable files
 		}
 		if bytes.Equal(candidate, localtime) {
-			rel := strings.TrimPrefix(path, base+"/")
+			// afero.Walk joins paths with backslashes when mql runs on Windows.
+			rel := strings.TrimPrefix(filepath.ToSlash(path), base+"/")
 			// Validate it looks like an IANA name (contains a slash, e.g. "America/New_York")
 			if strings.Contains(rel, "/") {
 				match = rel
