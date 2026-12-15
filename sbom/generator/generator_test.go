@@ -314,13 +314,13 @@ func TestWindowsHotpatchQueryErrors(t *testing.T) {
 
 	// the state without its updates, as from a provider before the updates
 	// field, still reaches the SBOM
-	hp := windowsHotpatch(&WindowsHotpatchState{ServicingBranch: "lt_release_svc_prod1"}, nil)
+	hp := NewWindowsHotpatch(&WindowsHotpatchState{ServicingBranch: "lt_release_svc_prod1"}, nil)
 	require.NotNil(t, hp)
 	assert.Equal(t, "lt_release_svc_prod1", hp.GetServicingBranch())
 	assert.Nil(t, hp.Eligible)
 	assert.Empty(t, hp.GetUpdates())
 
-	assert.Nil(t, windowsHotpatch(nil, nil), "nothing on a host where neither query ran")
+	assert.Nil(t, NewWindowsHotpatch(nil, nil), "nothing on a host where neither query ran")
 }
 
 // Synthetic: package names and times hotpatchBuild and utcTimestamp must
@@ -366,10 +366,10 @@ func TestWithLivepatchNeedsRunningKernel(t *testing.T) {
 		Patches:  []KernelLivepatchPatch{{Name: "lkp_Ubuntu_6_8_0_1047_50_aws_121", Enabled: true}},
 	}
 
-	assert.Nil(t, withLivepatch(nil, state))
+	assert.Nil(t, WithLivepatch(nil, state))
 
 	notRunning := []*sbom.Kernel{{Name: "6.8.0-1065-aws", Version: "6.8.0-1065.68"}}
-	got := withLivepatch(notRunning, state)
+	got := WithLivepatch(notRunning, state)
 	require.Len(t, got, 1)
 	assert.Nil(t, got[0].GetLivepatch())
 }
@@ -388,7 +388,7 @@ func TestKernelLivepatchStateRefusesAnError(t *testing.T) {
 // message at all.
 func TestWithLivepatchUnreadableState(t *testing.T) {
 	running := []*sbom.Kernel{{Name: "6.8.0-1047-aws", Version: "6.8.0-1047.50", Running: true}}
-	got := withLivepatch(running, &KernelLivepatchState{})
+	got := WithLivepatch(running, &KernelLivepatchState{})
 	require.Len(t, got, 1)
 	assert.Nil(t, got[0].GetLivepatch())
 }
