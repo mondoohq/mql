@@ -139,4 +139,10 @@ func TestRedactURL(t *testing.T) {
 	assert.Equal(t, "redis://a:"+Redacted+"@h1,redis://b:"+Redacted+"@h2", RedactURL("redis://a:p@h1,redis://b:q@h2"))
 	assert.Equal(t, "u:"+Redacted+"@10.0.0.1:6379", RedactURL("u:p@10.0.0.1:6379"))
 	assert.Equal(t, "user@example.com", RedactURL("user@example.com"))
+	assert.Equal(t, "redis://u:"+Redacted+"@h", RedactURL("redis://u:pa,ss@h"))
+	assert.Equal(t, "redis://u:"+Redacted+"@h1,redis://b:"+Redacted+"@h2", RedactURL("redis://u:p,a,ss@h1,redis://b:q@h2"))
+	// Without schemes this reads the same as user h1 with password
+	// "6379,u:p", so the whole span is redacted.
+	assert.Equal(t, "h1:"+Redacted+"@h2:6379", RedactURL("h1:6379,u:p@h2:6379"))
+	assert.Equal(t, "h1:6379,h2:6379", RedactURL("h1:6379,h2:6379"))
 }
