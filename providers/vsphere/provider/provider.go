@@ -77,6 +77,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["password"]; ok && len(x.Value) != 0 {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(user, string(x.Value)))
 	}
+	if x, ok := flags["insecure"]; ok {
+		if v, ok := x.RawData().Value.(bool); ok {
+			conf.Insecure = v
+		}
+	}
 
 	// parse discovery flags
 	conf.Discover = &inventory.Discovery{
