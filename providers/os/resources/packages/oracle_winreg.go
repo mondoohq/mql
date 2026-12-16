@@ -43,6 +43,34 @@ func (s softwareHive) Items(p string) ([]registry.RegistryKeyItem, error) {
 	return s.rh.GetNativeRegistryKeyItems(registry.Software, p)
 }
 
+// nativeSoftware is the SOFTWARE key of this machine's live registry. It keeps
+// the first failure other than an absent key, since readOracleRegistry reads
+// past failures. Values are expanded, as oracleRegistryScript returns them.
+type nativeSoftware struct {
+	reader nativeRegistryReader
+	err    error
+}
+
+func (s *nativeSoftware) keep(err error) error {
+	if err != nil && s.err == nil && !nativeKeyAbsent(err) {
+		s.err = err
+	}
+	return err
+}
+
+func (s *nativeSoftware) Children(p string) ([]registry.RegistryKeyChild, error) {
+	children, err := s.reader.Children(`HKLM\SOFTWARE\` + p)
+	return children, s.keep(err)
+}
+
+func (s *nativeSoftware) Items(p string) ([]registry.RegistryKeyItem, error) {
+	items, err := s.reader.Items(`HKLM\SOFTWARE\` + p)
+	for i := range items {
+		items[i].Value.String = expandedItemString(items[i:i+1], items[i].Key)
+	}
+	return items, s.keep(err)
+}
+
 // readOracleRegistry reads the Oracle keys from a registry hive.
 func readOracleRegistry(src oracleRegistrySource) oracleWinRegistry {
 	var res oracleWinRegistry
@@ -159,18 +187,31 @@ func readOracleWindowsRegistry(conn shared.Connection) oracleWinRegistry {
 			return oracleWinRegistry{}
 		}
 		return readOracleRegistry(softwareHive{rh})
+	case shared.WindowsNative(conn):
+		src := &nativeSoftware{reader: defaultNativeRegistryReader{}}
+		res := readOracleRegistry(src)
+		if src.err == nil {
+			return res
+		}
+		log.Debug().Err(src.err).Msg("mql[packages]> oracle: could not read the Oracle registry keys natively, falling back to PowerShell")
+		return remoteOracleRegistry(conn)
 	case conn.Capabilities().Has(shared.Capability_RunCommand):
-		cmd, err := runComponentScript(conn, "oracle-homes", oracleRegistryScript)
-		if err != nil || cmd.ExitStatus != 0 {
-			log.Debug().Err(err).Msg("mql[packages]> oracle: could not read the Oracle registry keys")
-			return oracleWinRegistry{}
-		}
-		res, err := parseOracleRegistry(cmd.Stdout)
-		if err != nil {
-			log.Debug().Err(err).Msg("mql[packages]> oracle: could not parse the Oracle registry keys")
-			return oracleWinRegistry{}
-		}
-		return res
+		return remoteOracleRegistry(conn)
 	}
 	return oracleWinRegistry{}
+}
+
+// remoteOracleRegistry reads the Oracle keys with one PowerShell run.
+func remoteOracleRegistry(conn shared.Connection) oracleWinRegistry {
+	cmd, err := runComponentScript(conn, "oracle-homes", oracleRegistryScript)
+	if err != nil || cmd.ExitStatus != 0 {
+		log.Debug().Err(err).Msg("mql[packages]> oracle: could not read the Oracle registry keys")
+		return oracleWinRegistry{}
+	}
+	res, err := parseOracleRegistry(cmd.Stdout)
+	if err != nil {
+		log.Debug().Err(err).Msg("mql[packages]> oracle: could not parse the Oracle registry keys")
+		return oracleWinRegistry{}
+	}
+	return res
 }

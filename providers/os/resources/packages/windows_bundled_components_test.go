@@ -6,6 +6,7 @@ package packages
 import (
 	"bytes"
 	"debug/pe"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -784,4 +785,47 @@ func TestRemoteComponentSourceEmptyOutputIsAFailure(t *testing.T) {
 		src := w.remoteComponentSource(pkgs, componentHints{})
 		assert.Equal(t, tc.usable, src != nil, "stdout %q", tc.stdout)
 	}
+}
+
+// Synthetic: expansion, skipped accounts and unreadable parts. The comparison
+// with the script on a real host is TestNativeComponentHintsMatchPowerShell.
+func TestNativeComponentHints(t *testing.T) {
+	t.Setenv("PKGTESTDIR", `D:\tools`)
+	const (
+		env      = `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+		services = `HKLM\SYSTEM\CurrentControlSet\Services`
+		user     = "S-1-5-21-1-2-3-1001"
+		offUser  = "S-1-5-21-1-2-3-1002"
+	)
+	val := func(key, value string, kind int) registry.RegistryKeyItem {
+		return registry.RegistryKeyItem{Key: key, Value: registry.RegistryKeyValue{Kind: kind, String: value}}
+	}
+	reader := &fakeRegistryReader{
+		children: map[string][]registry.RegistryKeyChild{
+			services:        {{Name: "httpd"}, {Name: "literal"}, {Name: "noimage"}},
+			profileListPath: {{Name: "S-1-5-18"}, {Name: user}, {Name: offUser}, {Name: "S-1-5-21-1-2-3-1003"}},
+		},
+		items: map[string][]registry.RegistryKeyItem{
+			env:                                   {val("PATH", `%PKGTESTDIR%\bin;%PKGTESTUNSET%\x`, registry.EXPAND_SZ)},
+			services + `\httpd`:                   {val("ImagePath", `%PKGTESTDIR%\httpd.exe -k`, registry.EXPAND_SZ)},
+			services + `\literal`:                 {val("ImagePath", `%PKGTESTDIR%\a.exe`, registry.SZ)},
+			services + `\noimage`:                 {val("Start", "4", registry.DWORD)},
+			profileListPath + `\S-1-5-18`:         {val("ProfileImagePath", `C:\Windows\system32\config\systemprofile`, registry.EXPAND_SZ)},
+			profileListPath + `\` + user:          {val("ProfileImagePath", `C:\Users\a`, registry.EXPAND_SZ)},
+			profileListPath + `\` + offUser:       {val("ProfileImagePath", `C:\Users\b`, registry.EXPAND_SZ)},
+			`HKEY_USERS\` + user + `\Environment`: {val("Path", `%USERPROFILE%\php`, registry.EXPAND_SZ)},
+		},
+	}
+
+	got, err := nativeComponentHints(reader)
+	require.NoError(t, err)
+	assert.Equal(t, componentHints{
+		MachinePath: `D:\tools\bin;%PKGTESTUNSET%\x`,
+		Services:    []string{`D:\tools\httpd.exe -k`, `%PKGTESTDIR%\a.exe`},
+		Profiles:    []componentProfile{{Dir: `C:\Users\a`, Path: `%USERPROFILE%\php`}, {Dir: `C:\Users\b`}},
+	}, got)
+
+	reader.childrenErr = map[string]error{services: errors.New("access denied")}
+	_, err = nativeComponentHints(reader)
+	assert.Error(t, err, "an unreadable services key must reach the PowerShell fallback")
 }
