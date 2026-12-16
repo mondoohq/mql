@@ -64,7 +64,7 @@ func objectWithProvenance() *corev1.Pod {
 				Subresource: "status",
 				FieldsType:  "FieldsV1",
 				Time:        &managedTime,
-				FieldsV1:    &metav1.FieldsV1{Raw: []byte(`{"f:status":{"f:phase":{}}}`)},
+				FieldsV1:    metav1.NewFieldsV1(`{"f:status":{"f:phase":{}}}`),
 			},
 		},
 	}
