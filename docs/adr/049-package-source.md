@@ -152,7 +152,7 @@ spells out every case:
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
 | version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
-| version in no index, name also in a third-party index | null, unless the version proves it is the vendor's (below) |
+| version in no index, name also in a third-party index | null, unless the version's shape and maintainer say it is the vendor's (below) |
 | no indexes on the host | null |
 
 An index serves the host's base system when it lists every one of the installed
@@ -176,41 +176,61 @@ for.
 *Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
 does) leaves a host that ran `apt update` without `apt upgrade` with a package
 in no index, exactly when it is outdated. Such a package is the vendor's when
-all of the following hold:
+all of the following hold; otherwise it stays null:
 
-- its version has no distribution revision (`~debNNuN`, `ubuntuN`); the
-  maintainer is not read, because a vendor that rebuilds Debian's packaging
-  keeps Debian's maintainers;
+- the platform is `debian`, `ubuntu` or unknown: the distribution-revision check
+  knows only those two, so on another derivative nothing would rule out a
+  distribution build;
+- its version carries no distribution mark: `~debNNuN`, `ubuntuN`, `~NN.NN`, a
+  backport (`~bpoNN+N`) or a binary rebuild (`+bN`);
+- the installed version and every version the indexes list for the name parse;
 - exactly one third-party release lists the name for its architecture, and none
   of unknown trust does;
 - the version is not newer than that release's newest build;
-- the operating system does not contradict it: no OS-signed index lists the
-  name, or the version is newer than every build any of them lists, or its
-  *shape* equals that of a build the vendor lists and of no build the OS lists.
+- its *shape* equals that of at least one build the vendor lists. The shape of a
+  version is the string with its epoch dropped and every dotted run of digits
+  replaced by one placeholder: `2.4.71-1+debsuryorg13.1+2` and
+  `2.4.72-1+debsuryorg13.1+1` share one (`#-#+debsuryorg#+#`), and `2.2.4-1` and
+  `2025.01-1` are both `#-#`. This holds when no OS index lists the name as well;
+- when an OS-signed index lists the name, its shape equals none of the builds
+  listed there, nor any of them with the distribution suffix stripped;
+- the installed package's `Maintainer` equals the `Maintainer` of one of the
+  vendor's stanzas for the name. Without one on either side it stays null.
 
-The shape of a version is the string with its epoch dropped and every run of
-digits replaced by one placeholder: `2.4.71-1+debsuryorg13.1+2` and
-`2.4.72-1+debsuryorg13.1+1` share a shape, Debian's `2.4.72-1~deb13u1` and
-nginx.org's `1.30.9-1~trixie` each have their own.
+Why each piece. A name match alone sends an outdated Debian `nginx` to
+nginx.org's index, and a package a distribution upgrade left behind (a Debian 12
+`php8.2-imagick` on a host that moved to Debian 13 and added a PHP repository)
+to the vendor that now lists the name; no OS index lists it at all. Order does
+not help either: the normal situation for an outdated vendor build is that
+Debian's security update overtook it (`2.4.71-1+debsuryorg13.1+2` is older than
+Debian's `2.4.72-1~deb13u1`), so it is older than the distribution's index just
+like a distribution package that missed an update. What tells them apart is how
+the version is written. The vendor's builds follow one revision scheme, so the
+installed build must share a shape with one of them. Debian's release-day build
+is plain (`3.0.10-8`) and its update carries the suffix (`3.0.10-8+deb12u1`), so
+the plain build would share a shape with a plain vendor build (NVIDIA's `3.4.5-1`);
+stripping the suffix from the distribution's builds before taking their shapes
+is what excludes it. A vendor with maintainers of its own (NVIDIA, CrowdSec) is
+told apart from Debian's package of the same name by the maintainer too. A vendor
+that rebuilds Debian's packaging keeps Debian's maintainers (packages.sury.org,
+apt.postgresql.org), so for it the maintainer decides nothing and the shape does.
+The index reader keeps the `Maintainer` only for installed names of releases the
+operating system did not sign (about 40 KB and 350 allocations for 300 installed
+names against a 57 MB read), and the filtered read over SSH prints it with the
+other fields. Versions are ordered with the deb comparer.
 
-Order alone is not enough. An outdated distribution package is older than the
-distribution's index, never newer, which is what keeps an outdated Debian
-`nginx` out of nginx.org's index. But the normal situation for an outdated
-vendor package is that the distribution's security update overtook it: the
-installed `2.4.71-1+debsuryorg13.1+2` is older than Debian's
-`2.4.72-1~deb13u1`, just as an outdated Debian `nginx` is older than Debian's
-index. What separates the two is the revision scheme: the vendor's builds follow
-one, the distribution's another, and an outdated Debian `nginx` installed at
-its release version (`1.26.3-3`) matches neither the shape of its updates nor
-of nginx.org's builds. Versions are ordered with the deb comparer.
+There is no rule that a version newer than every OS build is the vendor's: it
+would be a bare name match for every package the OS does not list at all.
 
-Still not told apart: a locally installed build of the vendor's lineage (a
-`.deb` from the vendor's download page installed with `dpkg -i`) that is not
-newer than the vendor's newest, which reads as the vendor's; a vendor whose
-builds have the distribution's shape (both plain `N.N.N-N`), where an installed
-version older than the distribution's newest stays null; and a vendor build
-whose shape changed since the installed one (upstream gained a component), which
-stays null. A removed pocket also drops its builds from the OS side.
+Still not told apart: a vendor that keeps the distribution's maintainers and
+writes its versions in a plain shape, whenever no OS index lists the name (a package a distribution upgrade left
+behind reads as the vendor's; when the OS lists it, its plain release-day build
+blocks it); a locally installed build of the vendor's own lineage (a `.deb` from its download page installed with `dpkg -i`) that is
+not newer than the vendor's newest, which reads as the vendor's. The rule is
+deliberately inert for vendors whose versions carry a distribution mark
+(`1:11.4.9+maria~deb12`) and for most Ubuntu PPAs
+(`8.4.28-2+ubuntu24.04.1+deb.sury.org+1`). A pocket the host removed from its
+sources drops its builds from the OS side.
 
 ### What the checks showed
 

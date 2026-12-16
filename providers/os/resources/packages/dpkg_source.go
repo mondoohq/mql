@@ -156,6 +156,10 @@ func (r *aptRelease) name() string {
 type aptIndexEntry struct {
 	version, arch string
 	release       *aptRelease
+	// maintainer is the stanza's Maintainer field. It is read only for the
+	// entries of releases the operating system did not sign, which are the only
+	// ones that use it (dpkgOutdatedVendorRelease); empty otherwise.
+	maintainer string
 }
 
 // aptIndexes is what the package indexes say about the installed packages.
@@ -185,10 +189,9 @@ type aptIndexes struct {
 //     signed: os. The Debian archive lists only the current version, so a
 //     package that missed an update matches the name and not the version.
 //   - the version in no index, the name also in a third-party index: null,
-//     unless the version proves the package is newer than anything the
-//     operating system ships and no newer than the vendor's build
-//     (dpkgOutdatedVendorRelease). A bare name match would send an outdated
-//     Debian nginx to nginx.org's index.
+//     unless the vendor's version shape and maintainer say it is the vendor's
+//     build (dpkgOutdatedVendorRelease). A bare name match would send an
+//     outdated Debian nginx to nginx.org's index.
 //   - no indexes on the system: null
 //
 // A release also counts as the operating system's when it serves the host's
@@ -356,70 +359,94 @@ func archMatches(indexArch, pkgArch string) bool {
 // package is outdated, and an exact match cannot attribute it.
 //
 // The name alone is not evidence: an outdated Debian nginx shares its name
-// with nginx.org's. The rule asks for all of the following, and returns nil
-// (the caller then reports unknown) when any fails:
+// with nginx.org's, and a package a distribution upgrade left behind (a
+// bookworm php8.2-imagick on a host that moved to trixie and added a PHP
+// repository) is listed by no operating system index at all. The version's
+// order is not evidence either: the normal situation for an outdated vendor
+// build is that the distribution's security update overtook it, so the vendor's
+// package is older than the distribution's index exactly like a distribution
+// package that missed an update. What tells them apart is how the version is
+// written and who maintains the package. The rule returns nil (the caller then
+// reports unknown) unless all of these hold:
 //
-//   - The version carries no mark of a distribution build (~debNNuN, ubuntuN;
-//     dpkgDistributionRevision). A distribution package that missed an update
-//     can never become a vendor's. The maintainer is not consulted, unlike
-//     for "direct": a vendor that rebuilds Debian's packaging keeps Debian's
-//     team as the maintainer, as packages.sury.org does for apache2.
+//   - The platform is debian, ubuntu or unknown (empty). dpkgDistributionRevision
+//     recognises only those two distributions' revisions, so on any other
+//     Debian derivative nothing would rule out a distribution build.
+//   - The version carries no mark of a distribution build: ~debNNuN, ubuntuN,
+//     ~NN.NN, a backport (~bpoNN+N) or a binary rebuild (+bN). The maintainer is
+//     not consulted for this.
+//   - Every version involved parses: the installed one and every one the
+//     indexes list for the name.
 //   - Exactly one release the operating system did not sign lists the name for
 //     this architecture, and no release of unknown trust lists it. Two vendor
 //     releases are a tie the index cannot break.
-//   - The installed version is not newer than that release's newest build. A
-//     package newer than its vendor's index came from somewhere else.
-//   - The operating system does not contradict it. Either no OS-signed index
-//     lists the name, or one of two kinds of evidence holds:
-//     1. Order: the installed version is newer than every build any OS-signed
-//     index lists for the name, whatever the architecture. An outdated
-//     distribution package is older than the distribution's index, never
-//     newer.
-//     2. Shape: the installed version has the shape (see debVersionShape) of at
-//     least one build the vendor release lists for the name, and of no build
-//     any OS-signed index lists for it. Order cannot carry the case where the
-//     distribution's security update overtook the vendor's outdated build:
-//     an installed 2.4.71-1+debsuryorg13.1+2 is older than Debian's
-//     2.4.72-1~deb13u1, exactly like an outdated Debian nginx is older than
-//     Debian's index. What separates them is that the vendor's builds follow
-//     one revision scheme and the distribution's another.
+//   - The installed version is not newer than that release's newest build
+//     (deb comparer: epoch, then upstream, then revision, with ~ below
+//     everything). A package newer than its vendor's index came from elsewhere.
+//   - The installed version has the shape of at least one build the vendor
+//     lists. The shape of a version is the string with its epoch dropped and
+//     every dotted run of digits replaced by one placeholder:
+//     2.4.71-1+debsuryorg13.1+2 and 2.4.72-1+debsuryorg13.1+1 share one
+//     (#-#+debsuryorg#+#). A dotted run is one placeholder whatever its length,
+//     so 2.2.4-1 and 2025.01-1 are both #-#: the number of upstream components
+//     is not part of how a revision is written, and counting it would let a
+//     vendor that re-ships a Debian package under a longer upstream version
+//     pass as unlike the distribution's. The epoch is dropped because it records
+//     a repackaging decision, not the revision scheme. This holds on every path,
+//     also when no operating system index lists the name.
+//   - When an operating system index lists the name, the installed shape equals
+//     the shape of none of its builds, nor of any of them with the distribution
+//     suffix stripped. Debian's release-day build is plain (3.0.10-8) and its
+//     update carries the suffix (3.0.10-8+deb12u1), so a plain installed version
+//     has the shape of the distribution's package whenever the update is newer.
+//   - The installed package's Maintainer equals the Maintainer of one of the
+//     vendor's stanzas for the name. A missing maintainer on either side leaves
+//     it unknown. A vendor that rebuilds Debian's packaging keeps Debian's
+//     maintainers (packages.sury.org, apt.postgresql.org), so there the
+//     maintainer decides nothing and the shape does; a vendor with its own
+//     (NVIDIA, CrowdSec) is told apart from Debian's package of the same name
+//     by it.
 //
-// The shape of a version is the string with its epoch dropped and every run
-// of digits replaced by one placeholder. 2.4.71-1+debsuryorg13.1+2 and
-// 2.4.72-1+debsuryorg13.1+1 share a shape; Debian's 2.4.72-1~deb13u1 and
-// nginx.org's 1.30.9-1~trixie do not share one with each other or with a plain
-// 1.26.3-3. The epoch is dropped because it records a repackaging decision, not
-// the revision scheme, and vendors add and remove it between builds.
-// Versions are ordered with the deb comparer (epoch, then upstream, then
-// revision, with ~ below everything).
+// There is no rule that a version newer than every operating system build is
+// the vendor's: it would be a bare name match for every package the operating
+// system does not list at all.
 //
 // What this cannot tell apart:
-//   - a locally installed build of the vendor's lineage (a .deb from the
-//     vendor's download page, installed with dpkg -i) that is not newer than
-//     the vendor's newest: it reads as the vendor's, which is usually right;
-//   - a vendor whose builds have the same shape as the distribution's (both a
-//     plain N.N.N-N): shape is no evidence there, and an installed version
-//     older than the distribution's newest stays unknown;
-//   - a vendor build whose shape changed since the installed one, such as
-//     upstream gaining a component (N.N.N.N-N against an installed N.N.N-N):
-//     it stays unknown unless the version order proves it. This is accepted,
-//     since erring toward unknown is the safe side;
+//   - a vendor that keeps the distribution's maintainers and writes versions in
+//     a plain shape, when no operating system index lists the name: a package a
+//     distribution upgrade left behind then reads as the vendor's. When the
+//     operating system lists the name, its plain release-day build blocks it;
+//   - a locally installed build of the vendor's own lineage (a .deb from the
+//     vendor's download page installed with dpkg -i) that is not newer than the
+//     vendor's newest: it reads as the vendor's, which is usually right;
+//   - a vendor whose versions carry a distribution mark (1:11.4.9+maria~deb12),
+//     and most Ubuntu PPAs (8.4.28-2+ubuntu24.04.1+deb.sury.org+1): the rule is
+//     deliberately inert for them and the answer stays unknown;
 //   - a pocket the host removed from its sources: its index is gone, so its
 //     builds no longer count on the operating system's side.
 func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform string) *aptRelease {
-	if dpkgDistributionRevision(pkg, platform) {
+	if platform != "debian" && platform != "ubuntu" && platform != "" {
+		return nil
+	}
+	if dpkgDistributionMark(pkg, platform) || pkg.maintainer == "" {
+		return nil
+	}
+	parser := deb.Parser{}
+	if !parser.Valid(pkg.Version) {
 		return nil
 	}
 	var release *aptRelease
-	var vendorNewest, osNewest string
+	var vendorNewest string
 	vendorShapes, osShapes := map[string]bool{}, map[string]bool{}
+	maintainerAgrees := false
 	for _, e := range entries {
+		if !parser.Valid(e.version) {
+			return nil
+		}
 		switch {
 		case e.release.isOS():
 			osShapes[debVersionShape(e.version)] = true
-			if osNewest == "" || debVersionLess(osNewest, e.version) {
-				osNewest = e.version
-			}
+			osShapes[debVersionShape(stripDistributionSuffix(e.version))] = true
 		case !e.release.trustKnown:
 			return nil
 		case !archMatches(e.arch, pkg.Arch):
@@ -432,33 +459,62 @@ func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform s
 			if vendorNewest == "" || debVersionLess(vendorNewest, e.version) {
 				vendorNewest = e.version
 			}
+			if e.maintainer != "" && e.maintainer == strings.TrimSpace(pkg.maintainer) {
+				maintainerAgrees = true
+			}
 		}
 	}
-	if release == nil {
+	if release == nil || !maintainerAgrees {
 		return nil
 	}
 	// not newer than the vendor's newest build
-	if cmp, err := (deb.Parser{}).Compare(pkg.Version, vendorNewest); err != nil || cmp > 0 {
+	if cmp, err := parser.Compare(pkg.Version, vendorNewest); err != nil || cmp > 0 {
 		return nil
 	}
-	if osNewest == "" {
-		return release
+	// built the way the vendor builds, and not the way the distribution does
+	shape := debVersionShape(pkg.Version)
+	if !vendorShapes[shape] || osShapes[shape] {
+		return nil
 	}
-	// newer than every build the operating system lists
-	if cmp, err := (deb.Parser{}).Compare(pkg.Version, osNewest); err == nil && cmp > 0 {
-		return release
-	}
-	// or built the way the vendor builds, and not the way the distribution does
-	if shape := debVersionShape(pkg.Version); vendorShapes[shape] && !osShapes[shape] {
-		return release
-	}
-	return nil
+	return release
 }
 
-var debDigitRunRe = regexp.MustCompile(`\d+`)
+var (
+	debDigitRunRe = regexp.MustCompile(`\d+(\.\d+)*`)
+	// Debian backports: 1.5.2-1~bpo12+1.
+	debBackportRe = regexp.MustCompile(`~bpo\d+`)
+	// A binary rebuild of the same source: 1.4.2-2+b1.
+	debBinNMURe = regexp.MustCompile(`\+b\d+$`)
+	// The suffixes a distribution adds to a build: a binary rebuild, a Debian
+	// stable update or backport, an Ubuntu build.
+	debSuffixRes = []*regexp.Regexp{
+		regexp.MustCompile(`\+b\d+$`),
+		regexp.MustCompile(`[+~]deb\d+(u\d+)?([+~].*)?$`),
+		regexp.MustCompile(`~bpo\d+\+\d+$`),
+		regexp.MustCompile(`ubuntu[\d.]+$`),
+	}
+)
 
-// debVersionShape is a Debian version with its epoch dropped and every run of
-// digits replaced by "#", which keeps the revision scheme and drops the numbers.
+// dpkgDistributionMark reports whether the version of a package the new rule
+// considers looks built by Debian or Ubuntu: a release revision, a backport or
+// a binary rebuild.
+func dpkgDistributionMark(pkg *Package, platform string) bool {
+	return dpkgDistributionRevision(pkg, platform) || debBackportRe.MatchString(pkg.Version) || debBinNMURe.MatchString(pkg.Version)
+}
+
+// stripDistributionSuffix removes the suffixes a distribution adds to a build,
+// so that 3.0.10-8+deb12u1 and 1.4.6-6~deb12u1+b1 become the plain 3.0.10-8 and
+// 1.4.6-6 they were released as.
+func stripDistributionSuffix(version string) string {
+	for _, re := range debSuffixRes {
+		version = re.ReplaceAllString(version, "")
+	}
+	return version
+}
+
+// debVersionShape is a Debian version with its epoch dropped and every dotted
+// run of digits replaced by "#", which keeps the revision scheme and drops the
+// numbers and how many components upstream writes.
 func debVersionShape(version string) string {
 	if i := strings.IndexByte(version, ':'); i >= 0 {
 		version = version[i+1:]
@@ -466,9 +522,8 @@ func debVersionShape(version string) string {
 	return debDigitRunRe.ReplaceAllString(version, "#")
 }
 
-// debVersionLess reports a < b in Debian version order. A version that does not
-// parse is never less than another, so the later comparison against the
-// installed version fails and the package stays unknown.
+// debVersionLess reports a < b in Debian version order; false when either does
+// not parse (the caller has checked that they do).
 func debVersionLess(a, b string) bool {
 	cmp, err := (deb.Parser{}).Compare(a, b)
 	return err == nil && cmp < 0
@@ -478,7 +533,7 @@ var (
 	// Debian stable and security updates: 1.1.1n-0+deb11u5, 3.0.9-1~deb12u1,
 	// and the +debNN rebuilds of a point release.
 	debianRevisionRe = regexp.MustCompile(`[+~]deb\d+(u\d+)?(\+|~|$)`)
-	// Ubuntu builds: 1.1.1f-1ubuntu2.20, 2.2.2-1~22.04.1.
+	// Ubuntu builds: 1.1.1f-1ubuntu2.20, 2.2.2-1~22.04.1 (the ~NN.NN form).
 	ubuntuRevisionRe = regexp.MustCompile(`ubuntu\d|~\d\d\.\d\d`)
 )
 
@@ -1293,7 +1348,7 @@ func (l *aptLists) read(installed map[string]struct{}) aptIndexes {
 
 // aptRemoteIndexCmd filters the package indexes on the scanned system and
 // prints only what the reader needs: each index's path behind a "#", then the
-// Package, Version and Architecture lines of installed package names. apt's
+// Package, Version, Architecture and Maintainer lines of installed package names. apt's
 // own apt-helper decompresses every format apt writes.
 //
 // It exists for the network. The indexes of a Debian host are 60 MB, an
@@ -1302,7 +1357,7 @@ func (l *aptLists) read(installed map[string]struct{}) aptIndexes {
 const aptRemoteIndexCmd = `for f in /var/lib/apt/lists/*_Packages /var/lib/apt/lists/*_Packages.*; do ` +
 	`[ -f "$f" ] || continue; case "$f" in *.diff_Index) continue;; esac; printf '#%s\n' "$f"; ` +
 	`/usr/lib/apt/apt-helper cat-file "$f" 2>/dev/null | awk 'BEGIN{while((getline l < "/var/lib/dpkg/status")>0) if (l ~ /^Package: /) w[substr(l,10)]=1} ` +
-	`/^Package: /{k=(substr($0,10) in w)} k && /^(Package|Version|Architecture):/'; done`
+	`/^Package: /{k=(substr($0,10) in w)} k && /^(Package|Version|Architecture|Maintainer):/'; done`
 
 // readRemote reads the indexes through aptRemoteIndexCmd on an SSH connection.
 // It reports false when it did not run, so the caller reads the files instead.
@@ -1333,14 +1388,15 @@ func (l *aptLists) parseRemote(r io.Reader, installed map[string]struct{}) (aptI
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, dpkgMaxLine)
 	var release *aptRelease
-	var name, version, arch string
+	interned := stringInterner{}
+	var name, version, arch, maintainer string
 	flush := func() {
 		if name != "" && release != nil {
 			if _, ok := installed[name]; ok {
-				idx.byName[name] = append(idx.byName[name], aptIndexEntry{version: version, arch: arch, release: release})
+				idx.byName[name] = append(idx.byName[name], aptIndexEntry{version: version, arch: arch, release: release, maintainer: maintainer})
 			}
 		}
-		name, version, arch = "", "", ""
+		name, version, arch, maintainer = "", "", "", ""
 	}
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -1361,6 +1417,10 @@ func (l *aptLists) parseRemote(r io.Reader, installed map[string]struct{}) (aptI
 			version = strings.TrimSpace(line[len("Version:"):])
 		case strings.HasPrefix(line, "Architecture:"):
 			arch = strings.TrimSpace(line[len("Architecture:"):])
+		case strings.HasPrefix(line, "Maintainer:"):
+			if release != nil && !release.osSigned {
+				maintainer = interned.get(strings.TrimSpace(line[len("Maintainer:"):]))
+			}
 		}
 	}
 	flush()
@@ -1370,7 +1430,7 @@ func (l *aptLists) parseRemote(r io.Reader, installed map[string]struct{}) (aptI
 
 // readAptPackagesIndex streams one package index and records the entries of
 // installed package names. An index of the Debian archive lists some 60,000
-// packages, so only the three fields that identify an entry are looked at.
+// packages, so only the fields that identify an entry are looked at.
 func readAptPackagesIndex(fs afero.Fs, p, compression string, installed map[string]struct{}, release *aptRelease, out map[string][]aptIndexEntry) error {
 	f, err := fs.Open(p)
 	if err != nil {
@@ -1385,15 +1445,21 @@ func readAptPackagesIndex(fs afero.Fs, p, compression string, installed map[stri
 
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, dpkgMaxLine)
-	var name, version, arch string
+	// Only a release the operating system did not sign needs the maintainer,
+	// and only for an installed name, so the other 60,000 stanzas of an index
+	// allocate nothing for it. Package: comes first in a stanza; a Maintainer:
+	// line before it is skipped, which leaves the entry without one.
+	wantMaintainer := !release.osSigned
+	interned := stringInterner{}
+	var name, version, arch, maintainer string
 	flush := func() {
 		if name == "" {
 			return
 		}
 		if _, ok := installed[name]; ok {
-			out[name] = append(out[name], aptIndexEntry{version: version, arch: arch, release: release})
+			out[name] = append(out[name], aptIndexEntry{version: version, arch: arch, release: release, maintainer: maintainer})
 		}
-		name, version, arch = "", "", ""
+		name, version, arch, maintainer = "", "", "", ""
 	}
 	for scanner.Scan() {
 		line := scanner.Bytes()
@@ -1408,10 +1474,26 @@ func readAptPackagesIndex(fs afero.Fs, p, compression string, installed map[stri
 			version = string(bytes.TrimSpace(line[len("Version:"):]))
 		case bytes.HasPrefix(line, []byte("Architecture:")):
 			arch = string(bytes.TrimSpace(line[len("Architecture:"):]))
+		case wantMaintainer && name != "" && bytes.HasPrefix(line, []byte("Maintainer:")):
+			if _, ok := installed[name]; ok {
+				maintainer = interned.get(string(bytes.TrimSpace(line[len("Maintainer:"):])))
+			}
 		}
 	}
 	flush()
 	return scanner.Err()
+}
+
+// stringInterner returns one copy of each distinct string, so the many entries
+// a vendor repository lists under one maintainer share it.
+type stringInterner map[string]string
+
+func (m stringInterner) get(s string) string {
+	if v, ok := m[s]; ok {
+		return v
+	}
+	m[s] = s
+	return s
 }
 
 func decompressAptIndex(r io.Reader, compression string) (io.Reader, func(), error) {
