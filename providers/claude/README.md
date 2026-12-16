@@ -10,7 +10,7 @@ and the Claude Enterprise RBAC, spend limit, and plugin APIs).
 
 ## Authentication
 
-The provider supports two authentication mechanisms for the standard API and a
+The provider supports three authentication mechanisms for the standard API and a
 separate admin key for organization management.
 
 ### Option 1: API Key
@@ -135,6 +135,28 @@ The Go SDK auto-detects these without any flags:
 | `ANTHROPIC_WORKSPACE_ID` | No | Scope token to a workspace (`wrkspc_...`) |
 
 *One of `ANTHROPIC_IDENTITY_TOKEN_FILE` or `ANTHROPIC_IDENTITY_TOKEN` is required.
+
+### Option 3: `ant` CLI sign-in (local machine)
+
+On your own machine, you can sign in with the
+[`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
+instead of creating a key. The provider then uses the active profile, with no
+flag:
+
+```bash
+ant auth login
+mql shell claude
+```
+
+`ant auth login` signs in to the Claude Console in a browser and saves an OAuth
+profile under `~/.config/anthropic/`. The profile is bound to the workspace that
+you pick at sign-in. The SDK refreshes the profile's access token. To use a
+different profile, set `ANTHROPIC_PROFILE`. A key or token from `--token`,
+`--auth-token`, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` wins over the
+profile.
+
+The profile authenticates the standard API only. Organization resources still
+need an Admin API key or an OAuth access token (see below).
 
 ### Admin API Key
 
@@ -282,9 +304,9 @@ If any query returns an error, check the Troubleshooting section below.
 
 ## Troubleshooting
 
-**"no credentials provided"** — No API key, admin key, or WIF configuration
-was detected. Set `--token`, `--admin-token`, `ANTHROPIC_API_KEY`, or configure
-WIF environment variables.
+**"no credentials provided"** — No API key, admin key, WIF configuration or
+`ant` profile was detected. Set `--token`, `--admin-token`, `ANTHROPIC_API_KEY`,
+configure WIF environment variables, or run `ant auth login`.
 
 **"admin credential required"** — You queried an organization resource
 (`claude.organization.*`) without providing `--admin-token`,
