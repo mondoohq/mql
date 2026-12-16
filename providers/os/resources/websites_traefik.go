@@ -49,6 +49,8 @@ var traefikLaunch = serverLaunchSpec{Names: []string{"traefik"}, Env: true}
 
 // traefikStart is how Traefik is started.
 type traefikStart struct {
+	// argv0 is the program the command line runs.
+	argv0 string
 	// args are the command line's arguments, argv[0] left out.
 	args []string
 	env  map[string]string
@@ -78,11 +80,11 @@ func findTraefikStart(runtime *plugin.Runtime, afs *afero.Afero) (traefikStart, 
 		if l.Source == serverLaunchProcess && !sameMountNamespace(afs, l.Pid) {
 			continue
 		}
-		return traefikStart{args: l.Argv[1:], env: l.Env, dir: l.Dir}, true
+		return traefikStart{argv0: l.Argv[0], args: l.Argv[1:], env: l.Env, dir: l.Dir}, true
 	}
 	argv, env, _ := systemdServiceLaunch(afs, systemdDropInDirs(runtime, afs), "traefik.service")
 	if len(argv) > 0 {
-		return traefikStart{args: argv[1:], env: env}, true
+		return traefikStart{argv0: argv[0], args: argv[1:], env: env}, true
 	}
 	return traefikStart{}, false
 }
@@ -117,11 +119,18 @@ var traefikConfigBases = []string{"/etc/traefik/traefik", "$XDG_CONFIG_HOME/trae
 var errTraefikConfigNotFound = errors.New("traefik's --configFile is not on the scanned filesystem")
 
 // traefikStaticConfig reads Traefik's static configuration the way Traefik
+// loads it, see traefikReadStatic.
+func traefikStaticConfig(afs *afero.Afero, start traefikStart) (traefik.Keys, string, error) {
+	keys, _, file, err := traefikReadStatic(afs, start)
+	return keys, file, err
+}
+
+// traefikReadStatic reads Traefik's static configuration the way Traefik
 // loads it: the file --configFile names or else the first configuration file
 // at the places Traefik looks; without one, the command-line flags; without
-// those, the TRAEFIK_ environment variables. It returns the file it read, ""
-// for flags and the environment.
-func traefikStaticConfig(afs *afero.Afero, start traefikStart) (traefik.Keys, string, error) {
+// those, the TRAEFIK_ environment variables. It returns the names as written
+// alongside the keys, and the file it read, "" for flags and the environment.
+func traefikReadStatic(afs *afero.Afero, start traefikStart) (traefik.Keys, traefik.NameCase, string, error) {
 	var candidates []string
 	configFile := traefik.ConfigFileFlag(start.args)
 	if configFile != "" {
@@ -144,22 +153,22 @@ func traefikStaticConfig(afs *afero.Afero, start traefikStart) (traefik.Keys, st
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
-			return nil, f, err
+			return nil, nil, f, err
 		}
 		tree, err := traefik.ParseFile(f, data)
 		if err != nil {
-			return nil, f, err
+			return nil, nil, f, err
 		}
-		return traefik.Flatten(tree), f, nil
+		return traefik.Flatten(tree), traefik.NameCaseOf(tree), f, nil
 	}
 
 	if configFile != "" {
-		return nil, candidates[0], errTraefikConfigNotFound
+		return nil, nil, candidates[0], errTraefikConfigNotFound
 	}
 	if flags := traefik.FlagKeys(start.args); len(flags) > 0 {
-		return flags, "", nil
+		return flags, traefik.NameCaseOfDotted(traefik.FlagNames(start.args)), "", nil
 	}
-	return traefik.EnvKeys(start.env), "", nil
+	return traefik.EnvKeys(start.env), nil, "", nil
 }
 
 // traefikDynamicFiles lists the files the file provider reads: its filename,

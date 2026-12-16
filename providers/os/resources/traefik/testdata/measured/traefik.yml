@@ -1,0 +1,76 @@
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: webSecure
+  webSecure:
+    address: ":443"
+    asDefault: true
+    forwardedHeaders:
+      insecure: true
+    transport:
+      respondingTimeouts:
+        readTimeout: 0
+        idleTimeout: 5m
+    http:
+      middlewares:
+        - secure-headers@file
+      tls:
+        certResolver: le
+        options: modern
+        domains:
+          - main: example.com
+            sans: ["*.example.com"]
+    http3: {}
+  internal:
+    address: "127.0.0.1:8081"
+    proxyProtocol:
+      trustedIPs: ["10.0.0.0/8"]
+  dns:
+    address: ":5353/udp"
+  postgres:
+    address: ":5432"
+api:
+  insecure: true
+  debug: true
+ping: {}
+log:
+  level: debug
+  format: json
+accessLog:
+  filePath: /var/log/traefik/access.log
+  fields:
+    headers:
+      defaultMode: keep
+metrics:
+  prometheus: {}
+global:
+  checkNewVersion: false
+serversTransport:
+  insecureSkipVerify: true
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: false
+  docker:
+    exposedByDefault: false
+    network: proxy
+certificatesResolvers:
+  le:
+    acme:
+      email: ops@example.com
+      storage: /etc/traefik/acme.json
+      caServer: https://acme-staging-v02.api.letsencrypt.org/directory
+      httpChallenge:
+        entryPoint: web
+  dnsle:
+    acme:
+      email: ops@example.com
+      dnsChallenge:
+        provider: cloudflare
+experimental:
+  localPlugins:
+    demo:
+      moduleName: github.com/traefik/plugindemo
