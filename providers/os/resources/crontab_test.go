@@ -565,3 +565,121 @@ func TestCrontabDebianSyntaxErrorIgnoresFile(t *testing.T) {
 	assert.Len(t, crontabCommands(t, c), 7)
 	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
 }
+
+func TestCronShellCommand(t *testing.T) {
+	// Synthetic: cron hands the shell the command up to the first unescaped
+	// %, and \% is a literal %.
+	assert.Equal(t, "/usr/bin/mail root", cronShellCommand("/usr/bin/mail root%hello%world"))
+	assert.Equal(t, "/bin/date +%Y-%m-%d", cronShellCommand(`/bin/date +\%Y-\%m-\%d`))
+	assert.Equal(t, "/usr/bin/x", cronShellCommand("/usr/bin/x"))
+}
+
+func TestCronSearchPath(t *testing.T) {
+	// Synthetic
+	assert.Equal(t, []string{"/usr/bin", "/bin"}, cronSearchPath(""))
+	assert.Equal(t, []string{"/usr/local/bin", ".", "/usr/bin"}, cronSearchPath("/usr/local/bin::/usr/bin"))
+}
+
+func TestExecutableLookup(t *testing.T) {
+	// Synthetic: what the shell would run from a PATH directory
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/usr/bin/run", []byte("#!/bin/sh\n"))
+	require.NoError(t, mfs.Chmod("/usr/bin/run", 0o755))
+	writeMemFSFile(t, mfs, "/usr/bin/data", []byte("x"))
+	require.NoError(t, mfs.MkdirAll("/usr/bin/dir", 0o755))
+
+	lookup := executableLookup(mfs)
+	for p, want := range map[string]bool{
+		"/usr/bin/run":     true,
+		"/usr/bin/data":    false, // no execute bit
+		"/usr/bin/dir":     false, // a directory
+		"/usr/bin/missing": false,
+		"/nope/x":          false,
+	} {
+		got, err := lookup(p)
+		require.NoError(t, err, p)
+		assert.Equal(t, want, got, p)
+	}
+
+	denied := executableLookup(&unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/bin/run": true}})
+	_, err := denied("/usr/bin/run")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+// unstatableFs refuses to stat the denied paths, as a directory without
+// search permission does for the files in it.
+type unstatableFs struct {
+	afero.Fs
+	denied map[string]bool
+}
+
+func (f *unstatableFs) Stat(name string) (os.FileInfo, error) {
+	if f.denied[name] {
+		return nil, &os.PathError{Op: "stat", Path: name, Err: os.ErrPermission}
+	}
+	return f.Fs.Stat(name)
+}
+
+// The PATH a crontab sets reaches commandFiles, only for the entries after it.
+func TestCrontabEntryCommandFiles(t *testing.T) {
+	// Synthetic: a Debian system crontab with PATH set between two entries
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/etc/crontab", []byte(
+		"SHELL=/bin/sh\n"+
+			"1 * * * * root backup\n"+
+			"PATH = /usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n"+
+			"2 * * * * root backup --full | /opt/report/send\n"+
+			"3 * * * * root cd / && run-parts --report /etc/cron.hourly\n"+
+			"4 * * * * root echo hi\n"+
+			"5 * * * * root /opt/job%/opt/stdin-not-a-command\n"))
+	for _, p := range []string{"/usr/local/bin/backup", "/usr/bin/run-parts"} {
+		writeMemFSFile(t, mfs, p, []byte("#!/bin/sh\n"))
+		require.NoError(t, mfs.Chmod(p, 0o755))
+	}
+	runtime := memFSRuntimeOn(t, mfs, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+
+	raw, err := CreateResource(runtime, "crontab", nil)
+	require.NoError(t, err)
+	entries := raw.(*mqlCrontab).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 5)
+
+	got := map[int64][]string{}
+	for _, e := range entries.Data {
+		entry := e.(*mqlCrontabEntry)
+		files := entry.GetCommandFiles()
+		require.NoError(t, files.Error)
+		paths := []string{}
+		for _, f := range files.Data {
+			paths = append(paths, f.(*mqlFile).Path.Data)
+		}
+		got[entry.LineNumber.Data] = paths
+	}
+	assert.Equal(t, map[int64][]string{
+		// before PATH is set the cron default applies, where backup is not
+		2: {},
+		4: {"/usr/local/bin/backup", "/opt/report/send"},
+		5: {"/usr/bin/run-parts", "/etc/cron.hourly"},
+		6: {},
+		7: {"/opt/job"},
+	}, got)
+}
+
+// Synthetic: a PATH directory the scan may not search is forbidden, not an
+// entry that runs nothing.
+func TestCrontabEntryCommandFilesForbidden(t *testing.T) {
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/etc/crontab", []byte("1 * * * * root backup\n"))
+	denied := &unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/bin/backup": true}}
+	runtime := memFSRuntimeOn(t, denied, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+
+	raw, err := CreateResource(runtime, "crontab", nil)
+	require.NoError(t, err)
+	entries := raw.(*mqlCrontab).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	files := entries.Data[0].(*mqlCrontabEntry).GetCommandFiles()
+	require.Error(t, files.Error)
+	assert.True(t, errors.Is(files.Error, llx.ErrForbidden))
+}

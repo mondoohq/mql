@@ -5,6 +5,7 @@ package services
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,7 +17,6 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/coreos/go-systemd/unit"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -80,6 +80,13 @@ type SystemdUnit struct {
 	ReadWritePaths             []string
 	ReadOnlyPaths              []string
 	InaccessiblePaths          []string
+
+	// DropInPaths are the drop-in files applied to the unit, in the order
+	// systemd applies them.
+	DropInPaths []string
+	// DropInError is set when a drop-in directory of the unit could not be
+	// listed for lack of permission, so DropInPaths may be incomplete.
+	DropInError error
 
 	// Unsupported names the properties the running systemd does not have
 	// (ProtectClock on systemd 232, for example). Their values above are
@@ -863,6 +870,8 @@ func systemdUnitFromProperties(props map[string]string, lastCap int) *SystemdUni
 		ReadWritePaths:             splitSystemdList(props["ReadWritePaths"]),
 		ReadOnlyPaths:              splitSystemdList(props["ReadOnlyPaths"]),
 		InaccessiblePaths:          splitSystemdList(props["InaccessiblePaths"]),
+
+		DropInPaths: strings.Fields(props["DropInPaths"]),
 	}
 
 	if names := strings.Fields(props[systemdUnsupportedKey]); len(names) > 0 {
@@ -1131,7 +1140,8 @@ func (m *SystemdFSUnitManager) readUnit(name string, unitPath string) (*SystemdU
 	if err := m.foldUnitFile(props, unitPath); err != nil {
 		return nil, err
 	}
-	for _, dropIn := range m.dropInFiles(name) {
+	dropIns, dropInErr := m.listDropInFiles(name)
+	for _, dropIn := range dropIns {
 		if err := m.foldUnitFile(props, dropIn); err != nil {
 			continue
 		}
@@ -1142,7 +1152,12 @@ func (m *SystemdFSUnitManager) readUnit(name string, unitPath string) (*SystemdU
 		markSeccompUnsupported(props)
 	}
 
-	return systemdUnitFromProperties(props, -1), nil
+	u := systemdUnitFromProperties(props, -1)
+	if u != nil {
+		u.DropInPaths = dropIns
+		u.DropInError = dropInErr
+	}
+	return u, nil
 }
 
 // isMasked reports whether a unit file is masked, meaning systemd refuses to
@@ -1177,7 +1192,7 @@ func (m *SystemdFSUnitManager) foldUnitFile(props map[string]string, unitPath st
 	}
 	defer f.Close()
 
-	opts, err := unit.Deserialize(f)
+	opts, err := deserializeSystemdUnit(f)
 	if err != nil {
 		return err
 	}
@@ -1377,38 +1392,83 @@ func systemdCommandLine(value string) string {
 // separated by whitespace, single and double quotes group, and C escapes are
 // resolved inside quotes and out.
 func splitSystemdWords(s string) []string {
-	var words []string
+	marked, _ := splitSystemdCommandWords(s)
+	words := make([]string, 0, len(marked))
+	for _, w := range marked {
+		words = append(words, w.text)
+	}
+	if len(words) == 0 {
+		return nil
+	}
+	return words
+}
+
+// systemdWord is one word of a systemd command line. bare is true when it
+// was written without quotes or escapes, which is what makes a ";" a command
+// separator and leading characters prefixes.
+type systemdWord struct {
+	text string
+	bare bool
+}
+
+// splitSystemdCommandWords is splitSystemdWords that keeps how each word was
+// written. closed is false when a quote is left open, which makes systemd
+// refuse the line.
+func splitSystemdCommandWords(s string) (words []systemdWord, closed bool) {
 	var word strings.Builder
-	inWord := false
+	inWord, bare := false, true
 	var quote rune
+	flush := func() {
+		if inWord {
+			words = append(words, systemdWord{text: word.String(), bare: bare})
+			word.Reset()
+		}
+		inWord, bare = false, true
+	}
 	runes := []rune(s)
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
 		switch {
 		case r == '\\' && i+1 < len(runes):
-			i++
-			word.WriteString(unescapeSystemdChar(runes[i]))
-			inWord = true
+			text, used := unescapeSystemdSequence(runes[i+1:])
+			word.WriteString(text)
+			i += used
+			inWord, bare = true, false
 		case quote != 0 && r == quote:
 			quote = 0
 		case quote == 0 && (r == '\'' || r == '"'):
 			quote = r
-			inWord = true
+			inWord, bare = true, false
 		case quote == 0 && unicode.IsSpace(r):
-			if inWord {
-				words = append(words, word.String())
-				word.Reset()
-				inWord = false
-			}
+			flush()
 		default:
 			word.WriteRune(r)
 			inWord = true
 		}
 	}
-	if inWord {
-		words = append(words, word.String())
+	flush()
+	return words, quote == 0
+}
+
+// unescapeSystemdSequence resolves the escape that follows a backslash and
+// reports how many runes it spans: \xHH and \NNN name a byte, anything else
+// is a single character (see unescapeSystemdChar).
+func unescapeSystemdSequence(rest []rune) (string, int) {
+	number := func(digits []rune, base int) (string, bool) {
+		v, err := strconv.ParseUint(string(digits), base, 8)
+		return string([]byte{byte(v)}), err == nil
 	}
-	return words
+	switch {
+	case rest[0] == 'x' && len(rest) >= 3:
+		if b, ok := number(rest[1:3], 16); ok {
+			return b, 3
+		}
+	case rest[0] >= '0' && rest[0] <= '7' && len(rest) >= 3:
+		if b, ok := number(rest[:3], 8); ok {
+			return b, 3
+		}
+	}
+	return unescapeSystemdChar(rest[0]), 1
 }
 
 func unescapeSystemdChar(r rune) string {
@@ -1509,13 +1569,25 @@ func sortSystemdAddressFamilies(value string) string {
 // still applies before 10-late.conf under /etc. When the same file name appears
 // in more than one directory, the earlier search path wins and shadows the rest.
 func (m *SystemdFSUnitManager) dropInFiles(name string) []string {
+	files, _ := m.listDropInFiles(name)
+	return files
+}
+
+// listDropInFiles is dropInFiles that also reports a drop-in directory the
+// scan may not list. The files of the directories it could list are returned
+// with the error.
+func (m *SystemdFSUnitManager) listDropInFiles(name string) ([]string, error) {
 	winners := map[string]string{}
 	names := []string{}
+	var denied error
 
 	for _, searchPath := range systemdUnitSearchPath {
 		dir := path.Join(searchPath, name+".d")
 		entries, err := afero.ReadDir(m.Fs, dir)
 		if err != nil {
+			if denied == nil && errors.Is(err, os.ErrPermission) {
+				denied = fmt.Errorf("cannot list %s: %w", dir, err)
+			}
 			continue
 		}
 
@@ -1538,7 +1610,7 @@ func (m *SystemdFSUnitManager) dropInFiles(name string) []string {
 		res = append(res, winners[dropIn])
 	}
 
-	return res
+	return res, denied
 }
 
 // systemdListProperty reports whether a setting accumulates across assignments

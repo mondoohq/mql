@@ -19,6 +19,10 @@ type Entry struct {
 	DayOfWeek  string
 	User       string
 	Command    string
+	// Path is the PATH the crontab sets on a line before the entry, which is
+	// the PATH cron runs the command with. Empty when the crontab sets none
+	// before it, and the cron default applies.
+	Path string
 }
 
 // ParseCrontab parses a crontab file content and returns the entries.
@@ -57,6 +61,7 @@ func parseCrontab(r io.Reader, hasUserField bool, dash noLogPrefix) ([]Entry, er
 
 	scanner := bufio.NewScanner(r)
 	lineNumber := 0
+	path := ""
 	for scanner.Scan() {
 		lineNumber++
 		line := scanner.Text()
@@ -69,9 +74,15 @@ func parseCrontab(r io.Reader, hasUserField bool, dash noLogPrefix) ([]Entry, er
 
 		// Skip environment variable assignments (e.g., SHELL=/bin/bash)
 		if strings.Contains(line, "=") && !strings.HasPrefix(line, "@") {
-			// Check if this looks like a variable assignment (key=value without spaces before =)
+			// Check if this looks like a variable assignment: one name before
+			// the "=", which cron allows blanks around
 			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 && !strings.ContainsAny(parts[0], " \t") {
+			name := strings.TrimSpace(parts[0])
+			if len(parts) == 2 && name != "" && !strings.ContainsAny(name, " \t") {
+				// cron gives each entry the environment set before it
+				if name == "PATH" {
+					path = unquoteEnvValue(strings.TrimSpace(parts[1]))
+				}
 				continue
 			}
 		}
@@ -87,6 +98,7 @@ func parseCrontab(r io.Reader, hasUserField bool, dash noLogPrefix) ([]Entry, er
 
 		entry, ok := parseLine(line, lineNumber, hasUserField)
 		if ok {
+			entry.Path = path
 			entries = append(entries, entry)
 		}
 	}
@@ -96,6 +108,15 @@ func parseCrontab(r io.Reader, hasUserField bool, dash noLogPrefix) ([]Entry, er
 	}
 
 	return entries, nil
+}
+
+// unquoteEnvValue strips the one pair of matching quotes cron allows around
+// the value of an environment line.
+func unquoteEnvValue(v string) string {
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+		return v[1 : len(v)-1]
+	}
+	return v
 }
 
 // parseLine parses a single crontab line and returns an Entry

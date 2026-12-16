@@ -11109,6 +11109,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"systemd.unit.inaccessiblePaths": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnit).GetInaccessiblePaths()).ToDataRes(types.Array(types.String))
 	},
+	"systemd.unit.execFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUnit).GetExecFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
 	"systemd.units.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.unit")))
 	},
@@ -22208,6 +22211,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"crontab.entry.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrontabEntry).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"crontab.entry.commandFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCrontabEntry).GetCommandFiles()).ToDataRes(types.Array(types.Resource("file")))
 	},
 	"jetbrains.plugins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJetbrains).GetPlugins()).ToDataRes(types.Array(types.Resource("jetbrains.plugin")))
@@ -37046,6 +37052,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"systemd.unit.inaccessiblePaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdUnit).InaccessiblePaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.unit.execFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUnit).ExecFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"systemd.units.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53722,6 +53732,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"crontab.entry.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCrontabEntry).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"crontab.entry.commandFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCrontabEntry).CommandFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"jetbrains.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -88698,7 +88712,7 @@ func (c *mqlSystemdTargets) GetList() *plugin.TValue[[]any] {
 type mqlSystemdUnit struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlSystemdUnitInternal it will be used here
+	mqlSystemdUnitInternal
 	Name                       plugin.TValue[string]
 	Description                plugin.TValue[string]
 	Installed                  plugin.TValue[bool]
@@ -88743,6 +88757,7 @@ type mqlSystemdUnit struct {
 	ReadWritePaths             plugin.TValue[[]any]
 	ReadOnlyPaths              plugin.TValue[[]any]
 	InaccessiblePaths          plugin.TValue[[]any]
+	ExecFiles                  plugin.TValue[[]any]
 }
 
 // createSystemdUnit creates a new instance of this resource
@@ -88956,6 +88971,22 @@ func (c *mqlSystemdUnit) GetReadOnlyPaths() *plugin.TValue[[]any] {
 
 func (c *mqlSystemdUnit) GetInaccessiblePaths() *plugin.TValue[[]any] {
 	return &c.InaccessiblePaths
+}
+
+func (c *mqlSystemdUnit) GetExecFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExecFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.unit", c.__id, "execFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.execFiles()
+	})
 }
 
 // mqlSystemdUnits for the systemd.units resource
@@ -135643,16 +135674,17 @@ func (c *mqlCrontab) GetFiles() *plugin.TValue[[]any] {
 type mqlCrontabEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCrontabEntryInternal it will be used here
-	LineNumber plugin.TValue[int64]
-	Minute     plugin.TValue[string]
-	Hour       plugin.TValue[string]
-	DayOfMonth plugin.TValue[string]
-	Month      plugin.TValue[string]
-	DayOfWeek  plugin.TValue[string]
-	User       plugin.TValue[string]
-	Command    plugin.TValue[string]
-	File       plugin.TValue[*mqlFile]
+	mqlCrontabEntryInternal
+	LineNumber   plugin.TValue[int64]
+	Minute       plugin.TValue[string]
+	Hour         plugin.TValue[string]
+	DayOfMonth   plugin.TValue[string]
+	Month        plugin.TValue[string]
+	DayOfWeek    plugin.TValue[string]
+	User         plugin.TValue[string]
+	Command      plugin.TValue[string]
+	File         plugin.TValue[*mqlFile]
+	CommandFiles plugin.TValue[[]any]
 }
 
 // createCrontabEntry creates a new instance of this resource
@@ -135726,6 +135758,22 @@ func (c *mqlCrontabEntry) GetCommand() *plugin.TValue[string] {
 
 func (c *mqlCrontabEntry) GetFile() *plugin.TValue[*mqlFile] {
 	return &c.File
+}
+
+func (c *mqlCrontabEntry) GetCommandFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CommandFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("crontab.entry", c.__id, "commandFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.commandFiles()
+	})
 }
 
 // mqlJetbrains for the jetbrains resource
