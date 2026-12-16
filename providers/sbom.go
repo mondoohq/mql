@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -40,7 +41,7 @@ var sbomProvider = Provider{
 						Long:    "format",
 						Type:    plugin.FlagType_String,
 						Default: "",
-						Desc:    "Format of the sbom file (default is auto-detect).",
+						Desc:    "Format of the sbom file: " + strings.Join(sbom.ParseFormats, ", ") + " (default is auto-detect).",
 					},
 				},
 			},
@@ -65,16 +66,47 @@ func (s *sbomProviderService) Translations(req *plugin.TranslationsReq) (*plugin
 func (s *sbomProviderService) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error) {
 	filePath := req.Args[0]
 
+	conf := &inventory.Config{
+		Type: "sbom",
+		Path: filePath,
+	}
+
+	if x, ok := req.Flags["format"]; ok {
+		format := strings.ToLower(strings.TrimSpace(string(x.Value)))
+		if format != "" {
+			// Reject an unknown format here, before the file is read.
+			if _, err := sbom.DecoderForFormat(format); err != nil {
+				return nil, err
+			}
+			conf.Options = map[string]string{sbomFormatOption: format}
+		}
+	}
+
 	return &plugin.ParseCLIRes{
 		Asset: &inventory.Asset{
-			Connections: []*inventory.Config{
-				{
-					Type: "sbom",
-					Path: filePath,
-				},
-			},
+			Connections: []*inventory.Config{conf},
 		},
 	}, nil
+}
+
+// sbomFormatOption is the connection option carrying --format.
+const sbomFormatOption = "format"
+
+// parseSbom decodes an SBOM document with the decoder for the given format, or
+// auto-detects the format when it is empty.
+func parseSbom(data []byte, format string) (*sbom.Sbom, error) {
+	decoder, err := sbom.DecoderForFormat(format)
+	if err != nil {
+		return nil, err
+	}
+	report, err := decoder.Parse(bytes.NewReader(data))
+	if err != nil {
+		if format != "" {
+			return nil, errors.Wrapf(err, "failed to parse sbom file as %s", format)
+		}
+		return nil, errors.Wrap(err, "failed to parse sbom file")
+	}
+	return report, nil
 }
 
 func (s *sbomProviderService) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {
@@ -101,10 +133,9 @@ func (s *sbomProviderService) Connect(req *plugin.ConnectReq, callback plugin.Pr
 		return nil, err
 	}
 
-	decoder := sbom.DefaultMultiDecoder()
-	sbomReport, err := decoder.Parse(bytes.NewReader(data))
+	sbomReport, err := parseSbom(data, conf.Options[sbomFormatOption])
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse sbom file")
+		return nil, err
 	}
 
 	// Platform need to be set, otherwise it will panic
