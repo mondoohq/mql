@@ -387,6 +387,9 @@ func newProviders(k Keys, names NameCase) []Provider {
 			}
 			pr.TLSInsecureSkipVerify = boolPtr(k.Bool(p+".tls.insecureskipverify", false))
 		}
+		for i, e := range pr.Endpoints {
+			pr.Endpoints[i] = RedactURL(e)
+		}
 		out = append(out, pr)
 	}
 	for _, name := range k.Names("providers.plugin") {

@@ -66,6 +66,12 @@ func (t *mqlTraefik) version() (string, error) {
 // traefikBinaryVersion returns the version in the Go build information of a
 // traefik binary, "" when the file is not a Traefik build or carries none.
 func traefikBinaryVersion(afs *afero.Afero, p string) string {
+	// The path can come from a process's command line, which its owner
+	// chooses: open only a regular file, never a FIFO or device that would
+	// block or never end.
+	if st, err := afs.Stat(p); err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
 	f, err := afs.Open(p)
 	if err != nil {
 		return ""

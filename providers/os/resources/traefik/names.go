@@ -191,13 +191,39 @@ func splitIndex(s string) (string, int) {
 	return s[:open], i
 }
 
+// secretWords mark an option or header name as a credential wherever they
+// appear in it: bearerToken, apiKey, X-Auth-Token.
+var secretWords = []string{"password", "passwd", "token", "secret", "apikey", "api-key", "api_key", "credential", "privatekey"}
+
+// secretHeaders are header names whose value is a credential.
+var secretHeaders = map[string]bool{
+	"authorization": true, "proxy-authorization": true, "cookie": true, "set-cookie": true,
+}
+
+func isSecretName(name string) bool {
+	if secretOptions[name] {
+		return true
+	}
+	for _, w := range secretWords {
+		if strings.Contains(name, w) {
+			return true
+		}
+	}
+	return false
+}
+
 func settingValue(path, leaf, value string) any {
-	if secretOptions[leaf] || strings.Contains(value, "PRIVATE KEY-----") {
+	if isSecretName(leaf) || strings.Contains(value, "PRIVATE KEY-----") {
 		return Redacted
 	}
 	if strings.HasPrefix(path, "providers.") && strings.Contains(path, ".headers.") {
 		return Redacted
 	}
+	// Headers a middleware or transport sets, such as customRequestHeaders.
+	if strings.Contains(strings.TrimSuffix(path, "."+leaf), "headers") && secretHeaders[leaf] {
+		return Redacted
+	}
+	value = RedactURL(value)
 	if strings.Contains(path, "basicauth.users") || strings.Contains(path, "digestauth.users") {
 		return redactUsers(value)
 	}
@@ -211,6 +237,30 @@ func settingValue(path, leaf, value string) any {
 		return i
 	}
 	return value
+}
+
+// RedactURL replaces the password of a URL's user information, as in
+// redis://user:pass@host, with Redacted. Other values are returned as they
+// are.
+func RedactURL(v string) string {
+	i := strings.Index(v, "://")
+	if i <= 0 {
+		return v
+	}
+	rest := v[i+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	at := strings.LastIndexByte(rest[:end], '@')
+	if at < 0 {
+		return v
+	}
+	user, _, hasPass := strings.Cut(rest[:at], ":")
+	if !hasPass {
+		return v
+	}
+	return v[:i+3] + user + ":" + Redacted + rest[at:]
 }
 
 // redactUsers keeps the user name and hash scheme of htpasswd entries,

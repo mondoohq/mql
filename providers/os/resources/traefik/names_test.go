@@ -100,3 +100,39 @@ func TestSettingsLists(t *testing.T) {
 		"bad[abc]": "kept as a name",
 	}, k.Settings("x", nil))
 }
+
+// Synthetic: no target showed these; credentials in option names, headers
+// and URLs as Traefik's documentation shows them.
+func TestSettingsRedactionByPattern(t *testing.T) {
+	k := Keys{
+		"x.bearertoken": "t",
+		"x.apikey":      "k",
+		"x.keyfile":     "/etc/key.pem",
+		"x.headers.customrequestheaders.authorization":              "Bearer abc",
+		"x.headers.customrequestheaders.x-auth-token":               "abc",
+		"x.headers.customrequestheaders.x-forwarded-proto":          "https",
+		"x.headers.customresponseheaders.strict-transport-security": "max-age=63072000",
+		"x.endpoint": "redis://app:hunter2@10.0.0.1:6379/0",
+		"x.plain":    "https://user@example.com/x",
+	}
+	assert.Equal(t, map[string]any{
+		"bearertoken": Redacted,
+		"apikey":      Redacted,
+		"keyfile":     "/etc/key.pem",
+		"headers": map[string]any{
+			"customrequestheaders": map[string]any{
+				"authorization": Redacted, "x-auth-token": Redacted, "x-forwarded-proto": "https",
+			},
+			"customresponseheaders": map[string]any{"strict-transport-security": "max-age=63072000"},
+		},
+		"endpoint": "redis://app:" + Redacted + "@10.0.0.1:6379/0",
+		"plain":    "https://user@example.com/x",
+	}, k.Settings("x", nil))
+}
+
+func TestRedactURL(t *testing.T) {
+	// Synthetic: endpoint forms of Traefik's KV and HTTP providers.
+	assert.Equal(t, "http://u:"+Redacted+"@h:8500", RedactURL("http://u:p@h:8500"))
+	assert.Equal(t, "10.0.0.1:2379", RedactURL("10.0.0.1:2379"))
+	assert.Equal(t, "https://h/path?next=a@b:c", RedactURL("https://h/path?next=a@b:c"))
+}
