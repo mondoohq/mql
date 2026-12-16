@@ -40,7 +40,8 @@ func initJenkinsSecurity(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	args["__id"] = llx.StringData(conn.BaseUrl() + "/security")
 	args["securityEnabled"] = llx.BoolDataPtr(resp.UseSecurity)
 	args["csrfProtectionEnabled"] = llx.BoolDataPtr(resp.UseCrumbs)
-	args["slaveAgentPort"] = llx.IntDataPtr(resp.SlaveAgentPort)
+	// Jenkins still exports the inbound agent port under its old name.
+	args["agentPort"] = llx.IntDataPtr(resp.SlaveAgentPort)
 
 	return args, nil, nil
 }

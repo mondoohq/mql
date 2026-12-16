@@ -44,7 +44,7 @@ jenkins.security @defaults("securityEnabled csrfProtectionEnabled") @maturity("e
   // Whether CSRF protection (the crumb issuer) is enabled
   csrfProtectionEnabled bool
   // TCP port accepting inbound agent connections, -1 when disabled and 0 when a random port is used
-  slaveAgentPort int
+  agentPort int
 }
 
 // Plugin installed on the Jenkins controller
@@ -139,7 +139,8 @@ jenkins.node @defaults("name offline") @maturity("experimental") {
 //
 // Metadata for a credential stored in the Jenkins Credentials plugin,
 // covering the controller's system store (across all of its domains) and
-// every folder-scoped credential store. Only identifying metadata is
+// the store of every folder, multibranch project and organization folder.
+// Only identifying metadata is
 // exposed: `id`, `typeName`, `description`, and the owning `domain`, which
 // is the credentials domain it belongs to ("_" for the default global
 // domain). The credential's secret material (passwords, private keys,
@@ -163,4 +164,10 @@ jenkins.credential @defaults("id typeName") @maturity("experimental") {
   // "system" for the controller's system store, or the full name of the
   // folder whose folder store holds it, for example "team-a/sub dir".
   store string
+  // Folder whose store holds the credential
+  //
+  // The folder, multibranch project or organization folder that keeps the
+  // credential, which limits its use to the jobs inside. Null for a
+  // credential in the controller's system store.
+  folder() jenkins.job
 }

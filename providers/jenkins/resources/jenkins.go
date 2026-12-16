@@ -17,17 +17,15 @@ func initJenkins(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 		return args, nil, nil
 	}
 	conn := runtime.Connection.(*connection.JenkinsConnection)
-	client := conn.Client()
 
 	args["__id"] = llx.StringData(conn.BaseUrl())
 	args["url"] = llx.StringData(conn.BaseUrl())
 	// The core version comes from the X-Jenkins response header of the
-	// connection's first request.
-	args["version"] = llx.StringData(client.Version)
-	// mode (NORMAL or EXCLUSIVE) and quietingDown come from the root API
-	// response read when the connection was set up.
-	args["mode"] = llx.StringData(client.Raw.Mode)
-	args["quietingDown"] = llx.BoolData(client.Raw.QuietingDown)
+	// connection's first request, mode (NORMAL or EXCLUSIVE) and quietingDown
+	// from its body.
+	args["version"] = llx.StringData(conn.Version())
+	args["mode"] = llx.StringData(conn.Mode())
+	args["quietingDown"] = llx.BoolDataPtr(conn.QuietingDown())
 	return args, nil, nil
 }
 

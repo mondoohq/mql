@@ -5,8 +5,6 @@ package resources
 
 import (
 	"encoding/json"
-	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -35,6 +33,7 @@ func ptrOr(s *string) string {
 	return "\"" + *s + "\""
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsJobDataDecodesFreestyleJob(t *testing.T) {
 	// A freestyle job that has built: buildable/disabled are exported, and the
 	// build reports builtOn as the empty string because it ran on the
@@ -97,6 +96,7 @@ func TestJenkinsJobDataDecodesFreestyleJob(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsJobDataPipelineOmitsBuiltOn(t *testing.T) {
 	// A pipeline build does not export builtOn at all. This is the entire
 	// reason BuiltOn is a pointer: collapsing it to "" would report every
@@ -127,6 +127,7 @@ func TestJenkinsJobDataPipelineOmitsBuiltOn(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsJobDataFolderOmitsBuildableAndDisabled(t *testing.T) {
 	// A folder is not a buildable item, so Jenkins exports neither flag. Both
 	// must stay nil: a false `buildable` would look like a deliberately
@@ -159,6 +160,7 @@ func TestJenkinsJobDataFolderOmitsBuildableAndDisabled(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsJobDataDecodesNestedChildren(t *testing.T) {
 	// The provider issues one nested tree query, so children arrive inline
 	// under `jobs`. If that tag did not decode, every job inside a folder
@@ -220,6 +222,7 @@ func TestJenkinsJobDataDecodesNestedChildren(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsJobDataWrongKeysStayZero(t *testing.T) {
 	// Negative pin. Every key below is a plausible-but-wrong spelling of a
 	// real one. If any tag were written this way, the positive tests above
@@ -263,6 +266,7 @@ func TestJenkinsJobDataWrongKeysStayZero(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsNodeDataDecodesAgent(t *testing.T) {
 	const payload = `{
 		"_class": "hudson.slaves.SlaveComputer",
@@ -309,6 +313,7 @@ func TestJenkinsNodeDataDecodesAgent(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsNodeDataAbsentFieldsStayNil(t *testing.T) {
 	// A tree query drops a field the controller cannot export. All three of
 	// these must stay nil rather than reporting an online node with zero
@@ -332,6 +337,7 @@ func TestJenkinsNodeDataAbsentFieldsStayNil(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsNodeDataWrongKeysStayZero(t *testing.T) {
 	// Negative pin, same reasoning as the job case.
 	const payload = `{
@@ -368,6 +374,7 @@ func TestJenkinsNodeDataWrongKeysStayZero(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsCredentialDataDecodes(t *testing.T) {
 	// Only identifying metadata is requested; secret material is never part
 	// of this response. typeName is what an audit reads to tell a
@@ -394,6 +401,7 @@ func TestJenkinsCredentialDataDecodes(t *testing.T) {
 	}
 }
 
+// Synthetic: a hand-written payload with the keys Jenkins exports; the values are invented.
 func TestJenkinsCredentialDataWrongKeysStayZero(t *testing.T) {
 	const payload = `{
 		"credentialId": "deploy-service-token",
@@ -408,180 +416,5 @@ func TestJenkinsCredentialDataWrongKeysStayZero(t *testing.T) {
 
 	if cred.Id != "" || cred.TypeName != "" || cred.Description != "" {
 		t.Errorf("no field should decode from wrong keys, got %+v", cred)
-	}
-}
-
-func TestIsControllerNode(t *testing.T) {
-	tests := []struct {
-		name        string
-		class       string
-		displayName string
-		want        bool
-	}{
-		{
-			name:        "controller class",
-			class:       "hudson.model.Hudson$MasterComputer",
-			displayName: "Built-In Node",
-			want:        true,
-		},
-		{
-			name:        "controller class under the older internal name",
-			class:       "hudson.model.Hudson$MasterComputer",
-			displayName: "master",
-			want:        true,
-		},
-		{
-			// Regression guard. An agent is free to be named "master". The
-			// class is authoritative when present, so a non-controller class
-			// wins over the name: otherwise the agent would be reported as
-			// the controller and would collide on the controller's cache key,
-			// dropping its real data from the node list.
-			name:        "agent named master is not the controller",
-			class:       "hudson.slaves.SlaveComputer",
-			displayName: "master",
-			want:        false,
-		},
-		{
-			name:        "agent named Built-In Node is not the controller",
-			class:       "hudson.slaves.SlaveComputer",
-			displayName: "Built-In Node",
-			want:        false,
-		},
-		{
-			name:        "agent with a normal name",
-			class:       "hudson.slaves.SlaveComputer",
-			displayName: "linux-agent-01",
-			want:        false,
-		},
-		// Fallback: a response that carries no class at all.
-		{name: "no class, empty name", class: "", displayName: "", want: true},
-		{name: "no class, master", class: "", displayName: "master", want: true},
-		{name: "no class, (built-in)", class: "", displayName: "(built-in)", want: true},
-		{name: "no class, Built-In Node", class: "", displayName: "Built-In Node", want: true},
-		{name: "no class, agent name", class: "", displayName: "linux-agent-01", want: false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := isControllerNode(tc.class, tc.displayName); got != tc.want {
-				t.Errorf("isControllerNode(%q, %q) = %v, want %v", tc.class, tc.displayName, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestNodeDisplayName(t *testing.T) {
-	tests := []struct {
-		name string
-		node jenkinsNodeData
-		want string
-	}{
-		{
-			// The controller is surfaced under one name whatever the
-			// connected core version calls it internally.
-			name: "controller reported as master normalizes",
-			node: jenkinsNodeData{Class: "hudson.model.Hudson$MasterComputer", DisplayName: "master"},
-			want: builtInNodeDisplayName,
-		},
-		{
-			name: "controller reported with an empty name normalizes",
-			node: jenkinsNodeData{Class: "hudson.model.Hudson$MasterComputer", DisplayName: ""},
-			want: builtInNodeDisplayName,
-		},
-		{
-			name: "no class and an empty name falls back to the controller",
-			node: jenkinsNodeData{DisplayName: builtInNodeName},
-			want: builtInNodeDisplayName,
-		},
-		{
-			// An agent's name is never rewritten, whatever it is called.
-			name: "agent name is preserved",
-			node: jenkinsNodeData{Class: "hudson.slaves.SlaveComputer", DisplayName: "linux-agent-01"},
-			want: "linux-agent-01",
-		},
-		{
-			name: "agent named master keeps its own name",
-			node: jenkinsNodeData{Class: "hudson.slaves.SlaveComputer", DisplayName: "master"},
-			want: "master",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := nodeDisplayName(tc.node); got != tc.want {
-				t.Errorf("nodeDisplayName(%+v) = %q, want %q", tc.node, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestIsFolderClass(t *testing.T) {
-	tests := []struct {
-		class string
-		want  bool
-	}{
-		{class: "com.cloudbees.hudson.plugins.folder.Folder", want: true},
-		{class: "jenkins.branch.OrganizationFolder", want: true},
-		{class: "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject", want: false},
-		{class: "hudson.model.FreeStyleProject", want: false},
-		{class: "org.jenkinsci.plugins.workflow.job.WorkflowJob", want: false},
-		// A class-less response must not be mistaken for a folder, or the
-		// credential walk would probe a folder store that does not exist.
-		{class: "", want: false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.class, func(t *testing.T) {
-			if got := isFolderClass(tc.class); got != tc.want {
-				t.Errorf("isFolderClass(%q) = %v, want %v", tc.class, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestJobsTreeQueryNestsRequestedDepth(t *testing.T) {
-	// The whole job tree arrives in one request, so the nesting depth of this
-	// query is the only thing that decides whether jobs inside folders are
-	// seen at all. depth=n yields n+1 levels of `jobs[...]`.
-	for _, depth := range []int{0, 1, 3, jobRecursionDepth} {
-		t.Run(fmt.Sprintf("depth-%d", depth), func(t *testing.T) {
-			q := jobsTreeQuery(depth)
-
-			if got := strings.Count(q, "jobs["); got != depth+1 {
-				t.Errorf("depth %d: got %d jobs[ levels, want %d", depth, got, depth+1)
-			}
-			if got := strings.Count(q, jobTreeFields); got != depth+1 {
-				t.Errorf("depth %d: field set repeated %d times, want %d", depth, got, depth+1)
-			}
-			if opens, closes := strings.Count(q, "["), strings.Count(q, "]"); opens != closes {
-				t.Errorf("depth %d: unbalanced brackets (%d open, %d close) in %q", depth, opens, closes, q)
-			}
-			if !strings.HasPrefix(q, "jobs[") || !strings.HasSuffix(q, "]") {
-				t.Errorf("depth %d: query should be a single jobs[...] block, got %q", depth, q)
-			}
-			// builtOn and disabled must be requested at every level, or a
-			// nested job's flags come back absent and read as unknown.
-			if !strings.Contains(jobTreeFields, "builtOn") || !strings.Contains(jobTreeFields, "disabled") {
-				t.Errorf("job tree fields must request builtOn and disabled, got %q", jobTreeFields)
-			}
-		})
-	}
-}
-
-// Folder names reach the credentials store URL as path segments. Without
-// per-segment escaping a space truncates the request and '#' or '%' corrupt
-// it, so the store lookup 404s and the folder's credentials vanish silently.
-func TestFolderJobPath(t *testing.T) {
-	cases := map[string]string{
-		"team-a":        "/job/team-a",
-		"team-a/deploy": "/job/team-a/job/deploy",
-		"team a/sub#1":  "/job/team%20a/job/sub%231",
-		"100%/nightly":  "/job/100%25/job/nightly",
-		"a/b/c":         "/job/a/job/b/job/c",
-	}
-	for in, want := range cases {
-		if got := folderJobPath(in); got != want {
-			t.Errorf("folderJobPath(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

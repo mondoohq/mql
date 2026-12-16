@@ -5,6 +5,7 @@ jenkins 14.0.0
 jenkins.credential 14.0.0
 jenkins.credential.description 14.0.0
 jenkins.credential.domain 14.0.0
+jenkins.credential.folder 14.0.0
 jenkins.credential.id 14.0.0
 jenkins.credential.store 14.0.0
 jenkins.credential.typeName 14.0.0
@@ -45,8 +46,8 @@ jenkins.plugin.version 14.0.0
 jenkins.plugins 14.0.0
 jenkins.quietingDown 14.0.0
 jenkins.security 14.0.0
+jenkins.security.agentPort 14.0.0
 jenkins.security.csrfProtectionEnabled 14.0.0
 jenkins.security.securityEnabled 14.0.0
-jenkins.security.slaveAgentPort 14.0.0
 jenkins.url 14.0.0
 jenkins.version 14.0.0

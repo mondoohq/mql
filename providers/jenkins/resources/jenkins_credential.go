@@ -6,14 +6,19 @@ package resources
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net/url"
 	"sort"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/jenkins/connection"
 )
+
+// credentialsViewPermission is the Jenkins permission that reading a
+// credentials store needs.
+const credentialsViewPermission = "Credentials/View"
 
 // globalDomainName is the reserved name Jenkins gives the default (global)
 // domain, which is present in every credentials store: the controller's
@@ -33,10 +38,20 @@ type jenkinsCredentialData struct {
 	Description string `json:"description"`
 }
 
+// mqlJenkinsCredentialInternal keeps the full name of the folder whose store
+// holds the credential, empty for the system store, for the folder accessor.
+type mqlJenkinsCredentialInternal struct {
+	cacheFolder string
+}
+
 // credentials lists stored credential metadata across the controller's system
-// store (all of its domains) and every folder-scoped credential store. Only
-// identifying fields (id, typeName, description) are requested; secret
-// material is never fetched by this provider.
+// store (all of its domains) and the store of every folder, multibranch
+// project and organization folder. Only identifying fields (id, typeName,
+// description) are requested; secret material is never fetched by this
+// provider.
+//
+// A store that cannot be read fails the list: a shorter list would tell an
+// audit that the unread stores hold no credentials.
 func (r *mqlJenkins) credentials() ([]any, error) {
 	conn := r.conn()
 	all := []any{}
@@ -44,12 +59,9 @@ func (r *mqlJenkins) credentials() ([]any, error) {
 	const systemStore = "/credentials/store/system"
 	systemIDBase := conn.BaseUrl() + "/credentials/system"
 
-	// Default global domain of the controller's system store. A failure here is
-	// surfaced (it typically signals an auth or connectivity problem) rather
-	// than swallowed.
-	sysDefault, err := r.credentialsFromStoreDomain(conn, systemStore, systemStoreName, globalDomainName, systemIDBase)
-	var notFound *connection.NotFoundError
-	if errors.As(err, &notFound) {
+	// Default global domain of the controller's system store.
+	sysDefault, err := r.credentialsFromStoreDomain(conn, systemStore, "", globalDomainName, systemIDBase)
+	if connection.IsNotFound(err) {
 		if err := explainMissingSystemStore(conn); err != nil {
 			return nil, err
 		}
@@ -69,16 +81,14 @@ func (r *mqlJenkins) credentials() ([]any, error) {
 		if domain == globalDomainName {
 			continue
 		}
-		creds, err := r.credentialsFromStoreDomain(conn, systemStore, systemStoreName, domain, systemIDBase)
+		creds, err := r.credentialsFromStoreDomain(conn, systemStore, "", domain, systemIDBase)
 		if err != nil {
 			return nil, err
 		}
 		all = append(all, creds...)
 	}
 
-	// Folder-scoped credential stores, one per folder job (all their domains).
-	// A store or folder that cannot be read fails the list: an incomplete
-	// list would tell an audit that the unread stores hold no credentials.
+	// Folder stores, one per folder (all their domains).
 	folders, err := fetchFolders(conn)
 	if err != nil {
 		return nil, err
@@ -88,6 +98,16 @@ func (r *mqlJenkins) credentials() ([]any, error) {
 		storeBase := folderPath + "/credentials/store/folder"
 		idBase := conn.BaseUrl() + folderPath + "/credentials/folder"
 		domains, err := fetchCredentialDomains(conn, storeBase)
+		if connection.IsNotFound(err) {
+			// Measured on 2.580.3: every folder, multibranch project and
+			// organization folder has a store, an empty one included, and
+			// Jenkins answers 404 for it to a user who can read the folder
+			// but lacks Credentials/View there (a folder that does not
+			// inherit the global permissions).
+			return nil, llx.Forbidden(
+				fmt.Errorf("the Jenkins user cannot see the credentials store of %q (404): it needs the %s permission on it", f.FullName, credentialsViewPermission),
+				llx.WithPermissions(credentialsViewPermission))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -110,19 +130,20 @@ func (r *mqlJenkins) credentials() ([]any, error) {
 func explainMissingSystemStore(conn *connection.JenkinsConnection) error {
 	var probe struct{}
 	err := conn.GetJSON(context.Background(), "/credentials", &probe, map[string]string{"tree": "_class"})
-	var notFound *connection.NotFoundError
-	if errors.As(err, &notFound) {
+	if connection.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return errors.New("the Jenkins user cannot see the system credentials store (404): it needs the Credentials/View permission")
+	return llx.Forbidden(
+		fmt.Errorf("the Jenkins user cannot see the system credentials store (404): it needs the %s permission", credentialsViewPermission),
+		llx.WithPermissions(credentialsViewPermission))
 }
 
 // fetchCredentialDomains lists the domain names configured in a credentials
-// store. A store that does not exist (404, e.g. a folder without a folder
-// credential store) yields an empty list; any other error is returned.
+// store. A store Jenkins answers 404 for is returned as that error: the
+// caller knows whether the store is missing or hidden.
 func fetchCredentialDomains(conn *connection.JenkinsConnection, storeBase string) ([]string, error) {
 	var resp struct {
 		Domains map[string]json.RawMessage `json:"domains"`
@@ -131,10 +152,6 @@ func fetchCredentialDomains(conn *connection.JenkinsConnection, storeBase string
 		"tree": "domains[urlName]",
 	})
 	if err != nil {
-		var notFound *connection.NotFoundError
-		if errors.As(err, &notFound) {
-			return nil, nil
-		}
 		return nil, err
 	}
 	names := make([]string, 0, len(resp.Domains))
@@ -166,9 +183,10 @@ func credentialDomainPath(storeBase string, domain string) string {
 }
 
 // credentialsFromStoreDomain fetches credential metadata for a single store and
-// domain and maps each entry to a jenkins.credential resource. idBase seeds the
-// cache key; domain and store together make it unique across stores.
-func (r *mqlJenkins) credentialsFromStoreDomain(conn *connection.JenkinsConnection, storeBase, store, domain, idBase string) ([]any, error) {
+// domain and maps each entry to a jenkins.credential resource. folder is the
+// full name of the folder that owns the store, empty for the system store.
+// idBase seeds the cache key; with the domain it is unique across stores.
+func (r *mqlJenkins) credentialsFromStoreDomain(conn *connection.JenkinsConnection, storeBase, folder, domain, idBase string) ([]any, error) {
 	var resp struct {
 		Credentials []jenkinsCredentialData `json:"credentials"`
 	}
@@ -177,6 +195,11 @@ func (r *mqlJenkins) credentialsFromStoreDomain(conn *connection.JenkinsConnecti
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	store := folder
+	if store == "" {
+		store = systemStoreName
 	}
 
 	out := make([]any, 0, len(resp.Credentials))
@@ -192,9 +215,33 @@ func (r *mqlJenkins) credentialsFromStoreDomain(conn *connection.JenkinsConnecti
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlJenkinsCredential).cacheFolder = folder
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// folder resolves the folder whose store holds the credential, from the job
+// tree the credential list already read. Null for the system store.
+func (c *mqlJenkinsCredential) folder() (*mqlJenkinsJob, error) {
+	if c.cacheFolder == "" {
+		c.Folder.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := c.MqlRuntime.Connection.(*connection.JenkinsConnection)
+	jobs, err := fetchJobTree(conn)
+	if err != nil {
+		return nil, err
+	}
+	job := findJob(jobs, c.cacheFolder)
+	if job == nil {
+		return nil, fmt.Errorf("jenkins.job with fullName %q not found", c.cacheFolder)
+	}
+	res, err := newMqlJenkinsJob(c.MqlRuntime, *job)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlJenkinsJob), nil
 }
 
 // folderJobPath builds the URL path of a folder from its Jenkins fullName

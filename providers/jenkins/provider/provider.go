@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -17,12 +16,7 @@ import (
 	"go.mondoo.com/mql/providers/jenkins/resources"
 )
 
-const (
-	DefaultConnectionType = "jenkins"
-
-	// PlatformIDJenkinsUrl is the platform id prefix for a Jenkins controller.
-	PlatformIDJenkinsUrl = "//platformid.api.mondoo.app/runtime/jenkins/url/"
-)
+const DefaultConnectionType = "jenkins"
 
 type Service struct {
 	*plugin.Service
@@ -65,6 +59,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	token := urlToken
 	if v, ok := flags[connection.OPTION_TOKEN]; ok && len(v.Value) != 0 {
 		token = string(v.Value)
+	}
+	if v, ok := flags[connection.OPTION_INSECURE]; ok {
+		if insecure, isBool := v.RawData().Value.(bool); isBool && insecure {
+			conf.Options[connection.OPTION_INSECURE] = "true"
+		}
 	}
 	if token != "" {
 		// The user rides on the credential as well as in Options, so the
@@ -149,9 +148,10 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.JenkinsConnect
 	asset.Id = conn.BaseUrl()
 	asset.Name = conn.BaseUrl()
 
-	asset.Platform = connection.NewJenkinsPlatform()
+	// `asset.version` is the cross-provider way to ask for a version.
+	asset.Platform = connection.NewJenkinsPlatform(conn.Version())
 
-	asset.PlatformIds = []string{PlatformIDJenkinsUrl + strings.ToLower(conn.BaseUrl())}
+	asset.PlatformIds = []string{conn.PlatformID()}
 	return nil
 }
 

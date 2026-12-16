@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/jenkins/connection"
 )
 
 // plugins lists every plugin installed on the Jenkins controller in a single
@@ -38,7 +39,9 @@ func (r *mqlJenkins) plugins() ([]any, error) {
 		"tree": "plugins[shortName,longName,version,enabled,active,hasUpdate,url,requiredCoreVersion]",
 	})
 	if err != nil {
-		return nil, err
+		// Measured on 2.580.3: a user without Overall/Administer or
+		// Overall/SystemRead gets 403 for the plugin manager.
+		return nil, connection.WithPermissions(err, "Overall/SystemRead")
 	}
 
 	all := make([]any, 0, len(resp.Plugins))

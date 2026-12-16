@@ -152,8 +152,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"jenkins.security.csrfProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJenkinsSecurity).GetCsrfProtectionEnabled()).ToDataRes(types.Bool)
 	},
-	"jenkins.security.slaveAgentPort": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlJenkinsSecurity).GetSlaveAgentPort()).ToDataRes(types.Int)
+	"jenkins.security.agentPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetAgentPort()).ToDataRes(types.Int)
 	},
 	"jenkins.plugin.shortName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJenkinsPlugin).GetShortName()).ToDataRes(types.String)
@@ -251,6 +251,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"jenkins.credential.store": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJenkinsCredential).GetStore()).ToDataRes(types.String)
 	},
+	"jenkins.credential.folder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsCredential).GetFolder()).ToDataRes(types.Resource("jenkins.job"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -311,8 +314,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJenkinsSecurity).CsrfProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"jenkins.security.slaveAgentPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlJenkinsSecurity).SlaveAgentPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+	"jenkins.security.agentPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).AgentPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"jenkins.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -457,6 +460,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jenkins.credential.store": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJenkinsCredential).Store, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.credential.folder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsCredential).Folder, ok = plugin.RawToTValue[*mqlJenkinsJob](v.Value, v.Error)
 		return
 	},
 }
@@ -617,7 +624,7 @@ type mqlJenkinsSecurity struct {
 	// optional: if you define mqlJenkinsSecurityInternal it will be used here
 	SecurityEnabled       plugin.TValue[bool]
 	CsrfProtectionEnabled plugin.TValue[bool]
-	SlaveAgentPort        plugin.TValue[int64]
+	AgentPort             plugin.TValue[int64]
 }
 
 // createJenkinsSecurity creates a new instance of this resource
@@ -660,8 +667,8 @@ func (c *mqlJenkinsSecurity) GetCsrfProtectionEnabled() *plugin.TValue[bool] {
 	return &c.CsrfProtectionEnabled
 }
 
-func (c *mqlJenkinsSecurity) GetSlaveAgentPort() *plugin.TValue[int64] {
-	return &c.SlaveAgentPort
+func (c *mqlJenkinsSecurity) GetAgentPort() *plugin.TValue[int64] {
+	return &c.AgentPort
 }
 
 // mqlJenkinsPlugin for the jenkins.plugin resource
@@ -932,12 +939,13 @@ func (c *mqlJenkinsNode) GetLabels() *plugin.TValue[[]any] {
 type mqlJenkinsCredential struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJenkinsCredentialInternal it will be used here
+	mqlJenkinsCredentialInternal
 	Id          plugin.TValue[string]
 	TypeName    plugin.TValue[string]
 	Description plugin.TValue[string]
 	Domain      plugin.TValue[string]
 	Store       plugin.TValue[string]
+	Folder      plugin.TValue[*mqlJenkinsJob]
 }
 
 // createJenkinsCredential creates a new instance of this resource
@@ -990,4 +998,20 @@ func (c *mqlJenkinsCredential) GetDomain() *plugin.TValue[string] {
 
 func (c *mqlJenkinsCredential) GetStore() *plugin.TValue[string] {
 	return &c.Store
+}
+
+func (c *mqlJenkinsCredential) GetFolder() *plugin.TValue[*mqlJenkinsJob] {
+	return plugin.GetOrCompute[*mqlJenkinsJob](&c.Folder, func() (*mqlJenkinsJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jenkins.credential", c.__id, "folder")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJenkinsJob), nil
+			}
+		}
+
+		return c.folder()
+	})
 }

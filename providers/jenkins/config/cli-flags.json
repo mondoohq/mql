@@ -4,6 +4,12 @@
       "name": "jenkins",
       "flags": [
         {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
           "long": "token",
           "type": "String"
         },

@@ -5,14 +5,13 @@ package connection
 
 import (
 	"context"
-	"net/http"
+	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
 
-	"github.com/bndr/gojenkins"
-	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -21,9 +20,10 @@ import (
 
 // Flag Options
 const (
-	OPTION_URL   = "url"
-	OPTION_USER  = "user"
-	OPTION_TOKEN = "token"
+	OPTION_URL      = "url"
+	OPTION_USER     = "user"
+	OPTION_TOKEN    = "token"
+	OPTION_INSECURE = "insecure"
 )
 
 // Jenkins environment variables
@@ -33,35 +33,17 @@ const (
 	JENKINS_TOKEN_VAR = "JENKINS_TOKEN"
 )
 
-// Platforms is the static catalog of platforms this provider emits. The build
-// exports it into dist/jenkins.json so the CLI and generated docs can
-// list what the provider supports. Add an entry here for every platform your
-// asset discovery produces.
-var Platforms = []*plugin.PlatformInfo{
-	{Name: "jenkins", Title: "Jenkins", Family: []string{"jenkins"}, Kind: []string{"api"}, Runtime: []string{"jenkins"}},
-}
-
-var platformsByName = plugin.PlatformsByName(Platforms)
-
-// PlatformByName returns the catalog entry for the given platform name.
-func PlatformByName(name string) *plugin.PlatformInfo {
-	return platformsByName[name]
-}
-
-// NewJenkinsPlatform describes a Jenkins controller asset, from its catalog
-// entry.
-func NewJenkinsPlatform() *inventory.Platform {
-	pf := &inventory.Platform{}
-	PlatformByName("jenkins").Apply(pf)
-	return pf
-}
-
 type JenkinsConnection struct {
 	plugin.Connection
 	Conf    *inventory.Config
 	asset   *inventory.Asset
 	baseUrl string
-	client  *gojenkins.Jenkins
+	client  *Client
+
+	// Read once by probe, on the connection's first request.
+	version      string
+	mode         string
+	quietingDown *bool
 
 	nodesOnce sync.Once
 	nodes     any
@@ -124,40 +106,51 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	}
 
 	conn.baseUrl = baseUrl
-	conn.client = gojenkins.CreateJenkins(nil, baseUrl, user, token)
+	conn.client = NewClient(ClientOptions{
+		BaseURL:  baseUrl,
+		User:     user,
+		Token:    token,
+		Insecure: conf.Insecure || (conf.Options != nil && conf.Options[OPTION_INSECURE] == "true"),
+	})
 	if err := conn.probe(context.Background()); err != nil {
-		return nil, errors.Wrap(err, "failed to connect to Jenkins at "+baseUrl)
+		// %w keeps the kind of a classified failure (a rejected token, an
+		// unreachable controller) readable through the wrap.
+		return nil, fmt.Errorf("failed to connect to Jenkins at %s: %w", baseUrl, err)
 	}
 
 	return conn, nil
 }
 
-// probe reads the controller root once, in place of gojenkins' Init. Init
-// decodes the body without checking the status, so a rejected token showed up
-// as an HTML decode error; it also fetched the whole root (every top-level job
-// and view) and installed loggers that write to stdout. probe asks only for
-// the fields the provider reads and records the core version from the
-// X-Jenkins header.
+// probe is the connection's first request. It reads the two root fields the
+// provider reports, checks that the server is a Jenkins controller, and records
+// the core version from the X-Jenkins header.
 func (c *JenkinsConnection) probe(ctx context.Context) error {
-	c.client.Raw = new(gojenkins.ExecutorResponse)
-	resp, err := c.client.Requester.GetJSON(ctx, "/", c.client.Raw, map[string]string{
+	var root struct {
+		Mode         string `json:"mode"`
+		QuietingDown *bool  `json:"quietingDown"`
+	}
+	header, err := c.client.GetJSON(ctx, "/", &root, map[string]string{
 		"tree": "mode,quietingDown",
 	})
-	if resp != nil {
-		// Jenkins sets X-Jenkins on every response except the 401 of its
-		// security filter (measured on 2.580.3), so a missing header on
-		// anything else means the URL is not a Jenkins controller.
-		if resp.StatusCode != http.StatusUnauthorized && resp.Header.Get("X-Jenkins") == "" {
-			return errors.Newf("the server did not identify as Jenkins (HTTP %d without an X-Jenkins header)", resp.StatusCode)
-		}
-		if statusErr := StatusError("/", resp.StatusCode); statusErr != nil {
-			return statusErr
-		}
+	// Jenkins sets X-Jenkins on every response except the 401 of its security
+	// filter (measured on 2.580.3), so an answer without it, other than that
+	// 401, means the URL is not a Jenkins controller.
+	version := header.Get("X-Jenkins")
+	status := 200
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		status = apiErr.StatusCode
+	}
+	if header != nil && version == "" && status != 401 {
+		return fmt.Errorf("the server did not identify as Jenkins (HTTP %d without an X-Jenkins header)", status)
 	}
 	if err != nil {
-		return err
+		// A user the controller knows but that may not read it at all.
+		return WithPermissions(err, "Overall/Read")
 	}
-	c.client.Version = resp.Header.Get("X-Jenkins")
+	c.version = version
+	c.mode = root.Mode
+	c.quietingDown = root.QuietingDown
 	return nil
 }
 
@@ -191,9 +184,25 @@ func (c *JenkinsConnection) BaseUrl() string {
 	return c.baseUrl
 }
 
-// Client returns the authenticated gojenkins client.
-func (c *JenkinsConnection) Client() *gojenkins.Jenkins {
-	return c.client
+// Version is the Jenkins core version, from the X-Jenkins response header.
+func (c *JenkinsConnection) Version() string {
+	return c.version
+}
+
+// Mode is the controller's operating mode, NORMAL or EXCLUSIVE.
+func (c *JenkinsConnection) Mode() string {
+	return c.mode
+}
+
+// QuietingDown reports whether the controller is preparing to shut down, nil
+// when the controller did not report it.
+func (c *JenkinsConnection) QuietingDown() *bool {
+	return c.quietingDown
+}
+
+// PlatformID is the platform id of the controller this connection targets.
+func (c *JenkinsConnection) PlatformID() string {
+	return PlatformID(c.baseUrl)
 }
 
 // CachedNodes returns the controller's node list, fetching it at most once per
@@ -218,43 +227,9 @@ func (c *JenkinsConnection) CachedJobTree(fetch func() (any, error)) (any, error
 	return c.jobTree, c.jobTreeErr
 }
 
-// GetJSON reads a Jenkins API endpoint into out. gojenkins decodes the body
-// whatever the status, so a 403 page arrives as an HTML decode error
-// ("invalid character '<'"). GetJSON checks the status first and reports
-// what the controller refused instead.
+// GetJSON reads the /api/json view of a Jenkins endpoint into out. A status
+// that is not a success comes back as a classified error (see Client.GetJSON).
 func (c *JenkinsConnection) GetJSON(ctx context.Context, endpoint string, out any, query map[string]string) error {
-	resp, err := c.client.Requester.GetJSON(ctx, endpoint, out, query)
-	if resp != nil {
-		if statusErr := StatusError(endpoint, resp.StatusCode); statusErr != nil {
-			return statusErr
-		}
-	}
+	_, err := c.client.GetJSON(ctx, endpoint, out, query)
 	return err
-}
-
-// StatusError describes a non-success status of a Jenkins API response, or
-// returns nil for a success.
-func StatusError(endpoint string, status int) error {
-	switch {
-	case status < 400:
-		return nil
-	case status == http.StatusUnauthorized:
-		return errors.Newf("Jenkins rejected the credentials for %s (401): check the user and API token", endpoint)
-	case status == http.StatusForbidden:
-		return errors.Newf("the Jenkins user may not read %s (403): it needs a permission it does not have", endpoint)
-	case status == http.StatusNotFound:
-		return &NotFoundError{Endpoint: endpoint}
-	default:
-		return errors.Newf("Jenkins returned %d %s for %s", status, http.StatusText(status), endpoint)
-	}
-}
-
-// NotFoundError is a 404 from the Jenkins API, for callers that treat a
-// missing endpoint (a store that does not exist) as empty.
-type NotFoundError struct {
-	Endpoint string
-}
-
-func (e *NotFoundError) Error() string {
-	return "Jenkins has no " + e.Endpoint + " (404)"
 }

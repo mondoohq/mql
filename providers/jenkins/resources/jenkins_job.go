@@ -15,9 +15,11 @@ import (
 	"go.mondoo.com/mql/providers/jenkins/connection"
 )
 
-// jobRecursionDepth bounds how deeply the job tree is walked into nested
-// folders. Folder nesting this deep is exceptional; the bound keeps the single
-// tree query finite while covering realistic Jenkins layouts.
+// jobRecursionDepth is how many levels of nested folders one tree query
+// descends below the level it starts at. It keeps the query finite and its
+// URL short (about 2 KB). A tree nested deeper than that is read with one
+// more query per folder at the last level (see completeJobTree), so no depth
+// is cut off.
 const jobRecursionDepth = 10
 
 // jobTreeFields is the set of per-job fields requested for every level of the
@@ -74,22 +76,32 @@ type jenkinsJobData struct {
 	Jobs []jenkinsJobData `json:"jobs"`
 }
 
-// fetchJobTree fetches the whole job tree, descending folders in a single
-// nested tree query. The result is memoized on the connection so that querying
-// both jenkins.jobs and jenkins.credentials (which enumerates folders) does not
-// fetch the tree twice.
+// fetchJobTree fetches the whole job tree. Folders are descended with one
+// nested tree query, plus one more per folder that sits at the last level of a
+// query. The result is memoized on the connection so that jenkins.jobs and
+// jenkins.credentials (which enumerates folders) do not fetch the tree twice.
 func fetchJobTree(conn *connection.JenkinsConnection) ([]jenkinsJobData, error) {
 	v, err := conn.CachedJobTree(func() (any, error) {
-		var resp struct {
-			Jobs []jenkinsJobData `json:"jobs"`
+		fetch := func(endpoint string) ([]jenkinsJobData, error) {
+			var resp struct {
+				Jobs []jenkinsJobData `json:"jobs"`
+			}
+			err := conn.GetJSON(context.Background(), endpoint, &resp, map[string]string{
+				"tree": jobsTreeQuery(jobRecursionDepth),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return resp.Jobs, nil
 		}
-		err := conn.GetJSON(context.Background(), "/", &resp, map[string]string{
-			"tree": jobsTreeQuery(jobRecursionDepth),
-		})
+		jobs, err := fetch("/")
 		if err != nil {
 			return nil, err
 		}
-		return resp.Jobs, nil
+		if err := completeJobTree(fetch, jobs, 0, jobRecursionDepth); err != nil {
+			return nil, err
+		}
+		return jobs, nil
 	})
 	if err != nil {
 		return nil, err
@@ -101,15 +113,63 @@ func fetchJobTree(conn *connection.JenkinsConnection) ([]jenkinsJobData, error) 
 	return jobs, nil
 }
 
-// isFolderClass reports whether a job class is a folder container that can hold
-// nested jobs and its own credential store.
-func isFolderClass(class string) bool {
-	return strings.Contains(class, "hudson.plugins.folder.Folder") ||
-		strings.Contains(class, "OrganizationFolder")
+// completeJobTree reads what one tree query could not reach. jobs sit level
+// levels below the start of the query that returned them; at level depth the
+// query asked for no children, so a folder there may hold jobs nobody has
+// seen. Each such folder is read with a query of its own, through fetch, and
+// its subtree completed the same way.
+//
+// At that last level only the class says that a job is a folder, because the
+// "jobs" key was not requested. A container of a class isFolderClass does not
+// know is therefore not descended beyond the eleventh level.
+func completeJobTree(fetch func(endpoint string) ([]jenkinsJobData, error), jobs []jenkinsJobData, level, depth int) error {
+	for i := range jobs {
+		j := &jobs[i]
+		if level < depth {
+			if err := completeJobTree(fetch, j.Jobs, level+1, depth); err != nil {
+				return err
+			}
+			continue
+		}
+		if !isFolderClass(j.Class) {
+			continue
+		}
+		children, err := fetch(folderJobPath(j.FullName))
+		if err != nil {
+			return err
+		}
+		if children == nil {
+			children = []jenkinsJobData{}
+		}
+		j.Jobs = children
+		if err := completeJobTree(fetch, j.Jobs, 0, depth); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// fetchFolders returns every folder job in the tree, flattened, for callers
-// that enumerate folder-scoped resources (e.g. folder credential stores).
+// isFolderClass reports whether a job class is a container: it can hold
+// nested jobs and has a credential store of its own. Measured on Jenkins
+// 2.580.3, a multibranch project keeps a folder credential store exactly as a
+// plain folder does.
+func isFolderClass(class string) bool {
+	return strings.Contains(class, "hudson.plugins.folder.Folder") ||
+		strings.Contains(class, "OrganizationFolder") ||
+		strings.Contains(class, "MultiBranchProject")
+}
+
+// isContainer reports whether a fetched job is a folder of any kind. A
+// container exports the "jobs" key even when it is empty and a plain job does
+// not (measured on Jenkins 2.580.3), so a non-nil Jobs is the signal that
+// does not depend on knowing the class. The class covers a job read without
+// its children.
+func (j jenkinsJobData) isContainer() bool {
+	return j.Jobs != nil || isFolderClass(j.Class)
+}
+
+// fetchFolders returns every container job in the tree, flattened, for callers
+// that enumerate folder-scoped resources (folder credential stores).
 func fetchFolders(conn *connection.JenkinsConnection) ([]jenkinsJobData, error) {
 	jobs, err := fetchJobTree(conn)
 	if err != nil {
@@ -119,16 +179,27 @@ func fetchFolders(conn *connection.JenkinsConnection) ([]jenkinsJobData, error) 
 	var walk func([]jenkinsJobData)
 	walk = func(js []jenkinsJobData) {
 		for _, j := range js {
-			if isFolderClass(j.Class) {
+			if j.isContainer() {
 				folders = append(folders, j)
 			}
-			if len(j.Jobs) > 0 {
-				walk(j.Jobs)
-			}
+			walk(j.Jobs)
 		}
 	}
 	walk(jobs)
 	return folders, nil
+}
+
+// findJob returns the job with the given full name from the tree, or nil.
+func findJob(jobs []jenkinsJobData, fullName string) *jenkinsJobData {
+	for i := range jobs {
+		if jobs[i].FullName == fullName {
+			return &jobs[i]
+		}
+		if found := findJob(jobs[i].Jobs, fullName); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 // jobs lists every configured job, pipeline, and folder, including those nested
