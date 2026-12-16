@@ -96,9 +96,7 @@ func TestClientAPIKeyWithBoundedTransport(t *testing.T) {
 			n, err := strconv.Atoi(port)
 			require.NoError(t, err)
 			c := &WeaviateConnection{host: host, port: n, scheme: u.Scheme, tlsInsecure: secure, apiKey: "test-token"}
-			client, err := c.Client()
-			require.NoError(t, err)
-			meta, err := client.Misc().MetaGetter().Do(t.Context())
+			meta, err := c.Metadata(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, "1.38.9", meta.Version)
 		})

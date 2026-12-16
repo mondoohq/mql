@@ -12,11 +12,11 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
+	"github.com/weaviate/weaviate-go-client/v6"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -238,7 +238,20 @@ func (c *WeaviateConnection) loadRoles() {
 	})
 }
 
-// Client returns the shared Weaviate client, dialing on first use.
+// grpcPort is the port the Go client is told to use for gRPC. The client
+// requires one even though the provider makes no gRPC request: every read goes
+// over REST, and the client opens its gRPC channel lazily, so nothing is ever
+// dialed on it. 50051 is the client's own default for a local server, and the
+// gRPC host is the REST host, as the client's WithHost option sets them.
+const grpcPort = "50051"
+
+// requestTimeout bounds every request the Go client makes, including the
+// metadata read it makes while it is built.
+const requestTimeout = 30 * time.Second
+
+// Client returns the shared Weaviate client, building it on first use. The
+// client reads the server's metadata while it is built, so a server that
+// cannot be reached fails here.
 func (c *WeaviateConnection) Client() (*weaviate.Client, error) {
 	c.clientOnce.Do(func() {
 		httpClient, err := c.httpClient()
@@ -246,28 +259,32 @@ func (c *WeaviateConnection) Client() (*weaviate.Client, error) {
 			c.clientErr = err
 			return
 		}
-		cfg := weaviate.Config{
-			Host:             net.JoinHostPort(c.host, strconv.Itoa(c.port)),
-			Scheme:           c.scheme,
-			ConnectionClient: httpClient,
-			Timeout:          30 * time.Second,
+		host := c.host
+		if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+			// The client joins host and port with a colon, so an IPv6
+			// literal needs its brackets here.
+			host = "[" + host + "]"
+		}
+		opts := []weaviate.Option{
+			weaviate.WithScheme(c.scheme),
+			weaviate.WithHost(host),
+			weaviate.WithHTTPPort(strconv.Itoa(c.port)),
+			weaviate.WithGRPCPort(grpcPort),
+			weaviate.WithTimeout(requestTimeout),
+			// The client wraps this transport for authentication, so the TLS
+			// settings of a private CA or an explicit override still apply
+			// with an API key.
+			weaviate.WithHTTPClientFunc(func(hc *http.Client) {
+				hc.Transport = httpClient.Transport
+				hc.Timeout = httpClient.Timeout
+			}),
 		}
 		if c.apiKey != "" {
-			if c.scheme != "https" || (c.tlsCA == "" && !c.tlsInsecure) {
-				// The SDK rejects AuthConfig together with ConnectionClient.
-				// Its own client uses cfg.Timeout, preserving API-key/cloud headers.
-				cfg.ConnectionClient = nil
-				cfg.AuthConfig = auth.ApiKey{Value: c.apiKey}
-			} else {
-				// API-key auth only supplies headers. Keep the bounded TLS client
-				// when a private CA or explicit TLS override is required.
-				_, cfg.Headers, c.clientErr = (auth.ApiKey{Value: c.apiKey}).GetAuthInfo(nil)
-				if c.clientErr != nil {
-					return
-				}
-			}
+			opts = append(opts, weaviate.WithAPIKey(c.apiKey))
 		}
-		client, err := weaviate.NewClient(cfg)
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		client, err := weaviate.NewClient(ctx, opts...)
 		if err != nil {
 			c.clientErr = err
 			return
