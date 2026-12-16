@@ -29,7 +29,7 @@ func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {
 		command->>'backup_statement', next_run, created
 		FROM [SHOW SCHEDULES] WHERE command->>'backup_statement' IS NOT NULL ORDER BY id`)
 	if err != nil {
-		return nil, refused(err, "admin role (SELECT ON system.scheduled_jobs)")
+		return nil, refused(err, "VIEWJOB")
 	}
 	defer rows.Close()
 
@@ -59,7 +59,7 @@ func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {
 		list = append(list, res)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, refused(err, "admin role (SELECT ON system.scheduled_jobs)")
+		return nil, refused(err, "VIEWJOB")
 	}
 	return list, nil
 }
