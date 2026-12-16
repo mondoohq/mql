@@ -9,7 +9,7 @@ organization's CircleCI footprint.
 
 The API client under `connection/` is a minimal, hand-written `net/http`
 client covering only the read endpoints the schema needs. The production
-intent per [ADR-035](../../docs/adr/035-circleci-provider.md) is a client
+intent per [ADR-202608090712](../../docs/adr/ADR-202608090712-circleci-provider.md) is a client
 generated from CircleCI's published OpenAPI 3.0 spec
 (`https://circleci.com/api/v2/openapi.json`), vendored the same way other
 generated clients in this repo are; that generation step was out of scope
@@ -17,14 +17,15 @@ for the initial implementation.
 
 ## Prerequisites
 
-A CircleCI personal or project API token with read access to the
-organizations, projects, and contexts you want to query.
+A CircleCI personal API token of a user with read access to the
+organizations, projects, and contexts you want to query. CircleCI's API v2
+does not accept project API tokens.
 
 ## Authentication
 
 Arguments:
 
-- `--token` - a CircleCI API token.
+- `--token` - a CircleCI personal API token.
 
 ```shell
 mql shell circleci --token <token>
@@ -46,8 +47,21 @@ mql shell circleci
 
 ## Discovery
 
-The provider models a single asset per connected token; there are no
-`--discover` child-asset targets in this initial release.
+The provider models a single asset per connected token: the account the
+token belongs to, with every organization that account can see. There are
+no `--discover` child-asset targets in this initial release.
+
+## Limitations
+
+- CircleCI has no API that lists all projects of an organization.
+  `circleci.organization.projects` joins two sources: the projects with a
+  pipeline among the 250 most recently built projects the token's user
+  follows, and the project names CircleCI Insights reports. A project that
+  never built a pipeline can be missing, so follow the projects you want to
+  audit with the token's user.
+- `circleci.organization.runnerResourceClasses` reads the runner namespace
+  that has the organization's name. An organization that claimed a
+  namespace with another name lists no resource classes.
 
 ## Examples
 

@@ -6,13 +6,19 @@ package connection
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
-	"github.com/cockroachdb/errors"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 )
 
 // DefaultBaseURL is the CircleCI API v2 base URL.
@@ -24,47 +30,116 @@ const DefaultBaseURL = "https://circleci.com/api/v2"
 // header for authentication.
 const DefaultRunnerBaseURL = "https://runner.circleci.com/api/v3"
 
+// maxResponseBytes bounds one API answer.
+const maxResponseBytes = 10 << 20
+
+// maxErrorMessageBytes bounds how much of a refusal's body is kept for the
+// error text.
+const maxErrorMessageBytes = 512
+
 // Client is a minimal, hand-written net/http client for the CircleCI API v2
-// read endpoints this provider's schema needs. ADR-035's production intent
-// is a client generated from CircleCI's published OpenAPI 3.0 spec; see
-// providers/circleci/README.md for that note. This client covers only the
-// GET endpoints backing circleci.lr, all under the Circle-Token header.
+// read endpoints this provider's schema needs. It covers only the GET
+// endpoints backing circleci.lr, all under the Circle-Token header, and
+// never writes to CircleCI.
 type Client struct {
 	httpClient    *http.Client
 	baseURL       string
 	runnerBaseURL string
 	token         string
+
+	collaborationsLock sync.Mutex
+	collaborations     []Collaboration
+	collaborationsRead bool
 }
 
-// NewClient creates a CircleCI API v2 client authenticated with token.
+// NewClient creates a CircleCI API v2 client authenticated with token. It
+// uses mql's standard HTTP client, which carries timeouts for the dial, the
+// TLS handshake and the whole request, and selects a proxy from the
+// environment and the operating system's settings.
 func NewClient(token string) *Client {
 	return &Client{
-		httpClient:    &http.Client{Timeout: 30 * time.Second},
+		httpClient:    upstream.DefaultHttpClient(),
 		baseURL:       DefaultBaseURL,
 		runnerBaseURL: DefaultRunnerBaseURL,
 		token:         token,
 	}
 }
 
-// APIError represents a non-2xx response from the CircleCI API.
+// APIError is an answer of the CircleCI API with a status that is not a
+// success.
 type APIError struct {
 	StatusCode int
 	Path       string
-	Body       string
+	// Message is the start of the response body, which for CircleCI is a
+	// short JSON object such as {"message":"Project not found"}.
+	Message string
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("circleci api request to %s failed with status %d: %s", e.Path, e.StatusCode, e.Body)
+	msg := fmt.Sprintf("circleci api request to %s failed with status %d", e.Path, e.StatusCode)
+	if e.Message != "" {
+		msg += ": " + e.Message
+	}
+	return msg
 }
 
-// IsAccessDenied reports whether err represents a 401/403 response from the
-// CircleCI API, mirroring the codebase's Is400AccessDeniedError convention.
-func IsAccessDenied(err error) bool {
-	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden
+// responseError classifies an answer that is not a success by what CircleCI
+// said.
+func responseError(resp *http.Response, path string, body []byte) error {
+	if len(body) > maxErrorMessageBytes {
+		body = body[:maxErrorMessageBytes]
 	}
-	return false
+	apiErr := &APIError{StatusCode: resp.StatusCode, Path: path, Message: strings.TrimSpace(string(body))}
+	switch status := resp.StatusCode; {
+	case status == http.StatusUnauthorized:
+		// The token is not accepted, so every call on the connection fails
+		// the same way.
+		return llx.Unauthenticated(apiErr, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	case status == http.StatusForbidden:
+		return llx.Forbidden(apiErr)
+	case status == http.StatusNotFound:
+		// CircleCI answers 404 for a record that does not exist and for one
+		// the token may not see. Only the caller can tell which.
+		return llx.NotFound(apiErr)
+	case status == http.StatusTooManyRequests:
+		var opts []llx.ErrorOption
+		if secs, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && secs >= 0 {
+			opts = append(opts, llx.WithRetryAfter(time.Duration(secs)*time.Second))
+		}
+		return llx.TooManyRequests(apiErr, opts...)
+	case status >= 500:
+		return llx.Unavailable(apiErr)
+	default:
+		return apiErr
+	}
+}
+
+// transportError classifies a request that got no answer. A timeout, a
+// refused connection or a failed lookup means CircleCI is not reachable.
+func transportError(err error) error {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return llx.Unavailable(err)
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return llx.Unavailable(err)
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return llx.Unavailable(err)
+	}
+	return err
+}
+
+// IsNotFound reports whether err is a 404 of the CircleCI API.
+func IsNotFound(err error) bool {
+	return llx.KindOf(err) == llx.ErrorKind_ERROR_KIND_NOT_FOUND
+}
+
+// IsForbidden reports whether err is a 403 of the CircleCI API.
+func IsForbidden(err error) bool {
+	return llx.KindOf(err) == llx.ErrorKind_ERROR_KIND_FORBIDDEN
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
@@ -79,33 +154,34 @@ func (c *Client) getFrom(ctx context.Context, baseURL, path string, query url.Va
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
-		return errors.Wrap(err, "failed to build circleci request")
+		return fmt.Errorf("failed to build circleci request: %w", err)
 	}
 	req.Header.Set("Circle-Token", c.token)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return errors.Wrap(err, "failed to call circleci api")
+		return transportError(err)
 	}
 	defer resp.Body.Close()
 
-	// cap the response body at 10 MB to guard against an unexpectedly large
-	// response exhausting memory.
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return errors.Wrap(err, "failed to read circleci response")
+		return transportError(err)
 	}
 
-	if resp.StatusCode >= 300 {
-		return &APIError{StatusCode: resp.StatusCode, Path: path, Body: string(body)}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return responseError(resp, path, body)
+	}
+	if len(body) > maxResponseBytes {
+		return llx.MalformedData(fmt.Errorf("the answer of CircleCI for %s is larger than %d bytes", path, maxResponseBytes))
 	}
 
 	if out == nil || len(body) == 0 {
 		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return errors.Wrap(err, "failed to decode circleci response")
+		return llx.MalformedData(fmt.Errorf("cannot decode the answer of CircleCI for %s: %w", path, err))
 	}
 	return nil
 }
@@ -129,9 +205,49 @@ func (c *Client) GetMe(ctx context.Context) (*User, error) {
 // Collaboration is a single organization the current token can see,
 // GET /me/collaborations.
 type Collaboration struct {
-	ID      string `json:"id"`
-	VcsType string `json:"vcs_type"`
-	Name    string `json:"name"`
+	ID      string
+	VcsType string
+	Name    string
+	// Slug addresses the organization in other endpoints. It is
+	// "gh/<name>" or "bb/<name>" for an organization backed by GitHub OAuth
+	// or Bitbucket, and "circleci/<organization id>" for one that uses the
+	// GitHub App or GitLab.
+	Slug string
+}
+
+// UnmarshalJSON reads the VCS type from "vcs-type", the key CircleCI's
+// OpenAPI document gives for this record, and also from "vcs_type", which
+// the organization record of the same API uses.
+func (c *Collaboration) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Slug       string `json:"slug"`
+		VcsType    string `json:"vcs-type"`
+		VcsTypeAlt string `json:"vcs_type"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*c = Collaboration{ID: raw.ID, Name: raw.Name, Slug: raw.Slug, VcsType: raw.VcsType}
+	if c.VcsType == "" {
+		c.VcsType = raw.VcsTypeAlt
+	}
+	return nil
+}
+
+// OrgSlug is the slug that addresses the organization in other endpoints.
+// It is the slug CircleCI reported. Only when the record carries none is it
+// built from the VCS type and the name, which is right for GitHub OAuth and
+// Bitbucket organizations.
+func (c Collaboration) OrgSlug() string {
+	if c.Slug != "" {
+		return c.Slug
+	}
+	if c.VcsType == "" || c.Name == "" {
+		return ""
+	}
+	return VcsSlugPrefix(c.VcsType) + "/" + c.Name
 }
 
 // GetCollaborations returns every organization the current token can see.
@@ -142,6 +258,41 @@ func (c *Client) GetCollaborations(ctx context.Context) ([]Collaboration, error)
 		return nil, err
 	}
 	return out, nil
+}
+
+// Collaborations is GetCollaborations, read once per connection. Resolving
+// an organization by its id has no endpoint of its own and scans this list,
+// so several lookups share one request. A failed read is not kept.
+func (c *Client) Collaborations(ctx context.Context) ([]Collaboration, error) {
+	c.collaborationsLock.Lock()
+	defer c.collaborationsLock.Unlock()
+	if c.collaborationsRead {
+		return c.collaborations, nil
+	}
+	orgs, err := c.GetCollaborations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.collaborations = orgs
+	c.collaborationsRead = true
+	return orgs, nil
+}
+
+// InsightsSummary is the part of GET /insights/{org-slug}/summary this
+// provider reads: the names of the organization's projects.
+type InsightsSummary struct {
+	AllProjects []string `json:"all_projects"`
+}
+
+// ListOrgProjectNames returns the names of the projects CircleCI's insights
+// know for the organization.
+func (c *Client) ListOrgProjectNames(ctx context.Context, orgSlug string) ([]string, error) {
+	var out InsightsSummary
+	// The slug already carries its own "/"-separated segments.
+	if err := c.get(ctx, "/insights/"+orgSlug+"/summary", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.AllProjects, nil
 }
 
 // VCSInfo is a project's version control linkage.
@@ -404,13 +555,52 @@ type WebhookScope struct {
 // returns the configured signing secret; SigningSecret is empty when no
 // secret is set and a masked placeholder otherwise.
 type Webhook struct {
-	ID            string       `json:"id"`
-	Name          string       `json:"name"`
-	URL           string       `json:"url"`
-	VerifyTLS     *bool        `json:"verify-tls"`
-	SigningSecret string       `json:"signing-secret"`
-	Events        []string     `json:"events"`
-	Scope         WebhookScope `json:"scope"`
+	ID            string
+	Name          string
+	URL           string
+	VerifyTLS     *bool
+	SigningSecret string
+	Events        []string
+	Scope         WebhookScope
+}
+
+// UnmarshalJSON reads the two keys that CircleCI has spelled in two ways.
+// Its OpenAPI document gives "verify_tls" and "signing_secret" for this
+// record, and "verify-tls" and "signing-secret" for the request that
+// creates one. A key that is not read leaves verifyTls null and
+// signingSecretSet false on every webhook, so both spellings are accepted
+// and the documented one wins.
+func (w *Webhook) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		ID               string       `json:"id"`
+		Name             string       `json:"name"`
+		URL              string       `json:"url"`
+		VerifyTLS        *bool        `json:"verify_tls"`
+		VerifyTLSAlt     *bool        `json:"verify-tls"`
+		SigningSecret    string       `json:"signing_secret"`
+		SigningSecretAlt string       `json:"signing-secret"`
+		Events           []string     `json:"events"`
+		Scope            WebhookScope `json:"scope"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*w = Webhook{
+		ID:            raw.ID,
+		Name:          raw.Name,
+		URL:           raw.URL,
+		VerifyTLS:     raw.VerifyTLS,
+		SigningSecret: raw.SigningSecret,
+		Events:        raw.Events,
+		Scope:         raw.Scope,
+	}
+	if w.VerifyTLS == nil {
+		w.VerifyTLS = raw.VerifyTLSAlt
+	}
+	if w.SigningSecret == "" {
+		w.SigningSecret = raw.SigningSecretAlt
+	}
+	return nil
 }
 
 // WebhookListResponse is the paginated response from GET /webhook.
@@ -451,7 +641,7 @@ type RunnerResourceClassListResponse struct {
 }
 
 // ListRunnerResourceClasses returns the self-hosted runner resource classes
-// registered under the given namespace (an organization's name).
+// registered under the given namespace.
 func (c *Client) ListRunnerResourceClasses(ctx context.Context, namespace string) (*RunnerResourceClassListResponse, error) {
 	q := url.Values{}
 	q.Set("namespace", namespace)

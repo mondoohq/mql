@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"go.mondoo.com/mql/providers/circleci/connection"
 )
@@ -19,11 +18,14 @@ import (
 // surfaces as a confident "false" or "" rather than an error. Go's
 // encoding/json also matches field names case-insensitively, so a payload
 // written with the wrong casing passes against a wrong tag and proves
-// nothing. These tests therefore use the exact key spelling CircleCI
-// returns (note the split: the project settings block is snake_case, while
-// webhooks and checkout keys are hyphenated), and pair each
+// nothing. These tests therefore use the exact key spelling of CircleCI's
+// OpenAPI document (the project settings block is snake_case, checkout keys
+// are hyphenated, and webhooks are read in both spellings), and pair each
 // security-relevant field with a negative case that decodes a deliberately
 // wrong key and asserts the field stays null.
+//
+// Synthetic: every payload in this file is written from that document (read
+// 2026-12-16). None is a captured response; no target was read.
 
 func wantBool(t *testing.T, label string, got *bool, want bool) {
 	t.Helper()
@@ -205,65 +207,83 @@ func TestProjectSettingsRequiresAdvancedWrapper(t *testing.T) {
 	})
 }
 
-// TestWebhookDecodesHyphenatedTags pins the webhook record. Its keys are
-// hyphenated, unlike the snake_case used for project settings, so a
-// snake_case tag here silently makes verifyTls null and signingSecretSet
-// false for every webhook, forever.
-func TestWebhookDecodesHyphenatedTags(t *testing.T) {
-	const payload = `{
-		"id": "00000000-0000-0000-0000-000000000001",
-		"name": "example-webhook",
-		"url": "https://example.com/hook",
-		"verify-tls": false,
-		"signing-secret": "xxxx",
-		"events": ["workflow-completed", "job-completed"],
-		"scope": {
-			"id": "00000000-0000-0000-0000-000000000002",
-			"type": "project"
-		}
-	}`
+// webhookSpellings are the two ways CircleCI has spelled the webhook keys
+// that carry a separator. The first is the response schema of its OpenAPI
+// document, the second the request body of the same document.
+var webhookSpellings = []struct {
+	name          string
+	verifyTLS     string
+	signingSecret string
+}{
+	{"underscore", "verify_tls", "signing_secret"},
+	{"hyphen", "verify-tls", "signing-secret"},
+}
 
-	var rec connection.Webhook
-	if err := json.Unmarshal([]byte(payload), &rec); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
+// TestWebhookDecodesBothSpellings pins the webhook record. A key that is not
+// read makes verifyTls null and signingSecretSet false for every webhook, so
+// each spelling has to reach the field.
+//
+// Synthetic: key names from the webhook schemas of CircleCI's OpenAPI
+// document (read 2026-12-16); no target showed this.
+func TestWebhookDecodesBothSpellings(t *testing.T) {
+	for _, sp := range webhookSpellings {
+		t.Run(sp.name, func(t *testing.T) {
+			payload := fmt.Sprintf(`{
+				"id": "00000000-0000-0000-0000-000000000001",
+				"name": "example-webhook",
+				"url": "https://example.com/hook",
+				%q: false,
+				%q: "****",
+				"events": ["workflow-completed", "job-completed"],
+				"scope": {"id": "00000000-0000-0000-0000-000000000002", "type": "project"}
+			}`, sp.verifyTLS, sp.signingSecret)
 
-	if rec.ID != "00000000-0000-0000-0000-000000000001" {
-		t.Errorf("id: got %q", rec.ID)
-	}
-	if rec.Name != "example-webhook" {
-		t.Errorf("name: got %q", rec.Name)
-	}
-	if rec.URL != "https://example.com/hook" {
-		t.Errorf("url: got %q", rec.URL)
-	}
-	// A reported false is the finding; it must be distinguishable from nil.
-	wantBool(t, "verify-tls", rec.VerifyTLS, false)
-	if rec.SigningSecret != "xxxx" {
-		t.Errorf("signing-secret: got %q", rec.SigningSecret)
-	}
-	if !reflect.DeepEqual(rec.Events, []string{"workflow-completed", "job-completed"}) {
-		t.Errorf("events: got %v", rec.Events)
-	}
-	if rec.Scope.ID != "00000000-0000-0000-0000-000000000002" || rec.Scope.Type != "project" {
-		t.Errorf("scope: got %+v", rec.Scope)
+			var rec connection.Webhook
+			if err := json.Unmarshal([]byte(payload), &rec); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if rec.ID != "00000000-0000-0000-0000-000000000001" {
+				t.Errorf("id: got %q", rec.ID)
+			}
+			if rec.Name != "example-webhook" {
+				t.Errorf("name: got %q", rec.Name)
+			}
+			if rec.URL != "https://example.com/hook" {
+				t.Errorf("url: got %q", rec.URL)
+			}
+			// A reported false is the finding; it must be distinguishable from nil.
+			wantBool(t, sp.verifyTLS, rec.VerifyTLS, false)
+			if rec.SigningSecret != "****" {
+				t.Errorf("%s: got %q", sp.signingSecret, rec.SigningSecret)
+			}
+			if !reflect.DeepEqual(rec.Events, []string{"workflow-completed", "job-completed"}) {
+				t.Errorf("events: got %v", rec.Events)
+			}
+			if rec.Scope.ID != "00000000-0000-0000-0000-000000000002" || rec.Scope.Type != "project" {
+				t.Errorf("scope: got %+v", rec.Scope)
+			}
+		})
 	}
 }
 
+// Synthetic: absent and null keys, and spellings CircleCI does not use; no
+// target showed this.
 func TestWebhookVerifyTLSAbsentStaysNull(t *testing.T) {
 	cases := []struct {
 		name    string
 		payload string
 		want    *bool
 	}{
+		{"verify_tls true", `{"verify_tls":true}`, boolRef(true)},
+		{"verify_tls false", `{"verify_tls":false}`, boolRef(false)},
 		{"verify-tls true", `{"verify-tls":true}`, boolRef(true)},
 		{"verify-tls false", `{"verify-tls":false}`, boolRef(false)},
-		{"verify-tls absent", `{"id":"00000000-0000-0000-0000-000000000001"}`, nil},
-		{"verify-tls null", `{"verify-tls":null}`, nil},
-		// the snake_case mistake: encoding/json will not bridge the
-		// underscore, so a wrong tag shows up as a permanently null field
-		{"verify_tls underscore is not the key", `{"verify_tls":true}`, nil},
-		{"verifyTls camelCase is not the key", `{"verifyTls":true}`, nil},
+		// the documented response key wins over the other spelling
+		{"both, documented key wins", `{"verify_tls":false,"verify-tls":true}`, boolRef(false)},
+		{"absent", `{"id":"00000000-0000-0000-0000-000000000001"}`, nil},
+		{"null", `{"verify_tls":null}`, nil},
+		{"verifyTls camelCase is not a key", `{"verifyTls":true}`, nil},
+		{"verifytls without separator is not a key", `{"verifytls":true}`, nil},
 	}
 
 	for _, tc := range cases {
@@ -273,31 +293,20 @@ func TestWebhookVerifyTLSAbsentStaysNull(t *testing.T) {
 				t.Fatalf("unmarshal: %v", err)
 			}
 			if tc.want == nil {
-				wantNilBool(t, "verify-tls", rec.VerifyTLS)
+				wantNilBool(t, "verifyTls", rec.VerifyTLS)
 				return
 			}
-			wantBool(t, "verify-tls", rec.VerifyTLS, *tc.want)
+			wantBool(t, "verifyTls", rec.VerifyTLS, *tc.want)
 		})
 	}
 }
 
-func TestWebhookSigningSecretRejectsWrongKey(t *testing.T) {
-	var rec connection.Webhook
-	if err := json.Unmarshal([]byte(`{"signing_secret":"xxxx"}`), &rec); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if rec.SigningSecret != "" {
-		t.Fatalf("signing_secret (underscore) must not decode into SigningSecret, got %q", rec.SigningSecret)
-	}
-}
-
 // TestSigningSecretSetPredicate covers the derived predicate that
-// project.webhooks() computes for the signingSecretSet field. CircleCI never
+// project.webhooks computes for the signingSecretSet field. CircleCI never
 // returns the configured secret, so "is a secret configured" is inferred
-// from whether the masked placeholder came back non-empty. It is a security
-// predicate that is computed rather than reported, so it gets its own table
-// including the absent case, which must read as "no secret" only because the
-// API says so.
+// from whether the masked placeholder came back non-empty.
+//
+// Synthetic: the placeholder text is invented; no target showed this.
 func TestSigningSecretSetPredicate(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -305,11 +314,11 @@ func TestSigningSecretSetPredicate(t *testing.T) {
 		want    bool
 	}{
 		{"key absent", `{"id":"00000000-0000-0000-0000-000000000001"}`, false},
-		{"explicit null", `{"signing-secret":null}`, false},
-		{"empty string means no secret configured", `{"signing-secret":""}`, false},
-		{"masked placeholder means a secret is configured", `{"signing-secret":"xxxx"}`, true},
-		{"non-empty value means a secret is configured", `{"signing-secret":"redacted"}`, true},
-		{"whitespace is still non-empty", `{"signing-secret":" "}`, true},
+		{"explicit null", `{"signing_secret":null}`, false},
+		{"empty string means no secret configured", `{"signing_secret":""}`, false},
+		{"masked placeholder means a secret is configured", `{"signing_secret":"****"}`, true},
+		{"hyphenated key is read too", `{"signing-secret":"****"}`, true},
+		{"camelCase is not a key", `{"signingSecret":"****"}`, false},
 	}
 
 	for _, tc := range cases {
@@ -318,10 +327,73 @@ func TestSigningSecretSetPredicate(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.payload), &rec); err != nil {
 				t.Fatalf("unmarshal: %v", err)
 			}
-			// mirrors project.go: "signingSecretSet": llx.BoolData(w.SigningSecret != "")
-			got := rec.SigningSecret != ""
-			if got != tc.want {
+			if got := signingSecretSet(rec); got != tc.want {
 				t.Fatalf("signingSecretSet: expected %v, got %v", tc.want, got)
+			}
+		})
+	}
+}
+
+// TestCollaborationDecodes pins the organization record of
+// GET /me/collaborations. Its slug addresses every project and pipeline
+// lookup of the organization, and a VCS type that is not read leaves the
+// slug fallback with nothing to build from.
+//
+// Synthetic: key names from the Collaboration schema of CircleCI's OpenAPI
+// document (read 2026-12-16), whose required keys are id, vcs-type, name,
+// avatar_url and slug; no target showed this.
+func TestCollaborationDecodes(t *testing.T) {
+	cases := []struct {
+		name        string
+		payload     string
+		wantVcsType string
+		wantSlug    string
+	}{
+		{
+			name:        "github oauth organization",
+			payload:     `{"id":"00000000-0000-0000-0000-000000000001","vcs-type":"github","name":"example-org","slug":"gh/example-org"}`,
+			wantVcsType: "github",
+			wantSlug:    "gh/example-org",
+		},
+		{
+			// the slug of a GitHub App or GitLab organization carries its
+			// ID, which name and VCS type cannot rebuild
+			name:        "circleci organization is addressed by its id",
+			payload:     `{"id":"00000000-0000-0000-0000-000000000002","vcs-type":"circleci","name":"Example Org","slug":"circleci/43G3lM5RtfFE7v5sa4nWAU"}`,
+			wantVcsType: "circleci",
+			wantSlug:    "circleci/43G3lM5RtfFE7v5sa4nWAU",
+		},
+		{
+			name:        "vcs_type with an underscore is read too",
+			payload:     `{"id":"00000000-0000-0000-0000-000000000003","vcs_type":"bitbucket","name":"example-org","slug":"bb/example-org"}`,
+			wantVcsType: "bitbucket",
+			wantSlug:    "bb/example-org",
+		},
+		{
+			name:        "without a slug it is built from VCS type and name",
+			payload:     `{"id":"00000000-0000-0000-0000-000000000004","vcs-type":"github","name":"example-org"}`,
+			wantVcsType: "github",
+			wantSlug:    "gh/example-org",
+		},
+		{
+			name:        "without a slug and a VCS type there is no slug",
+			payload:     `{"id":"00000000-0000-0000-0000-000000000005","name":"example-org"}`,
+			wantVcsType: "",
+			wantSlug:    "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var rec connection.Collaboration
+			if err := json.Unmarshal([]byte(tc.payload), &rec); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if rec.VcsType != tc.wantVcsType {
+				t.Errorf("vcsType: expected %q, got %q", tc.wantVcsType, rec.VcsType)
+			}
+			if got := rec.OrgSlug(); got != tc.wantSlug {
+				t.Errorf("slug: expected %q, got %q", tc.wantSlug, got)
 			}
 		})
 	}
@@ -441,153 +513,6 @@ func TestProjectEnvVarDoesNotDecodeValue(t *testing.T) {
 		if got := fmt.Sprint(v.Field(i).Interface()); strings.Contains(got, sentinel) {
 			t.Fatalf("field %s captured the secret value %q", field.Name, got)
 		}
-	}
-}
-
-// TestPageWalkerNext covers the guard around CircleCI's next_page_token walk.
-// An endpoint that re-issues a token it already handed out makes a naive loop
-// append the same page forever, so the failure mode is an out-of-memory scan
-// rather than a wrong answer. Each case drives a fresh zero-value walker,
-// which also proves the seen map is created lazily.
-func TestPageWalkerNext(t *testing.T) {
-	type step struct {
-		token    string
-		wantNext string
-		wantDone bool
-		wantErr  bool
-	}
-
-	cases := []struct {
-		name  string
-		steps []step
-	}{
-		{
-			name:  "empty token ends the walk",
-			steps: []step{{token: "", wantNext: "", wantDone: true}},
-		},
-		{
-			name: "a fresh token advances",
-			steps: []step{
-				{token: "page-a", wantNext: "page-a"},
-				{token: "page-b", wantNext: "page-b"},
-				{token: "", wantNext: "", wantDone: true},
-			},
-		},
-		{
-			name: "the same token twice is a fault",
-			steps: []step{
-				{token: "page-a", wantNext: "page-a"},
-				{token: "page-a", wantErr: true},
-			},
-		},
-		{
-			name: "an A to B to A cycle errors on the repeat",
-			steps: []step{
-				{token: "page-a", wantNext: "page-a"},
-				{token: "page-b", wantNext: "page-b"},
-				{token: "page-a", wantErr: true},
-			},
-		},
-		{
-			name: "an empty token after a real page still ends cleanly",
-			steps: []step{
-				{token: "page-a", wantNext: "page-a"},
-				{token: "", wantNext: "", wantDone: true},
-			},
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// zero value on purpose: the seen map is lazily created
-			var w pageWalker
-			for i, s := range tc.steps {
-				next, done, err := w.next(s.token)
-				if s.wantErr {
-					if err == nil {
-						t.Fatalf("step %d (%q): expected an error, got next=%q done=%v", i, s.token, next, done)
-					}
-					if done {
-						t.Fatalf("step %d (%q): an error must not report done", i, s.token)
-					}
-					continue
-				}
-				if err != nil {
-					t.Fatalf("step %d (%q): unexpected error: %v", i, s.token, err)
-				}
-				if next != s.wantNext {
-					t.Fatalf("step %d (%q): expected next %q, got %q", i, s.token, s.wantNext, next)
-				}
-				if done != s.wantDone {
-					t.Fatalf("step %d (%q): expected done %v, got %v", i, s.token, s.wantDone, done)
-				}
-			}
-		})
-	}
-}
-
-// TestPageWalkerZeroValueIsUsable states the lazy-map property on its own,
-// since every caller declares the walker with var and never initializes it.
-func TestPageWalkerZeroValueIsUsable(t *testing.T) {
-	var w pageWalker
-	if w.seen != nil {
-		t.Fatalf("expected a nil seen map on the zero value, got %v", w.seen)
-	}
-	next, done, err := w.next("page-a")
-	if err != nil || done || next != "page-a" {
-		t.Fatalf("zero-value walker: got next=%q done=%v err=%v", next, done, err)
-	}
-	if w.seen == nil {
-		t.Fatal("expected the seen map to be created on first use")
-	}
-}
-
-// TestParseCircleciTime pins the timestamp parser. The important half is the
-// failure path: returning the zero time instead of nil would report 1 January
-// year 1 as a real creation date.
-func TestParseCircleciTime(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-		want  string // RFC3339 the result must equal; "" means nil
-	}{
-		{"rfc3339 utc", "2026-01-02T03:04:05Z", "2026-01-02T03:04:05Z"},
-		{"rfc3339 with fractional seconds", "2026-01-02T03:04:05.123Z", "2026-01-02T03:04:05.123Z"},
-		{"rfc3339 with a non-zulu offset", "2026-01-02T03:04:05+02:00", "2026-01-02T01:04:05Z"},
-		{"rfc3339 with a negative offset", "2026-01-02T03:04:05-05:00", "2026-01-02T08:04:05Z"},
-		{"empty means the api reported no timestamp", "", ""},
-		{"date only is not rfc3339", "2026-01-02", ""},
-		{"garbage", "not-a-timestamp", ""},
-		{"whitespace", "   ", ""},
-		{"unix seconds are not accepted", "1767322745", ""},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := parseCircleciTime(tc.input)
-
-			if tc.want == "" {
-				if got != nil {
-					t.Fatalf("expected nil, got %v", *got)
-				}
-				return
-			}
-
-			if got == nil {
-				t.Fatalf("expected %s, got nil", tc.want)
-			}
-			// a zero time would be a silent 1 January year 1
-			if got.IsZero() {
-				t.Fatalf("expected %s, got the zero time", tc.want)
-			}
-			want, err := time.Parse(time.RFC3339, tc.want)
-			if err != nil {
-				t.Fatalf("bad test expectation %q: %v", tc.want, err)
-			}
-			if !got.Equal(want) {
-				t.Fatalf("expected %s, got %s", want, *got)
-			}
-		})
 	}
 }
 

@@ -11,15 +11,14 @@ import (
 	"go.mondoo.com/mql/providers/circleci/connection"
 )
 
-// mqlCircleciContextInternal caches the owning organization's id, which the
-// API response for a context does not include but the organization()
-// typed reference needs.
+// mqlCircleciContextInternal caches the organization the context was listed
+// under. The API response for a context does not name its owner.
 type mqlCircleciContextInternal struct {
-	cacheOrgId string
+	cacheOrg *mqlCircleciOrganization
 }
 
 // newMqlCircleciContext maps a single API context to its MQL resource.
-func newMqlCircleciContext(runtime *plugin.Runtime, c connection.Context, orgId string) (plugin.Resource, error) {
+func newMqlCircleciContext(runtime *plugin.Runtime, c connection.Context, org *mqlCircleciOrganization) (plugin.Resource, error) {
 	res, err := CreateResource(runtime, "circleci.context", map[string]*llx.RawData{
 		"__id":      llx.StringData(c.ID),
 		"id":        llx.StringData(c.ID),
@@ -31,23 +30,17 @@ func newMqlCircleciContext(runtime *plugin.Runtime, c connection.Context, orgId 
 	}
 
 	mqlContext := res.(*mqlCircleciContext)
-	mqlContext.cacheOrgId = orgId
+	mqlContext.cacheOrg = org
 	return mqlContext, nil
 }
 
 // organization resolves the organization that owns this context.
 func (c *mqlCircleciContext) organization() (*mqlCircleciOrganization, error) {
-	if c.cacheOrgId == "" {
+	if c.cacheOrg == nil {
 		c.Organization.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(c.MqlRuntime, "circleci.organization", map[string]*llx.RawData{
-		"id": llx.StringData(c.cacheOrgId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlCircleciOrganization), nil
+	return c.cacheOrg, nil
 }
 
 // environmentVariables lists the environment variable names configured in
@@ -160,4 +153,40 @@ func (v *mqlCircleciContextEnvironmentVariable) context() (*mqlCircleciContext, 
 		return nil, nil
 	}
 	return v.cacheContext, nil
+}
+
+// project resolves the project a "project" restriction admits. CircleCI has
+// no lookup of a project by its ID, so the project is found in the list the
+// context's organization already holds.
+func (r *mqlCircleciContextRestriction) project() (*mqlCircleciProject, error) {
+	if !restrictionNamesProject(r.RestrictionType.Data, r.RestrictionValue.Data) || r.cacheContext == nil {
+		r.Project.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	org := r.cacheContext.GetOrganization()
+	if org.Error != nil {
+		return nil, org.Error
+	}
+	if org.Data == nil {
+		r.Project.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	projects := org.Data.GetProjects()
+	if projects.Error != nil {
+		return nil, projects.Error
+	}
+	for _, p := range projects.Data {
+		project := p.(*mqlCircleciProject)
+		if project.Id.Data == r.RestrictionValue.Data {
+			return project, nil
+		}
+	}
+	r.Project.State = plugin.StateIsNull | plugin.StateIsSet
+	return nil, nil
+}
+
+// restrictionNamesProject reports whether a restriction's value is a project
+// ID. The other types hold a group ID or an expression.
+func restrictionNamesProject(restrictionType, value string) bool {
+	return restrictionType == "project" && value != ""
 }

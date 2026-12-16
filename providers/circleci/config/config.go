@@ -31,9 +31,9 @@ var Config = plugin.Provider{
 Use the circleci provider to query organizations, projects, contexts, and
 checkout keys of a CircleCI account.
 
-Authentication uses a personal or project API token:
+Authentication uses a personal API token:
 
-  cnspec shell circleci --token <token>
+  mql shell circleci --token <token>
 
 You can also use the default environment variable '%s' to provide your
 token.
@@ -46,7 +46,7 @@ token.
 					Long:    connection.OPTION_TOKEN,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "CircleCI API token",
+					Desc:    "CircleCI personal API token",
 				},
 			},
 		},

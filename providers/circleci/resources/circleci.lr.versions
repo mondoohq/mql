@@ -23,6 +23,7 @@ circleci.context.restriction 14.0.0
 circleci.context.restriction.context 14.0.0
 circleci.context.restriction.id 14.0.0
 circleci.context.restriction.name 14.0.0
+circleci.context.restriction.project 14.0.0
 circleci.context.restriction.restrictionType 14.0.0
 circleci.context.restriction.restrictionValue 14.0.0
 circleci.context.restrictions 14.0.0
@@ -34,6 +35,7 @@ circleci.organization.id 14.0.0
 circleci.organization.name 14.0.0
 circleci.organization.projects 14.0.0
 circleci.organization.runnerResourceClasses 14.0.0
+circleci.organization.slug 14.0.0
 circleci.organization.vcsType 14.0.0
 circleci.organizations 14.0.0
 circleci.project 14.0.0
@@ -53,7 +55,8 @@ circleci.project.name 14.0.0
 circleci.project.organization 14.0.0
 circleci.project.prOnlyBranchOverrides 14.0.0
 circleci.project.setGithubStatus 14.0.0
-circleci.project.vcsInfo 14.0.0
+circleci.project.vcsProvider 14.0.0
+circleci.project.vcsUrl 14.0.0
 circleci.project.webhooks 14.0.0
 circleci.project.writeSettingsRequiresAdmin 14.0.0
 circleci.projects 14.0.0

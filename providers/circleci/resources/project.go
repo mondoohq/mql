@@ -5,7 +5,6 @@ package resources
 
 import (
 	"context"
-	"github.com/rs/zerolog/log"
 	"sync"
 	"sync/atomic"
 
@@ -24,8 +23,8 @@ import (
 // GET /project/{slug}/settings call made only when one of those fields is
 // read.
 type mqlCircleciProjectInternal struct {
-	cacheOrgId string
-	cacheSlug  string
+	cacheOrg  *mqlCircleciOrganization
+	cacheSlug string
 
 	settingsLock sync.Mutex
 	settingsDone atomic.Bool
@@ -33,11 +32,9 @@ type mqlCircleciProjectInternal struct {
 	settingsErr  error
 }
 
-// advancedSettings lazily fetches and memoizes the project's advanced
-// settings from GET /project/{slug}/settings. The call fires only on the
-// first read of one of the advanced-settings fields.
 // advancedSettings fetches the project's advanced settings once and shares
-// the result across every accessor that reads from them. The outcome is
+// the result across every accessor that reads from them, on the first read
+// of one of those fields. The outcome is
 // memoized either way: without caching the error, a project whose settings
 // are unreadable costs one failing request per accessor.
 func (p *mqlCircleciProject) advancedSettings() (*connection.AdvancedSettings, error) {
@@ -51,13 +48,6 @@ func (p *mqlCircleciProject) advancedSettings() (*connection.AdvancedSettings, e
 	}
 	conn := p.MqlRuntime.Connection.(*connection.CircleciConnection)
 	p.settings, p.settingsErr = conn.Client().GetProjectSettings(context.Background(), p.cacheSlug)
-	if connection.IsAccessDenied(p.settingsErr) {
-		// A token without the project-settings permission reads every
-		// advanced-settings field as null rather than failing each one.
-		log.Warn().Str("project", p.cacheSlug).Msg("circleci> access denied reading project settings; the advanced settings fields read as null")
-		p.settings = &connection.AdvancedSettings{}
-		p.settingsErr = nil
-	}
 	p.settingsDone.Store(true)
 	return p.settings, p.settingsErr
 }
@@ -155,17 +145,13 @@ func (p *mqlCircleciProject) prOnlyBranchOverrides() ([]any, error) {
 }
 
 // newMqlCircleciProject maps a single API project to its MQL resource.
-func newMqlCircleciProject(runtime *plugin.Runtime, p *connection.Project) (plugin.Resource, error) {
-	vcsInfo := map[string]any{
-		"provider": p.VCSInfo.Provider,
-		"vcsUrl":   p.VCSInfo.VcsURL,
-	}
-
+func newMqlCircleciProject(runtime *plugin.Runtime, p *connection.Project, org *mqlCircleciOrganization) (plugin.Resource, error) {
 	res, err := CreateResource(runtime, "circleci.project", map[string]*llx.RawData{
 		"__id":          llx.StringData(p.ID),
 		"id":            llx.StringData(p.ID),
 		"name":          llx.StringData(p.Name),
-		"vcsInfo":       llx.DictData(vcsInfo),
+		"vcsProvider":   llx.StringData(p.VCSInfo.Provider),
+		"vcsUrl":        llx.StringData(p.VCSInfo.VcsURL),
 		"defaultBranch": llx.StringData(p.VCSInfo.DefaultBranch),
 	})
 	if err != nil {
@@ -173,29 +159,22 @@ func newMqlCircleciProject(runtime *plugin.Runtime, p *connection.Project) (plug
 	}
 
 	mqlProject := res.(*mqlCircleciProject)
-	mqlProject.cacheOrgId = p.OrganizationID
+	mqlProject.cacheOrg = org
 	mqlProject.cacheSlug = p.Slug
 	return mqlProject, nil
 }
 
 // organization resolves the organization that owns this project.
 func (p *mqlCircleciProject) organization() (*mqlCircleciOrganization, error) {
-	if p.cacheOrgId == "" {
+	if p.cacheOrg == nil {
 		p.Organization.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(p.MqlRuntime, "circleci.organization", map[string]*llx.RawData{
-		"id": llx.StringData(p.cacheOrgId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlCircleciOrganization), nil
+	return p.cacheOrg, nil
 }
 
 // environmentVariables lists the environment variables defined directly on
-// this project. Values are never returned by the API; maskedValue carries
-// only the truncated, non-secret suffix CircleCI itself returns.
+// this project. Only the names are read.
 func (p *mqlCircleciProject) environmentVariables() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.CircleciConnection)
 	client := conn.Client()
@@ -284,7 +263,7 @@ func (p *mqlCircleciProject) webhooks() ([]any, error) {
 				"name":             llx.StringData(w.Name),
 				"url":              llx.StringData(w.URL),
 				"verifyTls":        llx.BoolDataPtr(w.VerifyTLS),
-				"signingSecretSet": llx.BoolData(w.SigningSecret != ""),
+				"signingSecretSet": llx.BoolData(signingSecretSet(w)),
 				"events":           llx.ArrayData(convert.SliceAnyToInterface(w.Events), types.String),
 			})
 			if err != nil {
@@ -359,4 +338,11 @@ func (p *mqlCircleciProject) checkoutKeys() ([]any, error) {
 		pageToken = next
 	}
 	return all, nil
+}
+
+// signingSecretSet reports whether a signing secret is configured on the
+// webhook. CircleCI never returns the secret: it answers with a masked
+// placeholder when one is set and with nothing otherwise.
+func signingSecretSet(w connection.Webhook) bool {
+	return w.SigningSecret != ""
 }

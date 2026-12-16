@@ -7,7 +7,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/cockroachdb/errors"
+	"errors"
+	"sync"
+
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -23,20 +25,15 @@ const (
 	CIRCLECI_TOKEN_VAR = "CIRCLECI_TOKEN"
 )
 
-// Platforms is the static catalog of platforms this provider emits. The build
-// exports it into dist/circleci.json so the CLI and generated docs can
-// list what the provider supports. Add an entry here for every platform your
-// asset discovery produces.
-var Platforms = []*plugin.PlatformInfo{
-	{Name: "circleci", Title: "CircleCI", Family: []string{"circleci"}, Kind: []string{"api"}, Runtime: []string{"circleci"}},
-}
-
 type CircleciConnection struct {
 	plugin.Connection
 	Conf  *inventory.Config
 	asset *inventory.Asset
 
 	client *Client
+
+	userLock sync.Mutex
+	user     *User
 }
 
 func NewCircleciConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*CircleciConnection, error) {
@@ -78,12 +75,18 @@ func (c *CircleciConnection) Client() *Client {
 }
 
 // Verify validates the token by issuing the cheapest authenticated read
-// against the current-user endpoint, and returns the authenticated user so
-// callers don't have to fetch it a second time.
+// against the current-user endpoint. The user is kept, so the connect path
+// and the circleci.me field share one request.
 func (c *CircleciConnection) Verify() (*User, error) {
+	c.userLock.Lock()
+	defer c.userLock.Unlock()
+	if c.user != nil {
+		return c.user, nil
+	}
 	u, err := c.client.GetMe(context.Background())
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to authenticate with CircleCI")
+		return nil, err
 	}
+	c.user = u
 	return u, nil
 }

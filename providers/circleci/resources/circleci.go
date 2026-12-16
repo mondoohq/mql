@@ -26,7 +26,7 @@ func (r *mqlCircleci) conn() *connection.CircleciConnection {
 // me returns the currently authenticated user.
 func (r *mqlCircleci) me() (*mqlCircleciUser, error) {
 	conn := r.conn()
-	u, err := conn.Client().GetMe(context.Background())
+	u, err := conn.Verify()
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (r *mqlCircleci) me() (*mqlCircleciUser, error) {
 // organizations lists every organization the current token can see.
 func (r *mqlCircleci) organizations() ([]any, error) {
 	conn := r.conn()
-	orgs, err := conn.Client().GetCollaborations(context.Background())
+	orgs, err := conn.Client().Collaborations(context.Background())
 	if err != nil {
 		return nil, err
 	}
@@ -59,24 +59,19 @@ func (r *mqlCircleci) organizations() ([]any, error) {
 // projects lists every project across every organization visible to the
 // current token.
 func (r *mqlCircleci) projects() ([]any, error) {
-	orgs, err := r.organizations()
-	if err != nil {
-		return nil, err
+	orgs := r.GetOrganizations()
+	if orgs.Error != nil {
+		return nil, orgs.Error
 	}
 
-	var all []any
-	for _, o := range orgs {
+	all := []any{}
+	for _, o := range orgs.Data {
 		org := o.(*mqlCircleciOrganization)
 		// Through the cached getter, so an organization whose projects a
 		// query already listed is not walked a second time.
 		projects := org.GetProjects()
 		if projects.Error != nil {
 			return nil, projects.Error
-		}
-		if projects.State&plugin.StateIsNull != 0 {
-			// This organization's pipelines were not readable; its own
-			// projects field says so, and it contributes nothing here.
-			continue
 		}
 		all = append(all, projects.Data...)
 	}
@@ -86,20 +81,17 @@ func (r *mqlCircleci) projects() ([]any, error) {
 // contexts lists every context across every organization visible to the
 // current token.
 func (r *mqlCircleci) contexts() ([]any, error) {
-	orgs, err := r.organizations()
-	if err != nil {
-		return nil, err
+	orgs := r.GetOrganizations()
+	if orgs.Error != nil {
+		return nil, orgs.Error
 	}
 
-	var all []any
-	for _, o := range orgs {
+	all := []any{}
+	for _, o := range orgs.Data {
 		org := o.(*mqlCircleciOrganization)
 		contexts := org.GetContexts()
 		if contexts.Error != nil {
 			return nil, contexts.Error
-		}
-		if contexts.State&plugin.StateIsNull != 0 {
-			continue
 		}
 		all = append(all, contexts.Data...)
 	}

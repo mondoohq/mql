@@ -180,6 +180,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"circleci.organization.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciOrganization).GetName()).ToDataRes(types.String)
 	},
+	"circleci.organization.slug": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciOrganization).GetSlug()).ToDataRes(types.String)
+	},
 	"circleci.organization.vcsType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciOrganization).GetVcsType()).ToDataRes(types.String)
 	},
@@ -201,8 +204,11 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"circleci.project.organization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetOrganization()).ToDataRes(types.Resource("circleci.organization"))
 	},
-	"circleci.project.vcsInfo": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCircleciProject).GetVcsInfo()).ToDataRes(types.Dict)
+	"circleci.project.vcsProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciProject).GetVcsProvider()).ToDataRes(types.String)
+	},
+	"circleci.project.vcsUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciProject).GetVcsUrl()).ToDataRes(types.String)
 	},
 	"circleci.project.defaultBranch": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetDefaultBranch()).ToDataRes(types.String)
@@ -318,6 +324,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"circleci.context.restriction.restrictionValue": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciContextRestriction).GetRestrictionValue()).ToDataRes(types.String)
 	},
+	"circleci.context.restriction.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciContextRestriction).GetProject()).ToDataRes(types.Resource("circleci.project"))
+	},
 	"circleci.context.environmentVariable.variable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciContextEnvironmentVariable).GetVariable()).ToDataRes(types.String)
 	},
@@ -414,6 +423,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCircleciOrganization).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"circleci.organization.slug": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciOrganization).Slug, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"circleci.organization.vcsType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCircleciOrganization).VcsType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -446,8 +459,12 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCircleciProject).Organization, ok = plugin.RawToTValue[*mqlCircleciOrganization](v.Value, v.Error)
 		return
 	},
-	"circleci.project.vcsInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCircleciProject).VcsInfo, ok = plugin.RawToTValue[any](v.Value, v.Error)
+	"circleci.project.vcsProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciProject).VcsProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"circleci.project.vcsUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciProject).VcsUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"circleci.project.defaultBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -620,6 +637,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"circleci.context.restriction.restrictionValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCircleciContextRestriction).RestrictionValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"circleci.context.restriction.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciContextRestriction).Project, ok = plugin.RawToTValue[*mqlCircleciProject](v.Value, v.Error)
 		return
 	},
 	"circleci.context.environmentVariable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -879,6 +900,7 @@ type mqlCircleciOrganization struct {
 	// optional: if you define mqlCircleciOrganizationInternal it will be used here
 	Id                    plugin.TValue[string]
 	Name                  plugin.TValue[string]
+	Slug                  plugin.TValue[string]
 	VcsType               plugin.TValue[string]
 	Projects              plugin.TValue[[]any]
 	Contexts              plugin.TValue[[]any]
@@ -923,6 +945,10 @@ func (c *mqlCircleciOrganization) GetId() *plugin.TValue[string] {
 
 func (c *mqlCircleciOrganization) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlCircleciOrganization) GetSlug() *plugin.TValue[string] {
+	return &c.Slug
 }
 
 func (c *mqlCircleciOrganization) GetVcsType() *plugin.TValue[string] {
@@ -985,7 +1011,8 @@ type mqlCircleciProject struct {
 	Id                         plugin.TValue[string]
 	Name                       plugin.TValue[string]
 	Organization               plugin.TValue[*mqlCircleciOrganization]
-	VcsInfo                    plugin.TValue[any]
+	VcsProvider                plugin.TValue[string]
+	VcsUrl                     plugin.TValue[string]
 	DefaultBranch              plugin.TValue[string]
 	EnvironmentVariables       plugin.TValue[[]any]
 	CheckoutKeys               plugin.TValue[[]any]
@@ -1056,8 +1083,12 @@ func (c *mqlCircleciProject) GetOrganization() *plugin.TValue[*mqlCircleciOrgani
 	})
 }
 
-func (c *mqlCircleciProject) GetVcsInfo() *plugin.TValue[any] {
-	return &c.VcsInfo
+func (c *mqlCircleciProject) GetVcsProvider() *plugin.TValue[string] {
+	return &c.VcsProvider
+}
+
+func (c *mqlCircleciProject) GetVcsUrl() *plugin.TValue[string] {
+	return &c.VcsUrl
 }
 
 func (c *mqlCircleciProject) GetDefaultBranch() *plugin.TValue[string] {
@@ -1503,6 +1534,7 @@ type mqlCircleciContextRestriction struct {
 	Name             plugin.TValue[string]
 	RestrictionType  plugin.TValue[string]
 	RestrictionValue plugin.TValue[string]
+	Project          plugin.TValue[*mqlCircleciProject]
 }
 
 // createCircleciContextRestriction creates a new instance of this resource
@@ -1567,6 +1599,22 @@ func (c *mqlCircleciContextRestriction) GetRestrictionType() *plugin.TValue[stri
 
 func (c *mqlCircleciContextRestriction) GetRestrictionValue() *plugin.TValue[string] {
 	return &c.RestrictionValue
+}
+
+func (c *mqlCircleciContextRestriction) GetProject() *plugin.TValue[*mqlCircleciProject] {
+	return plugin.GetOrCompute[*mqlCircleciProject](&c.Project, func() (*mqlCircleciProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("circleci.context.restriction", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCircleciProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 // mqlCircleciContextEnvironmentVariable for the circleci.context.environmentVariable resource

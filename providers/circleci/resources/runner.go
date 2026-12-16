@@ -12,8 +12,10 @@ import (
 )
 
 // runnerResourceClasses lists the self-hosted runner resource classes
-// registered under this organization's namespace. CircleCI's runner API
-// scopes resource classes by namespace, which is the organization's name.
+// of this organization. CircleCI's runner API scopes resource classes by
+// namespace and has no endpoint that names an organization's namespace, so
+// the namespace with the organization's name is read. An organization that
+// claimed another name lists nothing here.
 func (o *mqlCircleciOrganization) runnerResourceClasses() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.CircleciConnection)
 	client := conn.Client()
@@ -34,33 +36,26 @@ func (o *mqlCircleciOrganization) runnerResourceClasses() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res.(*mqlCircleciRunnerResourceClass).cacheOrgId = o.Id.Data
+		res.(*mqlCircleciRunnerResourceClass).cacheOrg = o
 		all = append(all, res)
 	}
 	return all, nil
 }
 
-// mqlCircleciRunnerResourceClassInternal caches the owning organization's id,
-// which the runner resource-class API response does not include but the
-// organization() typed reference needs.
+// mqlCircleciRunnerResourceClassInternal caches the organization the
+// resource class was listed under. The runner API response does not name it.
 type mqlCircleciRunnerResourceClassInternal struct {
-	cacheOrgId string
+	cacheOrg *mqlCircleciOrganization
 }
 
 // organization resolves the organization whose namespace this resource class
 // is registered under.
 func (c *mqlCircleciRunnerResourceClass) organization() (*mqlCircleciOrganization, error) {
-	if c.cacheOrgId == "" {
+	if c.cacheOrg == nil {
 		c.Organization.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(c.MqlRuntime, "circleci.organization", map[string]*llx.RawData{
-		"id": llx.StringData(c.cacheOrgId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlCircleciOrganization), nil
+	return c.cacheOrg, nil
 }
 
 // tokens lists the resource-class tokens that self-hosted runner agents use

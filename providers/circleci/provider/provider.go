@@ -6,8 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"slices"
-	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -18,12 +16,7 @@ import (
 	"go.mondoo.com/mql/providers/circleci/resources"
 )
 
-const (
-	DefaultConnectionType = "circleci"
-
-	// PlatformIDPrefix is the platform id prefix for a CircleCI asset.
-	PlatformIDPrefix = "//platformid.api.mondoo.app/runtime/circleci/"
-)
+const DefaultConnectionType = "circleci"
 
 type Service struct {
 	*plugin.Service
@@ -130,43 +123,33 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 }
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.CircleciConnection) error {
-	asset.Id = conn.Conf.Type
-
-	asset.Platform = &inventory.Platform{
-		Name:    "circleci",
-		Family:  []string{"circleci"},
-		Kind:    "api",
-		Runtime: "circleci",
-		Title:   "CircleCI",
-	}
-
-	// Scope the platform id to the token's primary organization when one is
-	// visible, since a CircleCI token is generally issued for a single org's
-	// use. Tokens that can see no organization (e.g. a personal token with no
-	// org collaborations yet) fall back to the authenticated user.
-	orgs, err := conn.Client().GetCollaborations(context.Background())
-	if err != nil {
-		return err
-	}
-	if len(orgs) > 0 {
-		// GetCollaborations does not promise a stable order, so sort before
-		// picking one. Without this a multi-org token yields a different
-		// platform id per scan and upstream sees a new asset every time.
-		slices.SortFunc(orgs, func(a, b connection.Collaboration) int {
-			return strings.Compare(a.ID, b.ID)
-		})
-		asset.Name = orgs[0].Name
-		asset.PlatformIds = []string{PlatformIDPrefix + "org/" + orgs[0].ID}
-		return nil
-	}
-
+	// The connect step already read the user, so this does not call the API
+	// a second time.
 	user, err := conn.Verify()
 	if err != nil {
 		return err
 	}
-	asset.Name = user.Login
-	asset.PlatformIds = []string{PlatformIDPrefix + "user/" + user.ID}
+
+	asset.Id = conn.Conf.Type
+	asset.Platform = connection.NewPlatform()
+	// The asset is the account the token belongs to. A personal API token
+	// reads every organization its user is a member of, so no single
+	// organization identifies what the asset holds.
+	asset.Name = accountName(user)
+	asset.PlatformIds = []string{connection.AccountPlatformID(user.ID)}
 	return nil
+}
+
+// accountName is the asset name for the account of user.
+func accountName(user *connection.User) string {
+	switch {
+	case user.Login != "":
+		return "CircleCI " + user.Login
+	case user.Name != "":
+		return "CircleCI " + user.Name
+	default:
+		return "CircleCI"
+	}
 }
 
 func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {

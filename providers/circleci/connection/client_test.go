@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // testClient points a real Client at an httptest server. Both base URLs are
@@ -28,45 +30,119 @@ func testClient(srv *httptest.Server) *Client {
 	}
 }
 
-// TestIsAccessDenied pins the error classifier. A permission problem
-// degrades a field to null and lets the audit continue; a transport failure
-// must not take that path, or a network blip is reported as "we looked and
-// there was nothing to see" on data that was never read.
-func TestIsAccessDenied(t *testing.T) {
+// Synthetic: every request in this file is answered by a local test server
+// with a payload written from CircleCI's OpenAPI document (read 2026-12-16).
+// None is a captured response; no target was read.
+
+// TestResponseErrorKinds pins the kind each refusal gets, end to end through
+// a real response. A refusal must reach the caller as an error of its kind:
+// a 403 read as "nothing there" reports data that was never read.
+func TestResponseErrorKinds(t *testing.T) {
 	cases := []struct {
-		name string
-		err  error
-		want bool
+		status int
+		want   llx.ErrorKind
 	}{
-		{"401 unauthorized", &APIError{StatusCode: http.StatusUnauthorized, Path: "/me"}, true},
-		{"403 forbidden", &APIError{StatusCode: http.StatusForbidden, Path: "/project/gh/example-org/example-project/settings"}, true},
-		{"401 wrapped", fmt.Errorf("fetching settings: %w", &APIError{StatusCode: http.StatusUnauthorized}), true},
-		{"403 double wrapped", fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", &APIError{StatusCode: http.StatusForbidden})), true},
-		{"404 not found", &APIError{StatusCode: http.StatusNotFound}, false},
-		{"429 rate limited", &APIError{StatusCode: http.StatusTooManyRequests}, false},
-		{"500 server error", &APIError{StatusCode: http.StatusInternalServerError}, false},
-		{"400 bad request", &APIError{StatusCode: http.StatusBadRequest}, false},
-		{"nil", nil, false},
-		{"plain error", errors.New("something went wrong"), false},
-		// a timeout is the classic misread: it has nothing to do with
-		// permissions, so it must surface as a failure
-		{"wrapped deadline exceeded", fmt.Errorf("failed to call circleci api: %w", context.DeadlineExceeded), false},
-		{"wrapped context canceled", fmt.Errorf("failed to call circleci api: %w", context.Canceled), false},
+		{http.StatusUnauthorized, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{http.StatusNotFound, llx.ErrorKind_ERROR_KIND_NOT_FOUND},
+		{http.StatusTooManyRequests, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		// a status with no kind of its own stays unclassified
+		{http.StatusBadRequest, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := IsAccessDenied(tc.err); got != tc.want {
-				t.Fatalf("IsAccessDenied: expected %v, got %v", tc.want, got)
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, `{"message":"denied"}`)
+			}))
+			defer srv.Close()
+
+			_, err := testClient(srv).GetMe(context.Background())
+			if err == nil {
+				t.Fatalf("expected an error for status %d", tc.status)
+			}
+			if got := llx.KindOf(err); got != tc.want {
+				t.Fatalf("status %d: expected kind %v, got %v (%v)", tc.status, tc.want, got, err)
+			}
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status {
+				t.Fatalf("status %d: expected the APIError to be kept, got %v", tc.status, err)
+			}
+			if got := IsForbidden(err); got != (tc.status == http.StatusForbidden) {
+				t.Fatalf("status %d: IsForbidden = %v", tc.status, got)
+			}
+			if got := IsNotFound(err); got != (tc.status == http.StatusNotFound) {
+				t.Fatalf("status %d: IsNotFound = %v", tc.status, got)
 			}
 		})
 	}
 }
 
-// TestIsAccessDeniedOnTransportError drives a real request against a closed
-// listener, so the error is the genuine net.Error the http client produces
-// rather than a hand-built stand-in.
-func TestIsAccessDeniedOnTransportError(t *testing.T) {
+// TestUnauthenticatedStopsTheAsset pins the scope of a rejected token: every
+// later call fails the same way, so the runtime may stop asking. A 403 is
+// about one record and must not carry that scope.
+func TestUnauthenticatedStopsTheAsset(t *testing.T) {
+	scopeOf := func(status int) llx.ErrorScope {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+		}))
+		defer srv.Close()
+		_, err := testClient(srv).GetMe(context.Background())
+		var e *llx.Error
+		if !errors.As(err, &e) {
+			t.Fatalf("status %d: expected an *llx.Error, got %v", status, err)
+		}
+		return e.Scope
+	}
+	if got := scopeOf(http.StatusUnauthorized); got != llx.ErrorScope_ERROR_SCOPE_ASSET {
+		t.Fatalf("401: expected the asset scope, got %v", got)
+	}
+	if got := scopeOf(http.StatusForbidden); got == llx.ErrorScope_ERROR_SCOPE_ASSET {
+		t.Fatal("403: must not carry the asset scope")
+	}
+}
+
+// TestTooManyRequestsCarriesRetryAfter pins the hint a rate-limited answer
+// gives. A header that is absent or not a number of seconds gives none.
+func TestTooManyRequestsCarriesRetryAfter(t *testing.T) {
+	cases := []struct {
+		name   string
+		header string
+		want   time.Duration
+	}{
+		{"seconds", "7", 7 * time.Second},
+		{"absent", "", 0},
+		{"not a number", "soon", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.header != "" {
+					w.Header().Set("Retry-After", tc.header)
+				}
+				w.WriteHeader(http.StatusTooManyRequests)
+			}))
+			defer srv.Close()
+
+			_, err := testClient(srv).GetMe(context.Background())
+			var e *llx.Error
+			if !errors.As(err, &e) {
+				t.Fatalf("expected an *llx.Error, got %v", err)
+			}
+			if got := e.RetryAfter; got != tc.want {
+				t.Fatalf("expected retry after %v, got %v", tc.want, got)
+			}
+		})
+	}
+}
+
+// TestTransportErrorIsUnavailable drives a real request against a closed
+// listener, so the error is the genuine net.Error the http client produces.
+// It has nothing to do with permissions and must not read as a refusal.
+func TestTransportErrorIsUnavailable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	c := testClient(srv)
 	c.httpClient = &http.Client{Timeout: 5 * time.Second}
@@ -76,8 +152,6 @@ func TestIsAccessDeniedOnTransportError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a transport error against a closed listener")
 	}
-
-	// prove the test is exercising a network failure and not something else
 	var netErr net.Error
 	if !errors.As(err, &netErr) {
 		t.Fatalf("expected a net.Error, got %T: %v", err, err)
@@ -86,39 +160,94 @@ func TestIsAccessDeniedOnTransportError(t *testing.T) {
 	if errors.As(err, &apiErr) {
 		t.Fatalf("a transport failure must not carry an APIError, got status %d", apiErr.StatusCode)
 	}
-	if IsAccessDenied(err) {
-		t.Fatalf("a transport failure must not read as access denied: %v", err)
+	if got := llx.KindOf(err); got != llx.ErrorKind_ERROR_KIND_UNAVAILABLE {
+		t.Fatalf("expected unavailable, got %v", got)
+	}
+	if IsForbidden(err) || IsNotFound(err) {
+		t.Fatalf("a transport failure must not read as a refusal: %v", err)
 	}
 }
 
-// TestIsAccessDeniedFromLiveStatusCodes checks the classifier end to end,
-// through the APIError the client actually builds from a response.
-func TestIsAccessDeniedFromLiveStatusCodes(t *testing.T) {
-	cases := []struct {
-		status int
-		want   bool
-	}{
-		{http.StatusUnauthorized, true},
-		{http.StatusForbidden, true},
-		{http.StatusNotFound, false},
-		{http.StatusTooManyRequests, false},
-		{http.StatusInternalServerError, false},
-	}
+// TestMalformedAnswerIsClassified covers an answer that is not JSON, such as
+// the HTML page of a proxy.
+func TestMalformedAnswerIsClassified(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `<html>gateway</html>`)
+	}))
+	defer srv.Close()
 
+	_, err := testClient(srv).GetMe(context.Background())
+	if got := llx.KindOf(err); got != llx.ErrorKind_ERROR_KIND_MALFORMED_DATA {
+		t.Fatalf("expected malformed data, got %v (%v)", got, err)
+	}
+}
+
+// TestCollaborationsReadsOnce covers the shared organization list: resolving
+// organizations by id scans it, so several lookups must cost one request,
+// and a failed read must not be kept as the answer.
+func TestCollaborationsReadsOnce(t *testing.T) {
+	var calls int
+	fail := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/me/collaborations" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"id":"00000000-0000-0000-0000-000000000001","vcs-type":"github","name":"example-org","slug":"gh/example-org"}]`)
+	}))
+	defer srv.Close()
+	c := testClient(srv)
+
+	if _, err := c.Collaborations(context.Background()); err == nil {
+		t.Fatal("expected the first read to fail")
+	}
+	fail = false
+	for i := 0; i < 3; i++ {
+		orgs, err := c.Collaborations(context.Background())
+		if err != nil {
+			t.Fatalf("Collaborations: %v", err)
+		}
+		if len(orgs) != 1 || orgs[0].OrgSlug() != "gh/example-org" {
+			t.Fatalf("unexpected organizations: %+v", orgs)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("expected 2 requests (one failed, one kept), got %d", calls)
+	}
+}
+
+// TestListOrgProjectNames pins the insights read that project discovery
+// joins with the pipeline walk. A null all_projects reads as no names.
+func TestListOrgProjectNames(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		want    []string
+	}{
+		{"names", `{"all_projects":["api","web"],"org_data":{}}`, []string{"api", "web"}},
+		{"null", `{"all_projects":null}`, nil},
+		{"absent", `{}`, nil},
+	}
 	for _, tc := range cases {
-		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(tc.status)
-				io.WriteString(w, `{"message":"denied"}`)
+				if want := "/insights/gh/example-org/summary"; r.URL.Path != want {
+					t.Errorf("expected path %q, got %q", want, r.URL.Path)
+				}
+				_, _ = io.WriteString(w, tc.payload)
 			}))
 			defer srv.Close()
 
-			_, err := testClient(srv).GetMe(context.Background())
-			if err == nil {
-				t.Fatalf("expected an error for status %d", tc.status)
+			got, err := testClient(srv).ListOrgProjectNames(context.Background(), "gh/example-org")
+			if err != nil {
+				t.Fatalf("ListOrgProjectNames: %v", err)
 			}
-			if got := IsAccessDenied(err); got != tc.want {
-				t.Fatalf("status %d: expected IsAccessDenied %v, got %v (%v)", tc.status, tc.want, got, err)
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Fatalf("expected %v, got %v", tc.want, got)
 			}
 		})
 	}
@@ -179,15 +308,15 @@ func TestListProjectEnvVarsWalksPageTokens(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch token {
 		case "":
-			io.WriteString(w, `{"items":[{"name":"FIRST"},{"name":"SECOND"}],"next_page_token":"page-b"}`)
+			_, _ = io.WriteString(w, `{"items":[{"name":"FIRST"},{"name":"SECOND"}],"next_page_token":"page-b"}`)
 		case "page-b":
-			io.WriteString(w, `{"items":[{"name":"THIRD"}],"next_page_token":"page-c"}`)
+			_, _ = io.WriteString(w, `{"items":[{"name":"THIRD"}],"next_page_token":"page-c"}`)
 		case "page-c":
 			// an empty token terminates the walk
-			io.WriteString(w, `{"items":[{"name":"FOURTH"}],"next_page_token":""}`)
+			_, _ = io.WriteString(w, `{"items":[{"name":"FOURTH"}],"next_page_token":""}`)
 		default:
 			t.Errorf("unexpected page token: %q", token)
-			io.WriteString(w, `{"items":[],"next_page_token":""}`)
+			_, _ = io.WriteString(w, `{"items":[],"next_page_token":""}`)
 		}
 	}))
 	defer srv.Close()
@@ -232,7 +361,7 @@ func TestListProjectEnvVarsOmitsEmptyPageToken(t *testing.T) {
 		if _, ok := r.URL.Query()["page-token"]; ok {
 			t.Errorf("page-token must be omitted on the first request, got %q", r.URL.RawQuery)
 		}
-		io.WriteString(w, `{"items":[{"name":"ONLY"}],"next_page_token":""}`)
+		_, _ = io.WriteString(w, `{"items":[{"name":"ONLY"}],"next_page_token":""}`)
 	}))
 	defer srv.Close()
 
@@ -260,7 +389,7 @@ func TestListPipelinesSendsOrgSlug(t *testing.T) {
 		if got := q.Get("page-token"); got != "page-b" {
 			t.Errorf("expected page-token page-b, got %q", got)
 		}
-		io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-000000000001","project_slug":"gh/example-org/example-project"}],"next_page_token":""}`)
+		_, _ = io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-000000000001","project_slug":"gh/example-org/example-project"}],"next_page_token":""}`)
 	}))
 	defer srv.Close()
 
@@ -285,7 +414,7 @@ func TestListContextsSendsOwnerParams(t *testing.T) {
 		if got := q.Get("owner-type"); got != "organization" {
 			t.Errorf("expected owner-type organization, got %q", got)
 		}
-		io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-00000000000a","name":"example-context","created_at":"2026-01-02T03:04:05Z"}],"next_page_token":""}`)
+		_, _ = io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-00000000000a","name":"example-context","created_at":"2026-01-02T03:04:05Z"}],"next_page_token":""}`)
 	}))
 	defer srv.Close()
 
@@ -306,7 +435,7 @@ func TestGetProjectSettingsUnwrapsAdvanced(t *testing.T) {
 		if want := "/project/gh/example-org/example-project/settings"; r.URL.Path != want {
 			t.Errorf("expected path %q, got %q", want, r.URL.Path)
 		}
-		io.WriteString(w, `{"advanced":{"forks_receive_secret_env_vars":false,"disable_ssh":true}}`)
+		_, _ = io.WriteString(w, `{"advanced":{"forks_receive_secret_env_vars":false,"disable_ssh":true}}`)
 	}))
 	defer srv.Close()
 
@@ -339,7 +468,7 @@ func TestListRunnerResourceClassesUsesRunnerBaseURL(t *testing.T) {
 		if got := r.URL.Query().Get("namespace"); got != "example-org" {
 			t.Errorf("expected namespace example-org, got %q", got)
 		}
-		io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-00000000000b","resource_class":"example-org/example-class","description":"example"}]}`)
+		_, _ = io.WriteString(w, `{"items":[{"id":"00000000-0000-0000-0000-00000000000b","resource_class":"example-org/example-class","description":"example"}]}`)
 	}))
 	defer runnerSrv.Close()
 
@@ -367,15 +496,31 @@ func TestListRunnerResourceClassesUsesRunnerBaseURL(t *testing.T) {
 	}
 }
 
-// TestAPIErrorMessageCarriesContext keeps the error text useful: a 403
-// surfaced without its path leaves the reader guessing which endpoint the
-// token cannot reach.
-func TestAPIErrorMessageCarriesContext(t *testing.T) {
-	err := &APIError{StatusCode: http.StatusForbidden, Path: "/project/gh/example-org/example-project/settings", Body: `{"message":"denied"}`}
-	msg := err.Error()
-	for _, want := range []string{"403", "/project/gh/example-org/example-project/settings", "denied"} {
-		if !strings.Contains(msg, want) {
-			t.Fatalf("error message %q is missing %q", msg, want)
+// TestAPIErrorMessage keeps the error text useful and bounded: a 403 without
+// its path leaves the reader guessing which endpoint refused, and a large
+// body must not become the message.
+func TestAPIErrorMessage(t *testing.T) {
+	big := strings.Repeat("z", 4*maxErrorMessageBytes)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		if r.URL.Path == "/me" {
+			_, _ = io.WriteString(w, `{"message":"denied"}`)
+			return
 		}
+		_, _ = io.WriteString(w, big)
+	}))
+	defer srv.Close()
+	c := testClient(srv)
+
+	_, err := c.GetMe(context.Background())
+	for _, want := range []string{"403", "/me", "denied"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error message %q is missing %q", err.Error(), want)
+		}
+	}
+
+	_, err = c.GetProject(context.Background(), "gh/example-org/example-project")
+	if n := strings.Count(err.Error(), "z"); n > maxErrorMessageBytes {
+		t.Fatalf("expected at most %d bytes of the body in the message, got %d", maxErrorMessageBytes, n)
 	}
 }

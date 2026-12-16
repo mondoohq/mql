@@ -1,4 +1,4 @@
-# ADR-035: CircleCI Provider Implementation
+# ADR-202608090712: CircleCI Provider Implementation
 
 **Status:** Proposed
 **Date:** 2026-08-08
@@ -28,7 +28,7 @@ A defining constraint shapes the resource model: CircleCI's API deliberately nev
 | **Connection Type** | `circleci` |
 | **Go SDK** | None official. Generated client via `openapi-generator` (`go` generator) from CircleCI's published OpenAPI 3.0.0 spec (`https://circleci.com/api/v2/openapi.json`); vendored under `providers/circleci/gen-client/`. The community `github.com/grezar/go-circleci` was considered and rejected (hand-maintained, incomplete spec coverage). |
 | **API Type** | REST (CircleCI API v2) |
-| **Auth** | Personal or project API token via the `Circle-Token` header (`CIRCLECI_TOKEN` env var or `--token` flag) |
+| **Auth** | Personal API token via the `Circle-Token` header (`CIRCLECI_TOKEN` env var or `--token` flag) |
 
 ---
 
@@ -139,8 +139,10 @@ circleci.project @defaults("name") {
   name string
   // Organization that owns the project
   organization() circleci.organization
-  // VCS provider info (provider, external ID)
-  vcsInfo dict
+  // VCS provider that hosts the repository
+  vcsProvider string
+  // URL of the repository
+  vcsUrl string
   // Default branch
   defaultBranch string
   // Environment variables defined directly on the project
