@@ -1,0 +1,94 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/providers/keycloak/connection"
+	"go.mondoo.com/mql/utils/syncx"
+)
+
+// Synthetic: a server with the realms master and production, answering the
+// token request and the realm reads the realm list walks.
+func newRealmServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	write := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(w).Encode(v))
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/realms/master/protocol/openid-connect/token", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{"access_token": "token", "expires_in": 300})
+	})
+	mux.HandleFunc("/admin/realms", func(w http.ResponseWriter, r *http.Request) {
+		write(w, []map[string]any{{"id": "1", "realm": "master"}, {"id": "2", "realm": "production"}})
+	})
+	for _, name := range []string{"master", "production"} {
+		mux.HandleFunc("/admin/realms/"+name, func(w http.ResponseWriter, r *http.Request) {
+			write(w, map[string]any{"id": name, "realm": name})
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func realmNamesOf(t *testing.T, runtime *plugin.Runtime) []string {
+	t.Helper()
+	root, err := getKeycloak(runtime)
+	require.NoError(t, err)
+	realms := root.GetRealms()
+	require.NoError(t, realms.Error)
+
+	names := []string{}
+	for _, it := range realms.Data {
+		names = append(names, it.(*mqlKeycloakRealm).Name.Data)
+	}
+	return names
+}
+
+// A discovered realm asset shares the resource cache of the connection that
+// discovered it. Its root must still list only its own realm, not the realm
+// list cached during discovery.
+func TestDiscoveredRealmAssetSeesOnlyItsRealm(t *testing.T) {
+	srv := newRealmServer(t)
+
+	conf := &inventory.Config{
+		Id:      1,
+		Type:    "keycloak",
+		Options: map[string]string{"url": srv.URL, "username": "admin"},
+		Credentials: []*vault.Credential{{
+			Type:   vault.CredentialType_password,
+			User:   "admin",
+			Secret: []byte("secret"),
+		}},
+	}
+	parentConn, err := connection.NewKeycloakConnection(1, &inventory.Asset{}, conf)
+	require.NoError(t, err)
+
+	cache := &syncx.Map[plugin.Resource]{}
+	parent := &plugin.Runtime{Connection: parentConn, Resources: cache}
+	assert.Equal(t, []string{"master", "production"}, realmNamesOf(t, parent))
+
+	childConf := scopedConfig(parentConn, conf, "production")
+	childConf.Id = 2
+	childConf.Credentials = conf.Credentials
+	childConn, err := connection.NewKeycloakConnection(2, &inventory.Asset{}, childConf)
+	require.NoError(t, err)
+
+	child := &plugin.Runtime{Connection: childConn, Resources: cache}
+	assert.Equal(t, []string{"production"}, realmNamesOf(t, child))
+
+	// The unscoped root stays as it was for the connection that discovered.
+	assert.Equal(t, []string{"master", "production"}, realmNamesOf(t, parent))
+}
