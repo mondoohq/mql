@@ -9,6 +9,12 @@
           "default": "false"
         },
         {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
           "long": "password",
           "short": "p",
           "type": "String",

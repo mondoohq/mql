@@ -32,7 +32,11 @@ var Config = plugin.Provider{
 
 Examples:
   cnspec scan vsphere <USER>@<HOST> --ask-pass
-	cnspec shell vsphere <USER>@<HOST> --password <YOUR-PASSWORD>
+  cnspec shell vsphere <USER>@<HOST> --password <YOUR-PASSWORD>
+
+TLS certificates are verified. Use --insecure (-k) to skip verification for
+hosts with self-signed certificates:
+  cnspec scan vsphere <USER>@<HOST> --ask-pass --insecure
 `,
 			Discovery: []string{
 				resources.DiscoveryApi,
@@ -56,6 +60,14 @@ Examples:
 					Default:     "",
 					Desc:        "Set the connection password",
 					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
+				},
+				{
+					Long:        "insecure",
+					Short:       "k",
+					Type:        plugin.FlagType_Bool,
+					Default:     "false",
+					Desc:        "Skip TLS certificate verification",
 					ConfigEntry: "-",
 				},
 			},
