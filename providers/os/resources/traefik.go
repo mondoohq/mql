@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/traefik"
+	"go.mondoo.com/mql/types"
 )
 
 // ======================================================================
@@ -533,13 +534,13 @@ func (s *mqlTraefikConfig) doBuild() error {
 			"redirectScheme":             llx.StringData(ep.RedirectScheme),
 			"redirectPermanent":          llx.BoolData(ep.RedirectPermanent),
 			"tlsEnabled":                 llx.BoolData(ep.TLS),
-			"tlsDomains":                 llx.ArrayData(stringSliceToAny(ep.TLSDomains), "string"),
-			"middlewareNames":            llx.ArrayData(stringSliceToAny(ep.Middlewares), "string"),
+			"tlsDomains":                 llx.ArrayData(stringSliceToAny(ep.TLSDomains), types.String),
+			"middlewareNames":            llx.ArrayData(stringSliceToAny(ep.Middlewares), types.String),
 			"forwardedHeadersInsecure":   llx.BoolData(ep.ForwardedHeadersInsecure),
-			"forwardedHeadersTrustedIPs": llx.ArrayData(stringSliceToAny(ep.ForwardedHeadersTrustedIPs), "string"),
+			"forwardedHeadersTrustedIPs": llx.ArrayData(stringSliceToAny(ep.ForwardedHeadersTrustedIPs), types.String),
 			"proxyProtocolEnabled":       llx.BoolData(ep.ProxyProtocol),
 			"proxyProtocolInsecure":      llx.BoolData(ep.ProxyProtocolInsecure),
-			"proxyProtocolTrustedIPs":    llx.ArrayData(stringSliceToAny(ep.ProxyProtocolTrustedIPs), "string"),
+			"proxyProtocolTrustedIPs":    llx.ArrayData(stringSliceToAny(ep.ProxyProtocolTrustedIPs), types.String),
 			"readTimeout":                llx.IntData(ep.ReadTimeout),
 			"writeTimeout":               llx.IntData(ep.WriteTimeout),
 			"idleTimeout":                llx.IntData(ep.IdleTimeout),
@@ -588,12 +589,12 @@ func (s *mqlTraefikConfig) doBuild() error {
 			"implicit":              llx.BoolData(o.Implicit),
 			"minVersion":            llx.StringData(o.MinVersion),
 			"maxVersion":            llx.StringData(o.MaxVersion),
-			"cipherSuites":          llx.ArrayData(stringSliceToAny(o.CipherSuites), "string"),
-			"curvePreferences":      llx.ArrayData(stringSliceToAny(o.CurvePreferences), "string"),
+			"cipherSuites":          llx.ArrayData(stringSliceToAny(o.CipherSuites), types.String),
+			"curvePreferences":      llx.ArrayData(stringSliceToAny(o.CurvePreferences), types.String),
 			"clientAuthType":        llx.StringData(o.ClientAuthType),
-			"clientAuthCAFiles":     llx.ArrayData(stringSliceToAny(o.ClientAuthCAFiles), "string"),
+			"clientAuthCAFiles":     llx.ArrayData(stringSliceToAny(o.ClientAuthCAFiles), types.String),
 			"sniStrict":             llx.BoolData(o.SNIStrict),
-			"alpnProtocols":         llx.ArrayData(stringSliceToAny(o.ALPNProtocols), "string"),
+			"alpnProtocols":         llx.ArrayData(stringSliceToAny(o.ALPNProtocols), types.String),
 			"disableSessionTickets": llx.BoolData(o.DisableSessionTickets),
 		})
 		if err != nil {
@@ -636,7 +637,7 @@ func (s *mqlTraefikConfig) buildRouting(provider string, m *traefik.Merged) erro
 			"provider":           llx.StringData(provider),
 			"serverName":         llx.StringData(st.ServerName),
 			"insecureSkipVerify": llx.BoolData(st.InsecureSkipVerify),
-			"rootCAs":            llx.ArrayData(stringSliceToAny(st.RootCAs), "string"),
+			"rootCAs":            llx.ArrayData(stringSliceToAny(st.RootCAs), types.String),
 			"minVersion":         llx.StringData(st.MinVersion),
 			"disableHTTP2":       llx.BoolData(st.DisableHTTP2),
 		})
@@ -678,8 +679,8 @@ func (s *mqlTraefikConfig) buildRouting(provider string, m *traefik.Merged) erro
 			"protocol":             llx.StringData(sv.Protocol),
 			"provider":             llx.StringData(provider),
 			"type":                 llx.StringData(sv.Type),
-			"servers":              llx.ArrayData(stringSliceToAny(sv.Servers), "string"),
-			"serviceNames":         llx.ArrayData(stringSliceToAny(sv.Services), "string"),
+			"servers":              llx.ArrayData(stringSliceToAny(sv.Servers), types.String),
+			"serviceNames":         llx.ArrayData(stringSliceToAny(sv.Services), types.String),
 			"passHostHeader":       llx.BoolDataPtr(sv.PassHostHeader),
 			"healthCheckEnabled":   llx.BoolData(sv.HealthCheck),
 			"healthCheckPath":      llx.StringData(sv.HealthCheckPath),
@@ -706,10 +707,10 @@ func (s *mqlTraefikConfig) buildRouting(provider string, m *traefik.Merged) erro
 			"rule":            llx.StringData(ro.Rule),
 			"priority":        llx.IntData(ro.Priority),
 			"serviceName":     llx.StringData(ro.Service),
-			"middlewareNames": llx.ArrayData(stringSliceToAny(ro.Middlewares), "string"),
+			"middlewareNames": llx.ArrayData(stringSliceToAny(ro.Middlewares), types.String),
 			"tlsEnabled":      llx.BoolData(ro.TLS),
 			"tlsPassthrough":  llx.BoolData(ro.TLSPassthrough),
-			"tlsDomains":      llx.ArrayData(stringSliceToAny(ro.TLSDomains), "string"),
+			"tlsDomains":      llx.ArrayData(stringSliceToAny(ro.TLSDomains), types.String),
 		})
 		if err != nil {
 			return err
@@ -808,13 +809,13 @@ func (s *mqlTraefikConfig) providers() ([]any, error) {
 		r, err := CreateResource(s.MqlRuntime, "traefik.provider", map[string]*llx.RawData{
 			"__id":                      llx.StringData(s.childID("provider", p.Name)),
 			"name":                      llx.StringData(p.Name),
-			"endpoints":                 llx.ArrayData(stringSliceToAny(p.Endpoints), "string"),
+			"endpoints":                 llx.ArrayData(stringSliceToAny(p.Endpoints), types.String),
 			"exposedByDefault":          llx.BoolDataPtr(p.ExposedByDefault),
 			"watch":                     llx.BoolDataPtr(p.Watch),
 			"tlsInsecureSkipVerify":     llx.BoolDataPtr(p.TLSInsecureSkipVerify),
 			"allowCrossNamespace":       llx.BoolDataPtr(p.AllowCrossNamespace),
 			"allowExternalNameServices": llx.BoolDataPtr(p.AllowExternalNameServices),
-			"namespaces":                llx.ArrayData(stringSliceToAny(p.Namespaces), "string"),
+			"namespaces":                llx.ArrayData(stringSliceToAny(p.Namespaces), types.String),
 			"constraints":               llx.StringData(p.Constraints),
 			"defaultRule":               llx.StringData(p.DefaultRule),
 			"filename":                  llx.StringData(p.Filename),
@@ -869,7 +870,7 @@ func (s *mqlTraefikConfig) tlsCertificates() ([]any, error) {
 			"__id":     llx.StringData(s.childID("tlsCertificate", file, strconv.Itoa(c.Index))),
 			"certFile": llx.StringData(traefikPathOnly(c.CertFile)),
 			"keyFile":  llx.StringData(traefikPathOnly(c.KeyFile)),
-			"stores":   llx.ArrayData(stringSliceToAny(c.Stores), "string"),
+			"stores":   llx.ArrayData(stringSliceToAny(c.Stores), types.String),
 		})
 		if err != nil {
 			return nil, err
