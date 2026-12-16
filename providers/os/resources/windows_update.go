@@ -562,7 +562,10 @@ func (w *mqlWindowsUpdate) installedFromCBS() ([]any, error) {
 // Windows Update Agent ("Security Updates"), so the classification is derived
 // from a title that leads with it.
 func cbsEntryArgs(u windows.CBSUpdate) map[string]*llx.RawData {
-	title := strings.TrimSpace(u.ReleaseType + " (" + u.KB + ")")
+	title := u.KB
+	if u.ReleaseType != "" {
+		title = u.ReleaseType + " (" + u.KB + ")"
+	}
 	return map[string]*llx.RawData{
 		"updateId":       llx.StringData(u.PackageName),
 		"kbId":           llx.StringData(u.KB),
