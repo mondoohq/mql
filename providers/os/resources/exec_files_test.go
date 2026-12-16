@@ -237,6 +237,7 @@ func TestShellLineFiles(t *testing.T) {
 		{name: "braced variable", command: "${X}/run", want: none},
 		{name: "command substitution", command: "$(which x) && /opt/y", want: []string{"/opt/y"}},
 		{name: "command substitution as an argument", command: `/opt/x "$(date +%F; echo /opt/no)" | /opt/y`, want: []string{"/opt/x", "/opt/y"}},
+		{name: "parameter expansion with ) inside a command substitution", command: "/opt/x $(echo ${v:-)}; /opt/no) && /opt/y", want: []string{"/opt/x", "/opt/y"}},
 		{name: "backquotes", command: "`which x`", want: none},
 		{name: "tilde", command: "~/bin/x", want: none},
 		{name: "glob", command: "/opt/x[12]", want: none},
@@ -306,4 +307,38 @@ func TestArgvFiles(t *testing.T) {
 	}, ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/usr/bin/echo", "/usr/local/bin/tool", "/usr/bin/sh", "/opt/app/run"}, got)
+}
+
+// Synthetic: where each expansion ends, as the shell reads it.
+func TestSkipShellSubstitution(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string // the expansion at the start of in; "" when not closed
+	}{
+		{in: "$HOME/x", want: "$"},
+		{in: "${X}/run", want: "${X}"},
+		{in: "${v:-}}", want: "${v:-}"},
+		{in: "${a:-${b}}x", want: "${a:-${b}}"},
+		{in: "${v:-')'}x", want: "${v:-')'}"},
+		{in: "$(echo ${v:-)}) x", want: "$(echo ${v:-)})"},
+		{in: "$(echo \")\") x", want: "$(echo \")\")"},
+		{in: "$(echo $(date) `id`) x", want: "$(echo $(date) `id`)"},
+		{in: "$((1 + (2 * 3))) x", want: "$((1 + (2 * 3)))"},
+		{in: "$(echo ')') x", want: "$(echo ')')"},
+		{in: "`echo \\`` x", want: "`echo \\``"},
+		{in: "$(echo ${v", want: ""},
+		{in: "${v:-$(x}", want: ""},
+		{in: "$(echo \"x)", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			after, ok := skipShellSubstitution(tt.in, 0)
+			if tt.want == "" {
+				assert.False(t, ok)
+				return
+			}
+			require.True(t, ok)
+			assert.Equal(t, tt.want, tt.in[:after])
+		})
+	}
 }

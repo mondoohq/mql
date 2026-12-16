@@ -173,6 +173,7 @@ func (u *mqlSystemdUnits) list() ([]any, error) {
 // execFiles reads.
 type mqlSystemdUnitInternal struct {
 	// sourcesKnown is set once dropInPaths and dropInErr hold the unit's
+	// drop-in files, or the error reading them.
 	sourcesKnown bool
 	dropInPaths  []string
 	dropInErr    error

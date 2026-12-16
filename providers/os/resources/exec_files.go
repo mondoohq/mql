@@ -953,7 +953,12 @@ func splitShellCommands(s string) (commands []shellCommand, ok bool) {
 
 // skipShellSubstitution returns the index after the expansion that starts at
 // s[i], which is "$" or "`": a $(...) or `...` command substitution, a ${...}
-// parameter expansion, or the "$" alone. ok is false when it is not closed.
+// parameter expansion, or the "$" alone. Expansions, backquotes and quoted
+// strings nested inside are skipped whole, so a ")" or "}" in them does not
+// close the outer one: `$(echo ${v:-)})` ends at its last ")". As in the
+// shell, a ${...} ends at its first "}" outside a nested expansion or quote,
+// so `${v:-}}` leaves the second "}" as a literal. ok is false when it is not
+// closed.
 func skipShellSubstitution(s string, i int) (after int, ok bool) {
 	if s[i] == '`' {
 		for j := i + 1; j < len(s); j++ {
@@ -969,37 +974,73 @@ func skipShellSubstitution(s string, i int) (after int, ok bool) {
 	if i+1 >= len(s) {
 		return i + 1, true
 	}
+	var opener, closer byte
 	switch s[i+1] {
 	case '{':
-		closing := strings.IndexByte(s[i:], '}')
-		if closing < 0 {
-			return 0, false
-		}
-		return i + closing + 1, true
+		opener, closer = '{', '}'
 	case '(':
-		depth := 0
-		for j := i + 1; j < len(s); j++ {
-			switch s[j] {
-			case '\\':
-				j++
-			case '\'':
-				closing := strings.IndexByte(s[j+1:], '\'')
-				if closing < 0 {
-					return 0, false
-				}
-				j += closing + 1
-			case '(':
+		opener, closer = '(', ')'
+	default:
+		return i + 1, true
+	}
+	depth := 1
+	for j := i + 2; j < len(s); j++ {
+		switch s[j] {
+		case '\\':
+			j++
+		case '\'':
+			closing := strings.IndexByte(s[j+1:], '\'')
+			if closing < 0 {
+				return 0, false
+			}
+			j += closing + 1
+		case '"':
+			end, fine := skipDoubleQuoted(s, j)
+			if !fine {
+				return 0, false
+			}
+			j = end
+		case '$', '`':
+			end, fine := skipShellSubstitution(s, j)
+			if !fine {
+				return 0, false
+			}
+			j = end - 1
+		case opener:
+			// A ${...} has no nested braces of its own outside an expansion;
+			// only $(...) counts parentheses, for subshells and $((...)).
+			if opener == '(' {
 				depth++
-			case ')':
-				depth--
-				if depth == 0 {
-					return j + 1, true
-				}
+			}
+		case closer:
+			depth--
+			if depth == 0 {
+				return j + 1, true
 			}
 		}
-		return 0, false
 	}
-	return i + 1, true
+	return 0, false
+}
+
+// skipDoubleQuoted returns the index of the quote that closes the
+// double-quoted string starting at s[i], skipping escapes and the expansions
+// nested in it. ok is false when it is not closed.
+func skipDoubleQuoted(s string, i int) (end int, ok bool) {
+	for j := i + 1; j < len(s); j++ {
+		switch s[j] {
+		case '\\':
+			j++
+		case '$', '`':
+			after, fine := skipShellSubstitution(s, j)
+			if !fine {
+				return 0, false
+			}
+			j = after - 1
+		case '"':
+			return j, true
+		}
+	}
+	return 0, false
 }
 
 func isAllDigits(s string) bool {
