@@ -184,14 +184,10 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 		"SELECT current_setting('server_version_num')::bigint").Scan(&versionNum); err != nil {
 		return nil, err
 	}
-	// pg_hba_file_rules is restricted to superusers / pg_read_all_settings;
-	// treat only a permission error as no visible rules, and propagate the rest.
+	// pg_hba_file_rules is readable by superusers only, unless granted.
 	rows, err := pool.Query(pgContext(), hbaRulesQuery(versionNum))
 	if err != nil {
-		if isPermissionDenied(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, pgHbaRulesPermission)
 	}
 	defer rows.Close()
 
@@ -222,8 +218,14 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 		}
 		list = append(list, res)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return refusedList(err, pgHbaRulesPermission)
+	}
+	return list, nil
 }
+
+// pgHbaRulesPermission is the privilege a role needs to read hbaRulesQuery.
+const pgHbaRulesPermission = "SELECT ON pg_catalog.pg_hba_file_rules"
 
 // strSliceToAny converts a []string to []any for llx.ArrayData.
 func strSliceToAny(in []string) []any {

@@ -424,16 +424,12 @@ func (r *mqlPostgresdbInstance) subscriptions() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// pg_subscription is superuser-only; treat only a permission error as none,
-	// and propagate real failures (network, timeout, syntax).
+	// pg_subscription.subconninfo is readable by superusers only.
 	rows, err := pool.Query(pgContext(),
 		`SELECT s.subname, COALESCE(o.rolname, ''), s.subenabled, COALESCE(s.subconninfo, '')
 		 FROM pg_subscription s LEFT JOIN pg_roles o ON s.subowner = o.oid ORDER BY s.subname`)
 	if err != nil {
-		if isPermissionDenied(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, pgSubscriptionsPermission)
 	}
 	defer rows.Close()
 
@@ -457,8 +453,15 @@ func (r *mqlPostgresdbInstance) subscriptions() ([]any, error) {
 		sub.cacheOwner = ownerName
 		list = append(list, sub)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return refusedList(err, pgSubscriptionsPermission)
+	}
+	return list, nil
 }
+
+// pgSubscriptionsPermission is the privilege a role needs to read the
+// subscriptions query.
+const pgSubscriptionsPermission = "SELECT ON pg_catalog.pg_subscription"
 
 func (r *mqlPostgresdbPublication) owner() (*mqlPostgresdbRole, error) {
 	return resolveRoleRef(r.MqlRuntime, r.cacheOwner, &r.Owner)
