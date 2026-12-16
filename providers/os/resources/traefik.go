@@ -312,6 +312,8 @@ func (s *mqlTraefikConfig) loadDockerProvider() {
 	if defaultRule == "" {
 		defaultRule = traefik.DefaultDockerRule
 	}
+	// Traefik's default when unset is to route every container.
+	exposedByDefault := docker.ExposedByDefault == nil || *docker.ExposedByDefault
 	s.containers = map[string]*mqlDockerContainer{}
 	var parts []traefik.NamedRouting
 	for _, raw := range containers.Data {
@@ -329,7 +331,7 @@ func (s *mqlTraefikConfig) loadDockerProvider() {
 				tc.Labels[k] = str
 			}
 		}
-		routing, ok := traefik.DockerRouting(tc, *docker.ExposedByDefault, defaultRule)
+		routing, ok := traefik.DockerRouting(tc, exposedByDefault, defaultRule)
 		if !ok {
 			continue
 		}
