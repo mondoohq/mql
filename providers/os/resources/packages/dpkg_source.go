@@ -29,6 +29,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"github.com/ulikunitz/xz"
+	"go.mondoo.com/mql/providers/core/resources/versions/deb"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
@@ -183,8 +184,11 @@ type aptIndexes struct {
 //   - the version in no index, the name only in indexes the operating system
 //     signed: os. The Debian archive lists only the current version, so a
 //     package that missed an update matches the name and not the version.
-//   - the version in no index, the name also in a third-party index: null. A
-//     name match would send an outdated Debian nginx to nginx.org's index.
+//   - the version in no index, the name also in a third-party index: null,
+//     unless the version proves the package is newer than anything the
+//     operating system ships and no newer than the vendor's build
+//     (dpkgOutdatedVendorRelease). A bare name match would send an outdated
+//     Debian nginx to nginx.org's index.
 //   - no indexes on the system: null
 //
 // A release also counts as the operating system's when it serves the host's
@@ -300,7 +304,7 @@ func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform s
 	var exactOS, exactOther, exactUnknown *aptRelease
 	nameOS, nameOther, nameUnknown := false, false, false
 	for _, e := range entries {
-		exact := e.version == pkg.Version && (e.arch == pkg.Arch || e.arch == "" || pkg.Arch == "")
+		exact := e.version == pkg.Version && archMatches(e.arch, pkg.Arch)
 		switch {
 		case e.release.isOS():
 			// also when the keys are unknown: a base release is the
@@ -332,8 +336,107 @@ func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform s
 	case nameOS && !nameOther && !nameUnknown:
 		// an operating system package that missed an update
 		return Source{OSProvided: osProvided(true), Channel: ChannelOS}
+	case nameOther && !nameUnknown:
+		if r := dpkgOutdatedVendorRelease(pkg, entries, platform); r != nil {
+			return Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: r.name(), URL: r.url}
+		}
 	}
 	return unknownSource()
+}
+
+func archMatches(indexArch, pkgArch string) bool {
+	return indexArch == pkgArch || indexArch == "" || pkgArch == ""
+}
+
+// dpkgOutdatedVendorRelease finds the vendor release an installed package came
+// from when the release no longer lists its version. Vendor repositories such
+// as packages.sury.org keep only the latest build of each package, so once the
+// vendor publishes a newer one and the host runs `apt update` without
+// `apt upgrade`, the installed build is in no index. That is exactly when the
+// package is outdated, and an exact match cannot attribute it.
+//
+// The name alone is not evidence: an outdated Debian nginx shares its name
+// with nginx.org's. The rule asks for all of the following, and returns nil
+// (the caller then reports unknown) when any fails:
+//
+//   - The version carries no mark of a distribution build (~debNNuN, ubuntuN;
+//     dpkgDistributionRevision). A distribution package that missed an update
+//     can never become a vendor's. The maintainer is not consulted, unlike
+//     for "direct": a vendor that rebuilds Debian's packaging keeps Debian's
+//     team as the maintainer, as packages.sury.org does for apache2.
+//   - Exactly one release the operating system did not sign lists the name for
+//     this architecture, and no release of unknown trust lists it. Two vendor
+//     releases are a tie the index cannot break.
+//   - The installed version is not newer than that release's newest build. A
+//     package newer than its vendor's index came from somewhere else.
+//   - The installed version is newer than every build any operating system
+//     index lists for the name, whatever the architecture. An outdated
+//     distribution package is older than the distribution's index, never newer,
+//     so a version above it cannot be a distribution build that missed an
+//     update. This is the only proof available when both list the name, as
+//     Debian and packages.sury.org do for apache2 and php. When no operating
+//     system index lists the name, there is nothing to rule out.
+//
+// Debian versions are ordered with the deb comparer (epoch, then upstream, then
+// revision, with ~ below everything), so an installed
+// 2.4.72-1+debsuryorg13.1+1 is above Debian's 2.4.72-1~deb13u1.
+//
+// What this cannot tell apart:
+//   - a package installed with dpkg -i whose name only a vendor index lists and
+//     whose version is not newer than the vendor's: it reads as the vendor's,
+//     which is usually right, as the .deb came from the vendor's download page;
+//   - a package outdated against the vendor when the distribution is already
+//     ahead of the vendor: the distribution's version is above it, so the
+//     package stays unknown until the vendor publishes a newer build;
+//   - a pocket the host removed from its sources: its index is gone, so its
+//     builds no longer count on the operating system's side.
+func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform string) *aptRelease {
+	if dpkgDistributionRevision(pkg, platform) {
+		return nil
+	}
+	var release *aptRelease
+	var vendorNewest, osNewest string
+	for _, e := range entries {
+		switch {
+		case e.release.isOS():
+			if osNewest == "" || debVersionLess(osNewest, e.version) {
+				osNewest = e.version
+			}
+		case !e.release.trustKnown:
+			return nil
+		case !archMatches(e.arch, pkg.Arch):
+			continue
+		case release != nil && release != e.release:
+			return nil
+		default:
+			release = e.release
+			if vendorNewest == "" || debVersionLess(vendorNewest, e.version) {
+				vendorNewest = e.version
+			}
+		}
+	}
+	if release == nil {
+		return nil
+	}
+	// not newer than the vendor's newest build
+	if cmp, err := (deb.Parser{}).Compare(pkg.Version, vendorNewest); err != nil || cmp > 0 {
+		return nil
+	}
+	if osNewest != "" {
+		// newer than every build the operating system lists
+		if cmp, err := (deb.Parser{}).Compare(pkg.Version, osNewest); err != nil || cmp <= 0 {
+			return nil
+		}
+	}
+	return release
+}
+
+// debVersionLess reports a < b in Debian version order. A version that does not
+// parse is never less than another, so the later comparison against the
+// installed version fails and the package stays unknown.
+func debVersionLess(a, b string) bool {
+	cmp, err := (deb.Parser{}).Compare(a, b)
+	return err == nil && cmp < 0
 }
 
 var (
@@ -351,14 +454,18 @@ var dpkgDistributionMaintainerDomains = []string{
 	"@alioth-lists.debian.net", "@lists.ubuntu.com", "@ubuntu.com",
 }
 
+// dpkgDistributionRevision reports whether the version carries the revision of
+// a Debian or Ubuntu release build. An empty platform accepts either.
+func dpkgDistributionRevision(pkg *Package, platform string) bool {
+	return ((platform == "debian" || platform == "") && debianRevisionRe.MatchString(pkg.Version)) ||
+		((platform == "ubuntu" || platform == "") && ubuntuRevisionRe.MatchString(pkg.Version))
+}
+
 // dpkgBuiltByDistribution reports evidence that Debian or Ubuntu built the
 // package: a version revision of a release, or a distribution team as the
 // maintainer. An empty platform accepts either distribution's revision.
 func dpkgBuiltByDistribution(pkg *Package, platform string) bool {
-	if (platform == "debian" || platform == "") && debianRevisionRe.MatchString(pkg.Version) {
-		return true
-	}
-	if (platform == "ubuntu" || platform == "") && ubuntuRevisionRe.MatchString(pkg.Version) {
+	if dpkgDistributionRevision(pkg, platform) {
 		return true
 	}
 	// Maintainer domains are not gated on platform: Ubuntu keeps Debian's

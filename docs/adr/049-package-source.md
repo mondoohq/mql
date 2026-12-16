@@ -9,6 +9,9 @@ what this ADR first said. Each correction says what it replaces.
 Amended 2026-12-15: a deb repository that serves the base system is an
 operating system repository, whoever signed it (see "dpkg cases").
 
+Amended 2026-12-16: a deb package whose version no index lists is a vendor's
+when the version proves it, rather than null (see "dpkg cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -149,7 +152,7 @@ spells out every case:
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
 | version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
-| version in no index, name also in a third-party index | null |
+| version in no index, name also in a third-party index | null, unless the version proves it is the vendor's (below) |
 | no indexes on the host | null |
 
 An index serves the host's base system when it lists every one of the installed
@@ -165,10 +168,26 @@ restricted indexes and none for universe until the first `apt-get update`, so
 a universe package from the image build is in no index; calling it a local
 install would be a confident wrong answer. *Added 2026-10-05.*
 
-The last two rows of the table are also null on purpose. A rule that matched on the name alone
+The null rows are also null on purpose. A rule that matched on the name alone
 would send an outdated Debian `nginx` to nginx.org's index and call a Debian
 build third-party: the wrong answer for exactly the case this field exists
 for.
+
+*Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
+does) leaves a host that ran `apt update` without `apt upgrade` with a package
+in no index, exactly when it is outdated. Such a package is the vendor's when
+all of the following hold: its version has no distribution revision (`~debNNuN`,
+`ubuntuN`; the maintainer is not read, because a vendor that rebuilds Debian's
+packaging keeps Debian's maintainers); exactly one third-party release lists
+the name for its architecture and none of unknown trust does; the version is not
+newer than that release's newest build; and it is newer than every build any
+OS-signed index lists for the name. The last test is what keeps an outdated
+Debian `nginx` out of nginx.org's index: an outdated distribution package is
+older than the distribution's index, never newer. Versions are ordered with the
+deb comparer. When both the vendor and the distribution are ahead of the
+installed version, or a pocket was removed from the sources, the answer stays
+null. A `dpkg -i` package whose name only a vendor lists, at or below the
+vendor's newest version, reads as the vendor's.
 
 ### What the checks showed
 

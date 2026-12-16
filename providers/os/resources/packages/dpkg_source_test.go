@@ -94,8 +94,8 @@ func TestDpkgSourcesFromFixtures(t *testing.T) {
 		// deb12u14 from a point release
 		debPkg("libc6", "2.36-9+deb12u14", "arm64"),
 		// an nginx.org build no longer in its index, while Debian's index
-		// does not list nginx at all in these fixtures: the vendor index
-		// still names it
+		// does not list nginx at all in these fixtures: only the vendor index
+		// names it, and nothing marks the version as Debian's
 		debPkg("nginx", "1.22.0-1~bookworm", "arm64"),
 	}
 	installed := map[string]struct{}{}
@@ -111,7 +111,7 @@ func TestDpkgSourcesFromFixtures(t *testing.T) {
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "Docker", URL: "https://download.docker.com/linux/debian"}, got[2], "docker-ce-cli from Docker")
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, got[3], "a package no index lists was installed from a file")
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, got[4], "an outdated Debian package is still Debian's")
-	assert.Equal(t, unknownSource(), got[5], "a version no index lists, named by a third-party index, is not decided by its name")
+	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "nginx", URL: "http://nginx.org/packages/debian"}, got[5], "a build only the vendor's index names, older than its newest, is the vendor's")
 }
 
 func TestDpkgSourcesWithoutOSKeys(t *testing.T) {
@@ -190,6 +190,171 @@ func TestDpkgSourceDecisions(t *testing.T) {
 			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, "debian"))
 		})
 	}
+}
+
+// TestDpkgSourceOutdatedVendorBuild covers a package whose installed version no
+// index lists any more because the vendor moved on and the host ran
+// `apt update` without `apt upgrade`. The version strings are from a debian:13
+// container with packages.sury.org configured, and from the Debian trixie
+// indexes it downloaded.
+func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
+	debian := &aptRelease{origin: "Debian", label: "Debian", trustKnown: true, osSigned: true}
+	security := &aptRelease{origin: "Debian", label: "Debian-Security", trustKnown: true, osSigned: true}
+	sury := &aptRelease{origin: "deb.sury.org", trustKnown: true, url: "https://packages.sury.org/apache2"}
+	otherSury := &aptRelease{origin: "deb.sury.org", trustKnown: true, url: "https://packages.sury.org/php"}
+	nginxOrg := &aptRelease{origin: "nginx", trustKnown: true}
+	unknownRel := &aptRelease{origin: "Example", trustKnown: false}
+
+	suryApache := Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "deb.sury.org", URL: "https://packages.sury.org/apache2"}
+	osOnly := Source{OSProvided: osProvided(true), Channel: ChannelOS}
+
+	// Debian's maintainers stay on a vendor's rebuild of Debian's packaging
+	withMaintainer := func(p Package) Package {
+		p.maintainer = "Debian Apache Maintainers <debian-apache@lists.debian.org>"
+		return p
+	}
+
+	tests := []struct {
+		name    string
+		pkg     Package
+		entries []aptIndexEntry
+		want    Source
+	}{
+		{
+			name: "apache2 above Debian's build and below the vendor's newest",
+			pkg:  withMaintainer(debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64")),
+			entries: []aptIndexEntry{
+				{"2.4.71-1~deb13u1", "arm64", debian},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: suryApache,
+		},
+		{
+			name: "php8.4 with an architecture independent vendor build",
+			pkg:  debPkg("php8.4", "8.4.28-3+debsuryorg13.1+1", "all"),
+			entries: []aptIndexEntry{
+				{"8.4.27-1~deb13u1", "all", debian},
+				{"8.4.28-1~deb13u1", "all", security},
+				{"8.4.28-5+debsuryorg13.1+1", "all", otherSury},
+			},
+			want: Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "deb.sury.org", URL: "https://packages.sury.org/php"},
+		},
+		{
+			name: "a name only the vendor lists, installed older than its only build",
+			pkg:  debPkg("mondoo", "14.20.1", "arm64"),
+			entries: []aptIndexEntry{
+				{"14.22.0", "arm64", &aptRelease{origin: "Mondoo", trustKnown: true}},
+			},
+			want: Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "Mondoo"},
+		},
+		{
+			name: "an outdated Debian nginx is not nginx.org's",
+			pkg:  debPkg("nginx", "1.26.3-3+deb13u10", "arm64"),
+			entries: []aptIndexEntry{
+				{"1.26.3-3+deb13u12", "arm64", security},
+				{"1.29.4-1~trixie", "arm64", nginxOrg},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "a version with no distribution marker is still not above Debian's newest build",
+			pkg:  debPkg("nginx", "1.26.3-3", "arm64"),
+			entries: []aptIndexEntry{
+				{"1.26.3-3+deb13u12", "arm64", security},
+				{"1.29.4-1~trixie", "arm64", nginxOrg},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "a distribution marker rules the vendor out even above Debian's builds",
+			pkg:  debPkg("nginx", "1.28.0-1~deb13u1", "arm64"),
+			entries: []aptIndexEntry{
+				{"1.26.3-3+deb13u12", "arm64", security},
+				{"1.29.4-1~trixie", "arm64", nginxOrg},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "an outdated Debian package nothing but Debian lists stays the operating system's",
+			pkg:  debPkg("apache2", "2.4.65-1~deb13u1", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.71-1~deb13u1", "arm64", debian},
+			},
+			want: osOnly,
+		},
+		{
+			name: "Debian already ahead of the vendor's build leaves the package unknown",
+			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1~deb13u1", "arm64", security},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "two vendor releases listing the name are a tie",
+			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.71-1~deb13u1", "arm64", debian},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", otherSury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "a version above the vendor's newest build came from elsewhere",
+			pkg:  debPkg("apache2", "2.4.73-1+debsuryorg13.1+1", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.71-1~deb13u1", "arm64", debian},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "an epoch above the vendor's build is above it",
+			pkg:  debPkg("apache2", "1:2.4.1-1", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "the vendor's build for another architecture is not evidence",
+			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1+debsuryorg13.1+1", "amd64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "a release of unknown trust listing the name leaves it unknown",
+			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+				{"2.4.72-1", "arm64", unknownRel},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "a version that does not parse leaves it unknown",
+			pkg:  debPkg("apache2", "not a version", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := tc.pkg
+			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, "debian"))
+		})
+	}
+
+	t.Run("a package no index lists stays direct", func(t *testing.T) {
+		pkg := debPkg("mondoo", "14.20.1", "arm64")
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, dpkgSource(&pkg, nil, true, "debian"))
+	})
 }
 
 func TestParseAptReleaseFile(t *testing.T) {
