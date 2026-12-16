@@ -241,9 +241,9 @@ func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
 		},
 		{
 			name: "a name only the vendor lists, installed older than its only build",
-			pkg:  debPkg("mondoo", "14.20.1", "arm64"),
+			pkg:  debPkg("mondoo", "14.20.1", "all"),
 			entries: []aptIndexEntry{
-				{"14.22.0", "arm64", &aptRelease{origin: "Mondoo", trustKnown: true}},
+				{"14.22.0", "all", &aptRelease{origin: "Mondoo", trustKnown: true}},
 			},
 			want: Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "Mondoo"},
 		},
@@ -283,13 +283,75 @@ func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
 			want: osOnly,
 		},
 		{
-			name: "Debian already ahead of the vendor's build leaves the package unknown",
-			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			name: "Debian's security update overtook the vendor's outdated build, which has the vendor's shape",
+			pkg:  withMaintainer(debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64")),
 			entries: []aptIndexEntry{
+				{"2.4.71-1~deb13u1", "arm64", debian},
 				{"2.4.72-1~deb13u1", "arm64", security},
 				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
 			},
+			want: suryApache,
+		},
+		{
+			name: "php8.4-cli passes by order and by shape",
+			pkg:  debPkg("php8.4-cli", "8.4.28-3+debsuryorg13.1+1", "arm64"),
+			entries: []aptIndexEntry{
+				{"8.4.27-1~deb13u1", "arm64", debian},
+				{"8.4.28-1~deb13u1", "arm64", security},
+				{"8.4.28-5+debsuryorg13.1+1", "arm64", otherSury},
+			},
+			want: Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "deb.sury.org", URL: "https://packages.sury.org/php"},
+		},
+		{
+			// 1.26.3-3 is the version trixie released with (snapshot.debian.org),
+			// without the +debNNuN suffix of its updates; nginx.org's builds
+			// are N.N.N-N~trixie
+			name: "an outdated Debian nginx at its release version is not nginx.org's: the shape differs",
+			pkg:  debPkg("nginx", "1.26.3-3", "arm64"),
+			entries: []aptIndexEntry{
+				{"1.26.3-3+deb13u10", "arm64", debian},
+				{"1.26.3-3+deb13u12", "arm64", security},
+				{"1.28.0-1~trixie", "arm64", nginxOrg},
+				{"1.30.9-1~trixie", "arm64", nginxOrg},
+			},
 			want: unknownSource(),
+		},
+		{
+			name: "a vendor whose builds have the distribution's shape is not told apart by shape",
+			pkg:  debPkg("tool", "1.2.3-1", "arm64"),
+			entries: []aptIndexEntry{
+				{"1.2.5-1", "arm64", security},
+				{"1.2.4-2", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "several vendor builds with different shapes, one of them matching",
+			pkg:  debPkg("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1~deb13u1", "arm64", security},
+				{"2.4.60-1", "arm64", sury},
+				{"2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: suryApache,
+		},
+		{
+			name: "upstream gained a version component, so the shape changed and the package stays unknown",
+			pkg:  debPkg("tool", "2.4.71-1+vendor1", "arm64"),
+			entries: []aptIndexEntry{
+				{"2.4.72-1~deb13u1", "arm64", security},
+				{"2.4.72.1-1+vendor1", "arm64", sury},
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "the epoch is dropped from the shape",
+			pkg:  debPkg("apache2", "1:2.4.71-1+debsuryorg13.1+2", "arm64"),
+			entries: []aptIndexEntry{
+				{"1:2.4.72-1~deb13u1", "arm64", security},
+				{"1:2.4.72-1+debsuryorg13.1+1", "arm64", sury},
+			},
+			want: suryApache,
 		},
 		{
 			name: "two vendor releases listing the name are a tie",
@@ -352,7 +414,7 @@ func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
 	}
 
 	t.Run("a package no index lists stays direct", func(t *testing.T) {
-		pkg := debPkg("mondoo", "14.20.1", "arm64")
+		pkg := debPkg("mondoo", "14.20.1", "all")
 		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, dpkgSource(&pkg, nil, true, "debian"))
 	})
 }

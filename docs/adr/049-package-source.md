@@ -176,18 +176,41 @@ for.
 *Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
 does) leaves a host that ran `apt update` without `apt upgrade` with a package
 in no index, exactly when it is outdated. Such a package is the vendor's when
-all of the following hold: its version has no distribution revision (`~debNNuN`,
-`ubuntuN`; the maintainer is not read, because a vendor that rebuilds Debian's
-packaging keeps Debian's maintainers); exactly one third-party release lists
-the name for its architecture and none of unknown trust does; the version is not
-newer than that release's newest build; and it is newer than every build any
-OS-signed index lists for the name. The last test is what keeps an outdated
-Debian `nginx` out of nginx.org's index: an outdated distribution package is
-older than the distribution's index, never newer. Versions are ordered with the
-deb comparer. When both the vendor and the distribution are ahead of the
-installed version, or a pocket was removed from the sources, the answer stays
-null. A `dpkg -i` package whose name only a vendor lists, at or below the
-vendor's newest version, reads as the vendor's.
+all of the following hold:
+
+- its version has no distribution revision (`~debNNuN`, `ubuntuN`); the
+  maintainer is not read, because a vendor that rebuilds Debian's packaging
+  keeps Debian's maintainers;
+- exactly one third-party release lists the name for its architecture, and none
+  of unknown trust does;
+- the version is not newer than that release's newest build;
+- the operating system does not contradict it: no OS-signed index lists the
+  name, or the version is newer than every build any of them lists, or its
+  *shape* equals that of a build the vendor lists and of no build the OS lists.
+
+The shape of a version is the string with its epoch dropped and every run of
+digits replaced by one placeholder: `2.4.71-1+debsuryorg13.1+2` and
+`2.4.72-1+debsuryorg13.1+1` share a shape, Debian's `2.4.72-1~deb13u1` and
+nginx.org's `1.30.9-1~trixie` each have their own.
+
+Order alone is not enough. An outdated distribution package is older than the
+distribution's index, never newer, which is what keeps an outdated Debian
+`nginx` out of nginx.org's index. But the normal situation for an outdated
+vendor package is that the distribution's security update overtook it: the
+installed `2.4.71-1+debsuryorg13.1+2` is older than Debian's
+`2.4.72-1~deb13u1`, just as an outdated Debian `nginx` is older than Debian's
+index. What separates the two is the revision scheme: the vendor's builds follow
+one, the distribution's another, and an outdated Debian `nginx` installed at
+its release version (`1.26.3-3`) matches neither the shape of its updates nor
+of nginx.org's builds. Versions are ordered with the deb comparer.
+
+Still not told apart: a locally installed build of the vendor's lineage (a
+`.deb` from the vendor's download page installed with `dpkg -i`) that is not
+newer than the vendor's newest, which reads as the vendor's; a vendor whose
+builds have the distribution's shape (both plain `N.N.N-N`), where an installed
+version older than the distribution's newest stays null; and a vendor build
+whose shape changed since the installed one (upstream gained a component), which
+stays null. A removed pocket also drops its builds from the OS side.
 
 ### What the checks showed
 

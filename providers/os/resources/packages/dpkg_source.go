@@ -369,25 +369,41 @@ func archMatches(indexArch, pkgArch string) bool {
 //     releases are a tie the index cannot break.
 //   - The installed version is not newer than that release's newest build. A
 //     package newer than its vendor's index came from somewhere else.
-//   - The installed version is newer than every build any operating system
+//   - The operating system does not contradict it. Either no OS-signed index
+//     lists the name, or one of two kinds of evidence holds:
+//     1. Order: the installed version is newer than every build any OS-signed
 //     index lists for the name, whatever the architecture. An outdated
-//     distribution package is older than the distribution's index, never newer,
-//     so a version above it cannot be a distribution build that missed an
-//     update. This is the only proof available when both list the name, as
-//     Debian and packages.sury.org do for apache2 and php. When no operating
-//     system index lists the name, there is nothing to rule out.
+//     distribution package is older than the distribution's index, never
+//     newer.
+//     2. Shape: the installed version has the shape (see debVersionShape) of at
+//     least one build the vendor release lists for the name, and of no build
+//     any OS-signed index lists for it. Order cannot carry the case where the
+//     distribution's security update overtook the vendor's outdated build:
+//     an installed 2.4.71-1+debsuryorg13.1+2 is older than Debian's
+//     2.4.72-1~deb13u1, exactly like an outdated Debian nginx is older than
+//     Debian's index. What separates them is that the vendor's builds follow
+//     one revision scheme and the distribution's another.
 //
-// Debian versions are ordered with the deb comparer (epoch, then upstream, then
-// revision, with ~ below everything), so an installed
-// 2.4.72-1+debsuryorg13.1+1 is above Debian's 2.4.72-1~deb13u1.
+// The shape of a version is the string with its epoch dropped and every run
+// of digits replaced by one placeholder. 2.4.71-1+debsuryorg13.1+2 and
+// 2.4.72-1+debsuryorg13.1+1 share a shape; Debian's 2.4.72-1~deb13u1 and
+// nginx.org's 1.30.9-1~trixie do not share one with each other or with a plain
+// 1.26.3-3. The epoch is dropped because it records a repackaging decision, not
+// the revision scheme, and vendors add and remove it between builds.
+// Versions are ordered with the deb comparer (epoch, then upstream, then
+// revision, with ~ below everything).
 //
 // What this cannot tell apart:
-//   - a package installed with dpkg -i whose name only a vendor index lists and
-//     whose version is not newer than the vendor's: it reads as the vendor's,
-//     which is usually right, as the .deb came from the vendor's download page;
-//   - a package outdated against the vendor when the distribution is already
-//     ahead of the vendor: the distribution's version is above it, so the
-//     package stays unknown until the vendor publishes a newer build;
+//   - a locally installed build of the vendor's lineage (a .deb from the
+//     vendor's download page, installed with dpkg -i) that is not newer than
+//     the vendor's newest: it reads as the vendor's, which is usually right;
+//   - a vendor whose builds have the same shape as the distribution's (both a
+//     plain N.N.N-N): shape is no evidence there, and an installed version
+//     older than the distribution's newest stays unknown;
+//   - a vendor build whose shape changed since the installed one, such as
+//     upstream gaining a component (N.N.N.N-N against an installed N.N.N-N):
+//     it stays unknown unless the version order proves it. This is accepted,
+//     since erring toward unknown is the safe side;
 //   - a pocket the host removed from its sources: its index is gone, so its
 //     builds no longer count on the operating system's side.
 func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform string) *aptRelease {
@@ -396,9 +412,11 @@ func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform s
 	}
 	var release *aptRelease
 	var vendorNewest, osNewest string
+	vendorShapes, osShapes := map[string]bool{}, map[string]bool{}
 	for _, e := range entries {
 		switch {
 		case e.release.isOS():
+			osShapes[debVersionShape(e.version)] = true
 			if osNewest == "" || debVersionLess(osNewest, e.version) {
 				osNewest = e.version
 			}
@@ -410,6 +428,7 @@ func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform s
 			return nil
 		default:
 			release = e.release
+			vendorShapes[debVersionShape(e.version)] = true
 			if vendorNewest == "" || debVersionLess(vendorNewest, e.version) {
 				vendorNewest = e.version
 			}
@@ -422,13 +441,29 @@ func dpkgOutdatedVendorRelease(pkg *Package, entries []aptIndexEntry, platform s
 	if cmp, err := (deb.Parser{}).Compare(pkg.Version, vendorNewest); err != nil || cmp > 0 {
 		return nil
 	}
-	if osNewest != "" {
-		// newer than every build the operating system lists
-		if cmp, err := (deb.Parser{}).Compare(pkg.Version, osNewest); err != nil || cmp <= 0 {
-			return nil
-		}
+	if osNewest == "" {
+		return release
 	}
-	return release
+	// newer than every build the operating system lists
+	if cmp, err := (deb.Parser{}).Compare(pkg.Version, osNewest); err == nil && cmp > 0 {
+		return release
+	}
+	// or built the way the vendor builds, and not the way the distribution does
+	if shape := debVersionShape(pkg.Version); vendorShapes[shape] && !osShapes[shape] {
+		return release
+	}
+	return nil
+}
+
+var debDigitRunRe = regexp.MustCompile(`\d+`)
+
+// debVersionShape is a Debian version with its epoch dropped and every run of
+// digits replaced by "#", which keeps the revision scheme and drops the numbers.
+func debVersionShape(version string) string {
+	if i := strings.IndexByte(version, ':'); i >= 0 {
+		version = version[i+1:]
+	}
+	return debDigitRunRe.ReplaceAllString(version, "#")
 }
 
 // debVersionLess reports a < b in Debian version order. A version that does not
