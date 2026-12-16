@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -95,7 +95,7 @@ const vectorizerNone = "none"
 // namedVectorizers maps each named vector of a collection to its vectorizer
 // module. A named vector's vectorizer setting is an object keyed by the module
 // name.
-func namedVectorizers(vectorConfig map[string]models.VectorConfig) map[string]any {
+func namedVectorizers(vectorConfig map[string]connection.VectorConfig) map[string]any {
 	out := make(map[string]any, len(vectorConfig))
 	for name, cfg := range vectorConfig {
 		module := vectorizerNone
@@ -150,7 +150,7 @@ func moduleModel(moduleConfig any, module *string) *string {
 // namedVectorizerModels maps each named vector whose vectorizer names a model
 // to that model. A named vector's vectorizer setting is an object keyed by the
 // module name, holding that module's settings.
-func namedVectorizerModels(vectorConfig map[string]models.VectorConfig) map[string]any {
+func namedVectorizerModels(vectorConfig map[string]connection.VectorConfig) map[string]any {
 	out := map[string]any{}
 	for name, cfg := range vectorConfig {
 		modules, ok := cfg.Vectorizer.(map[string]any)
@@ -212,7 +212,7 @@ func indexQuantization(cfg any) *string {
 
 // namedVectorIndexes maps each named vector to what read returns for its index
 // configuration. Vectors for which read returns nil are left out.
-func namedVectorIndexes(vectorConfig map[string]models.VectorConfig, read func(any) *string) map[string]any {
+func namedVectorIndexes(vectorConfig map[string]connection.VectorConfig, read func(any) *string) map[string]any {
 	out := map[string]any{}
 	for name, cfg := range vectorConfig {
 		if v := read(cfg.VectorIndexConfig); v != nil {
@@ -230,7 +230,7 @@ type collectionTTL struct {
 	deleteOn   *string
 }
 
-func objectTTL(cfg *models.ObjectTTLConfig) collectionTTL {
+func objectTTL(cfg *connection.ObjectTTLConfig) collectionTTL {
 	if cfg == nil {
 		return collectionTTL{}
 	}
@@ -252,7 +252,7 @@ func nonEmpty(s string) *string {
 
 // collectionArgs builds the fields of a collection resource from the class the
 // schema reports.
-func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawData {
+func collectionArgs(serverID string, class *connection.Class) map[string]*llx.RawData {
 	multiEnabled := false
 	autoCreate := false
 	autoActivate := false
@@ -318,11 +318,7 @@ func (r *mqlWeaviateCollection) tenants() ([]any, error) {
 	if !r.MultiTenancyEnabled.Data {
 		return []any{}, nil
 	}
-	client, err := weaviateConnection(r.MqlRuntime).Client()
-	if err != nil {
-		return nil, err
-	}
-	tenants, err := client.Schema().TenantsGetter().WithClassName(r.Name.Data).Do(weaviateContext())
+	tenants, err := weaviateConnection(r.MqlRuntime).Tenants(weaviateContext(), r.Name.Data)
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil

@@ -224,6 +224,19 @@ const (
 	ResourceHaproxyConfigResolversSection                  string = "haproxy.config.resolversSection"
 	ResourceHaproxyConfigUserlist                          string = "haproxy.config.userlist"
 	ResourceHaproxyConfigPeersSection                      string = "haproxy.config.peersSection"
+	ResourceTraefik                                        string = "traefik"
+	ResourceTraefikConfig                                  string = "traefik.config"
+	ResourceTraefikEntryPoint                              string = "traefik.entryPoint"
+	ResourceTraefikProvider                                string = "traefik.provider"
+	ResourceTraefikCertificateResolver                     string = "traefik.certificateResolver"
+	ResourceTraefikPlugin                                  string = "traefik.plugin"
+	ResourceTraefikRouter                                  string = "traefik.router"
+	ResourceTraefikService                                 string = "traefik.service"
+	ResourceTraefikMiddleware                              string = "traefik.middleware"
+	ResourceTraefikServersTransport                        string = "traefik.serversTransport"
+	ResourceTraefikTlsOption                               string = "traefik.tlsOption"
+	ResourceTraefikTlsCertificate                          string = "traefik.tlsCertificate"
+	ResourceTraefikTlsStore                                string = "traefik.tlsStore"
 	ResourcePostgresql                                     string = "postgresql"
 	ResourcePostgresqlConf                                 string = "postgresql.conf"
 	ResourcePostgresqlHba                                  string = "postgresql.hba"
@@ -1774,6 +1787,58 @@ func init() {
 		"haproxy.config.peersSection": {
 			// to override args, implement: initHaproxyConfigPeersSection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHaproxyConfigPeersSection,
+		},
+		"traefik": {
+			// to override args, implement: initTraefik(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefik,
+		},
+		"traefik.config": {
+			Init:   initTraefikConfig,
+			Create: createTraefikConfig,
+		},
+		"traefik.entryPoint": {
+			// to override args, implement: initTraefikEntryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikEntryPoint,
+		},
+		"traefik.provider": {
+			// to override args, implement: initTraefikProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikProvider,
+		},
+		"traefik.certificateResolver": {
+			// to override args, implement: initTraefikCertificateResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikCertificateResolver,
+		},
+		"traefik.plugin": {
+			// to override args, implement: initTraefikPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikPlugin,
+		},
+		"traefik.router": {
+			// to override args, implement: initTraefikRouter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikRouter,
+		},
+		"traefik.service": {
+			// to override args, implement: initTraefikService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikService,
+		},
+		"traefik.middleware": {
+			// to override args, implement: initTraefikMiddleware(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikMiddleware,
+		},
+		"traefik.serversTransport": {
+			// to override args, implement: initTraefikServersTransport(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikServersTransport,
+		},
+		"traefik.tlsOption": {
+			// to override args, implement: initTraefikTlsOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsOption,
+		},
+		"traefik.tlsCertificate": {
+			// to override args, implement: initTraefikTlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsCertificate,
+		},
+		"traefik.tlsStore": {
+			// to override args, implement: initTraefikTlsStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsStore,
 		},
 		"postgresql": {
 			// to override args, implement: initPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -9686,6 +9751,513 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"haproxy.config.peersSection.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigPeersSection).GetFile()).ToDataRes(types.String)
+	},
+	"traefik.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefik).GetVersion()).ToDataRes(types.String)
+	},
+	"traefik.config.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetSource()).ToDataRes(types.String)
+	},
+	"traefik.config.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.config.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"traefik.config.entryPoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetEntryPoints()).ToDataRes(types.Array(types.Resource("traefik.entryPoint")))
+	},
+	"traefik.config.providers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetProviders()).ToDataRes(types.Array(types.Resource("traefik.provider")))
+	},
+	"traefik.config.certificateResolvers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetCertificateResolvers()).ToDataRes(types.Array(types.Resource("traefik.certificateResolver")))
+	},
+	"traefik.config.plugins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetPlugins()).ToDataRes(types.Array(types.Resource("traefik.plugin")))
+	},
+	"traefik.config.apiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiDashboard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiDashboard()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiDebug": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiDebug()).ToDataRes(types.Bool)
+	},
+	"traefik.config.pingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetPingEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.logLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogLevel()).ToDataRes(types.String)
+	},
+	"traefik.config.logFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogFormat()).ToDataRes(types.String)
+	},
+	"traefik.config.logFilePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogFilePath()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.accessLogFilePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogFilePath()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogFormat()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogHeadersMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogHeadersMode()).ToDataRes(types.String)
+	},
+	"traefik.config.metricsExporters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetMetricsExporters()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.config.tracingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTracingEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.checkNewVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetCheckNewVersion()).ToDataRes(types.Bool)
+	},
+	"traefik.config.sendAnonymousUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetSendAnonymousUsage()).ToDataRes(types.Bool)
+	},
+	"traefik.config.serversTransportInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransportInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.config.serversTransportRootCAs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransportRootCAs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.config.tcpServersTransportInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTcpServersTransportInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.config.routers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetRouters()).ToDataRes(types.Array(types.Resource("traefik.router")))
+	},
+	"traefik.config.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServices()).ToDataRes(types.Array(types.Resource("traefik.service")))
+	},
+	"traefik.config.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.config.serversTransports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransports()).ToDataRes(types.Array(types.Resource("traefik.serversTransport")))
+	},
+	"traefik.config.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsOptions()).ToDataRes(types.Array(types.Resource("traefik.tlsOption")))
+	},
+	"traefik.config.tlsCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsCertificates()).ToDataRes(types.Array(types.Resource("traefik.tlsCertificate")))
+	},
+	"traefik.config.tlsStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsStores()).ToDataRes(types.Array(types.Resource("traefik.tlsStore")))
+	},
+	"traefik.config.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetName()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetAddress()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetHost()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetPort()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.implicit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetImplicit()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.asDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetAsDefault()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.redirectTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectTo()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.redirectEntryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectEntryPoint()).ToDataRes(types.Resource("traefik.entryPoint"))
+	},
+	"traefik.entryPoint.redirectScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectScheme()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.redirectPermanent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectPermanent()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.tlsCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.entryPoint.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsOptions()).ToDataRes(types.Resource("traefik.tlsOption"))
+	},
+	"traefik.entryPoint.tlsDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsDomains()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.entryPoint.middlewareNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetMiddlewareNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.forwardedHeadersInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetForwardedHeadersInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.forwardedHeadersTrustedIPs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetForwardedHeadersTrustedIPs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.proxyProtocolEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.proxyProtocolInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.proxyProtocolTrustedIPs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolTrustedIPs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.readTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetReadTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.writeTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetWriteTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.idleTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetIdleTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.http3Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetHttp3Enabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.sanitizePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetSanitizePath()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetName()).ToDataRes(types.String)
+	},
+	"traefik.provider.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetEndpoints()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.provider.exposedByDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetExposedByDefault()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.watch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetWatch()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.tlsInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetTlsInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.allowCrossNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetAllowCrossNamespace()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.allowExternalNameServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetAllowExternalNameServices()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.namespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetNamespaces()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.provider.constraints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetConstraints()).ToDataRes(types.String)
+	},
+	"traefik.provider.defaultRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetDefaultRule()).ToDataRes(types.String)
+	},
+	"traefik.provider.filename": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetFilename()).ToDataRes(types.String)
+	},
+	"traefik.provider.directory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetDirectory()).ToDataRes(types.String)
+	},
+	"traefik.provider.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetSettings()).ToDataRes(types.Dict)
+	},
+	"traefik.certificateResolver.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetName()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetType()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetEmail()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.caServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetCaServer()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetStorage()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.storageFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetStorageFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.certificateResolver.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetKeyType()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.challenge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetChallenge()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.challengeEntryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetChallengeEntryPoint()).ToDataRes(types.Resource("traefik.entryPoint"))
+	},
+	"traefik.certificateResolver.dnsProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetDnsProvider()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.certificatesDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetCertificatesDuration()).ToDataRes(types.Int)
+	},
+	"traefik.plugin.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetName()).ToDataRes(types.String)
+	},
+	"traefik.plugin.moduleName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetModuleName()).ToDataRes(types.String)
+	},
+	"traefik.plugin.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetVersion()).ToDataRes(types.String)
+	},
+	"traefik.plugin.hash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetHash()).ToDataRes(types.String)
+	},
+	"traefik.plugin.local": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetLocal()).ToDataRes(types.Bool)
+	},
+	"traefik.plugin.useUnsafe": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetUseUnsafe()).ToDataRes(types.Bool)
+	},
+	"traefik.router.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetName()).ToDataRes(types.String)
+	},
+	"traefik.router.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.router.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.router.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.router.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.router.entryPoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetEntryPoints()).ToDataRes(types.Array(types.Resource("traefik.entryPoint")))
+	},
+	"traefik.router.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetRule()).ToDataRes(types.String)
+	},
+	"traefik.router.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetPriority()).ToDataRes(types.Int)
+	},
+	"traefik.router.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetService()).ToDataRes(types.Resource("traefik.service"))
+	},
+	"traefik.router.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetServiceName()).ToDataRes(types.String)
+	},
+	"traefik.router.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.router.middlewareNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetMiddlewareNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.router.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.router.tlsPassthrough": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsPassthrough()).ToDataRes(types.Bool)
+	},
+	"traefik.router.tlsCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.router.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsOptions()).ToDataRes(types.Resource("traefik.tlsOption"))
+	},
+	"traefik.router.tlsDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsDomains()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetName()).ToDataRes(types.String)
+	},
+	"traefik.service.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.service.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.service.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.service.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.service.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetType()).ToDataRes(types.String)
+	},
+	"traefik.service.servers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServers()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServices()).ToDataRes(types.Array(types.Resource("traefik.service")))
+	},
+	"traefik.service.serviceNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServiceNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.passHostHeader": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetPassHostHeader()).ToDataRes(types.Bool)
+	},
+	"traefik.service.healthCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetHealthCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.service.healthCheckPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetHealthCheckPath()).ToDataRes(types.String)
+	},
+	"traefik.service.stickyCookieEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieSecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieSecure()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieHttpOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieHttpOnly()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieSameSite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieSameSite()).ToDataRes(types.String)
+	},
+	"traefik.service.serversTransport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServersTransport()).ToDataRes(types.Resource("traefik.serversTransport"))
+	},
+	"traefik.middleware.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetName()).ToDataRes(types.String)
+	},
+	"traefik.middleware.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.middleware.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.middleware.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.middleware.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.middleware.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetType()).ToDataRes(types.String)
+	},
+	"traefik.middleware.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetSettings()).ToDataRes(types.Dict)
+	},
+	"traefik.serversTransport.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetName()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.serversTransport.serverName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetServerName()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.insecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.serversTransport.rootCAs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetRootCAs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.serversTransport.rootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetRootCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.serversTransport.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.serversTransport.minVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetMinVersion()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.disableHTTP2": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetDisableHTTP2()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetName()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsOption.implicit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetImplicit()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.minVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetMinVersion()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.maxVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetMaxVersion()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.curvePreferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetCurvePreferences()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.clientAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthType()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.clientAuthCAFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthCAFiles()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.clientAuthCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsOption.sniStrict": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetSniStrict()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.alpnProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetAlpnProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.disableSessionTickets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetDisableSessionTickets()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsCertificate.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsCertificate.certFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetCertFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsCertificate.keyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetKeyFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsCertificate.stores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetStores()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetName()).ToDataRes(types.String)
+	},
+	"traefik.tlsStore.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsStore.defaultCertFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultCertFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsStore.defaultCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsStore.defaultGeneratedCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultGeneratedCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.tlsStore.defaultGeneratedCertDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultGeneratedCertDomain()).ToDataRes(types.String)
 	},
 	"postgresql.conf.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetFile()).ToDataRes(types.Resource("file"))
@@ -35016,6 +35588,734 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"haproxy.config.peersSection.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaproxyConfigPeersSection).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefik).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefik).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.config.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.config.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.entryPoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).EntryPoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Providers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.certificateResolvers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).CertificateResolvers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiDashboard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiDashboard, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiDebug": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiDebug, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.pingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).PingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logFilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogFilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogFilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogFilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogHeadersMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogHeadersMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.metricsExporters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).MetricsExporters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tracingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TracingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.checkNewVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).CheckNewVersion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.sendAnonymousUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).SendAnonymousUsage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransportInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransportInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransportRootCAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransportRootCAs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tcpServersTransportInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TcpServersTransportInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.routers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Routers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.entryPoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.implicit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Implicit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.asDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).AsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectEntryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectEntryPoint, ok = plugin.RawToTValue[*mqlTraefikEntryPoint](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectPermanent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectPermanent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsOptions, ok = plugin.RawToTValue[*mqlTraefikTlsOption](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.middlewareNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).MiddlewareNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.forwardedHeadersInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ForwardedHeadersInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.forwardedHeadersTrustedIPs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ForwardedHeadersTrustedIPs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolTrustedIPs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolTrustedIPs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.readTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ReadTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.writeTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).WriteTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.idleTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).IdleTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.http3Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Http3Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.sanitizePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).SanitizePath, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.provider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.exposedByDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).ExposedByDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.watch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Watch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.tlsInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).TlsInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.allowCrossNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).AllowCrossNamespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.allowExternalNameServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).AllowExternalNameServices, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.namespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Namespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.constraints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Constraints, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.defaultRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).DefaultRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.filename": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Filename, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.directory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Directory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.certificateResolver.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.caServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).CaServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Storage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.storageFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).StorageFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.challenge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Challenge, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.challengeEntryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).ChallengeEntryPoint, ok = plugin.RawToTValue[*mqlTraefikEntryPoint](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.dnsProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).DnsProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.certificatesDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).CertificatesDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.plugin.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.moduleName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).ModuleName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.hash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Hash, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.local": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Local, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.useUnsafe": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).UseUnsafe, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.router.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.router.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.router.entryPoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).EntryPoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Rule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.router.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Service, ok = plugin.RawToTValue[*mqlTraefikService](v.Value, v.Error)
+		return
+	},
+	"traefik.router.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.middlewareNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).MiddlewareNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsPassthrough": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsPassthrough, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsOptions, ok = plugin.RawToTValue[*mqlTraefikTlsOption](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.service.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.service.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.service.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.serviceNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).ServiceNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.passHostHeader": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).PassHostHeader, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.healthCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).HealthCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.healthCheckPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).HealthCheckPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieSecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieSecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieHttpOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieHttpOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieSameSite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieSameSite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.serversTransport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).ServersTransport, ok = plugin.RawToTValue[*mqlTraefikServersTransport](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.middleware.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.serversTransport.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.serverName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).ServerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.insecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).InsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.rootCAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).RootCAs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.rootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).RootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.minVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).MinVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.disableHTTP2": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).DisableHTTP2, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsOption.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.implicit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Implicit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.minVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).MinVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.maxVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).MaxVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.curvePreferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).CurvePreferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthCAFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthCAFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.sniStrict": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).SniStrict, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.alpnProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).AlpnProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.disableSessionTickets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).DisableSessionTickets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsCertificate.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.certFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).CertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.keyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).KeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.stores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).Stores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultCertFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultCertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultGeneratedCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultGeneratedCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultGeneratedCertDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultGeneratedCertDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"postgresql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -82398,6 +83698,1911 @@ func (c *mqlHaproxyConfigPeersSection) GetParams() *plugin.TValue[map[string]any
 
 func (c *mqlHaproxyConfigPeersSection) GetFile() *plugin.TValue[string] {
 	return &c.File
+}
+
+// mqlTraefik for the traefik resource
+type mqlTraefik struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikInternal it will be used here
+	Version plugin.TValue[string]
+}
+
+// createTraefik creates a new instance of this resource
+func createTraefik(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefik{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefik) MqlName() string {
+	return "traefik"
+}
+
+func (c *mqlTraefik) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefik) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+// mqlTraefikConfig for the traefik.config resource
+type mqlTraefikConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikConfigInternal
+	Source                                plugin.TValue[string]
+	File                                  plugin.TValue[*mqlFile]
+	Files                                 plugin.TValue[[]any]
+	EntryPoints                           plugin.TValue[[]any]
+	Providers                             plugin.TValue[[]any]
+	CertificateResolvers                  plugin.TValue[[]any]
+	Plugins                               plugin.TValue[[]any]
+	ApiEnabled                            plugin.TValue[bool]
+	ApiInsecure                           plugin.TValue[bool]
+	ApiDashboard                          plugin.TValue[bool]
+	ApiDebug                              plugin.TValue[bool]
+	PingEnabled                           plugin.TValue[bool]
+	LogLevel                              plugin.TValue[string]
+	LogFormat                             plugin.TValue[string]
+	LogFilePath                           plugin.TValue[string]
+	AccessLogEnabled                      plugin.TValue[bool]
+	AccessLogFilePath                     plugin.TValue[string]
+	AccessLogFormat                       plugin.TValue[string]
+	AccessLogHeadersMode                  plugin.TValue[string]
+	MetricsExporters                      plugin.TValue[[]any]
+	TracingEnabled                        plugin.TValue[bool]
+	CheckNewVersion                       plugin.TValue[bool]
+	SendAnonymousUsage                    plugin.TValue[bool]
+	ServersTransportInsecureSkipVerify    plugin.TValue[bool]
+	ServersTransportRootCAs               plugin.TValue[[]any]
+	TcpServersTransportInsecureSkipVerify plugin.TValue[bool]
+	Routers                               plugin.TValue[[]any]
+	Services                              plugin.TValue[[]any]
+	Middlewares                           plugin.TValue[[]any]
+	ServersTransports                     plugin.TValue[[]any]
+	TlsOptions                            plugin.TValue[[]any]
+	TlsCertificates                       plugin.TValue[[]any]
+	TlsStores                             plugin.TValue[[]any]
+	Errors                                plugin.TValue[[]any]
+}
+
+// createTraefikConfig creates a new instance of this resource
+func createTraefikConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikConfig) MqlName() string {
+	return "traefik.config"
+}
+
+func (c *mqlTraefikConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikConfig) GetSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Source, func() (string, error) {
+		return c.source()
+	})
+}
+
+func (c *mqlTraefikConfig) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikConfig) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+func (c *mqlTraefikConfig) GetEntryPoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntryPoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "entryPoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entryPoints()
+	})
+}
+
+func (c *mqlTraefikConfig) GetProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Providers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "providers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.providers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetCertificateResolvers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateResolvers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "certificateResolvers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateResolvers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetPlugins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Plugins, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "plugins")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.plugins()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiEnabled, func() (bool, error) {
+		return c.apiEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiInsecure() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiInsecure, func() (bool, error) {
+		return c.apiInsecure()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiDashboard() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiDashboard, func() (bool, error) {
+		return c.apiDashboard()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiDebug() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiDebug, func() (bool, error) {
+		return c.apiDebug()
+	})
+}
+
+func (c *mqlTraefikConfig) GetPingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PingEnabled, func() (bool, error) {
+		return c.pingEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogLevel, func() (string, error) {
+		return c.logLevel()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogFormat, func() (string, error) {
+		return c.logFormat()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogFilePath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogFilePath, func() (string, error) {
+		return c.logFilePath()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AccessLogEnabled, func() (bool, error) {
+		return c.accessLogEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogFilePath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogFilePath, func() (string, error) {
+		return c.accessLogFilePath()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogFormat, func() (string, error) {
+		return c.accessLogFormat()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogHeadersMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogHeadersMode, func() (string, error) {
+		return c.accessLogHeadersMode()
+	})
+}
+
+func (c *mqlTraefikConfig) GetMetricsExporters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MetricsExporters, func() ([]any, error) {
+		return c.metricsExporters()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTracingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TracingEnabled, func() (bool, error) {
+		return c.tracingEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetCheckNewVersion() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CheckNewVersion, func() (bool, error) {
+		return c.checkNewVersion()
+	})
+}
+
+func (c *mqlTraefikConfig) GetSendAnonymousUsage() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SendAnonymousUsage, func() (bool, error) {
+		return c.sendAnonymousUsage()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransportInsecureSkipVerify() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ServersTransportInsecureSkipVerify, func() (bool, error) {
+		return c.serversTransportInsecureSkipVerify()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransportRootCAs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServersTransportRootCAs, func() ([]any, error) {
+		return c.serversTransportRootCAs()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTcpServersTransportInsecureSkipVerify() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TcpServersTransportInsecureSkipVerify, func() (bool, error) {
+		return c.tcpServersTransportInsecureSkipVerify()
+	})
+}
+
+func (c *mqlTraefikConfig) GetRouters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "routers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+func (c *mqlTraefikConfig) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransports() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServersTransports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "serversTransports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serversTransports()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsOptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsOptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCertificates()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsStores()
+	})
+}
+
+func (c *mqlTraefikConfig) GetErrors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Errors, func() ([]any, error) {
+		return c.errors()
+	})
+}
+
+// mqlTraefikEntryPoint for the traefik.entryPoint resource
+type mqlTraefikEntryPoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikEntryPointInternal
+	Name                       plugin.TValue[string]
+	Address                    plugin.TValue[string]
+	Host                       plugin.TValue[string]
+	Port                       plugin.TValue[int64]
+	Protocol                   plugin.TValue[string]
+	Implicit                   plugin.TValue[bool]
+	AsDefault                  plugin.TValue[bool]
+	RedirectTo                 plugin.TValue[string]
+	RedirectEntryPoint         plugin.TValue[*mqlTraefikEntryPoint]
+	RedirectScheme             plugin.TValue[string]
+	RedirectPermanent          plugin.TValue[bool]
+	TlsEnabled                 plugin.TValue[bool]
+	TlsCertResolver            plugin.TValue[*mqlTraefikCertificateResolver]
+	TlsOptions                 plugin.TValue[*mqlTraefikTlsOption]
+	TlsDomains                 plugin.TValue[[]any]
+	Middlewares                plugin.TValue[[]any]
+	MiddlewareNames            plugin.TValue[[]any]
+	ForwardedHeadersInsecure   plugin.TValue[bool]
+	ForwardedHeadersTrustedIPs plugin.TValue[[]any]
+	ProxyProtocolEnabled       plugin.TValue[bool]
+	ProxyProtocolInsecure      plugin.TValue[bool]
+	ProxyProtocolTrustedIPs    plugin.TValue[[]any]
+	ReadTimeout                plugin.TValue[int64]
+	WriteTimeout               plugin.TValue[int64]
+	IdleTimeout                plugin.TValue[int64]
+	Http3Enabled               plugin.TValue[bool]
+	SanitizePath               plugin.TValue[bool]
+}
+
+// createTraefikEntryPoint creates a new instance of this resource
+func createTraefikEntryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikEntryPoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.entryPoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikEntryPoint) MqlName() string {
+	return "traefik.entryPoint"
+}
+
+func (c *mqlTraefikEntryPoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikEntryPoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikEntryPoint) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTraefikEntryPoint) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlTraefikEntryPoint) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlTraefikEntryPoint) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikEntryPoint) GetImplicit() *plugin.TValue[bool] {
+	return &c.Implicit
+}
+
+func (c *mqlTraefikEntryPoint) GetAsDefault() *plugin.TValue[bool] {
+	return &c.AsDefault
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectTo() *plugin.TValue[string] {
+	return &c.RedirectTo
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectEntryPoint() *plugin.TValue[*mqlTraefikEntryPoint] {
+	return plugin.GetOrCompute[*mqlTraefikEntryPoint](&c.RedirectEntryPoint, func() (*mqlTraefikEntryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "redirectEntryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikEntryPoint), nil
+			}
+		}
+
+		return c.redirectEntryPoint()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectScheme() *plugin.TValue[string] {
+	return &c.RedirectScheme
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectPermanent() *plugin.TValue[bool] {
+	return &c.RedirectPermanent
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.TlsCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "tlsCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.tlsCertResolver()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsOptions() *plugin.TValue[*mqlTraefikTlsOption] {
+	return plugin.GetOrCompute[*mqlTraefikTlsOption](&c.TlsOptions, func() (*mqlTraefikTlsOption, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikTlsOption), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsDomains() *plugin.TValue[[]any] {
+	return &c.TlsDomains
+}
+
+func (c *mqlTraefikEntryPoint) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetMiddlewareNames() *plugin.TValue[[]any] {
+	return &c.MiddlewareNames
+}
+
+func (c *mqlTraefikEntryPoint) GetForwardedHeadersInsecure() *plugin.TValue[bool] {
+	return &c.ForwardedHeadersInsecure
+}
+
+func (c *mqlTraefikEntryPoint) GetForwardedHeadersTrustedIPs() *plugin.TValue[[]any] {
+	return &c.ForwardedHeadersTrustedIPs
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolEnabled() *plugin.TValue[bool] {
+	return &c.ProxyProtocolEnabled
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolInsecure() *plugin.TValue[bool] {
+	return &c.ProxyProtocolInsecure
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolTrustedIPs() *plugin.TValue[[]any] {
+	return &c.ProxyProtocolTrustedIPs
+}
+
+func (c *mqlTraefikEntryPoint) GetReadTimeout() *plugin.TValue[int64] {
+	return &c.ReadTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetWriteTimeout() *plugin.TValue[int64] {
+	return &c.WriteTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetIdleTimeout() *plugin.TValue[int64] {
+	return &c.IdleTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetHttp3Enabled() *plugin.TValue[bool] {
+	return &c.Http3Enabled
+}
+
+func (c *mqlTraefikEntryPoint) GetSanitizePath() *plugin.TValue[bool] {
+	return &c.SanitizePath
+}
+
+// mqlTraefikProvider for the traefik.provider resource
+type mqlTraefikProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikProviderInternal it will be used here
+	Name                      plugin.TValue[string]
+	Endpoints                 plugin.TValue[[]any]
+	ExposedByDefault          plugin.TValue[bool]
+	Watch                     plugin.TValue[bool]
+	TlsInsecureSkipVerify     plugin.TValue[bool]
+	AllowCrossNamespace       plugin.TValue[bool]
+	AllowExternalNameServices plugin.TValue[bool]
+	Namespaces                plugin.TValue[[]any]
+	Constraints               plugin.TValue[string]
+	DefaultRule               plugin.TValue[string]
+	Filename                  plugin.TValue[string]
+	Directory                 plugin.TValue[string]
+	Settings                  plugin.TValue[any]
+}
+
+// createTraefikProvider creates a new instance of this resource
+func createTraefikProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.provider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikProvider) MqlName() string {
+	return "traefik.provider"
+}
+
+func (c *mqlTraefikProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikProvider) GetEndpoints() *plugin.TValue[[]any] {
+	return &c.Endpoints
+}
+
+func (c *mqlTraefikProvider) GetExposedByDefault() *plugin.TValue[bool] {
+	return &c.ExposedByDefault
+}
+
+func (c *mqlTraefikProvider) GetWatch() *plugin.TValue[bool] {
+	return &c.Watch
+}
+
+func (c *mqlTraefikProvider) GetTlsInsecureSkipVerify() *plugin.TValue[bool] {
+	return &c.TlsInsecureSkipVerify
+}
+
+func (c *mqlTraefikProvider) GetAllowCrossNamespace() *plugin.TValue[bool] {
+	return &c.AllowCrossNamespace
+}
+
+func (c *mqlTraefikProvider) GetAllowExternalNameServices() *plugin.TValue[bool] {
+	return &c.AllowExternalNameServices
+}
+
+func (c *mqlTraefikProvider) GetNamespaces() *plugin.TValue[[]any] {
+	return &c.Namespaces
+}
+
+func (c *mqlTraefikProvider) GetConstraints() *plugin.TValue[string] {
+	return &c.Constraints
+}
+
+func (c *mqlTraefikProvider) GetDefaultRule() *plugin.TValue[string] {
+	return &c.DefaultRule
+}
+
+func (c *mqlTraefikProvider) GetFilename() *plugin.TValue[string] {
+	return &c.Filename
+}
+
+func (c *mqlTraefikProvider) GetDirectory() *plugin.TValue[string] {
+	return &c.Directory
+}
+
+func (c *mqlTraefikProvider) GetSettings() *plugin.TValue[any] {
+	return &c.Settings
+}
+
+// mqlTraefikCertificateResolver for the traefik.certificateResolver resource
+type mqlTraefikCertificateResolver struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikCertificateResolverInternal
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Email                plugin.TValue[string]
+	CaServer             plugin.TValue[string]
+	Storage              plugin.TValue[string]
+	StorageFile          plugin.TValue[*mqlFile]
+	KeyType              plugin.TValue[string]
+	Challenge            plugin.TValue[string]
+	ChallengeEntryPoint  plugin.TValue[*mqlTraefikEntryPoint]
+	DnsProvider          plugin.TValue[string]
+	CertificatesDuration plugin.TValue[int64]
+}
+
+// createTraefikCertificateResolver creates a new instance of this resource
+func createTraefikCertificateResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikCertificateResolver{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.certificateResolver", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikCertificateResolver) MqlName() string {
+	return "traefik.certificateResolver"
+}
+
+func (c *mqlTraefikCertificateResolver) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikCertificateResolver) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikCertificateResolver) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikCertificateResolver) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlTraefikCertificateResolver) GetCaServer() *plugin.TValue[string] {
+	return &c.CaServer
+}
+
+func (c *mqlTraefikCertificateResolver) GetStorage() *plugin.TValue[string] {
+	return &c.Storage
+}
+
+func (c *mqlTraefikCertificateResolver) GetStorageFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.StorageFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.certificateResolver", c.__id, "storageFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.storageFile()
+	})
+}
+
+func (c *mqlTraefikCertificateResolver) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlTraefikCertificateResolver) GetChallenge() *plugin.TValue[string] {
+	return &c.Challenge
+}
+
+func (c *mqlTraefikCertificateResolver) GetChallengeEntryPoint() *plugin.TValue[*mqlTraefikEntryPoint] {
+	return plugin.GetOrCompute[*mqlTraefikEntryPoint](&c.ChallengeEntryPoint, func() (*mqlTraefikEntryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.certificateResolver", c.__id, "challengeEntryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikEntryPoint), nil
+			}
+		}
+
+		return c.challengeEntryPoint()
+	})
+}
+
+func (c *mqlTraefikCertificateResolver) GetDnsProvider() *plugin.TValue[string] {
+	return &c.DnsProvider
+}
+
+func (c *mqlTraefikCertificateResolver) GetCertificatesDuration() *plugin.TValue[int64] {
+	return &c.CertificatesDuration
+}
+
+// mqlTraefikPlugin for the traefik.plugin resource
+type mqlTraefikPlugin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikPluginInternal it will be used here
+	Name       plugin.TValue[string]
+	ModuleName plugin.TValue[string]
+	Version    plugin.TValue[string]
+	Hash       plugin.TValue[string]
+	Local      plugin.TValue[bool]
+	UseUnsafe  plugin.TValue[bool]
+}
+
+// createTraefikPlugin creates a new instance of this resource
+func createTraefikPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikPlugin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.plugin", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikPlugin) MqlName() string {
+	return "traefik.plugin"
+}
+
+func (c *mqlTraefikPlugin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikPlugin) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikPlugin) GetModuleName() *plugin.TValue[string] {
+	return &c.ModuleName
+}
+
+func (c *mqlTraefikPlugin) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlTraefikPlugin) GetHash() *plugin.TValue[string] {
+	return &c.Hash
+}
+
+func (c *mqlTraefikPlugin) GetLocal() *plugin.TValue[bool] {
+	return &c.Local
+}
+
+func (c *mqlTraefikPlugin) GetUseUnsafe() *plugin.TValue[bool] {
+	return &c.UseUnsafe
+}
+
+// mqlTraefikRouter for the traefik.router resource
+type mqlTraefikRouter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikRouterInternal
+	Name            plugin.TValue[string]
+	Protocol        plugin.TValue[string]
+	Provider        plugin.TValue[string]
+	File            plugin.TValue[*mqlFile]
+	Container       plugin.TValue[*mqlDockerContainer]
+	EntryPoints     plugin.TValue[[]any]
+	Rule            plugin.TValue[string]
+	Priority        plugin.TValue[int64]
+	Service         plugin.TValue[*mqlTraefikService]
+	ServiceName     plugin.TValue[string]
+	Middlewares     plugin.TValue[[]any]
+	MiddlewareNames plugin.TValue[[]any]
+	TlsEnabled      plugin.TValue[bool]
+	TlsPassthrough  plugin.TValue[bool]
+	TlsCertResolver plugin.TValue[*mqlTraefikCertificateResolver]
+	TlsOptions      plugin.TValue[*mqlTraefikTlsOption]
+	TlsDomains      plugin.TValue[[]any]
+}
+
+// createTraefikRouter creates a new instance of this resource
+func createTraefikRouter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikRouter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.router", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikRouter) MqlName() string {
+	return "traefik.router"
+}
+
+func (c *mqlTraefikRouter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikRouter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikRouter) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikRouter) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikRouter) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikRouter) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikRouter) GetEntryPoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntryPoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "entryPoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entryPoints()
+	})
+}
+
+func (c *mqlTraefikRouter) GetRule() *plugin.TValue[string] {
+	return &c.Rule
+}
+
+func (c *mqlTraefikRouter) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlTraefikRouter) GetService() *plugin.TValue[*mqlTraefikService] {
+	return plugin.GetOrCompute[*mqlTraefikService](&c.Service, func() (*mqlTraefikService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlTraefikRouter) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlTraefikRouter) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikRouter) GetMiddlewareNames() *plugin.TValue[[]any] {
+	return &c.MiddlewareNames
+}
+
+func (c *mqlTraefikRouter) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlTraefikRouter) GetTlsPassthrough() *plugin.TValue[bool] {
+	return &c.TlsPassthrough
+}
+
+func (c *mqlTraefikRouter) GetTlsCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.TlsCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "tlsCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.tlsCertResolver()
+	})
+}
+
+func (c *mqlTraefikRouter) GetTlsOptions() *plugin.TValue[*mqlTraefikTlsOption] {
+	return plugin.GetOrCompute[*mqlTraefikTlsOption](&c.TlsOptions, func() (*mqlTraefikTlsOption, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikTlsOption), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikRouter) GetTlsDomains() *plugin.TValue[[]any] {
+	return &c.TlsDomains
+}
+
+// mqlTraefikService for the traefik.service resource
+type mqlTraefikService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikServiceInternal
+	Name                 plugin.TValue[string]
+	Protocol             plugin.TValue[string]
+	Provider             plugin.TValue[string]
+	File                 plugin.TValue[*mqlFile]
+	Container            plugin.TValue[*mqlDockerContainer]
+	Type                 plugin.TValue[string]
+	Servers              plugin.TValue[[]any]
+	Services             plugin.TValue[[]any]
+	ServiceNames         plugin.TValue[[]any]
+	PassHostHeader       plugin.TValue[bool]
+	HealthCheckEnabled   plugin.TValue[bool]
+	HealthCheckPath      plugin.TValue[string]
+	StickyCookieEnabled  plugin.TValue[bool]
+	StickyCookieSecure   plugin.TValue[bool]
+	StickyCookieHttpOnly plugin.TValue[bool]
+	StickyCookieSameSite plugin.TValue[string]
+	ServersTransport     plugin.TValue[*mqlTraefikServersTransport]
+}
+
+// createTraefikService creates a new instance of this resource
+func createTraefikService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.service", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikService) MqlName() string {
+	return "traefik.service"
+}
+
+func (c *mqlTraefikService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikService) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikService) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikService) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikService) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikService) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikService) GetServers() *plugin.TValue[[]any] {
+	return &c.Servers
+}
+
+func (c *mqlTraefikService) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+func (c *mqlTraefikService) GetServiceNames() *plugin.TValue[[]any] {
+	return &c.ServiceNames
+}
+
+func (c *mqlTraefikService) GetPassHostHeader() *plugin.TValue[bool] {
+	return &c.PassHostHeader
+}
+
+func (c *mqlTraefikService) GetHealthCheckEnabled() *plugin.TValue[bool] {
+	return &c.HealthCheckEnabled
+}
+
+func (c *mqlTraefikService) GetHealthCheckPath() *plugin.TValue[string] {
+	return &c.HealthCheckPath
+}
+
+func (c *mqlTraefikService) GetStickyCookieEnabled() *plugin.TValue[bool] {
+	return &c.StickyCookieEnabled
+}
+
+func (c *mqlTraefikService) GetStickyCookieSecure() *plugin.TValue[bool] {
+	return &c.StickyCookieSecure
+}
+
+func (c *mqlTraefikService) GetStickyCookieHttpOnly() *plugin.TValue[bool] {
+	return &c.StickyCookieHttpOnly
+}
+
+func (c *mqlTraefikService) GetStickyCookieSameSite() *plugin.TValue[string] {
+	return &c.StickyCookieSameSite
+}
+
+func (c *mqlTraefikService) GetServersTransport() *plugin.TValue[*mqlTraefikServersTransport] {
+	return plugin.GetOrCompute[*mqlTraefikServersTransport](&c.ServersTransport, func() (*mqlTraefikServersTransport, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "serversTransport")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikServersTransport), nil
+			}
+		}
+
+		return c.serversTransport()
+	})
+}
+
+// mqlTraefikMiddleware for the traefik.middleware resource
+type mqlTraefikMiddleware struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikMiddlewareInternal
+	Name      plugin.TValue[string]
+	Protocol  plugin.TValue[string]
+	Provider  plugin.TValue[string]
+	File      plugin.TValue[*mqlFile]
+	Container plugin.TValue[*mqlDockerContainer]
+	Type      plugin.TValue[string]
+	Settings  plugin.TValue[any]
+}
+
+// createTraefikMiddleware creates a new instance of this resource
+func createTraefikMiddleware(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikMiddleware{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.middleware", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikMiddleware) MqlName() string {
+	return "traefik.middleware"
+}
+
+func (c *mqlTraefikMiddleware) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikMiddleware) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikMiddleware) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikMiddleware) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikMiddleware) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.middleware", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikMiddleware) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.middleware", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikMiddleware) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikMiddleware) GetSettings() *plugin.TValue[any] {
+	return &c.Settings
+}
+
+// mqlTraefikServersTransport for the traefik.serversTransport resource
+type mqlTraefikServersTransport struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikServersTransportInternal
+	Name               plugin.TValue[string]
+	Protocol           plugin.TValue[string]
+	Provider           plugin.TValue[string]
+	File               plugin.TValue[*mqlFile]
+	ServerName         plugin.TValue[string]
+	InsecureSkipVerify plugin.TValue[bool]
+	RootCAs            plugin.TValue[[]any]
+	RootCertificates   plugin.TValue[[]any]
+	Certificates       plugin.TValue[[]any]
+	MinVersion         plugin.TValue[string]
+	DisableHTTP2       plugin.TValue[bool]
+}
+
+// createTraefikServersTransport creates a new instance of this resource
+func createTraefikServersTransport(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikServersTransport{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.serversTransport", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikServersTransport) MqlName() string {
+	return "traefik.serversTransport"
+}
+
+func (c *mqlTraefikServersTransport) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikServersTransport) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikServersTransport) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikServersTransport) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikServersTransport) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetServerName() *plugin.TValue[string] {
+	return &c.ServerName
+}
+
+func (c *mqlTraefikServersTransport) GetInsecureSkipVerify() *plugin.TValue[bool] {
+	return &c.InsecureSkipVerify
+}
+
+func (c *mqlTraefikServersTransport) GetRootCAs() *plugin.TValue[[]any] {
+	return &c.RootCAs
+}
+
+func (c *mqlTraefikServersTransport) GetRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "rootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rootCertificates()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetMinVersion() *plugin.TValue[string] {
+	return &c.MinVersion
+}
+
+func (c *mqlTraefikServersTransport) GetDisableHTTP2() *plugin.TValue[bool] {
+	return &c.DisableHTTP2
+}
+
+// mqlTraefikTlsOption for the traefik.tlsOption resource
+type mqlTraefikTlsOption struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsOptionInternal
+	Name                   plugin.TValue[string]
+	Provider               plugin.TValue[string]
+	File                   plugin.TValue[*mqlFile]
+	Implicit               plugin.TValue[bool]
+	MinVersion             plugin.TValue[string]
+	MaxVersion             plugin.TValue[string]
+	CipherSuites           plugin.TValue[[]any]
+	CurvePreferences       plugin.TValue[[]any]
+	ClientAuthType         plugin.TValue[string]
+	ClientAuthCAFiles      plugin.TValue[[]any]
+	ClientAuthCertificates plugin.TValue[[]any]
+	SniStrict              plugin.TValue[bool]
+	AlpnProtocols          plugin.TValue[[]any]
+	DisableSessionTickets  plugin.TValue[bool]
+}
+
+// createTraefikTlsOption creates a new instance of this resource
+func createTraefikTlsOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsOption{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsOption", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsOption) MqlName() string {
+	return "traefik.tlsOption"
+}
+
+func (c *mqlTraefikTlsOption) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsOption) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikTlsOption) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikTlsOption) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsOption", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsOption) GetImplicit() *plugin.TValue[bool] {
+	return &c.Implicit
+}
+
+func (c *mqlTraefikTlsOption) GetMinVersion() *plugin.TValue[string] {
+	return &c.MinVersion
+}
+
+func (c *mqlTraefikTlsOption) GetMaxVersion() *plugin.TValue[string] {
+	return &c.MaxVersion
+}
+
+func (c *mqlTraefikTlsOption) GetCipherSuites() *plugin.TValue[[]any] {
+	return &c.CipherSuites
+}
+
+func (c *mqlTraefikTlsOption) GetCurvePreferences() *plugin.TValue[[]any] {
+	return &c.CurvePreferences
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthType() *plugin.TValue[string] {
+	return &c.ClientAuthType
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthCAFiles() *plugin.TValue[[]any] {
+	return &c.ClientAuthCAFiles
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientAuthCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsOption", c.__id, "clientAuthCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientAuthCertificates()
+	})
+}
+
+func (c *mqlTraefikTlsOption) GetSniStrict() *plugin.TValue[bool] {
+	return &c.SniStrict
+}
+
+func (c *mqlTraefikTlsOption) GetAlpnProtocols() *plugin.TValue[[]any] {
+	return &c.AlpnProtocols
+}
+
+func (c *mqlTraefikTlsOption) GetDisableSessionTickets() *plugin.TValue[bool] {
+	return &c.DisableSessionTickets
+}
+
+// mqlTraefikTlsCertificate for the traefik.tlsCertificate resource
+type mqlTraefikTlsCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsCertificateInternal
+	File         plugin.TValue[*mqlFile]
+	CertFile     plugin.TValue[string]
+	KeyFile      plugin.TValue[string]
+	Stores       plugin.TValue[[]any]
+	Certificates plugin.TValue[[]any]
+}
+
+// createTraefikTlsCertificate creates a new instance of this resource
+func createTraefikTlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsCertificate) MqlName() string {
+	return "traefik.tlsCertificate"
+}
+
+func (c *mqlTraefikTlsCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsCertificate) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsCertificate", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsCertificate) GetCertFile() *plugin.TValue[string] {
+	return &c.CertFile
+}
+
+func (c *mqlTraefikTlsCertificate) GetKeyFile() *plugin.TValue[string] {
+	return &c.KeyFile
+}
+
+func (c *mqlTraefikTlsCertificate) GetStores() *plugin.TValue[[]any] {
+	return &c.Stores
+}
+
+func (c *mqlTraefikTlsCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+// mqlTraefikTlsStore for the traefik.tlsStore resource
+type mqlTraefikTlsStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsStoreInternal
+	Name                         plugin.TValue[string]
+	File                         plugin.TValue[*mqlFile]
+	DefaultCertFile              plugin.TValue[string]
+	DefaultCertificates          plugin.TValue[[]any]
+	DefaultGeneratedCertResolver plugin.TValue[*mqlTraefikCertificateResolver]
+	DefaultGeneratedCertDomain   plugin.TValue[string]
+}
+
+// createTraefikTlsStore creates a new instance of this resource
+func createTraefikTlsStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsStore) MqlName() string {
+	return "traefik.tlsStore"
+}
+
+func (c *mqlTraefikTlsStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikTlsStore) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultCertFile() *plugin.TValue[string] {
+	return &c.DefaultCertFile
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DefaultCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "defaultCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.defaultCertificates()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultGeneratedCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.DefaultGeneratedCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "defaultGeneratedCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.defaultGeneratedCertResolver()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultGeneratedCertDomain() *plugin.TValue[string] {
+	return &c.DefaultGeneratedCertDomain
 }
 
 // mqlPostgresql for the postgresql resource

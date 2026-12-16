@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -53,10 +52,10 @@ func TestIsForbidden(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{&fault.WeaviateClientError{StatusCode: 401}, true},
-		{&fault.WeaviateClientError{StatusCode: 403}, true},
-		{&fault.WeaviateClientError{StatusCode: 404}, false},
-		{&fault.WeaviateClientError{StatusCode: 500}, false},
+		{&connection.APIError{StatusCode: 401}, true},
+		{&connection.APIError{StatusCode: 403}, true},
+		{&connection.APIError{StatusCode: 404}, false},
+		{&connection.APIError{StatusCode: 500}, false},
 		{errors.New("plain error"), false},
 		{nil, false},
 	}
@@ -77,11 +76,11 @@ func TestClassifyError(t *testing.T) {
 		perms []string
 		kind  llx.ErrorKind
 	}{
-		{"401", &fault.WeaviateClientError{StatusCode: 401}, nil, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
-		{"403 with permission", &fault.WeaviateClientError{StatusCode: 403}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
-		{"403 without permission", &fault.WeaviateClientError{StatusCode: 403}, nil, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
-		{"404 stays unclassified", &fault.WeaviateClientError{StatusCode: 404}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
-		{"500 stays unclassified", &fault.WeaviateClientError{StatusCode: 500}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"401", &connection.APIError{StatusCode: 401}, nil, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{"403 with permission", &connection.APIError{StatusCode: 403}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{"403 without permission", &connection.APIError{StatusCode: 403}, nil, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{"404 stays unclassified", &connection.APIError{StatusCode: 404}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"500 stays unclassified", &connection.APIError{StatusCode: 500}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		{"transport error stays unclassified", plain, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}
 	for _, c := range cases {
@@ -668,9 +667,9 @@ func TestIsNotFound(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{&fault.WeaviateClientError{StatusCode: 404}, true},
-		{&fault.WeaviateClientError{StatusCode: 403}, false},
-		{&fault.WeaviateClientError{StatusCode: 500}, false},
+		{&connection.APIError{StatusCode: 404}, true},
+		{&connection.APIError{StatusCode: 403}, false},
+		{&connection.APIError{StatusCode: 500}, false},
 		{errors.New("plain error"), false},
 		{nil, false},
 	}

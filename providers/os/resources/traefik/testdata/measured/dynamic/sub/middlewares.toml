@@ -1,0 +1,16 @@
+[http.middlewares.auth.basicAuth]
+  users = ["admin:$apr1$Xy12AbCd$lhFm0gbGLFW/lqfVog05j1", "ops:{SHA}/1VDU0WDSj/iJJNndsKqFfbtU1g="]
+
+[http.middlewares.secure-headers.headers]
+  stsSeconds = 31536000
+  stsIncludeSubdomains = true
+  frameDeny = true
+  contentTypeNosniff = true
+  [http.middlewares.secure-headers.headers.customRequestHeaders]
+    X-Forwarded-Proto = "https"
+
+[http.middlewares.allowlist.ipAllowList]
+  sourceRange = ["10.0.0.0/8", "192.168.0.0/16"]
+
+[http.middlewares.dup.redirectScheme]
+  scheme = "https"

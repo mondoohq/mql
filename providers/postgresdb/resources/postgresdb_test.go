@@ -4,12 +4,17 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -235,4 +240,38 @@ func withStructuredErrors(t *testing.T, on bool) {
 	} else {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
 	}
+}
+
+func TestRefusedList(t *testing.T) {
+	// Measured: PostgreSQL 17.12, 2026-12-16. A role that is a member of
+	// pg_read_all_settings, and not a superuser, reading pg_hba_file_rules
+	// gets "42501: permission denied for view pg_hba_file_rules" (psql,
+	// VERBOSITY verbose). pgx returns it from rows.Err(), wrapped here.
+	denied := fmt.Errorf("rows: %w", &pgconn.PgError{Code: "42501", Message: "permission denied for view pg_hba_file_rules"})
+	// Synthetic: a connection that ends mid-read.
+	other := &pgconn.PgError{Code: "57P01", Message: "terminating connection"}
+
+	t.Run("structured errors off keeps the v13 empty list", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		list, err := refusedList(denied, pgHbaRulesPermission)
+		require.NoError(t, err)
+		assert.NotNil(t, list)
+		assert.Empty(t, list)
+
+		list, err = refusedList(other, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.Same(t, other, err)
+	})
+
+	t.Run("structured errors on is Forbidden", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		list, err := refusedList(denied, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "want Forbidden, got %v", err)
+		assert.Equal(t, []string{pgHbaRulesPermission}, llx.ErrorDetailOf(err).Permissions)
+
+		list, err = refusedList(other, pgHbaRulesPermission)
+		assert.Nil(t, list)
+		assert.Same(t, other, err)
+	})
 }

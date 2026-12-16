@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -161,6 +162,9 @@ func readMacOSCaskApps(conn shared.Connection) map[string]string {
 					if err != nil || target == "" {
 						continue
 					}
+					// A link read through a Windows host's own filesystem comes
+					// back with backslashes.
+					target = filepath.ToSlash(target)
 					if !path.IsAbs(target) {
 						target = path.Join(caskDir, version, target)
 					}

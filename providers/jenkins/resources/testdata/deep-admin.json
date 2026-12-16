@@ -1,0 +1,953 @@
+[
+  {
+    "request": "/api/json?tree=jobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "jobs": [
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": null,
+            "fullName": "d1",
+            "name": "d1",
+            "url": "http://127.0.0.1:18080/job/d1/",
+            "jobs": [
+              {
+                "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                "description": null,
+                "fullName": "d1/d2",
+                "name": "d2",
+                "url": "http://127.0.0.1:18080/job/d1/job/d2/",
+                "jobs": [
+                  {
+                    "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                    "description": null,
+                    "fullName": "d1/d2/d3",
+                    "name": "d3",
+                    "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/",
+                    "jobs": [
+                      {
+                        "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                        "description": null,
+                        "fullName": "d1/d2/d3/d4",
+                        "name": "d4",
+                        "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/",
+                        "jobs": [
+                          {
+                            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                            "description": null,
+                            "fullName": "d1/d2/d3/d4/d5",
+                            "name": "d5",
+                            "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/",
+                            "jobs": [
+                              {
+                                "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                "description": null,
+                                "fullName": "d1/d2/d3/d4/d5/d6",
+                                "name": "d6",
+                                "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/",
+                                "jobs": [
+                                  {
+                                    "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                    "description": null,
+                                    "fullName": "d1/d2/d3/d4/d5/d6/d7",
+                                    "name": "d7",
+                                    "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/",
+                                    "jobs": [
+                                      {
+                                        "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                        "description": null,
+                                        "fullName": "d1/d2/d3/d4/d5/d6/d7/d8",
+                                        "name": "d8",
+                                        "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/",
+                                        "jobs": [
+                                          {
+                                            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                            "description": null,
+                                            "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9",
+                                            "name": "d9",
+                                            "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/",
+                                            "jobs": [
+                                              {
+                                                "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                                "description": null,
+                                                "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9/d10",
+                                                "name": "d10",
+                                                "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/",
+                                                "jobs": [
+                                                  {
+                                                    "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                                                    "description": null,
+                                                    "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11",
+                                                    "name": "d11",
+                                                    "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": null,
+            "fullName": "locked",
+            "name": "locked",
+            "url": "http://127.0.0.1:18080/job/locked/",
+            "jobs": []
+          },
+          {
+            "_class": "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject",
+            "description": null,
+            "fullName": "multi",
+            "name": "multi",
+            "url": "http://127.0.0.1:18080/job/multi/",
+            "jobs": [],
+            "buildable": false
+          },
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": null,
+            "fullName": "team-a",
+            "name": "team-a",
+            "url": "http://127.0.0.1:18080/job/team-a/",
+            "jobs": [
+              {
+                "_class": "hudson.model.FreeStyleProject",
+                "description": null,
+                "fullName": "team-a/deploy",
+                "name": "deploy",
+                "url": "http://127.0.0.1:18080/job/team-a/job/deploy/",
+                "buildable": true,
+                "lastBuild": null,
+                "lastFailedBuild": null,
+                "lastSuccessfulBuild": null,
+                "disabled": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=mode%2CquietingDown",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "mode": "NORMAL",
+        "quietingDown": false
+      }
+    }
+  },
+  {
+    "request": "/api/json?tree=useSecurity%2CuseCrumbs%2CslaveAgentPort",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.Hudson",
+        "slaveAgentPort": 50000,
+        "useCrumbs": true,
+        "useSecurity": true
+      }
+    }
+  },
+  {
+    "request": "/computer/api/json?tree=computer%5B_class%2CdisplayName%2Cdescription%2Coffline%2CtemporarilyOffline%2CofflineCauseReason%2CnumExecutors%2CassignedLabels%5Bname%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.model.ComputerSet",
+        "computer": [
+          {
+            "_class": "hudson.model.Hudson$MasterComputer",
+            "assignedLabels": [
+              {
+                "name": "built-in"
+              }
+            ],
+            "description": "the Jenkins controller's built-in node",
+            "displayName": "Built-In Node",
+            "numExecutors": 2,
+            "offline": false,
+            "offlineCauseReason": "",
+            "temporarilyOffline": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/credentials/store/system/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.SystemCredentialsProvider$UserFacingAction",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": [
+          {
+            "description": "lab sys",
+            "id": "sys-secret",
+            "typeName": "Secret text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/job/d1/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/api/json?tree=jobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%2Cjobs%5Bname%2CfullName%2Curl%2C_class%2Cbuildable%2Cdisabled%2Cdescription%2ClastBuild%5Bnumber%2CbuiltOn%5D%2ClastSuccessfulBuild%5Bnumber%5D%2ClastFailedBuild%5Bnumber%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+        "jobs": [
+          {
+            "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+            "description": null,
+            "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11/d12",
+            "name": "d12",
+            "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/",
+            "jobs": [
+              {
+                "_class": "com.cloudbees.hudson.plugins.folder.Folder",
+                "description": null,
+                "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11/d12/d13",
+                "name": "d13",
+                "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/job/d13/",
+                "jobs": [
+                  {
+                    "_class": "hudson.model.FreeStyleProject",
+                    "description": null,
+                    "fullName": "d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11/d12/d13/deep-job",
+                    "name": "deep-job",
+                    "url": "http://127.0.0.1:18080/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/job/d13/job/deep-job/",
+                    "buildable": true,
+                    "lastBuild": null,
+                    "lastFailedBuild": null,
+                    "lastSuccessfulBuild": null,
+                    "disabled": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": []
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/job/d13/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/d1/job/d2/job/d3/job/d4/job/d5/job/d6/job/d7/job/d8/job/d9/job/d10/job/d11/job/d12/job/d13/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": [
+          {
+            "description": "lab deep-secret",
+            "id": "deep-secret",
+            "typeName": "Secret text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/job/locked/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/locked/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": [
+          {
+            "description": "lab locked-secret",
+            "id": "locked-secret",
+            "typeName": "Secret text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/job/multi/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/multi/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": [
+          {
+            "description": "lab multi-secret",
+            "id": "multi-secret",
+            "typeName": "Secret text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/job/team-a/credentials/store/folder/api/json?tree=domains%5BurlName%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.hudson.plugins.folder.properties.FolderCredentialsProvider$FolderCredentialsProperty$CredentialsStoreActionImpl",
+        "domains": {
+          "_": {
+            "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+            "urlName": "_"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": "/job/team-a/credentials/store/folder/domain/_/api/json?tree=credentials%5Bid%2CtypeName%2Cdescription%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "com.cloudbees.plugins.credentials.CredentialsStoreAction$DomainWrapper",
+        "credentials": [
+          {
+            "description": "lab team-a-api",
+            "id": "team-a-api",
+            "typeName": "Secret text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "/pluginManager/api/json?tree=plugins%5BshortName%2ClongName%2Cversion%2Cenabled%2Cactive%2ChasUpdate%2Curl%2CrequiredCoreVersion%5D",
+    "response": {
+      "status": 200,
+      "xJenkins": "2.580.3",
+      "body": {
+        "_class": "hudson.LocalPluginManager",
+        "plugins": [
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "ASM API Plugin",
+            "requiredCoreVersion": "2.492.3",
+            "shortName": "asm-api",
+            "url": "https://plugins.jenkins.io/asm-api",
+            "version": "9.11.1-226.vff833a_e4c58e"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "bouncycastle API Plugin",
+            "requiredCoreVersion": "2.479.1",
+            "shortName": "bouncycastle-api",
+            "url": "https://plugins.jenkins.io/bouncycastle-api",
+            "version": "2.30.1.87-312.v7904f076cdfd"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Branch API Plugin",
+            "requiredCoreVersion": "2.504.3",
+            "shortName": "branch-api",
+            "url": "https://plugins.jenkins.io/branch-api",
+            "version": "2.1303.v9f3b_95dc329d"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Caffeine API Plugin",
+            "requiredCoreVersion": "2.479.1",
+            "shortName": "caffeine-api",
+            "url": "https://plugins.jenkins.io/caffeine-api",
+            "version": "3.3.1-214.v18eb_56b_34920"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Folders Plugin",
+            "requiredCoreVersion": "2.528.1",
+            "shortName": "cloudbees-folder",
+            "url": "https://plugins.jenkins.io/cloudbees-folder",
+            "version": "6.1107.v31f8955765c8"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "commons-lang3 v3.x Jenkins API Plugin",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "commons-lang3-api",
+            "url": "https://plugins.jenkins.io/commons-lang3-api",
+            "version": "3.21.0-122.v6a_ea_4fd34049"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "commons-text API Plugin",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "commons-text-api",
+            "url": "https://plugins.jenkins.io/commons-text-api",
+            "version": "1.15.0-218.va_61573470393"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Credentials Plugin",
+            "requiredCoreVersion": "2.555.3",
+            "shortName": "credentials",
+            "url": "https://plugins.jenkins.io/credentials",
+            "version": "1525.va_cb_e1fa_4cc2a_"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Ionicons API",
+            "requiredCoreVersion": "2.504.1",
+            "shortName": "ionicons-api",
+            "url": "https://plugins.jenkins.io/ionicons-api",
+            "version": "113.ve4e1b_0b_09616"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Matrix Authorization Strategy Plugin",
+            "requiredCoreVersion": "2.528.3",
+            "shortName": "matrix-auth",
+            "url": "https://plugins.jenkins.io/matrix-auth",
+            "version": "3.3"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Plain Credentials Plugin",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "plain-credentials",
+            "url": "https://plugins.jenkins.io/plain-credentials",
+            "version": "199.v9f8e1f741799"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "SCM API Plugin",
+            "requiredCoreVersion": "2.504.3",
+            "shortName": "scm-api",
+            "url": "https://plugins.jenkins.io/scm-api",
+            "version": "732.v830c71a_cfed3"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Script Security Plugin",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "script-security",
+            "url": "https://plugins.jenkins.io/script-security",
+            "version": "1436.1438.v3dc5ef7d16f2"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Structs Plugin",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "structs",
+            "url": "https://plugins.jenkins.io/structs",
+            "version": "362.va_b_695ef4fdf9"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: API",
+            "requiredCoreVersion": "2.541.3",
+            "shortName": "workflow-api",
+            "url": "https://plugins.jenkins.io/workflow-api",
+            "version": "1429.v7a_1b_efb_a_f7c5"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: Groovy",
+            "requiredCoreVersion": "2.568.3",
+            "shortName": "workflow-cps",
+            "url": "https://plugins.jenkins.io/workflow-cps",
+            "version": "4407.v05c0cb_8fb_827"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: Job",
+            "requiredCoreVersion": "2.568.1",
+            "shortName": "workflow-job",
+            "url": "https://plugins.jenkins.io/workflow-job",
+            "version": "1624.ve973eb_34e031"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: Multibranch",
+            "requiredCoreVersion": "2.555.3",
+            "shortName": "workflow-multibranch",
+            "url": "https://plugins.jenkins.io/workflow-multibranch",
+            "version": "842.v3a_b_59b_57b_e6e"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: SCM Step",
+            "requiredCoreVersion": "2.504.3",
+            "shortName": "workflow-scm-step",
+            "url": "https://plugins.jenkins.io/workflow-scm-step",
+            "version": "487.v41313a_96b_65d"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: Step API",
+            "requiredCoreVersion": "2.479.3",
+            "shortName": "workflow-step-api",
+            "url": "https://plugins.jenkins.io/workflow-step-api",
+            "version": "730.vdc9cb_b_1ea_43a_"
+          },
+          {
+            "active": true,
+            "enabled": true,
+            "hasUpdate": false,
+            "longName": "Pipeline: Supporting APIs",
+            "requiredCoreVersion": "2.568.3",
+            "shortName": "workflow-support",
+            "url": "https://plugins.jenkins.io/workflow-support",
+            "version": "1035.v6a_23b_e298a_5d"
+          }
+        ]
+      }
+    }
+  }
+]

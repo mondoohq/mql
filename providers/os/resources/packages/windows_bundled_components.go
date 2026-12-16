@@ -915,7 +915,8 @@ func (w *WinPkgManager) remoteComponentSource(pkgs []Package, hints componentHin
 // here fails the package list: a source that can't be read is skipped.
 //
 // A remote scan (WinRM, SSH) reads through PowerShell, in two runs: the hints,
-// then the directories. Local Windows and offline images read files directly.
+// then the directories. Local Windows and offline images read files directly;
+// see liveComponentHints for the hints of a local scan.
 func (w *WinPkgManager) bundledComponents(pkgs []Package) []Package {
 	var hints componentHints
 	var src componentSource
@@ -924,7 +925,7 @@ func (w *WinPkgManager) bundledComponents(pkgs []Package) []Package {
 		hints = w.offlineComponentHints()
 		src = fsComponentSource{fs: w.conn.FileSystem(), toFsPath: mountedSystemDrivePath}
 	case w.conn.Capabilities().Has(shared.Capability_RunCommand):
-		hints = w.remoteComponentHints()
+		hints = w.liveComponentHints()
 		if w.conn.Type() == shared.Type_Local && runtime.GOOS == "windows" {
 			src = fsComponentSource{fs: w.conn.FileSystem(), toFsPath: nativeWindowsPath}
 		} else {
@@ -1015,8 +1016,74 @@ func parseComponentHints(r io.Reader) (componentHints, error) {
 	return h, nil
 }
 
+// liveComponentHints reads the hints from the running machine: from the
+// registry on a local scan with the native paths on, with PowerShell otherwise
+// and when the native read fails.
+func (w *WinPkgManager) liveComponentHints() componentHints {
+	if shared.WindowsNative(w.conn) {
+		h, err := nativeComponentHints(defaultNativeRegistryReader{})
+		if err == nil {
+			return h
+		}
+		log.Debug().Err(err).Msg("could not read PATH and services natively, falling back to PowerShell")
+	}
+	return w.remoteComponentHints()
+}
+
+// nativeComponentHints is componentHintsScript on the live registry of this
+// machine. Like the script it skips a service or a user hive it cannot read.
+func nativeComponentHints(reader nativeRegistryReader) (componentHints, error) {
+	const (
+		environment = `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+		services    = `HKLM\SYSTEM\CurrentControlSet\Services`
+	)
+	var h componentHints
+	items, err := reader.Items(environment)
+	if err != nil {
+		return componentHints{}, err
+	}
+	h.MachinePath = expandedItemString(items, "Path")
+
+	children, err := reader.Children(services)
+	if err != nil {
+		return componentHints{}, err
+	}
+	for _, ch := range children {
+		items, err := reader.Items(services + `\` + ch.Name)
+		if err != nil {
+			continue
+		}
+		if img := expandedItemString(items, "ImagePath"); img != "" {
+			h.Services = append(h.Services, img)
+		}
+	}
+
+	children, err = reader.Children(profileListPath)
+	if err != nil {
+		return componentHints{}, err
+	}
+	for _, ch := range children {
+		if isWellKnownSystemSID(ch.Name) {
+			continue
+		}
+		items, err := reader.Items(profileListPath + `\` + ch.Name)
+		if err != nil {
+			continue
+		}
+		p := componentProfile{Dir: expandedItemString(items, "ProfileImagePath")}
+		if p.Dir == "" {
+			continue
+		}
+		if items, err := reader.Items(`HKEY_USERS\` + ch.Name + `\Environment`); err == nil {
+			p.Path = itemString(items, "Path")
+		}
+		h.Profiles = append(h.Profiles, p)
+	}
+	return h, nil
+}
+
 // remoteComponentHints reads the hints with one PowerShell run over the
-// active connection; local scans on Windows take the same route.
+// active connection.
 func (w *WinPkgManager) remoteComponentHints() componentHints {
 	cmd, err := runComponentScript(w.conn, "componenthints", componentHintsScript)
 	if err != nil || cmd.ExitStatus != 0 {

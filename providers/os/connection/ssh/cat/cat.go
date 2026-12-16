@@ -4,10 +4,13 @@
 package cat
 
 import (
+	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/local/statutil"
@@ -96,6 +99,27 @@ func (cat *Fs) Lstat(name string) (os.FileInfo, error) {
 		return l.Lstat(name)
 	}
 	return cat.statter.Stat(name)
+}
+
+// ReadlinkIfPossible returns the target of a symbolic link, read with the
+// target's readlink command.
+func (cat *Fs) ReadlinkIfPossible(name string) (string, error) {
+	arg := name
+	if strings.HasPrefix(arg, "-") {
+		arg = "./" + arg
+	}
+	cmd, err := cat.commandRunner.RunCommand(shellquote.Join("readlink", arg))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
 // LstatIfPossible satisfies afero.Lstater, so afero.Walk and FileInfo see a

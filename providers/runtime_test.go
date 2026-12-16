@@ -1871,6 +1871,117 @@ func TestRuntime_PeerProvidersAreConnectedWithCallbacks(t *testing.T) {
 	}
 }
 
+// A provider is registered on the runtime before its Connect returns, so a
+// lookup can hand back one with neither a connection nor an error. Reading a
+// field or cloning a resource through it must fail that one call, not panic
+// and take the scan down with it.
+func TestRuntime_UnconnectedPeerFailsTheCallInsteadOfPanicking(t *testing.T) {
+	const (
+		connectorID = "connector"
+		peerID      = "peer"
+		resName     = "peerResource"
+		fieldName   = "peerField"
+	)
+
+	ctrl := gomock.NewController(t)
+	mockC := NewMockProvidersCoordinator(ctrl)
+	mockSchema := NewMockResourcesSchema(ctrl)
+	// No expectations: the peer must never be asked.
+	peerPlugin := NewMockProviderPlugin(ctrl)
+
+	connector := &ConnectedProvider{
+		Instance:   &RunningProvider{ID: connectorID, Name: connectorID},
+		Connection: &plugin.ConnectRes{Id: 1},
+	}
+	peer := &ConnectedProvider{
+		Instance: &RunningProvider{ID: peerID, Name: peerID, Plugin: peerPlugin},
+	}
+
+	mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+	mockSchema.EXPECT().Lookup(resName).AnyTimes().Return(&resources.ResourceInfo{
+		Name:     resName,
+		Provider: peerID,
+		Fields: map[string]*resources.Field{
+			fieldName: {Name: fieldName, Provider: peerID},
+		},
+	})
+
+	r := &Runtime{
+		coordinator: mockC,
+		recording:   recording.Null{},
+		providers:   map[string]*ConnectedProvider{connectorID: connector, peerID: peer},
+		Provider:    connector,
+	}
+
+	var raw *llx.RawData
+	var err error
+	require.NotPanics(t, func() {
+		raw, err = r.watchAndUpdate(resName, "id-1", fieldName, "")
+	})
+	assert.Nil(t, raw)
+	require.ErrorContains(t, err, "no connection to provider 'peer'")
+
+	require.NotPanics(t, func() {
+		_, err = r.CloneResource(&llx.MockResource{Name: resName, ID: "id-1"}, "id-2", []string{fieldName}, nil)
+	})
+	require.ErrorContains(t, err, "no connection to provider")
+}
+
+// A peer older than the caller requires is registered on the runtime before
+// its version is checked, and is never connected. Every later call on it has
+// to get the version error, not a provider without a connection.
+func TestRuntime_PeerBelowRequiredVersionKeepsFailingWithTheVersionError(t *testing.T) {
+	const (
+		connectorID = "connector"
+		peerID      = "peer"
+		resName     = "peerResource"
+		fieldName   = "peerField"
+	)
+
+	ctrl := gomock.NewController(t)
+	mockC := NewMockProvidersCoordinator(ctrl)
+	mockSchema := NewMockResourcesSchema(ctrl)
+	// No expectations: an old peer is neither connected nor asked.
+	peerPlugin := NewMockProviderPlugin(ctrl)
+
+	connector := &ConnectedProvider{
+		Instance: &RunningProvider{
+			ID:       connectorID,
+			Name:     connectorID,
+			Requires: []plugin.ProviderDep{{ID: peerID, MinVersion: "13.4.0"}},
+		},
+		Connection: &plugin.ConnectRes{Id: 1},
+	}
+
+	mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+	mockSchema.EXPECT().Lookup(resName).AnyTimes().Return(&resources.ResourceInfo{
+		Name:     resName,
+		Provider: peerID,
+		Fields: map[string]*resources.Field{
+			fieldName: {Name: fieldName, Provider: peerID},
+		},
+	})
+	mockC.EXPECT().GetRunningProvider(peerID, gomock.Any()).Times(1).
+		Return(&RunningProvider{ID: peerID, Name: peerID, Version: "13.0.0", Plugin: peerPlugin}, nil)
+
+	r := &Runtime{
+		coordinator: mockC,
+		recording:   recording.Null{},
+		providers:   map[string]*ConnectedProvider{connectorID: connector},
+		Provider:    connector,
+	}
+
+	_, err := r.CreateResource(resName, nil)
+	require.ErrorContains(t, err, "older than the required 13.4.0")
+
+	var raw *llx.RawData
+	require.NotPanics(t, func() {
+		raw, err = r.watchAndUpdate(resName, "id-1", fieldName, "")
+	})
+	assert.Nil(t, raw)
+	require.ErrorContains(t, err, "older than the required 13.4.0")
+}
+
 // A field defined by a provider that extends a resource another provider owns
 // is answered by the extending provider, which has not seen the instance
 // before. The runtime stores the instance with that provider first, and must

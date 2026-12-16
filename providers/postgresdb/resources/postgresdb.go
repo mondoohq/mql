@@ -24,6 +24,21 @@ func isPermissionDenied(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "42501"
 }
 
+// refusedList returns what a list field returns for err from reading rows a
+// role may not see. pgx reports a query's errors from rows.Err() as well as
+// from Query, so both go through here. A refusal is an empty list, the v13
+// behavior, until StructuredErrors is on, and then a Forbidden error naming
+// the permission (ADR 046). Any other error is returned as is.
+func refusedList(err error, permission string) ([]any, error) {
+	if !isPermissionDenied(err) {
+		return nil, err
+	}
+	if !plugin.StructuredErrors() {
+		return []any{}, nil
+	}
+	return nil, llx.Forbidden(err, llx.WithPermissions(permission))
+}
+
 func (r *mqlPostgresdb) id() (string, error) {
 	return "postgresdb", nil
 }
