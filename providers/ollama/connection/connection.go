@@ -86,10 +86,16 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		token = os.Getenv("OLLAMA_API_TOKEN")
 	}
 
-	baseURL, bindAll, err := parseHost(host)
+	parsed, err := parseHost(host)
 	if err != nil {
 		return nil, err
 	}
+	if token != "" {
+		if err := checkTokenTransport(parsed); err != nil {
+			return nil, err
+		}
+	}
+	baseURL, bindAll := parsed.url, parsed.bindAll
 
 	recorder := &tlsRecorder{}
 	if conf.Insecure {
@@ -124,10 +130,22 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	return conn, nil
 }
 
+// hostSpec is a parsed host option or OLLAMA_HOST value.
+type hostSpec struct {
+	url *url.URL
+	// bindAll reports that the value was an unspecified bind address, which
+	// was replaced by the matching loopback address.
+	bindAll bool
+	// schemeGiven reports that the value named its scheme, as opposed to the
+	// scheme being filled in.
+	schemeGiven bool
+}
+
 // parseHost turns a host option or OLLAMA_HOST value into the URL a client
 // connects to. It accepts what the Ollama CLI accepts (envconfig.Host and
 // envconfig.ConnectableHost): a full URL, a bare host, host:port, or :port.
-// Without a scheme it uses http, and ollama.com means https://ollama.com.
+// Without a scheme it uses http, except for ollama.com and its subdomains,
+// which use https in any form (ollama.com:443, OLLAMA.COM, api.ollama.com).
 // Without a port it uses 11434, or the scheme's port when the scheme is
 // explicit (80 for http://, 443 for https://). An invalid port falls back to
 // that default. Anything after the first slash is kept as a path, for an
@@ -139,7 +157,8 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 //
 // Unlike Ollama, the scheme is matched case-insensitively and a port equal
 // to the scheme's own is left out of the URL, so https://host stays as given.
-func parseHost(raw string) (u *url.URL, bindAll bool, err error) {
+func parseHost(raw string) (hostSpec, error) {
+	var bindAll bool
 	s := strings.TrimSpace(strings.Trim(strings.TrimSpace(raw), "\"'"))
 
 	port := defaultPort
@@ -148,8 +167,8 @@ func parseHost(raw string) (u *url.URL, bindAll bool, err error) {
 	switch {
 	case !ok:
 		scheme, hostport = "http", s
-		if strings.EqualFold(s, "ollama.com") {
-			scheme, hostport = "https", "ollama.com:443"
+		if isOllamaCloud(s) {
+			scheme, port = "https", "443"
 		}
 	case scheme == "http":
 		port = "80"
@@ -191,7 +210,7 @@ func parseHost(raw string) (u *url.URL, bindAll bool, err error) {
 		}
 	}
 
-	u = &url.URL{Scheme: scheme, Host: hostAndPort}
+	u := &url.URL{Scheme: scheme, Host: hostAndPort}
 	if path != "" {
 		u.Path = "/" + path
 	}
@@ -200,9 +219,49 @@ func parseHost(raw string) (u *url.URL, bindAll bool, err error) {
 	// rather than on the first request.
 	parsed, err := url.Parse(u.String())
 	if err != nil {
-		return nil, false, fmt.Errorf("invalid Ollama host %q: %w", raw, err)
+		return hostSpec{}, fmt.Errorf("invalid Ollama host %q: %w", raw, err)
 	}
-	return parsed, bindAll, nil
+	return hostSpec{url: parsed, bindAll: bindAll, schemeGiven: ok}, nil
+}
+
+// isOllamaCloud reports whether a scheme-less host value names ollama.com or
+// one of its subdomains, whatever its port, path or letter case.
+func isOllamaCloud(value string) bool {
+	hostport, _, _ := strings.Cut(value, "/")
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	return host == "ollama.com" || strings.HasSuffix(host, ".ollama.com")
+}
+
+// checkTokenTransport decides whether the API token may be sent to the host.
+// Over https, or to a loopback address, the token never crosses the network in
+// cleartext. Over http to another host it would. When the http scheme was only
+// filled in, the user never chose cleartext, so the connection is refused.
+// When they wrote http:// themselves, that is a deliberate choice (an instance
+// on a trusted network, or one this provider already reached that way), so
+// the token is sent and a warning names the risk.
+func checkTokenTransport(h hostSpec) error {
+	if !strings.EqualFold(h.url.Scheme, "http") || isLoopbackHost(h.url.Hostname()) {
+		return nil
+	}
+	if !h.schemeGiven {
+		return fmt.Errorf("ollama: refusing to send the API token in cleartext to %s; use an https:// URL for the host, or http://%s to send it unencrypted", h.url.Host, h.url.Host)
+	}
+	log.Warn().Str("host", h.url.Host).Msg("ollama> sending the API token over unencrypted http")
+	return nil
+}
+
+// isLoopbackHost reports whether hostname is a loopback address or a
+// localhost name. No name resolution is performed.
+func isLoopbackHost(hostname string) bool {
+	if ip := net.ParseIP(hostname); ip != nil {
+		return ip.IsLoopback()
+	}
+	return strings.EqualFold(hostname, "localhost") ||
+		strings.HasSuffix(strings.ToLower(hostname), ".localhost")
 }
 
 func (c *OllamaConnection) Name() string {
@@ -236,12 +295,7 @@ func (c *OllamaConnection) IsLocal() bool {
 	if c.bindAll {
 		return false
 	}
-	hostname := c.baseURL.Hostname()
-	if ip := net.ParseIP(hostname); ip != nil {
-		return ip.IsLoopback()
-	}
-	return strings.EqualFold(hostname, "localhost") ||
-		strings.HasSuffix(strings.ToLower(hostname), ".localhost")
+	return isLoopbackHost(c.baseURL.Hostname())
 }
 
 // Version returns the version reported by the instance. The result is fetched

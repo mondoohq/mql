@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/ollama/ollama/envconfig"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -120,16 +123,117 @@ func TestParseHost(t *testing.T) {
 
 		// The scheme is matched case-insensitively.
 		{in: "HTTPS://ollama.example.com", want: "https://ollama.example.com"},
+
+		// Only ollama.com and its subdomains default to https.
+		{in: "notollama.com", want: "http://notollama.com:11434"},
+		{in: "ollama.com.example.net", want: "http://ollama.com.example.net:11434"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.in, func(t *testing.T) {
-			u, bindAll, err := parseHost(tc.in)
+			h, err := parseHost(tc.in)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, u.String())
-			assert.Equal(t, tc.bindAll, bindAll)
+			assert.Equal(t, tc.want, h.url.String())
+			assert.Equal(t, tc.bindAll, h.bindAll)
 		})
 	}
+}
+
+// Synthetic: scheme-less forms of ollama.com, which must never fall back to
+// cleartext http.
+func TestParseHostOllamaCloudUsesHTTPS(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{in: "ollama.com:443", want: "https://ollama.com"},
+		{in: "ollama.com/", want: "https://ollama.com"},
+		{in: "OLLAMA.COM:443", want: "https://OLLAMA.COM"},
+		{in: "api.ollama.com", want: "https://api.ollama.com"},
+		{in: "API.Ollama.com/v1", want: "https://API.Ollama.com/v1"},
+		{in: "ollama.com:8443", want: "https://ollama.com:8443"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			h, err := parseHost(tc.in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, h.url.String())
+		})
+	}
+}
+
+// Synthetic: the API token must not cross the network in cleartext unless the
+// user wrote http:// themselves, and then a warning is logged.
+func TestNewOllamaConnectionTokenOverHTTP(t *testing.T) {
+	tests := []struct {
+		name    string
+		host    string
+		wantErr bool
+		// wantWarn is the cleartext warning, logged only for an explicit http://.
+		wantWarn bool
+	}{
+		{name: "scheme-less IP is refused", host: "10.0.0.5:11434", wantErr: true},
+		{name: "scheme-less name is refused", host: "ollama.example.com", wantErr: true},
+		{name: "scheme-less IPv6 is refused", host: "[2001:db8::1]:11434", wantErr: true},
+		{name: "explicit http to a remote host warns", host: "http://10.0.0.5:11434", wantWarn: true},
+		{name: "explicit http by name warns", host: "http://ollama.example.com", wantWarn: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := log.Logger
+			log.Logger = zerolog.New(&logs)
+			t.Cleanup(func() { log.Logger = prev })
+
+			conf := &inventory.Config{Options: map[string]string{HostOption: tc.host, TokenOption: "secret-token"}}
+			_, err := NewOllamaConnection(1, &inventory.Asset{}, conf)
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "https://")
+				assert.NotContains(t, err.Error(), "secret-token")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantWarn, strings.Contains(logs.String(), "unencrypted http"))
+		})
+	}
+}
+
+// Synthetic: the token is sent without complaint over https and to loopback,
+// where it never crosses the network in cleartext. These guard against the
+// refusal above reaching too far.
+func TestNewOllamaConnectionTokenAllowed(t *testing.T) {
+	for _, host := range []string{
+		"https://10.0.0.5:11434",
+		"ollama.com",
+		"api.ollama.com:443",
+		"127.0.0.1:11434",
+		"localhost",
+		"0.0.0.0",
+		"[::1]:11434",
+		"http://localhost:11434",
+	} {
+		t.Run(host, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := log.Logger
+			log.Logger = zerolog.New(&logs)
+			t.Cleanup(func() { log.Logger = prev })
+
+			conf := &inventory.Config{Options: map[string]string{HostOption: host, TokenOption: "secret-token"}}
+			_, err := NewOllamaConnection(1, &inventory.Asset{}, conf)
+			require.NoError(t, err)
+			assert.NotContains(t, logs.String(), "unencrypted http")
+		})
+	}
+}
+
+// Synthetic: without a token there is nothing to leak, so a scheme-less remote
+// host is accepted as before.
+func TestNewOllamaConnectionNoTokenOverHTTP(t *testing.T) {
+	t.Setenv("OLLAMA_API_TOKEN", "")
+	conn, err := NewOllamaConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{HostOption: "10.0.0.5:11434"}})
+	require.NoError(t, err)
+	assert.Equal(t, "http://10.0.0.5:11434", conn.Host())
 }
 
 // Measured: each input is also handed to envconfig.ConnectableHost from the
@@ -169,8 +273,9 @@ func TestParseHostMatchesOllama(t *testing.T) {
 			t.Setenv("OLLAMA_HOST", in)
 			upstream := envconfig.ConnectableHost().String()
 
-			got, _, err := parseHost(in)
+			h, err := parseHost(in)
 			require.NoError(t, err)
+			got := h.url
 
 			ws, wh, wp, wpath := portOf(upstream)
 			gs, gh, gp, gpath := portOf(got.String())
