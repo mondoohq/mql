@@ -1239,9 +1239,21 @@ file @defaults("path size permissions.string") {
   // Every user of `users` with read permission on the file, by permission bits,
   // ownership or POSIX ACL entries, and search permission on every ancestor
   // directory. Symbolic links are followed. An empty list means that no listed
-  // local user can; read `readableByOthers` for whether any account can. Null for
-  // a path that does not exist. Computed like writableBy, with the same errors.
+  // local user can; read `readableByGroups` for groups whose members can, and
+  // `readableByOthers` for whether any account can. Null for a path that does
+  // not exist. Computed like writableBy, with the same errors.
   readableBy() []user
+  // Groups whose membership lets an account read this file's content
+  //
+  // The groups whose member can read the file where an account in no group of
+  // the path cannot, whether the group gives the read itself or the search
+  // permission on a directory above. Judged for a member of that group alone.
+  // Includes the owning groups and POSIX ACL group entries that `groups` does
+  // not hold, such as a directory service group: those have a `gid`, no `name`,
+  // and `members` that cannot be read. Empty when readableByOthers is true, since
+  // no membership is needed then. Null for a path that does not exist. Computed
+  // like writableBy, with the same errors.
+  readableByGroups() []group
   // Whether any account can read this file's content
   //
   // True when an account that is not the owner of, and in no group of, the file

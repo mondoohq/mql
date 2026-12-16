@@ -717,6 +717,57 @@ func TestFileAccess_OthersAndGroups(t *testing.T) {
 		assert.Equal(t, []string{"gid 5000"}, groups)
 	})
 
+	readerGroupNames := func(res *accessResult) []string {
+		var out []string
+		for _, i := range res.readerGroups {
+			out = append(out, accessTestGroups[i].name)
+		}
+		for _, gid := range res.unlistedReaderGroups {
+			out = append(out, fmt.Sprintf("gid %d", gid))
+		}
+		return out
+	}
+
+	t.Run("a group that gives the search permission is a reader group", func(t *testing.T) {
+		// Synthetic: /srv 0750 root:www-data, /srv/index.html 0644 root:root.
+		// The file is world-readable, but only members of www-data reach it.
+		stat := fakeStat(map[string]string{"/": "0 0 41ed", "/srv": "0 33 41e8", "/srv/index.html": "0 0 81a4"}, nil)
+		res := eval(t, "/srv/index.html", stat, nil, accessTestUsers)
+		assert.False(t, res.readableByOthers)
+		assert.Equal(t, []string{"www-data"}, readerGroupNames(res))
+		_, _, readers := evalPath(t, "/srv/index.html", stat, nil)
+		assert.Equal(t, []string{"www-data", "deploy"}, readers)
+	})
+
+	t.Run("a directory service group that gates reading is a reader group", func(t *testing.T) {
+		// Synthetic: /srv 0750 root:5000, gid 5000 in no group entry and no
+		// listed user's primary group. No listed user can read the file.
+		stat := fakeStat(map[string]string{"/": "0 0 41ed", "/srv": "0 5000 41e8", "/srv/index.html": "0 0 81a4"}, nil)
+		res := eval(t, "/srv/index.html", stat, nil, accessTestUsers)
+		assert.Empty(t, res.readers)
+		assert.False(t, res.readableByOthers)
+		assert.Equal(t, []string{"gid 5000"}, readerGroupNames(res))
+	})
+
+	t.Run("an ACL group entry that grants read is a reader group", func(t *testing.T) {
+		// Synthetic: 0640 root:root plus group:5000:r--, mask::r--.
+		stat := fakeStat(map[string]string{"/": "0 0 41ed", "/f": "0 0 81a0"}, nil)
+		acl := &posixACL{groupObj: 4, hasMask: true, mask: 4, groups: map[int64]uint8{5000: 4}}
+		res := eval(t, "/f", stat, map[string]*posixACL{"/f": acl}, accessTestUsers)
+		assert.False(t, res.readableByOthers)
+		assert.ElementsMatch(t, []string{"root", "gid 5000"}, readerGroupNames(res))
+		assert.Empty(t, res.writerGroups, "the entries give no write")
+	})
+
+	t.Run("a world-readable path needs no reader group", func(t *testing.T) {
+		// Synthetic: 0644 root:www-data under a 0755 root.
+		stat := fakeStat(map[string]string{"/": "0 0 41ed", "/f": "0 33 81a4"}, nil)
+		res := eval(t, "/f", stat, nil, accessTestUsers)
+		assert.True(t, res.readableByOthers)
+		assert.Empty(t, res.readerGroups)
+		assert.Empty(t, res.unlistedReaderGroups)
+	})
+
 	t.Run("a user whose primary group is not in the group list has its access", func(t *testing.T) {
 		// Synthetic: 0664 root:5000 and an account with primary gid 5000.
 		stat := fakeStat(map[string]string{"/": "0 0 41ed", "/f": "0 5000 81b4"}, nil)
@@ -840,6 +891,10 @@ func TestFileAccess_Fields(t *testing.T) {
 		require.NoError(t, o.Error)
 		assert.False(t, o.Data)
 		assert.False(t, f.GetReadableByOthers().Data)
+		rg := f.GetReadableByGroups()
+		require.NoError(t, rg.Error)
+		require.Len(t, rg.Data, 1)
+		assert.Equal(t, "www-data", rg.Data[0].(*mqlGroup).Name.Data)
 	})
 
 	t.Run("a world-writable file, with the shared directory read once", func(t *testing.T) {
@@ -852,6 +907,7 @@ func TestFileAccess_Fields(t *testing.T) {
 		ro := f.GetReadableByOthers()
 		require.NoError(t, ro.Error)
 		assert.True(t, ro.Data)
+		assert.Empty(t, f.GetReadableByGroups().Data)
 	})
 
 	t.Run("an owning group that is not in the group list", func(t *testing.T) {
@@ -877,6 +933,9 @@ func TestFileAccess_Fields(t *testing.T) {
 		ro := f.GetReadableByOthers()
 		require.NoError(t, ro.Error)
 		assert.True(t, ro.IsNull())
+		rg := f.GetReadableByGroups()
+		require.NoError(t, rg.Error)
+		assert.True(t, rg.IsNull())
 		w := f.GetWritableBy()
 		require.NoError(t, w.Error)
 		assert.Empty(t, w.Data, "nobody but root can create it")
@@ -891,7 +950,7 @@ func TestFileAccess_FieldErrors(t *testing.T) {
 	t.Run("Windows", func(t *testing.T) {
 		runtime, _ := newAccessRuntime(t, []string{"windows", "os"}, nil)
 		f := accessTestFile(t, runtime, `C:\Windows\win.ini`)
-		for _, err := range []error{f.GetWritableBy().Error, f.GetWritableByGroups().Error, f.GetWritableByOthers().Error, f.GetReadableBy().Error, f.GetReadableByOthers().Error} {
+		for _, err := range []error{f.GetWritableBy().Error, f.GetWritableByGroups().Error, f.GetWritableByOthers().Error, f.GetReadableBy().Error, f.GetReadableByGroups().Error, f.GetReadableByOthers().Error} {
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, llx.ErrNotApplicable), err)
 			assert.ErrorContains(t, err, "file.acl")

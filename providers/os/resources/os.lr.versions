@@ -2107,6 +2107,7 @@ file.permissions.user_executable 9.0.0
 file.permissions.user_readable 9.0.0
 file.permissions.user_writeable 9.0.0
 file.readableBy 14.69.1
+file.readableByGroups 14.69.1
 file.readableByOthers 14.69.1
 file.size 9.0.0
 file.user 9.0.0

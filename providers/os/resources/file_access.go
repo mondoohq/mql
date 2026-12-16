@@ -19,8 +19,8 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-// file.writableBy, file.writableByGroups, file.writableByOthers, file.readableBy
-// and file.readableByOthers.
+// file.writableBy, file.writableByGroups, file.writableByOthers, file.readableBy,
+// file.readableByGroups and file.readableByOthers.
 //
 // Who can change a file's content is decided by more than the file's own mode:
 // anyone who can replace the file, or any directory above it, controls what the
@@ -414,6 +414,10 @@ type accessResult struct {
 	// not hold: a group named by the path's nodes only.
 	unlistedWriterGroups []int64
 	readers              []int
+	readerGroups         []int
+	// unlistedReaderGroups are the gids of reader groups the group list does
+	// not hold, like unlistedWriterGroups.
+	unlistedReaderGroups []int64
 	// writableByOthers and readableByOthers report access for an account
 	// that matches no user and no group entry on the path.
 	writableByOthers bool
@@ -520,35 +524,48 @@ func evaluateAccess(r *pathResolution, users []accessUser, groups []accessGroup)
 	// A group is a writer group when its membership is what gives the write:
 	// a member of that group alone can write, and an account outside every
 	// group cannot. Whether the group supplies the write bit or the search
-	// permission on the way makes no difference.
-	if res.writableByOthers {
-		return res, nil
-	}
-	memberWrites := func(gid int64) (bool, error) {
-		return r.canWrite(principal{uid: noUID, gids: map[int64]bool{gid: true}})
-	}
-	// Only a group the path names can differ from an account outside every
-	// group.
-	writerGIDs := map[int64]bool{}
-	for _, gid := range r.pathGIDs() {
-		w, err := memberWrites(gid)
-		if err != nil {
+	// permission on the way makes no difference. Reader groups are the same
+	// for reading.
+	if !res.writableByOthers {
+		if res.writerGroups, res.unlistedWriterGroups, err = groupsGranting(r, groups, listed, r.canWrite); err != nil {
 			return nil, err
 		}
-		if !w {
-			continue
-		}
-		writerGIDs[gid] = true
-		if !listed[gid] {
-			res.unlistedWriterGroups = append(res.unlistedWriterGroups, gid)
-		}
 	}
-	for i, g := range groups {
-		if writerGIDs[g.gid] {
-			res.writerGroups = append(res.writerGroups, i)
+	if !res.readableByOthers {
+		if res.readerGroups, res.unlistedReaderGroups, err = groupsGranting(r, groups, listed, r.canRead); err != nil {
+			return nil, err
 		}
 	}
 	return res, nil
+}
+
+// groupsGranting returns the groups whose member alone gets the access check
+// grants: the indexes of those in the group list, and the gids of those the
+// path names but the list does not hold. Only a group the path names can
+// differ from an account outside every group.
+func groupsGranting(r *pathResolution, groups []accessGroup, listed map[int64]bool, check func(principal) (bool, error)) ([]int, []int64, error) {
+	granting := map[int64]bool{}
+	var unlisted []int64
+	for _, gid := range r.pathGIDs() {
+		ok, err := check(principal{uid: noUID, gids: map[int64]bool{gid: true}})
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			continue
+		}
+		granting[gid] = true
+		if !listed[gid] {
+			unlisted = append(unlisted, gid)
+		}
+	}
+	var idx []int
+	for i, g := range groups {
+		if granting[g.gid] {
+			idx = append(idx, i)
+		}
+	}
+	return idx, unlisted, nil
 }
 
 // statStyle picks the stat dialect of the target.
@@ -1034,6 +1051,7 @@ type fileAccess struct {
 	writers          []any
 	writerGroups     []any
 	readers          []any
+	readerGroups     []any
 	writableByOthers bool
 	readableByOthers bool
 }
@@ -1131,39 +1149,51 @@ func (s *mqlFile) computeAccess() (*fileAccess, error) {
 		return out
 	}
 
-	writerGroups := make([]*mqlGroup, 0, len(eval.writerGroups)+len(eval.unlistedWriterGroups))
-	for _, i := range eval.writerGroups {
-		writerGroups = append(writerGroups, groupRes[i])
-	}
-	// A writer group the group list does not hold (a directory service group,
-	// a deleted group) is returned by its gid, without a name, and with its
+	// A group the group list does not hold (a directory service group, a
+	// deleted group) is returned by its gid, without a name, and with its
 	// members unknown.
-	for _, gid := range eval.unlistedWriterGroups {
-		raw, err := CreateResource(s.MqlRuntime, "group", map[string]*llx.RawData{
-			"name": llx.NilData,
-			"gid":  llx.IntData(gid),
-			"sid":  llx.NilData,
-		})
-		if err != nil {
-			return nil, err
+	groupsOf := func(idx []int, unlisted []int64) ([]any, error) {
+		out := make([]*mqlGroup, 0, len(idx)+len(unlisted))
+		for _, i := range idx {
+			out = append(out, groupRes[i])
 		}
-		g := raw.(*mqlGroup)
-		g.membersUnknown = true
-		writerGroups = append(writerGroups, g)
+		for _, gid := range unlisted {
+			raw, err := CreateResource(s.MqlRuntime, "group", map[string]*llx.RawData{
+				"name": llx.NilData,
+				"gid":  llx.IntData(gid),
+				"sid":  llx.NilData,
+			})
+			if err != nil {
+				return nil, err
+			}
+			g := raw.(*mqlGroup)
+			g.membersUnknown = true
+			out = append(out, g)
+		}
+		sort.SliceStable(out, func(a, b int) bool {
+			return out[a].Gid.Data < out[b].Gid.Data
+		})
+		res := make([]any, len(out))
+		for i, g := range out {
+			res[i] = g
+		}
+		return res, nil
 	}
-	sort.SliceStable(writerGroups, func(a, b int) bool {
-		return writerGroups[a].Gid.Data < writerGroups[b].Gid.Data
-	})
-	writerGroupsAny := make([]any, len(writerGroups))
-	for i, g := range writerGroups {
-		writerGroupsAny[i] = g
+	writerGroups, err := groupsOf(eval.writerGroups, eval.unlistedWriterGroups)
+	if err != nil {
+		return nil, err
+	}
+	readerGroups, err := groupsOf(eval.readerGroups, eval.unlistedReaderGroups)
+	if err != nil {
+		return nil, err
 	}
 
 	return &fileAccess{
 		exists:           res.final != "",
 		writers:          byUID(eval.writers),
-		writerGroups:     writerGroupsAny,
+		writerGroups:     writerGroups,
 		readers:          byUID(eval.readers),
+		readerGroups:     readerGroups,
 		writableByOthers: eval.writableByOthers,
 		readableByOthers: eval.readableByOthers,
 	}, nil
@@ -1229,6 +1259,19 @@ func (s *mqlFile) readableBy() ([]any, error) {
 		return nil, nil
 	}
 	return a.readers, nil
+}
+
+// readableByGroups is null for a path that does not exist, like readableBy.
+func (s *mqlFile) readableByGroups() ([]any, error) {
+	a, err := s.loadAccess()
+	if err != nil {
+		return nil, err
+	}
+	if !a.exists {
+		s.ReadableByGroups = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
+	return a.readerGroups, nil
 }
 
 func (s *mqlFile) readableByOthers() (bool, error) {
