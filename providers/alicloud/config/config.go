@@ -52,6 +52,13 @@ Examples:
 				resources.DiscoveryCloudFirewall,
 				resources.DiscoveryOssBuckets,
 				resources.DiscoveryRdsInstances,
+				resources.DiscoverySlbs,
+				resources.DiscoveryRedisInstances,
+				resources.DiscoveryMongodbInstances,
+				resources.DiscoveryPolardbClusters,
+				resources.DiscoveryFcFunctions,
+				resources.DiscoveryAcrInstances,
+				resources.DiscoveryEsClusters,
 			},
 			Flags: []plugin.Flag{
 				{

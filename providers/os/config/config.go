@@ -245,10 +245,11 @@ Scan a container registry:
   Docker Hub:
     cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
 
-  Amazon Elastic Container Registry (ECR), using your AWS credentials:
+  Amazon Elastic Container Registry (ECR) (log in with aws ecr get-login-password,
+  or configure docker-credential-ecr-login):
     cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
 
-  Azure Container Registry (ACR), using your Azure credentials:
+  Azure Container Registry (ACR) (log in with az acr login):
     cnspec scan container registry NAME.azurecr.io
     cnspec scan container registry NAME.azurecr.io/REPOSITORY
 
