@@ -260,3 +260,35 @@ func TestOrganizationIDPrefersConfiguredValue(t *testing.T) {
 	assert.Equal(t, "configured", id)
 	assert.Equal(t, int32(0), calls.Load(), "a configured org id must not trigger a lookup")
 }
+
+func TestBaseURLForRegion(t *testing.T) {
+	for _, tc := range []struct {
+		region string
+		want   string
+	}{
+		{"", DefaultBaseURL},
+		{"us", DefaultBaseURL},
+		{"eu", EUBaseURL},
+		{" EU ", EUBaseURL},
+	} {
+		got, err := BaseURLForRegion(tc.region)
+		require.NoError(t, err, tc.region)
+		assert.Equal(t, tc.want, got, tc.region)
+	}
+	assert.Equal(t, "https://console.eu.jumpcloud.com/api", EUBaseURL)
+
+	_, err := BaseURLForRegion("apac")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "apac")
+}
+
+func TestNormalizeBaseURL(t *testing.T) {
+	got, err := NormalizeBaseURL(" https://console.eu.jumpcloud.com/api/ ")
+	require.NoError(t, err)
+	assert.Equal(t, "https://console.eu.jumpcloud.com/api", got)
+
+	for _, bad := range []string{"console.eu.jumpcloud.com/api", "ftp://example.com/api", "https://", "://x"} {
+		_, err := NormalizeBaseURL(bad)
+		assert.Error(t, err, bad)
+	}
+}

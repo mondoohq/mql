@@ -11,12 +11,49 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
-// DefaultBaseURL is the JumpCloud REST API root. The v1 endpoints live directly
-// under it (for example /systemusers) and the v2 endpoints under /v2.
+// DefaultBaseURL is the JumpCloud REST API root for organizations in the US
+// region. The v1 endpoints live directly under it (for example /systemusers)
+// and the v2 endpoints under /v2.
 const DefaultBaseURL = "https://console.jumpcloud.com/api"
+
+// EUBaseURL is the JumpCloud REST API root for organizations in the EU region.
+// An EU organization's API key is rejected by the US endpoint.
+const EUBaseURL = "https://console.eu.jumpcloud.com/api"
+
+// Regions lists the values BaseURLForRegion accepts, for help and error text.
+const Regions = "us, eu"
+
+// BaseURLForRegion returns the API root of a JumpCloud region. An empty region
+// is the US region, which is where JumpCloud places an organization unless it
+// was created in the EU.
+func BaseURLForRegion(region string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(region)) {
+	case "", "us":
+		return DefaultBaseURL, nil
+	case "eu":
+		return EUBaseURL, nil
+	default:
+		return "", fmt.Errorf("unsupported JumpCloud region %q, use one of: %s", region, Regions)
+	}
+}
+
+// NormalizeBaseURL checks an API root given in place of a region and strips a
+// trailing slash, so the paths appended to it do not start with "//".
+func NormalizeBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid JumpCloud API URL %q: %w", raw, err)
+	}
+	if (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", fmt.Errorf("invalid JumpCloud API URL %q: expected an absolute http(s) URL such as %s", raw, EUBaseURL)
+	}
+	return strings.TrimRight(raw, "/"), nil
+}
 
 // pageLimit is the page size requested from every paginated endpoint. JumpCloud
 // caps most list endpoints at 100 records per page.
