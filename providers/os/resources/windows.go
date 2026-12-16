@@ -187,8 +187,7 @@ func initWindowsHotfix(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		}
 	}
 
-	// if the hotfix cannot be found we return an error
-	return nil, nil, errors.New("could not find hotfix " + name)
+	return nil, nil, llx.NotFound(fmt.Errorf("windows.hotfix %q not found: Get-HotFix lists no hotfix with that id", name))
 }
 
 // mqlWindowsInternal backs the windows resource's Go-only state: nothing
@@ -325,6 +324,10 @@ func initWindowsServerFeature(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return args, nil, nil
 	}
 
+	if conn, ok := runtime.Connection.(shared.Connection); ok && isWindowsWorkstation(conn) {
+		return nil, nil, llx.NotApplicable(fmt.Errorf("windows.serverFeature %q: server roles and features exist only on Windows Server", name))
+	}
+
 	obj, err := NewResource(runtime, "windows", nil)
 	if err != nil {
 		return nil, nil, err
@@ -336,15 +339,65 @@ func initWindowsServerFeature(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return nil, nil, features.Error
 	}
 
+	names := make([]string, 0, len(features.Data))
 	for i := range features.Data {
 		hf := features.Data[i].(*mqlWindowsServerFeature)
 		if hf.Name.Data == name {
 			return nil, hf, nil
 		}
+		names = append(names, hf.Name.Data)
 	}
 
-	// if the feature cannot be found we return an error
-	return nil, nil, errors.New("could not find feature " + name)
+	msg := fmt.Sprintf("windows.serverFeature %q not found: Get-WindowsFeature lists no feature with that name", name)
+	if suggestion := closestName(name, names); suggestion != "" {
+		msg += fmt.Sprintf("; did you mean %q?", suggestion)
+	}
+	return nil, nil, llx.NotFound(errors.New(msg))
+}
+
+// closestName returns the one name in names nearest to want, compared without
+// regard to case, when it is at most two edits away. It returns "" when no
+// name is that close or when two names tie, so a suggestion is only made when
+// it is unambiguous.
+func closestName(want string, names []string) string {
+	const maxDistance = 2
+	want = strings.ToLower(want)
+	best, bestDistance, tie := "", maxDistance+1, false
+	for _, name := range names {
+		d := editDistance(want, strings.ToLower(name))
+		switch {
+		case d < bestDistance:
+			best, bestDistance, tie = name, d, false
+		case d == bestDistance && name != best:
+			tie = true
+		}
+	}
+	if tie || bestDistance > maxDistance {
+		return ""
+	}
+	return best
+}
+
+// editDistance is the Levenshtein distance between a and b, counted in runes.
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
 }
 
 // isWindowsWorkstation reports whether the platform detector identified the
@@ -444,7 +497,7 @@ func initWindowsOptionalFeature(runtime *plugin.Runtime, args map[string]*llx.Ra
 		return nil, nil, err
 	}
 	if lookup.notFound {
-		return nil, nil, errors.New("could not find feature " + name)
+		return nil, nil, optionalFeatureNotFound(name)
 	}
 
 	feature := lookup.feature
@@ -524,7 +577,7 @@ func (w *mqlWindows) queryOptionalFeature(conn shared.Connection, name string) (
 	}
 	// DISM treats `*`/`?` in -FeatureName as wildcards, so a wildcard-ish name
 	// can return more than one feature (or none matching exactly); require an
-	// exact name match to keep the historic "could not find feature" behavior.
+	// exact name match; any other outcome is a not-found lookup.
 	for i := range features {
 		if features[i].Name == name {
 			return optionalFeatureLookup{feature: features[i]}, nil
@@ -642,7 +695,7 @@ func (f *mqlWindowsOptionalFeature) fetchDetails() (windows.WindowsOptionalFeatu
 		feature, found, err := windows.NativeOptionalFeature(name.Data)
 		if err == nil {
 			if !found {
-				return empty, errors.New("could not find feature " + name.Data)
+				return empty, optionalFeatureNotFound(name.Data)
 			}
 			return feature, nil
 		}
@@ -661,7 +714,7 @@ func (f *mqlWindowsOptionalFeature) fetchDetails() (windows.WindowsOptionalFeatu
 				return features[i], nil
 			}
 		}
-		return empty, errors.New("could not find feature " + name.Data)
+		return empty, optionalFeatureNotFound(name.Data)
 	}
 
 	f.details.lock.Lock()
@@ -681,7 +734,7 @@ func (f *mqlWindowsOptionalFeature) fetchDetails() (windows.WindowsOptionalFeatu
 
 	feature, ok := f.details.byName[name.Data]
 	if !ok {
-		return empty, errors.New("could not find feature " + name.Data)
+		return empty, optionalFeatureNotFound(name.Data)
 	}
 	return feature, nil
 }
@@ -702,4 +755,12 @@ func (f *mqlWindowsOptionalFeature) queryFeatures(query string) ([]windows.Windo
 	}
 
 	return windows.ParseWindowsOptionalFeatures(executedCmd.Stdout)
+}
+
+// optionalFeatureNotFound is the error for a feature name DISM does not know on
+// this image. It is not a disabled feature: the same capability can exist
+// under another name (PowerShell-V2 on Windows 11 is
+// MicrosoftWindowsPowerShellV2), so the lookup cannot answer for it.
+func optionalFeatureNotFound(name string) error {
+	return llx.NotFound(fmt.Errorf("windows.optionalFeature %q not found: DISM lists no feature with that name", name))
 }
