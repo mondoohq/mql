@@ -33,6 +33,8 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/mql/providers/os/resources/purl"
 	winres "go.mondoo.com/mql/providers/os/resources/windows"
+	"go.mondoo.com/ranger-rpc/codes"
+	"go.mondoo.com/ranger-rpc/status"
 )
 
 const (
@@ -777,6 +779,34 @@ func expandWindowsEnvPercent(s string) string {
 
 var winEnvPercentPattern = regexp.MustCompile(`%([^%]+)%`)
 
+// nativeKeyAbsent reports whether the registry package's error says that the key
+// does not exist.
+func nativeKeyAbsent(err error) bool {
+	return status.Code(err) == codes.NotFound
+}
+
+// expandedItemString is itemString with the %VAR% references of a
+// REG_EXPAND_SZ value expanded from this process's environment, as
+// Get-ItemProperty returns it. An unknown variable stays as written, as Windows
+// leaves it. Only correct when the process runs on the scanned host.
+func expandedItemString(items []registry.RegistryKeyItem, key string) string {
+	for _, i := range items {
+		if !strings.EqualFold(i.Key, key) {
+			continue
+		}
+		if i.Value.Kind != registry.EXPAND_SZ {
+			return i.Value.String
+		}
+		return winEnvPercentPattern.ReplaceAllStringFunc(i.Value.String, func(m string) string {
+			if v, ok := os.LookupEnv(m[1 : len(m)-1]); ok {
+				return v
+			}
+			return m
+		})
+	}
+	return ""
+}
+
 // listWindowsProfiles enumerates every user profile Windows knows about,
 // skipping the well-known service SIDs and the .DEFAULT template hive: none
 // of them represent a real user who could have installed software into their
@@ -951,6 +981,7 @@ func (w *WinPkgManager) getProfileInstalledApps(p windowsProfile, reader nativeR
 //
 // Registry and version probes run over the active connection via PowerShell, so
 // this works for remote connections (e.g. SSH) as well as a local Windows host.
+// A local scan reads both natively when shared.WindowsNative allows it.
 //
 // This is called from the local and remote enumeration paths
 // (getLocalInstalledApps for a local Windows host, getInstalledApps for remote
@@ -995,8 +1026,7 @@ func (w *WinPkgManager) getDotNetFramework4x() (*Package, error) {
 		return nil, nil
 	}
 
-	dotNetRuntimeScript := fmt.Sprintf(dotNetClrVersionScript, installLocation)
-	version, err := w.runPwshVersion(dotNetRuntimeScript)
+	version, err := w.dotNetClrVersion(installLocation)
 	if err != nil {
 		return nil, err
 	}
@@ -1025,7 +1055,7 @@ func (w *WinPkgManager) getDotNetFramework35() (*Package, error) {
 		return nil, nil
 	}
 
-	version, err := w.runPwshVersion(dotNetClr2VersionScript)
+	version, err := w.dotNetClr2Version()
 	if err != nil {
 		return nil, err
 	}
@@ -1034,6 +1064,30 @@ func (w *WinPkgManager) getDotNetFramework35() (*Package, error) {
 	}
 
 	return newDotNetFrameworkPackage(version, installLocation, w.platform), nil
+}
+
+// dotNetClrVersion returns the version of the clr.dll under installLocation. A
+// local scan with the native paths on reads the file itself, and asks
+// PowerShell only when that yields nothing.
+func (w *WinPkgManager) dotNetClrVersion(installLocation string) (string, error) {
+	if shared.WindowsNative(w.conn) {
+		if v, ok := fsProductVersion(w.conn.FileSystem(), installLocation+"clr.dll"); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v), nil
+		}
+		log.Debug().Str("dir", installLocation).Msg("could not read the version of clr.dll natively, falling back to PowerShell")
+	}
+	return w.runPwshVersion(fmt.Sprintf(dotNetClrVersionScript, installLocation))
+}
+
+// dotNetClr2Version is dotNetClrVersion for the CLR 2.0 assemblies.
+func (w *WinPkgManager) dotNetClr2Version() (string, error) {
+	if shared.WindowsNative(w.conn) {
+		if v := fsDotNetClr2Version(w.conn.FileSystem(), os.Getenv("WINDIR")); v != "" {
+			return v, nil
+		}
+		log.Debug().Msg("could not read the CLR 2.0 version natively, falling back to PowerShell")
+	}
+	return w.runPwshVersion(dotNetClr2VersionScript)
 }
 
 // dotNet4xInstallPath returns the InstallPath value of the NDP\v4\Full key.
@@ -1070,11 +1124,11 @@ func newDotNetFrameworkPackage(version, installLocation string, platform *invent
 	return pkg
 }
 
-// dotNetFsClr2Dirs lists the CLR 2.0 directories, relative to the mounted
-// system volume, that dotNetClr2VersionScript scans.
+// dotNetFsClr2Dirs lists the CLR 2.0 directories, relative to the Windows
+// directory, that dotNetClr2VersionScript scans.
 var dotNetFsClr2Dirs = []string{
-	"Windows/Microsoft.NET/Framework64/v2.0.50727",
-	"Windows/Microsoft.NET/Framework/v2.0.50727",
+	"Microsoft.NET/Framework64/v2.0.50727",
+	"Microsoft.NET/Framework/v2.0.50727",
 }
 
 var windowsDirVar = regexp.MustCompile(`(?i)%(windir|systemroot)%`)
@@ -1111,7 +1165,7 @@ func (w *WinPkgManager) getFsDotNetFramework(rh nativeKeyItemsReader) []Package 
 
 	if items, err := rh.GetNativeRegistryKeyItems(registry.Software, `Microsoft\NET Framework Setup\NDP\v3.5`); err == nil {
 		if installed, installLocation := dotNet35Install(items); installed {
-			if version := fsDotNetClr2Version(fs); version != "" {
+			if version := fsDotNetClr2Version(fs, "Windows"); version != "" {
 				packages = append(packages, *newDotNetFrameworkPackage(version, installLocation, w.platform))
 			}
 		}
@@ -1131,13 +1185,15 @@ func firstToken(s string) string {
 	return ""
 }
 
-// fsDotNetClr2Version is dotNetClr2VersionScript on a mounted filesystem: the
-// highest 2.0.50727.<build> ProductVersion across the assemblies of the CLR 2.0
-// directories, cut at the first whitespace, or "" if there is none.
-func fsDotNetClr2Version(fs afero.Fs) string {
+// fsDotNetClr2Version is dotNetClr2VersionScript without PowerShell: the highest
+// 2.0.50727.<build> ProductVersion across the assemblies of the CLR 2.0
+// directories below windowsDir on fs, cut at the first whitespace, or "" if
+// there is none.
+func fsDotNetClr2Version(fs afero.Fs, windowsDir string) string {
 	best := ""
 	bestBuild := -1
 	for _, dir := range dotNetFsClr2Dirs {
+		dir = windowsDir + "/" + dir
 		entries, err := afero.ReadDir(fs, dir)
 		if err != nil {
 			continue
@@ -1204,11 +1260,20 @@ func (w *WinPkgManager) runPwshVersion(script string) (string, error) {
 }
 
 // readRegistryItems reads the values of a single registry key over the active
-// connection. It probes via PowerShell (rather than the Windows-only native
-// registry API) so it works for remote connections such as SSH as well as a
-// local Windows host. A missing key makes the probe exit non-zero, which is
-// reported as an empty result rather than an error.
+// connection: through the registry API on a local scan with the native paths
+// on, through PowerShell otherwise and when the native read fails. A missing
+// key is an empty result rather than an error.
 func (w *WinPkgManager) readRegistryItems(path string) ([]registry.RegistryKeyItem, error) {
+	if shared.WindowsNative(w.conn) {
+		items, err := registry.GetNativeRegistryKeyItems(path)
+		if err == nil {
+			return items, nil
+		}
+		if nativeKeyAbsent(err) {
+			return nil, nil
+		}
+		log.Debug().Err(err).Str("path", path).Msg("could not read registry key natively, falling back to PowerShell")
+	}
 	cmd, err := w.conn.RunCommand(powershell.Encode(registry.GetRegistryKeyItemScript(path)))
 	if err != nil {
 		return nil, err
