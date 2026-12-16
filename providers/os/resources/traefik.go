@@ -39,8 +39,14 @@ func (t *mqlTraefik) version() (string, error) {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	var candidates []string
-	if start, ok := findTraefikStart(t.MqlRuntime, afs); ok && path.IsAbs(start.argv0) {
-		candidates = append(candidates, start.argv0)
+	if start, ok := findTraefikStart(t.MqlRuntime, afs); ok {
+		// The running binary, which can be in a container or deleted since.
+		if start.pid > 0 {
+			candidates = append(candidates, "/proc/"+strconv.Itoa(start.pid)+"/exe")
+		}
+		if path.IsAbs(start.argv0) {
+			candidates = append(candidates, start.resolve(start.argv0))
+		}
 	}
 	candidates = append(candidates, traefikBinaries...)
 	for _, p := range candidates {
@@ -67,21 +73,35 @@ func (t *mqlTraefik) version() (string, error) {
 // traefik binary, "" when the file is not a Traefik build or carries none.
 func traefikBinaryVersion(afs *afero.Afero, p string) string {
 	// The path can come from a process's command line, which its owner
-	// chooses: open only a regular file, never a FIFO or device that would
-	// block or never end.
-	if st, err := afs.Stat(p); err != nil || !st.Mode().IsRegular() {
+	// chooses: never open a FIFO or device, which would block or never end.
+	// A followed symlink can keep its link bit, as the stat of an ssh scan
+	// does for /proc/<pid>/exe, so the check is on what it must not be.
+	st, err := afs.Stat(p)
+	if err != nil {
+		return ""
+	}
+	if !traefikReadableBinary(st.Mode()) {
+		log.Debug().Str("path", p).Str("mode", st.Mode().String()).Msg("traefik> not reading a binary that is not a file")
 		return ""
 	}
 	f, err := afs.Open(p)
 	if err != nil {
+		log.Debug().Err(err).Str("path", p).Msg("traefik> cannot open binary")
 		return ""
 	}
 	defer f.Close()
 	info, err := buildinfo.Read(f)
 	if err != nil {
+		log.Debug().Err(err).Str("path", p).Msg("traefik> cannot read the build information of the binary")
 		return ""
 	}
 	return traefik.ModuleVersion(info.Main.Path, info.Main.Version)
+}
+
+// traefikReadableBinary reports whether a file with this mode can be read to
+// its end without blocking: not a directory, FIFO, socket or device.
+func traefikReadableBinary(m fs.FileMode) bool {
+	return m&(fs.ModeDir|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice|fs.ModeIrregular) == 0
 }
 
 // ======================================================================

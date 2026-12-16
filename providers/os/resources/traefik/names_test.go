@@ -146,6 +146,9 @@ func TestRedactURL(t *testing.T) {
 		{"redis://u:p@ss,word@h", "redis://u:" + Redacted + "@h"},
 		{"redis://u:a,b://c@h", "redis://u:" + Redacted + "@h"},
 		{"redis://a:p@h1,redis://b:q@h2", "redis://a:" + Redacted + "@h2"},
+		{"u:p@h1,redis://b:q@h2", "u:" + Redacted + "@h2"},
+		{"u:p@h1,redis://b@h2", "u:" + Redacted + "@h2"},
+		{"u:a://b@h", "u:" + Redacted + "@h"},
 	} {
 		got := RedactURL(tc.in)
 		assert.Equal(t, tc.want, got, tc.in)

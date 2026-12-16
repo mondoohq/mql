@@ -278,3 +278,21 @@ func TestSameMountNamespace(t *testing.T) {
 	assert.True(t, sameMountNamespace(afs, 0))
 	assert.True(t, sameMountNamespace(&afero.Afero{Fs: afero.NewMemMapFs()}, 50227))
 }
+
+func TestTraefikStartResolve(t *testing.T) {
+	// Measured: a traefik:v3.7.20 container on a Debian 13 host, 2026-12-16,
+	// pid 4920 in its own mount namespace with /config bind-mounted; root
+	// read /proc/4920/root/config/services.yml over ssh.
+	c := traefikStart{pid: 4920, contained: true}
+	assert.Equal(t, "/proc/4920/root/config", c.resolve("/config"))
+	assert.Equal(t, "/proc/4920/cwd/acme.json", c.resolve("acme.json"))
+	assert.Equal(t, "/proc/4920/root/config/services.yml", c.resolve("/proc/4920/root/config/services.yml"), "already mapped")
+	assert.Empty(t, c.resolve(""))
+
+	// Synthetic: a process on the scanned system resolves against its
+	// working directory as before.
+	h := traefikStart{pid: 812, dir: "/srv/traefik"}
+	assert.Equal(t, "/config", h.resolve("/config"))
+	assert.Equal(t, "/srv/traefik/acme.json", h.resolve("acme.json"))
+	assert.Equal(t, "/acme.json", traefikStart{}.resolve("acme.json"))
+}

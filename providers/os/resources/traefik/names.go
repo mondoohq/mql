@@ -239,6 +239,8 @@ func settingValue(path, leaf, value string) any {
 	return value
 }
 
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
 // RedactURL replaces the user information password of a URL, as in
 // redis://user:pass@host, with Redacted. A password can hold any character,
 // so this fails closed over the whole value: everything from the first colon
@@ -250,9 +252,12 @@ func RedactURL(v string) string {
 	if at < 0 {
 		return v
 	}
+	// Only a scheme that starts the value counts: a `://` later in a list
+	// belongs to another element, and taking it would skip a password before
+	// it.
 	start := 0
-	if j := strings.Index(v, "://"); j > 0 && j < at {
-		start = j + 3
+	if loc := urlScheme.FindStringIndex(v); loc != nil && loc[1] <= at {
+		start = loc[1]
 	}
 	colon := strings.IndexByte(v[start:at], ':')
 	if colon < 0 {

@@ -56,11 +56,32 @@ type traefikStart struct {
 	env  map[string]string
 	// dir is the working directory relative paths resolve against.
 	dir string
+	// pid is the running process, 0 for an image or a systemd unit.
+	pid int
+	// contained is set for a process in another mount namespace than the
+	// scanned system's, such as one in a container: its paths are read
+	// through /proc/<pid>/root and /proc/<pid>/cwd, which show the files as
+	// the process sees them, bind mounts included.
+	contained bool
 }
 
 // resolve makes a path from the configuration absolute.
 func (s traefikStart) resolve(p string) string {
-	if p == "" || path.IsAbs(p) {
+	if p == "" {
+		return p
+	}
+	if s.contained {
+		proc := "/proc/" + strconv.Itoa(s.pid)
+		switch {
+		case strings.HasPrefix(p, proc+"/"):
+			return p
+		case path.IsAbs(p):
+			return path.Join(proc, "root", p)
+		default:
+			return path.Join(proc, "cwd", p)
+		}
+	}
+	if path.IsAbs(p) {
 		return p
 	}
 	dir := s.dir
@@ -73,14 +94,24 @@ func (s traefikStart) resolve(p string) string {
 // findTraefikStart returns how Traefik is started: the running process, or
 // the process a scanned image starts, or else the traefik systemd service. It
 // reports false when none of them starts Traefik. A process in a container
-// running on the scanned host is left out: its files and ports are the
-// container's, which is scanned as its own asset.
+// running on the scanned host is read through its process root, and only
+// when no process outside a container runs Traefik.
 func findTraefikStart(runtime *plugin.Runtime, afs *afero.Afero) (traefikStart, bool) {
+	var contained *traefikStart
 	for _, l := range findServerLaunches(runtime, traefikLaunch) {
+		start := traefikStart{argv0: l.Argv[0], args: l.Argv[1:], env: l.Env, dir: l.Dir, pid: l.Pid}
 		if l.Source == serverLaunchProcess && !sameMountNamespace(afs, l.Pid) {
+			if contained == nil {
+				start.contained = true
+				start.dir = ""
+				contained = &start
+			}
 			continue
 		}
-		return traefikStart{argv0: l.Argv[0], args: l.Argv[1:], env: l.Env, dir: l.Dir}, true
+		return start, true
+	}
+	if contained != nil {
+		return *contained, true
 	}
 	argv, env, _ := systemdServiceLaunch(afs, systemdDropInDirs(runtime, afs), "traefik.service")
 	if len(argv) > 0 {

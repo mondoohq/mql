@@ -19,6 +19,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/stretchr/testify/assert"
 	"io"
 	"log"
 	"net"
@@ -282,4 +283,31 @@ func TestSftpCreate(t *testing.T) {
 
 	fmt.Println("done")
 	// TODO check here if "hello\tworld\n" is in buffer b
+}
+
+func TestIsProcfsFile(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		// Synthetic: procfs's own files report size 0 and are read with cat.
+		{"/proc/cpuinfo", true},
+		{"/proc/1/cmdline", true},
+		{"/proc/self/status", true},
+		{"/proc/4920/environ", true},
+		{"/proc/4920/root", true},
+		// Measured: on a Debian 13 host, 2026-12-16, sftp read
+		// /proc/4920/exe (182952096 bytes) and the container's bind-mounted
+		// /proc/4920/root/config/services.yml whole.
+		{"/proc/4920/exe", false},
+		{"/proc/4920/root/config/services.yml", false},
+		{"/proc/4920/cwd/acme.json", false},
+		{"/proc/4920/root/proc/cpuinfo", true},
+		// Synthetic: paths that only look like procfs.
+		{"/procfoo/bar", false},
+		{"/etc/hosts", false},
+		{"/proc/4920/root/../../cpuinfo", true},
+	} {
+		assert.Equal(t, tc.want, isProcfsFile(tc.path), tc.path)
+	}
 }

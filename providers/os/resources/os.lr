@@ -7151,7 +7151,9 @@ traefik {
 // its command-line flags; without flags, its TRAEFIK_ environment variables.
 // The command line, environment and working directory come from the running
 // traefik process, the process a scanned container image starts, or the
-// traefik systemd service. Settings that are not configured report Traefik's
+// traefik systemd service. A traefik process in a container on the scanned
+// host is read through its process root, so its paths are those the container
+// sees, and only when no traefik runs outside a container. Settings that are not configured report Traefik's
 // defaults, and `entryPoints` includes the entry points Traefik adds itself.
 // Routing comes from the file provider's files and, when the Docker provider
 // is on and the scan can reach the Docker daemon, from the labels of running
@@ -14751,8 +14753,8 @@ ports {
 // `website` per host name on each listener, whatever software serves it:
 // nginx, Apache HTTP Server, HAProxy, Traefik, or IIS. Each web server is
 // read only when it is installed or running, and a site is listed whether or
-// not its server is running. A Traefik that runs in a container is read on
-// the container's own asset rather than on its host. A web server whose
+// not its server is running. A Traefik that runs in a container on the host
+// is read through its process root, so its sites are listed on the host too. A web server whose
 // configuration cannot be read is left out, and the sites of the others are
 // still listed. Configuration audits of each web server stay on `nginx.conf`,
 // `apache2.conf`, `haproxy.config`, and `iis`.
