@@ -78,7 +78,7 @@ func (m *GRPCClient) connect(req *ConnectReq, callback ProviderCallback) {
 func (m *GRPCClient) Connect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
 	res, err := m.client.Connect(context.Background(), req)
-	return res, connectErrorFromStatus(err)
+	return res, errorFromStatus(err)
 }
 
 func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
@@ -88,7 +88,7 @@ func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
 func (m *GRPCClient) MockConnect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
 	res, err := m.client.MockConnect(context.Background(), req)
-	return res, connectErrorFromStatus(err)
+	return res, errorFromStatus(err)
 }
 
 func (m *GRPCClient) Shutdown(req *ShutdownReq) (*ShutdownRes, error) {
@@ -100,7 +100,8 @@ func (m *GRPCClient) GetData(req *DataReq) (*DataRes, error) {
 }
 
 func (m *GRPCClient) GetDataContext(ctx context.Context, req *DataReq) (*DataRes, error) {
-	return m.client.GetData(ctx, req)
+	res, err := m.client.GetData(ctx, req)
+	return res, errorFromStatus(err)
 }
 
 func (m *GRPCClient) StoreData(req *StoreReq) (*StoreRes, error) {
@@ -255,7 +256,7 @@ func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, 
 	defer recoverPanic("GetData", &err)
 	resp, err = GetDataContext(ctx, m.Impl, req)
 	if err != nil {
-		return nil, err
+		return nil, classifyStatus(err)
 	}
 	sanitizeDataRes(resp)
 	return resp, nil
@@ -282,7 +283,7 @@ func (m *GRPCProviderCallbackClient) GetRecording(req *DataReq) (*ResourceData, 
 func (m *GRPCProviderCallbackClient) GetData(req *DataReq) (*DataRes, error) {
 	resp, err := m.client.GetData(context.Background(), req)
 	if err != nil {
-		return nil, err
+		return nil, errorFromStatus(err)
 	}
 	sanitizeDataRes(resp)
 	return resp, nil
@@ -308,7 +309,7 @@ func (m *GRPCProviderCallbackServer) GetRecording(ctx context.Context, req *Data
 func (m *GRPCProviderCallbackServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, err error) {
 	resp, err = m.Impl.GetData(req)
 	if err != nil {
-		return nil, err
+		return nil, classifyStatus(err)
 	}
 	sanitizeDataRes(resp)
 	return resp, nil
@@ -352,6 +353,14 @@ func normalizeConnectError(err error) error {
 	if errors.Is(err, ErrNoMatch) {
 		return NoMatchStatus(err)
 	}
+	return classifyStatus(err)
+}
+
+// classifyStatus puts a classified failure (ADR 046) into its wire form and
+// leaves every other error exactly as the provider wrote it. GetData needs it
+// for a resource whose init refuses: that failure is the call's error, not a
+// DataRes, and a bare error crosses gRPC as its message only.
+func classifyStatus(err error) error {
 	if detail := llx.ErrorDetailOf(err); detail != nil {
 		return classifiedStatus(err, detail)
 	}
