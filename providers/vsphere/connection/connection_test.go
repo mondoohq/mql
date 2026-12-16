@@ -44,3 +44,32 @@ func TestVSphereTransport(t *testing.T) {
 	ver := conn.Client().ServiceContent.About
 	assert.Equal(t, "6.5", ver.ApiVersion)
 }
+
+func TestVSphereTransportVerifiesCertificate(t *testing.T) {
+	vs, err := vsimulator.New()
+	require.NoError(t, err)
+	defer vs.Close()
+
+	portNum, err := strconv.Atoi(vs.Server.URL.Port())
+	require.NoError(t, err)
+
+	// The simulator serves a self-signed certificate, so the default
+	// (Insecure unset) must refuse it.
+	_, err = NewVsphereConnection(
+		1,
+		&inventory.Asset{},
+		&inventory.Config{
+			Type: "vsphere",
+			Host: vs.Server.URL.Hostname(),
+			Port: int32(portNum),
+			Credentials: []*vault.Credential{
+				{
+					Type:   vault.CredentialType_password,
+					User:   vsimulator.Username,
+					Secret: []byte(vsimulator.Password),
+				},
+			},
+		})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "certificate")
+}
