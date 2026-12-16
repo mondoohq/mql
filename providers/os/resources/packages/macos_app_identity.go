@@ -9,7 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
+	pathpkg "path"
 	"regexp"
 	"slices"
 	"sort"
@@ -58,7 +58,7 @@ const maxFatArches = 16
 // the host's architecture says nothing about the application's.
 func appArchitecture(conn shared.Connection, entry *sysProfilerItem, info infoPlist) string {
 	if info.Executable != "" && entry.Path != "" {
-		exe := filepath.Join(entry.Path, "Contents", "MacOS", info.Executable)
+		exe := pathpkg.Join(entry.Path, "Contents", "MacOS", info.Executable)
 		if arch, ok := executableArch(conn, exe); ok {
 			return arch
 		}
@@ -187,8 +187,8 @@ func archFromArchKind(archKind string) string {
 // bundleName names an application after its bundle directory, without the
 // .app extension.
 func bundleName(path string) string {
-	base := filepath.Base(filepath.Clean(path))
-	return strings.TrimSuffix(base, filepath.Ext(base))
+	base := pathpkg.Base(pathpkg.Clean(path))
+	return strings.TrimSuffix(base, pathpkg.Ext(base))
 }
 
 // Package URL qualifiers carried by a macOS application's purl, next to arch.
@@ -238,7 +238,7 @@ func appInstallScope(path string) (string, string) {
 	if path == "" {
 		return "", ""
 	}
-	rest, ok := strings.CutPrefix(filepath.Clean(path), "/Users/")
+	rest, ok := strings.CutPrefix(pathpkg.Clean(path), "/Users/")
 	if !ok {
 		return InstallScopeMachine, ""
 	}
@@ -297,7 +297,7 @@ func isAppStoreManaged(conn shared.Connection, path string, signer string) bool 
 	if conn == nil || path == "" {
 		return false
 	}
-	_, err := conn.FileSystem().Stat(filepath.Join(path, "Contents", "_MASReceipt", "receipt"))
+	_, err := conn.FileSystem().Stat(pathpkg.Join(path, "Contents", "_MASReceipt", "receipt"))
 	return err == nil
 }
 
@@ -365,7 +365,7 @@ func folderApplications(conn shared.Connection, reported []sysProfilerItem) []sy
 	seen := make(map[string]struct{}, len(reported))
 	for _, entry := range reported {
 		if entry.Path != "" {
-			seen[filepath.Clean(entry.Path)] = struct{}{}
+			seen[pathpkg.Clean(entry.Path)] = struct{}{}
 			// A cryptex bundle is also reachable under the system volume path
 			// it is firmlinked to. Don't list it a second time from there.
 			if alias, ok := cryptexSystemPath(entry.Path); ok {
@@ -380,13 +380,13 @@ func folderApplications(conn shared.Connection, reported []sysProfilerItem) []sy
 			if strings.HasPrefix(user, ".") {
 				continue
 			}
-			folders = append(folders, filepath.Join(usersRoot, user, "Applications"))
+			folders = append(folders, pathpkg.Join(usersRoot, user, "Applications"))
 		}
 	}
 
 	var items []sysProfilerItem
 	add := func(path string) {
-		path = filepath.Clean(path)
+		path = pathpkg.Clean(path)
 		if _, ok := seen[path]; ok {
 			return
 		}
@@ -415,7 +415,7 @@ func folderApplications(conn shared.Connection, reported []sysProfilerItem) []sy
 			if skipFolderEntry(entry) {
 				continue
 			}
-			path := filepath.Join(folder, entry.Name())
+			path := pathpkg.Join(folder, entry.Name())
 			if isAppBundleName(entry.Name()) {
 				add(path)
 				continue
@@ -429,7 +429,7 @@ func folderApplications(conn shared.Connection, reported []sysProfilerItem) []sy
 				if skipFolderEntry(child) || !isAppBundleName(child.Name()) {
 					continue
 				}
-				add(filepath.Join(path, child.Name()))
+				add(pathpkg.Join(path, child.Name()))
 			}
 		}
 	}
@@ -440,7 +440,7 @@ func folderApplications(conn shared.Connection, reported []sysProfilerItem) []sy
 // /System/Library/CoreServices/X.app for
 // /System/Cryptexes/App/System/Library/CoreServices/X.app.
 func cryptexSystemPath(path string) (string, bool) {
-	rest, ok := strings.CutPrefix(filepath.Clean(path), cryptexRoot+"/")
+	rest, ok := strings.CutPrefix(pathpkg.Clean(path), cryptexRoot+"/")
 	if !ok {
 		return "", false
 	}
@@ -452,7 +452,7 @@ func cryptexSystemPath(path string) (string, bool) {
 }
 
 func isAppBundleName(name string) bool {
-	return strings.EqualFold(filepath.Ext(name), ".app")
+	return strings.EqualFold(pathpkg.Ext(name), ".app")
 }
 
 func skipFolderEntry(entry os.FileInfo) bool {
@@ -574,9 +574,9 @@ func localizedInfoStrings(conn shared.Connection, path string, devRegion string)
 			langs = append(langs, l)
 		}
 	}
-	resources := filepath.Join(path, "Contents", "Resources")
+	resources := pathpkg.Join(path, "Contents", "Resources")
 
-	if raw, ok := readBoundedFile(conn, filepath.Join(resources, "InfoPlist.loctable")); ok {
+	if raw, ok := readBoundedFile(conn, pathpkg.Join(resources, "InfoPlist.loctable")); ok {
 		var table map[string]map[string]any
 		if _, err := plist.Unmarshal(raw, &table); err == nil {
 			for _, l := range langs {
@@ -587,7 +587,7 @@ func localizedInfoStrings(conn shared.Connection, path string, devRegion string)
 		}
 	}
 	for _, l := range langs {
-		if raw, ok := readBoundedFile(conn, filepath.Join(resources, l+".lproj", "InfoPlist.strings")); ok {
+		if raw, ok := readBoundedFile(conn, pathpkg.Join(resources, l+".lproj", "InfoPlist.strings")); ok {
 			if m := parseStringsFile(raw); len(m) > 0 {
 				return m
 			}
