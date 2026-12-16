@@ -14,11 +14,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ollama/ollama/api"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -27,6 +29,13 @@ const (
 	HostOption  = "host"
 	TokenOption = "token"
 )
+
+// DefaultHost is the instance queried when neither the host option nor
+// OLLAMA_HOST is set.
+const DefaultHost = "http://localhost:11434"
+
+// defaultPort is the port Ollama listens on when OLLAMA_HOST names none.
+const defaultPort = "11434"
 
 // probeTimeout bounds the unauthenticated probe. It is a single request against
 // an instance we already talk to, so a short budget is enough and keeps a
@@ -42,6 +51,10 @@ type OllamaConnection struct {
 	// baseURL is the parsed host, kept so the scheme and hostname can be
 	// inspected without re-parsing and so probes can build their own requests.
 	baseURL *url.URL
+	// bindAll records that the configured host was an unspecified bind
+	// address (0.0.0.0, ::, or a port with no host). The client then talks to
+	// loopback, but the server listens on every interface.
+	bindAll bool
 	// baseTransport carries the TLS settings but never the API token, so an
 	// unauthenticated probe can reuse it without leaking credentials.
 	baseTransport http.RoundTripper
@@ -65,7 +78,7 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		host = os.Getenv("OLLAMA_HOST")
 	}
 	if host == "" {
-		host = "http://localhost:11434"
+		host = DefaultHost
 	}
 
 	token := conf.Options[TokenOption]
@@ -73,7 +86,7 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		token = os.Getenv("OLLAMA_API_TOKEN")
 	}
 
-	baseURL, err := url.Parse(host)
+	baseURL, bindAll, err := parseHost(host)
 	if err != nil {
 		return nil, err
 	}
@@ -102,12 +115,94 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		asset:         asset,
 		client:        client,
 		baseURL:       baseURL,
+		bindAll:       bindAll,
 		baseTransport: baseTransport,
 		authTransport: httpClient.Transport,
 		tlsRecorder:   recorder,
 	}
 
 	return conn, nil
+}
+
+// parseHost turns a host option or OLLAMA_HOST value into the URL a client
+// connects to. It accepts what the Ollama CLI accepts (envconfig.Host and
+// envconfig.ConnectableHost): a full URL, a bare host, host:port, or :port.
+// Without a scheme it uses http, and ollama.com means https://ollama.com.
+// Without a port it uses 11434, or the scheme's port when the scheme is
+// explicit (80 for http://, 443 for https://). An invalid port falls back to
+// that default. Anything after the first slash is kept as a path, for an
+// instance behind a reverse proxy.
+//
+// An unspecified bind address (0.0.0.0, ::, or no host at all) is valid for a
+// server to listen on but not for a client to connect to, so it is replaced
+// by the matching loopback address and bindAll reports that it was.
+//
+// Unlike Ollama, the scheme is matched case-insensitively and a port equal
+// to the scheme's own is left out of the URL, so https://host stays as given.
+func parseHost(raw string) (u *url.URL, bindAll bool, err error) {
+	s := strings.TrimSpace(strings.Trim(strings.TrimSpace(raw), "\"'"))
+
+	port := defaultPort
+	scheme, hostport, ok := strings.Cut(s, "://")
+	scheme = strings.ToLower(scheme)
+	switch {
+	case !ok:
+		scheme, hostport = "http", s
+		if strings.EqualFold(s, "ollama.com") {
+			scheme, hostport = "https", "ollama.com:443"
+		}
+	case scheme == "http":
+		port = "80"
+	case scheme == "https":
+		port = "443"
+	}
+
+	hostport, path, _ := strings.Cut(hostport, "/")
+	host, hostPort, splitErr := net.SplitHostPort(hostport)
+	if splitErr != nil {
+		host, hostPort = "127.0.0.1", port
+		if ip := net.ParseIP(strings.Trim(hostport, "[]")); ip != nil {
+			host = ip.String()
+		} else if hostport != "" {
+			host = hostport
+		}
+	}
+	if n, perr := strconv.ParseInt(hostPort, 10, 32); perr != nil || n < 0 || n > 65535 {
+		log.Warn().Str("port", hostPort).Str("default", port).Msg("ollama> invalid port, using default")
+		hostPort = port
+	}
+
+	if host == "" {
+		host, bindAll = "127.0.0.1", true
+	} else if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		bindAll = true
+		if ip.To4() != nil {
+			host = "127.0.0.1"
+		} else {
+			host = "::1"
+		}
+	}
+
+	hostAndPort := net.JoinHostPort(host, hostPort)
+	if (scheme == "http" && hostPort == "80") || (scheme == "https" && hostPort == "443") {
+		hostAndPort = host
+		if strings.Contains(host, ":") {
+			hostAndPort = "[" + host + "]"
+		}
+	}
+
+	u = &url.URL{Scheme: scheme, Host: hostAndPort}
+	if path != "" {
+		u.Path = "/" + path
+	}
+
+	// Round-trip through the parser so a value no client could use fails here
+	// rather than on the first request.
+	parsed, err := url.Parse(u.String())
+	if err != nil {
+		return nil, false, fmt.Errorf("invalid Ollama host %q: %w", raw, err)
+	}
+	return parsed, bindAll, nil
 }
 
 func (c *OllamaConnection) Name() string {
@@ -134,8 +229,13 @@ func (c *OllamaConnection) TLS() bool {
 // IsLocal reports whether the configured host is a loopback address, meaning
 // the API is only reachable from the machine running the server. Only the
 // configured address is inspected; no name resolution is performed, so a
-// hostname that happens to resolve to 127.0.0.1 reports false.
+// hostname that happens to resolve to 127.0.0.1 reports false. A configured
+// bind-all address (0.0.0.0, ::) reports false even though the client talks to
+// loopback, because the server it names listens on every interface.
 func (c *OllamaConnection) IsLocal() bool {
+	if c.bindAll {
+		return false
+	}
 	hostname := c.baseURL.Hostname()
 	if ip := net.ParseIP(hostname); ip != nil {
 		return ip.IsLoopback()

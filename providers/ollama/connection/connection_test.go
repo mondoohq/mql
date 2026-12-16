@@ -8,9 +8,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/ollama/ollama/envconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -41,19 +43,139 @@ func TestIsLocal(t *testing.T) {
 		"http://127.0.0.53:11434",
 		"http://[::1]:11434",
 		"http://ollama.localhost:11434",
+		"127.0.0.1:11434",
+		"localhost",
 	}
 	for _, host := range local {
 		assert.True(t, testConnection(t, host).IsLocal(), host)
 	}
 
 	remote := []string{
+		// A bind-all address is reached over loopback, but the server it names
+		// listens on every interface.
 		"http://0.0.0.0:11434",
+		"0.0.0.0",
+		"[::]:11434",
+		":11434",
 		"http://10.0.0.5:11434",
 		"https://ollama.example.com",
 		"http://[2001:db8::1]:11434",
 	}
 	for _, host := range remote {
 		assert.False(t, testConnection(t, host).IsLocal(), host)
+	}
+}
+
+// Synthetic: the inputs envconfig.Host and envconfig.ConnectableHost accept in
+// github.com/ollama/ollama v0.40.22, taken from their tests, plus the cases from
+// the bug report and the places this parser deliberately differs from Ollama.
+func TestParseHost(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    string
+		bindAll bool
+	}{
+		// What Ollama accepts.
+		{in: "1.2.3.4", want: "http://1.2.3.4:11434"},
+		{in: "1.2.3.4:1234", want: "http://1.2.3.4:1234"},
+		{in: "example.com", want: "http://example.com:11434"},
+		{in: "example.com:1234", want: "http://example.com:1234"},
+		{in: ":0", want: "http://127.0.0.1:0", bindAll: true},
+		{in: ":66000", want: "http://127.0.0.1:11434", bindAll: true},
+		{in: ":-1", want: "http://127.0.0.1:11434", bindAll: true},
+		{in: "example.com:http", want: "http://example.com:11434"},
+		{in: "[::1]", want: "http://[::1]:11434"},
+		{in: "::1", want: "http://[::1]:11434"},
+		{in: "[::1]:1337", want: "http://[::1]:1337"},
+		{in: " 1.2.3.4 ", want: "http://1.2.3.4:11434"},
+		{in: `"1.2.3.4"`, want: "http://1.2.3.4:11434"},
+		{in: ` " 1.2.3.4 " `, want: "http://1.2.3.4:11434"},
+		{in: "'1.2.3.4'", want: "http://1.2.3.4:11434"},
+		{in: "http://1.2.3.4:4321", want: "http://1.2.3.4:4321"},
+		{in: "https://1.2.3.4:4321", want: "https://1.2.3.4:4321"},
+		{in: "ftp://1.2.3.4", want: "ftp://1.2.3.4:11434"},
+
+		// From the bug report.
+		{in: "127.0.0.1:11434", want: "http://127.0.0.1:11434"},
+		{in: "localhost", want: "http://localhost:11434"},
+		{in: "0.0.0.0", want: "http://127.0.0.1:11434", bindAll: true},
+
+		// Bind-all addresses become the matching loopback address.
+		{in: "0.0.0.0:1234", want: "http://127.0.0.1:1234", bindAll: true},
+		{in: "[::]", want: "http://[::1]:11434", bindAll: true},
+		{in: "[::]:1234", want: "http://[::1]:1234", bindAll: true},
+		{in: "https://0.0.0.0:4321", want: "https://127.0.0.1:4321", bindAll: true},
+		{in: ":1234", want: "http://127.0.0.1:1234", bindAll: true},
+
+		// A port equal to the scheme's own is left out, so a URL that already
+		// worked keeps the same string, which the asset identity is built from.
+		{in: "http://1.2.3.4", want: "http://1.2.3.4"},
+		{in: "https://1.2.3.4", want: "https://1.2.3.4"},
+		{in: "https://example.com/ollama", want: "https://example.com/ollama"},
+		{in: "https://example.com:443/ollama/", want: "https://example.com/ollama/"},
+		{in: "https://[2001:db8::1]", want: "https://[2001:db8::1]"},
+		{in: "ollama.com", want: "https://ollama.com"},
+		{in: DefaultHost, want: DefaultHost},
+		{in: "http://localhost:11434/", want: "http://localhost:11434"},
+
+		// The scheme is matched case-insensitively.
+		{in: "HTTPS://ollama.example.com", want: "https://ollama.example.com"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			u, bindAll, err := parseHost(tc.in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, u.String())
+			assert.Equal(t, tc.bindAll, bindAll)
+		})
+	}
+}
+
+// Measured: each input is also handed to envconfig.ConnectableHost from the
+// github.com/ollama/ollama module this provider builds against, so the parser
+// connects where the Ollama CLI would. The two URLs are compared by scheme,
+// address, port and path, because this parser leaves out a port equal to the
+// scheme's own. An empty host from Ollama is the loopback address a Go client
+// dials for it.
+func TestParseHostMatchesOllama(t *testing.T) {
+	inputs := []string{
+		"1.2.3.4", "1.2.3.4:1234", "example.com", "example.com:1234",
+		":0", ":1234", ":66000", ":-1",
+		"[::1]", "::1", "[::1]:1337", "[::]", "[::]:1234",
+		"0.0.0.0", "0.0.0.0:1234", "127.0.0.1", "127.0.0.1:11434", "localhost",
+		" 1.2.3.4 ", `"1.2.3.4"`, "'1.2.3.4'",
+		"http://1.2.3.4", "http://1.2.3.4:4321", "https://1.2.3.4", "https://1.2.3.4:4321",
+		"https://0.0.0.0:4321", "https://example.com/ollama", "ollama.com",
+		"http://localhost:11434",
+	}
+
+	portOf := func(u string) (scheme, host, port, path string) {
+		parsed, err := url.Parse(u)
+		require.NoError(t, err)
+		port = parsed.Port()
+		if port == "" {
+			port = map[string]string{"http": "80", "https": "443"}[parsed.Scheme]
+		}
+		host = parsed.Hostname()
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		return parsed.Scheme, host, port, strings.TrimPrefix(parsed.Path, "/")
+	}
+
+	for _, in := range inputs {
+		t.Run(in, func(t *testing.T) {
+			t.Setenv("OLLAMA_HOST", in)
+			upstream := envconfig.ConnectableHost().String()
+
+			got, _, err := parseHost(in)
+			require.NoError(t, err)
+
+			ws, wh, wp, wpath := portOf(upstream)
+			gs, gh, gp, gpath := portOf(got.String())
+			assert.Equal(t, []string{ws, wh, wp, wpath}, []string{gs, gh, gp, gpath}, "ollama connects to %s", upstream)
+		})
 	}
 }
 
