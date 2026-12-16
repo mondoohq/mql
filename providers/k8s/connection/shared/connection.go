@@ -31,13 +31,19 @@ const (
 	// verdicts from the cluster discovery stage to each namespace stage. Internal
 	// transport, set by the provider itself, never by users.
 	OPTION_INHERIT_NAMESPACE_LABELS_VERDICTS = "inherit-namespace-labels-verdicts"
-	OPTION_IMAGES                            = "images"
-	OPTION_IMAGES_EXCLUDE                    = "images-exclude"
-	OPTION_ADMISSION                         = "k8s-admission-review"
-	OPTION_OBJECT_KIND                       = "object-kind"
-	OPTION_CONTEXT                           = "context"
-	OPTION_KUBELOGIN                         = "kubelogin"
-	IdPrefix                                 = "//platformid.api.mondoo.app/runtime/k8s/uid/"
+	// OPTION_NAMESPACE_STAGE marks the connection of a namespace that the
+	// cluster discovery stage emitted, so that connecting to it runs the
+	// namespace stage. Internal transport, set by the provider itself, never by
+	// users: a user's --namespaces naming one namespace still runs the cluster
+	// stage, which emits that namespace as an asset.
+	OPTION_NAMESPACE_STAGE = "namespace-stage"
+	OPTION_IMAGES          = "images"
+	OPTION_IMAGES_EXCLUDE  = "images-exclude"
+	OPTION_ADMISSION       = "k8s-admission-review"
+	OPTION_OBJECT_KIND     = "object-kind"
+	OPTION_CONTEXT         = "context"
+	OPTION_KUBELOGIN       = "kubelogin"
+	IdPrefix               = "//platformid.api.mondoo.app/runtime/k8s/uid/"
 )
 
 type ConnectionType string

@@ -606,8 +606,9 @@ func inheritanceTestConn(options map[string]string, targets []string, pods ...co
 	cfg := &inventory.Config{
 		Type: "k8s",
 		Options: map[string]string{
-			plugin.OptionStagedDiscovery: "",
-			shared.OPTION_NAMESPACE:      "team-a",
+			plugin.OptionStagedDiscovery:  "",
+			shared.OPTION_NAMESPACE:       "team-a",
+			shared.OPTION_NAMESPACE_STAGE: "",
 		},
 		Discover: &inventory.Discovery{Targets: targets},
 	}
@@ -673,6 +674,7 @@ func TestDiscoverManifestUndeclaredNamespaceInheritsNothing(t *testing.T) {
 		Options: map[string]string{
 			plugin.OptionStagedDiscovery:           "",
 			shared.OPTION_NAMESPACE:                "undeclared",
+			shared.OPTION_NAMESPACE_STAGE:          "",
 			shared.OPTION_INHERIT_NAMESPACE_LABELS: "*",
 		},
 		Discover: &inventory.Discovery{Targets: []string{DiscoveryPods}},
@@ -1097,4 +1099,99 @@ func TestDiscoverSkipsObjectsCoveredByTheirController(t *testing.T) {
 		inv := discoverOwnersManifest(t, map[string]string{"k8s-resources": "pod:prod:web-5d9c-x2k4p"}, DiscoveryAuto)
 		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p")
 	})
+}
+
+func TestNamespaceStageName(t *testing.T) {
+	cases := []struct {
+		name    string
+		options map[string]string
+		want    string
+		wantOk  bool
+	}{
+		{
+			name:    "namespace emitted by the cluster stage",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod", shared.OPTION_NAMESPACE_STAGE: ""},
+			want:    "prod",
+			wantOk:  true,
+		},
+		{
+			name:    "user selects one namespace",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod"},
+		},
+		{
+			name:    "user selects and excludes the same namespace",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod", shared.OPTION_NAMESPACE_EXCLUDE: "prod"},
+		},
+		{
+			name:    "marker with a glob",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod-*", shared.OPTION_NAMESPACE_STAGE: ""},
+		},
+		{
+			name:    "marker with two namespaces",
+			options: map[string]string{shared.OPTION_NAMESPACE: "prod,dev", shared.OPTION_NAMESPACE_STAGE: ""},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := namespaceStageName(&inventory.Config{Options: tc.options})
+			assert.Equal(t, tc.wantOk, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// A user's --namespaces naming one namespace runs the cluster stage, so the
+// namespace asset is scanned along with its workloads, as legacy discovery
+// does. An exclude list naming the same namespace changes nothing: the
+// include list wins, as it does for every other namespace filter.
+func TestDiscoverStagedSingleNamespaceEmitsNamespace(t *testing.T) {
+	legacy := discoverCrossReferences(t, false)
+	var wantWorkloads []string
+	for _, a := range legacy.Spec.Assets {
+		if a.GetPlatform().GetName() != "k8s-namespace" {
+			wantWorkloads = append(wantWorkloads, a.Name)
+		}
+	}
+	require.NotEmpty(t, wantWorkloads)
+
+	for _, exclude := range []string{"", "prod"} {
+		t.Run("exclude="+exclude, func(t *testing.T) {
+			cfg := &inventory.Config{
+				Type: "k8s",
+				Options: map[string]string{
+					plugin.OptionStagedDiscovery: "",
+					shared.OPTION_NAMESPACE:      "prod",
+				},
+				Discover: &inventory.Discovery{Targets: []string{DiscoveryAll}},
+			}
+			if exclude != "" {
+				cfg.Options[shared.OPTION_NAMESPACE_EXCLUDE] = exclude
+			}
+			conn, err := manifest.NewConnection(0, &inventory.Asset{Connections: []*inventory.Config{cfg}}, manifest.WithManifestFile(crossRefFixture))
+			require.NoError(t, err)
+			inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+			require.NoError(t, err)
+
+			require.Len(t, inv.Spec.Assets, 1)
+			ns := inv.Spec.Assets[0]
+			assert.Equal(t, "k8s-namespace", ns.GetPlatform().GetName())
+			assert.Equal(t, "prod", ns.Name)
+			assert.NotEmpty(t, ns.PlatformIds, "the namespace is scanned")
+
+			nsCfg := ns.Connections[0]
+			assert.Equal(t, "prod", nsCfg.Options[shared.OPTION_NAMESPACE])
+			assert.Contains(t, nsCfg.Options, shared.OPTION_NAMESPACE_STAGE)
+			assert.NotContains(t, nsCfg.Options, shared.OPTION_NAMESPACE_EXCLUDE)
+
+			nsConn, err := manifest.NewConnection(0, &inventory.Asset{Connections: []*inventory.Config{nsCfg}}, manifest.WithManifestFile(crossRefFixture))
+			require.NoError(t, err)
+			workloads, err := Discover(newDiscoveryTestRuntime(nsConn), mql.Features{})
+			require.NoError(t, err)
+			var got []string
+			for _, a := range workloads.Spec.Assets {
+				got = append(got, a.Name)
+			}
+			assert.ElementsMatch(t, wantWorkloads, got)
+		})
+	}
 }
