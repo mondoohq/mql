@@ -20,12 +20,12 @@ require (
 	golang.org/x/crypto v0.61.0
 	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
-	k8s.io/api v0.38.0-rc.1
-	k8s.io/apiextensions-apiserver v0.38.0-rc.1
-	k8s.io/apimachinery v0.38.0-rc.1
-	k8s.io/client-go v0.38.0-rc.1
+	k8s.io/api v0.38.0
+	k8s.io/apiextensions-apiserver v0.38.0
+	k8s.io/apimachinery v0.38.0
+	k8s.io/client-go v0.38.0
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/kube-aggregator v0.38.0-rc.1
+	k8s.io/kube-aggregator v0.38.0
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
 	sigs.k8s.io/gateway-api v1.7.0
 	sigs.k8s.io/yaml v1.6.0
@@ -241,10 +241,10 @@ require (
 	gopkg.in/ini.v1 v1.68.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	howett.net/plist v1.0.1 // indirect
-	k8s.io/apiextensions-api v0.38.0-rc.1 // indirect
-	k8s.io/component-base v0.38.0-rc.1 // indirect
+	k8s.io/apiextensions-api v0.38.0 // indirect
+	k8s.io/component-base v0.38.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20261014044854-ca3452a79603 // indirect
-	k8s.io/kubelet v0.38.0-rc.1 // indirect
+	k8s.io/kubelet v0.38.0 // indirect
 	modernc.org/libc v1.81.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.0 // indirect
