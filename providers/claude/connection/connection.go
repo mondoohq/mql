@@ -49,16 +49,6 @@ type ClaudeConnection struct {
 	orgName        string
 }
 
-// hasDefaultProfile reports whether a profile from `ant auth login` exists
-// for the SDK to fall back to when no other credential is set: the profile
-// that the active_config file names, else "default". It reads only the
-// profile's config file. The SDK reads and refreshes the profile's
-// credentials on the first request.
-func hasDefaultProfile() bool {
-	_, err := config.LoadConfig()
-	return err == nil
-}
-
 // firstNonEmpty returns the first value that is not empty.
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {
@@ -131,8 +121,19 @@ func newClaudeConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		os.Getenv("ANTHROPIC_AUTH_TOKEN") != "" ||
 		os.Getenv("ANTHROPIC_PROFILE") != "" ||
 		conf.Options[IdentityTokenFileOption] != "" ||
-		os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" ||
-		hasDefaultProfile()
+		os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != ""
+	// Without any of those, use the profile that `ant auth login` saved: the
+	// one that the active_config file names, else "default". This is the last
+	// step of the SDK's own credential chain, so the order stays the same.
+	// LoadConfig reads only the profile's config file. The client reads the
+	// profile's credentials, and refreshes them, on the first request.
+	if !hasSDKCreds {
+		if profile, err := config.LoadConfig(); err == nil {
+			log.Debug().Msg("claude: no token is set; using the profile from 'ant auth login'")
+			opts = append(opts, option.WithConfig(profile))
+			hasSDKCreds = true
+		}
+	}
 	if !hasSDKCreds && adminToken == "" && adminAuthToken == "" {
 		return nil, errors.New("no credentials provided: set --token, --auth-token, --admin-token, --admin-auth-token, ANTHROPIC_API_KEY, configure WIF, or run 'ant auth login'")
 	}
