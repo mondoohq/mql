@@ -7153,8 +7153,9 @@ traefik {
 // traefik process, the process a scanned container image starts, or the
 // traefik systemd service. A traefik process in a container on the scanned
 // host is read through its process root, so its paths are those the container
-// sees, and only when no traefik runs outside a container. Settings that are not configured report Traefik's
-// defaults, and `entryPoints` includes the entry points Traefik adds itself.
+// sees, and only when no traefik runs outside a container. Settings that are
+// not configured report Traefik's defaults, and `entryPoints` includes the
+// entry points Traefik adds itself.
 // Routing comes from the file provider's files and, when the Docker provider
 // is on and the scan can reach the Docker daemon, from the labels of running
 // containers. Routing from Kubernetes, key-value stores and the other

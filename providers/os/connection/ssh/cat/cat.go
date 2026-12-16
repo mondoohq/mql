@@ -101,8 +101,6 @@ func (cat *Fs) Lstat(name string) (os.FileInfo, error) {
 	return cat.statter.Stat(name)
 }
 
-// LstatIfPossible satisfies afero.Lstater, so afero.Walk and FileInfo see a
-// dangling symlink instead of an error.
 // ReadlinkIfPossible returns the target of a symbolic link, read with the
 // target's readlink command.
 func (cat *Fs) ReadlinkIfPossible(name string) (string, error) {
@@ -124,6 +122,8 @@ func (cat *Fs) ReadlinkIfPossible(name string) (string, error) {
 	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
+// LstatIfPossible satisfies afero.Lstater, so afero.Walk and FileInfo see a
+// dangling symlink instead of an error.
 func (cat *Fs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
 	fi, err := cat.Lstat(name)
 	return fi, true, err
