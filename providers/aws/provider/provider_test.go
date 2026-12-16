@@ -114,3 +114,25 @@ func TestParseFlagsToOptionsSshAgent(t *testing.T) {
 	off := parseFlagsToOptions(map[string]*llx.Primitive{resources.OptionSshAgent: llx.BoolPrimitive(false)})
 	assert.NotContains(t, off, resources.OptionSshAgent)
 }
+
+func TestParseCLIScope(t *testing.T) {
+	// Synthetic: --scope is case-insensitive and reaches the asset options
+	// upper-cased, the form aws.waf compares against.
+	res, err := (&Service{}).ParseCLI(&plugin.ParseCLIReq{
+		Connector: "aws",
+		Flags:     map[string]*llx.Primitive{"scope": llx.StringPrimitive("regional")},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "REGIONAL", res.Asset.Options["scope"])
+
+	res, err = (&Service{}).ParseCLI(&plugin.ParseCLIReq{Connector: "aws"})
+	require.NoError(t, err)
+	assert.NotContains(t, res.Asset.Options, "scope")
+
+	_, err = (&Service{}).ParseCLI(&plugin.ParseCLIReq{
+		Connector: "aws",
+		Flags:     map[string]*llx.Primitive{"scope": llx.StringPrimitive("global")},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "CLOUDFRONT and REGIONAL")
+}

@@ -45,6 +45,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		flags = map[string]*llx.Primitive{}
 	}
 	opts := parseFlagsToOptions(flags)
+	if err := validateWafScope(opts["scope"]); err != nil {
+		return nil, err
+	}
 
 	// handle aws subcommands. Any positional argument selects one, so an
 	// argument that names none is an error instead of an account scan.
@@ -82,6 +85,18 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options:     opts,
 	}
 	return &plugin.ParseCLIRes{Asset: &asset}, nil
+}
+
+// validateWafScope rejects a --scope that names neither WAF scope. aws.waf
+// lists both scopes for any other value, so a typo would otherwise widen the
+// query instead of narrowing it.
+func validateWafScope(scope string) error {
+	switch scope {
+	case "", "CLOUDFRONT", "REGIONAL":
+		return nil
+	default:
+		return fmt.Errorf("invalid --scope %q, valid values are CLOUDFRONT and REGIONAL", scope)
+	}
 }
 
 // validCommandForms lists every positional argument form the aws connector
@@ -181,7 +196,6 @@ func parseFlagsToFiltersOpts(m map[string]*llx.Primitive) map[string]string {
 			// ecs filters
 			"ecs:only-running-containers",
 			"ecs:discover-instances",
-			"ecs:discover-images",
 			// account-level filters
 			"propagate-account-tags",
 		}
@@ -202,8 +216,12 @@ func parseFlagsToOptions(m map[string]*llx.Primitive) map[string]string {
 	o := make(map[string]string, 0)
 	for k, v := range m {
 		switch k {
-		case "profile", "region", "role", "endpoint-url", "no-setup", "scope":
+		case "profile", "region", "role", "endpoint-url", "no-setup":
 			if val := string(v.Value); val != "" {
+				o[k] = val
+			}
+		case "scope":
+			if val := strings.ToUpper(string(v.Value)); val != "" {
 				o[k] = val
 			}
 		case resources.OptionSshAgent:
