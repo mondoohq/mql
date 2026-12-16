@@ -5,12 +5,15 @@ package plugin
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -83,6 +86,87 @@ func TestGRPCDataCallsForwardCancellation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// refusingInitProvider answers GetData the way Service.GetData does when a
+// resource's init refuses: the init's error is the call's error, with no DataRes.
+type refusingInitProvider struct {
+	ProviderPlugin
+	err error
+}
+
+func (p *refusingInitProvider) GetData(*DataReq) (*DataRes, error) {
+	return nil, p.err
+}
+
+type refusingCallback struct {
+	ProviderCallback
+	err error
+}
+
+func (c *refusingCallback) GetData(*DataReq) (*DataRes, error) {
+	return nil, c.err
+}
+
+func bufconnClient(t *testing.T, register func(*grpc.Server)) *grpc.ClientConn {
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	register(server)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///provider", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// An init that refuses with a classified error keeps its kind and permissions
+// across the provider boundary, as a field's error does in its DataRes.
+func TestGRPCGetDataKeepsTheInitErrorsKind(t *testing.T) {
+	// Synthetic: the error talos.kernelParameter's init returns without os:admin.
+	refusal := fmt.Errorf("talos.kernelParameter: %w", llx.Forbidden(
+		errors.New("reading /proc/sys needs the os:admin role"), llx.WithPermissions("os:admin")))
+
+	check := func(t *testing.T, err error) {
+		var e *llx.Error
+		require.True(t, errors.As(err, &e), "got %T: %v", err, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, e.Kind)
+		assert.Equal(t, []string{"os:admin"}, e.Permissions)
+		assert.Equal(t, "talos.kernelParameter: reading /proc/sys needs the os:admin role", err.Error())
+	}
+
+	t.Run("provider", func(t *testing.T) {
+		conn := bufconnClient(t, func(s *grpc.Server) {
+			RegisterProviderPluginServer(s, &GRPCServer{Impl: &refusingInitProvider{err: refusal}})
+		})
+		client := &GRPCClient{client: NewProviderPluginClient(conn)}
+		_, err := client.GetData(&DataReq{Resource: "talos.kernelParameter"})
+		check(t, err)
+	})
+
+	t.Run("callback", func(t *testing.T) {
+		conn := bufconnClient(t, func(s *grpc.Server) {
+			RegisterProviderCallbackServer(s, &GRPCProviderCallbackServer{Impl: &refusingCallback{err: refusal}})
+		})
+		client := &GRPCProviderCallbackClient{client: NewProviderCallbackClient(conn)}
+		_, err := client.GetData(&DataReq{Resource: "talos.kernelParameter"})
+		check(t, err)
+	})
+
+	// An unclassified error is still the plain status it always was.
+	t.Run("unclassified", func(t *testing.T) {
+		conn := bufconnClient(t, func(s *grpc.Server) {
+			RegisterProviderPluginServer(s, &GRPCServer{Impl: &refusingInitProvider{err: errors.New("no such key")}})
+		})
+		client := &GRPCClient{client: NewProviderPluginClient(conn)}
+		_, err := client.GetData(&DataReq{})
+		st, ok := status.FromError(err)
+		require.True(t, ok)
+		assert.Equal(t, codes.Unknown, st.Code())
+		assert.Equal(t, "no such key", st.Message())
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+	})
 }
 
 func TestRecoverPanic(t *testing.T) {

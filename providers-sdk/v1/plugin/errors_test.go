@@ -173,7 +173,7 @@ func TestClassifiedConnectErrorCrossesTheBoundary(t *testing.T) {
 	assert.Equal(t, codes.Unknown, st.Code())
 	assert.False(t, IsNoMatchError(wire))
 
-	got := connectErrorFromStatus(wire)
+	got := errorFromStatus(wire)
 	var e *llx.Error
 	require.True(t, errors.As(got, &e))
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, e.Kind)
@@ -184,17 +184,17 @@ func TestClassifiedConnectErrorCrossesTheBoundary(t *testing.T) {
 }
 
 func TestConnectErrorFromStatusLeavesTheRestAlone(t *testing.T) {
-	assert.Nil(t, connectErrorFromStatus(nil))
+	assert.Nil(t, errorFromStatus(nil))
 
 	// Unclassified, as from every provider built before this or not migrated.
 	plain := status.Error(codes.Unknown, "permission denied")
-	assert.Same(t, plain, connectErrorFromStatus(plain))
+	assert.Same(t, plain, errorFromStatus(plain))
 
 	notStatus := errors.New("dial tcp: connection refused")
-	assert.Same(t, notStatus, connectErrorFromStatus(notStatus))
+	assert.Same(t, notStatus, errorFromStatus(notStatus))
 
 	// A no-match stays the status IsNoMatchError reads.
 	noMatch := normalizeConnectError(fmt.Errorf("nope: %w", ErrNoMatch))
-	assert.Same(t, noMatch, connectErrorFromStatus(noMatch))
-	assert.True(t, IsNoMatchError(connectErrorFromStatus(noMatch)))
+	assert.Same(t, noMatch, errorFromStatus(noMatch))
+	assert.True(t, IsNoMatchError(errorFromStatus(noMatch)))
 }

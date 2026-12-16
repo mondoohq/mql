@@ -113,13 +113,13 @@ func classifiedStatus(err error, detail *ErrorDetail) error {
 	return st.Err()
 }
 
-// connectErrorFromStatus rebuilds a classified Connect failure on the caller's
-// side of the process boundary, so an expired credential or a throttled
-// target reaches the scan as an *llx.Error and not as a bare status. A no-match
-// stays a status: IsNoMatchError reads it there. An error without a detail,
-// from a provider built before classifiedStatus existed or one that did not
-// classify, is returned unchanged.
-func connectErrorFromStatus(err error) error {
+// errorFromStatus rebuilds a classified Connect or GetData failure on the
+// caller's side of the process boundary, so an expired credential or a
+// throttled target reaches the scan as an *llx.Error and not as a bare status.
+// A no-match stays a status: IsNoMatchError reads it there. An error without a
+// detail, from a provider built before classifiedStatus existed or one that did
+// not classify, is returned unchanged.
+func errorFromStatus(err error) error {
 	if err == nil {
 		return nil
 	}
