@@ -135,4 +135,8 @@ func TestRedactURL(t *testing.T) {
 	assert.Equal(t, "http://u:"+Redacted+"@h:8500", RedactURL("http://u:p@h:8500"))
 	assert.Equal(t, "10.0.0.1:2379", RedactURL("10.0.0.1:2379"))
 	assert.Equal(t, "https://h/path?next=a@b:c", RedactURL("https://h/path?next=a@b:c"))
+	assert.Equal(t, "redis://u:"+Redacted+"@h:6379", RedactURL("redis://u:pa/ss?#@x@h:6379"))
+	assert.Equal(t, "redis://a:"+Redacted+"@h1,redis://b:"+Redacted+"@h2", RedactURL("redis://a:p@h1,redis://b:q@h2"))
+	assert.Equal(t, "u:"+Redacted+"@10.0.0.1:6379", RedactURL("u:p@10.0.0.1:6379"))
+	assert.Equal(t, "user@example.com", RedactURL("user@example.com"))
 }

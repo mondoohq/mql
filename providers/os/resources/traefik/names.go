@@ -239,28 +239,33 @@ func settingValue(path, leaf, value string) any {
 	return value
 }
 
-// RedactURL replaces the password of a URL's user information, as in
-// redis://user:pass@host, with Redacted. Other values are returned as they
-// are.
+// RedactURL replaces the password of user information, as in
+// redis://user:pass@host, with Redacted, in each element of a
+// comma-separated list. It fails closed: in each element, everything from
+// the first colon after the scheme up to the last @ is replaced, so a
+// password holding `/`, `?`, `#` or `@` is never cut short, at the cost of
+// over-redacting the rare value with an @ in its query.
 func RedactURL(v string) string {
-	i := strings.Index(v, "://")
-	if i <= 0 {
+	if !strings.Contains(v, "@") {
 		return v
 	}
-	rest := v[i+3:]
-	end := strings.IndexAny(rest, "/?#")
-	if end < 0 {
-		end = len(rest)
+	parts := strings.Split(v, ",")
+	for i, part := range parts {
+		start := 0
+		if j := strings.Index(part, "://"); j > 0 {
+			start = j + 3
+		}
+		at := strings.LastIndexByte(part, '@')
+		if at < start {
+			continue
+		}
+		colon := strings.IndexByte(part[start:at], ':')
+		if colon < 0 {
+			continue
+		}
+		parts[i] = part[:start+colon+1] + Redacted + part[at:]
 	}
-	at := strings.LastIndexByte(rest[:end], '@')
-	if at < 0 {
-		return v
-	}
-	user, _, hasPass := strings.Cut(rest[:at], ":")
-	if !hasPass {
-		return v
-	}
-	return v[:i+3] + user + ":" + Redacted + rest[at:]
+	return strings.Join(parts, ",")
 }
 
 // redactUsers keeps the user name and hash scheme of htpasswd entries,
