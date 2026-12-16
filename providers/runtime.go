@@ -690,6 +690,9 @@ func (r *Runtime) cloneResource(ctx context.Context, src llx.Resource, id string
 	if err != nil {
 		return nil, err
 	}
+	if provider == nil || provider.Connection == nil {
+		return nil, errors.New("cannot clone '" + name + "', no connection to provider")
+	}
 
 	if crashErr := provider.Instance.crashError(); crashErr != nil {
 		return nil, crashErr
@@ -775,6 +778,11 @@ func (r *Runtime) watchAndUpdateContext(ctx context.Context, resource string, re
 
 	if crashErr := provider.Instance.crashError(); crashErr != nil {
 		return nil, crashErr
+	}
+	// A provider is registered on the runtime before its Connect returns, so
+	// a lookup can hand back one that has neither a connection nor an error.
+	if provider.Connection == nil {
+		return nil, errors.New("cannot get field '" + field + "' for resource '" + resource + "', no connection to provider '" + provider.Instance.Name + "'")
 	}
 
 	// Answered before the reference resource below is stored with the field's
@@ -1521,6 +1529,10 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 	}
 
 	if err := checkPeerVersion(res.Instance, minVersion); err != nil {
+		// res is already registered on the runtime and is never connected, so
+		// the next lookup gets this error from it instead of a provider
+		// without a connection.
+		res.ConnectionError = err
 		return nil, nil, err
 	}
 
