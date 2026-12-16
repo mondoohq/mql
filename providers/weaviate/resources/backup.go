@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -40,7 +40,7 @@ func backupResourceID(serverID, backend, id string) string {
 
 // backupArgs builds the fields of a backup resource from one entry of a
 // backend's backup list.
-func backupArgs(serverID, backend string, b *models.BackupListResponseItems0) map[string]*llx.RawData {
+func backupArgs(serverID, backend string, b *connection.Backup) map[string]*llx.RawData {
 	var size *float64
 	if b.Size != 0 {
 		size = &b.Size
@@ -69,14 +69,11 @@ func (r *mqlWeaviateInstance) backups() ([]any, error) {
 	if len(backends) == 0 {
 		return []any{}, nil
 	}
-	client, err := weaviateConnection(r.MqlRuntime).Client()
-	if err != nil {
-		return nil, err
-	}
+	conn := weaviateConnection(r.MqlRuntime)
 
 	list := []any{}
 	for _, backend := range backends {
-		items, err := client.Backup().Lister().WithBackend(backend).Do(weaviateContext())
+		items, err := conn.Backups(weaviateContext(), backend)
 		if err != nil {
 			if isForbidden(err) {
 				log.Debug().Err(err).Str("backend", backend).Msg("weaviate> cannot list backups of backend")

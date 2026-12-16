@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/weaviate/connection"
@@ -33,7 +32,7 @@ func intToStr(i int64) string {
 // authorization failure (HTTP 401 or 403). Only these should be treated as
 // "not visible"; every other error must propagate.
 func isForbidden(err error) bool {
-	if ce, ok := errors.AsType[*fault.WeaviateClientError](err); ok {
+	if ce, ok := errors.AsType[*connection.APIError](err); ok {
 		return ce.StatusCode == 401 || ce.StatusCode == 403
 	}
 	return false
@@ -44,7 +43,7 @@ func isForbidden(err error) bool {
 // the request, and permissions names the RBAC actions the request needs. Any
 // other error is returned unchanged.
 func classifyError(err error, permissions ...string) error {
-	ce, ok := errors.AsType[*fault.WeaviateClientError](err)
+	ce, ok := errors.AsType[*connection.APIError](err)
 	if !ok {
 		return err
 	}
@@ -64,7 +63,7 @@ func classifyError(err error, permissions ...string) error {
 // endpoints answer 404 on a server with no OpenID Connect configuration, where
 // the honest answer is that no group holds a role rather than an error.
 func isNotFound(err error) bool {
-	if ce, ok := errors.AsType[*fault.WeaviateClientError](err); ok {
+	if ce, ok := errors.AsType[*connection.APIError](err); ok {
 		return ce.StatusCode == 404
 	}
 	return false

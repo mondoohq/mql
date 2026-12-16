@@ -4,12 +4,14 @@
 package resources
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 )
 
 // Synthetic: module names as GET /v1/meta lists them; no live server was
@@ -21,7 +23,7 @@ func TestBackupBackends(t *testing.T) {
 }
 
 // Synthetic: a schema with one collection, an s3 backend whose list is shaped
-// after models.BackupListResponse, and a filesystem backend that refuses the
+// after the server's backup list JSON, and a filesystem backend that refuses the
 // credential; no live server was checked.
 func TestBackups(t *testing.T) {
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,4 +88,15 @@ func TestBackupsBackendError(t *testing.T) {
 	defer srv.Close()
 	_, err := testInstance(t, serverRuntime(t, srv), "backup-s3").backups()
 	assert.Error(t, err)
+}
+
+// Synthetic: a size float32 cannot hold; no live server was checked. The
+// reported size is the server's float64, digit for digit.
+func TestBackupArgsSizeKeepsServerValue(t *testing.T) {
+	var b connection.Backup
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"b1","size":0.123456789012345,"classes":[]}`), &b))
+	args := backupArgs("http://weaviate.test:8080", "s3", &b)
+	assert.Equal(t, 0.123456789012345, args["sizeGiB"].Value)
+	assert.Nil(t, args["startedAt"].Value)
+	assert.Nil(t, args["completedAt"].Value)
 }
