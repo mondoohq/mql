@@ -134,20 +134,14 @@ func TestFetchUserDetail(t *testing.T) {
 		})
 	}
 
-	t.Run("403 without structured errors returns zero detail", func(t *testing.T) {
-		setStructuredErrors(t, false)
-		srv := statusServer(t, http.StatusForbidden, usersReadDenied)
-		d, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
-		require.NoError(t, err)
-		assert.Equal(t, 0, d.ID)
-	})
-
-	t.Run("403 with structured errors is forbidden", func(t *testing.T) {
-		setStructuredErrors(t, true)
-		srv := statusServer(t, http.StatusForbidden, usersReadDenied)
-		_, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
-		assertForbidden(t, err, "users:read")
-	})
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("403 is forbidden, structured errors %v", on), func(t *testing.T) {
+			setStructuredErrors(t, on)
+			srv := statusServer(t, http.StatusForbidden, usersReadDenied)
+			_, err := fetchUserDetail(context.Background(), newTestConn(t, srv.URL), 42)
+			assertForbidden(t, err, "users:read")
+		})
+	}
 
 	t.Run("500 returns error", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -281,6 +275,34 @@ func TestUserPrefetchGroup_DeduplicatesRequests(t *testing.T) {
 			"user %d was fetched more than once", u.UserId.Data)
 		assert.Equal(t, "ldap", u.detail.AuthModule)
 		assert.NoError(t, u.detailErr)
+	}
+}
+
+// TestUserDetailFieldsForbidden checks that every field read from
+// /api/users/{id} reports the refusal instead of a false or empty value when
+// the token is not a Grafana server admin.
+func TestUserDetailFieldsForbidden(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("structured errors %v", on), func(t *testing.T) {
+			setStructuredErrors(t, on)
+			srv := statusServer(t, http.StatusForbidden, usersReadDenied)
+			u := &mqlGrafanaUser{}
+			u.UserId.Data = 1
+			u.prefetch = &userPrefetchGroup{conn: newTestConn(t, srv.URL), users: []*mqlGrafanaUser{u}}
+
+			_, err := u.isGrafanaAdmin()
+			assertForbidden(t, err, "users:read")
+			_, err = u.isDisabled()
+			assertForbidden(t, err, "users:read")
+			_, err = u.isExternal()
+			assertForbidden(t, err, "users:read")
+			_, err = u.mfaEnabled()
+			assertForbidden(t, err, "users:read")
+			_, err = u.authModule()
+			assertForbidden(t, err, "users:read")
+			_, err = u.authLabels()
+			assertForbidden(t, err, "users:read")
+		})
 	}
 }
 
