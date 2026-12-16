@@ -66,6 +66,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conn.Options["organization"] = organization
 	}
 
+	if x, ok := flags["insecure"]; ok {
+		if v, ok := x.RawData().Value.(bool); ok {
+			conn.Insecure = v
+		}
+	}
+
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conn},
 	}
