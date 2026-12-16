@@ -4,8 +4,12 @@
 package mqlc
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc/parser"
 	"go.mondoo.com/mql/types"
@@ -313,6 +317,9 @@ func compileArrayContainsEq(c *compiler, typ types.Type, ref uint64, id string, 
 	if err := c.checkFieldValues(ref, val); err != nil {
 		return types.Nil, err
 	}
+	if method == "containsAll" {
+		warnRepeatedLiterals(method, val)
+	}
 
 	// .containsNone
 	c.addChunk(&llx.Chunk{
@@ -607,4 +614,49 @@ func compileArrayJoin(c *compiler, typ types.Type, ref uint64, id string, call *
 	})
 
 	return types.String, nil
+}
+
+// warnRepeatedLiterals warns when a list written in the MQL repeats a value.
+// containsAll checks that each value is in the list, not how often, so
+// [1, 2, 3].containsAll([3, 3]) passes; a repeated value suggests the author
+// meant a count. Values that come from fields or variables repeat naturally
+// and are not checked.
+func warnRepeatedLiterals(method string, arg *llx.Primitive) {
+	if repeated := repeatedLiterals(arg); len(repeated) != 0 {
+		log.Warn().Msg(method + " was called with a list that repeats " + strings.Join(repeated, ", ") +
+			". Please note we only check that each value exists, not how many times it exists")
+	}
+}
+
+// repeatedLiterals returns each raw value that a list literal holds more than
+// once, in the order of its second appearance. Items that are references to
+// other chunks are skipped.
+func repeatedLiterals(arg *llx.Primitive) []string {
+	if arg == nil || !types.Type(arg.Type).IsArray() {
+		return nil
+	}
+	var seen []*llx.Primitive
+	var repeated []string
+	reported := map[int]bool{}
+	for _, item := range arg.Array {
+		if item == nil || types.Type(item.Type) == types.Ref || types.Type(item.Type).Underlying() == types.FunctionLike {
+			continue
+		}
+		dup := -1
+		for i, prev := range seen {
+			if prev.Type == item.Type && bytes.Equal(prev.Value, item.Value) && len(item.Array) == 0 && len(prev.Array) == 0 {
+				dup = i
+				break
+			}
+		}
+		if dup == -1 {
+			seen = append(seen, item)
+			continue
+		}
+		if !reported[dup] {
+			reported[dup] = true
+			repeated = append(repeated, fmt.Sprintf("%v", item.RawData().Value))
+		}
+	}
+	return repeated
 }

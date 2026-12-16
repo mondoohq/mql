@@ -934,25 +934,40 @@ func arrayContainsAll(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 		return nil, 0, errors.New("cannot compare array entries")
 	}
 
-	org := bind.Value.([]any)
-	argFilters := arg.Value.([]any)
-	filters := make([]any, len(argFilters))
-	copy(filters, argFilters)
-
-	for i := range org {
-		for j := range filters {
-			if equalFunc(org[i], filters[j]) {
-				filters = append(filters[0:j], filters[j+1:]...)
-				break
-			}
-		}
-		if len(filters) == 0 {
-			filters = nil
-			break
-		}
+	org, ok := bind.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("cannot call containsAll on a non-array")}, 0, nil
+	}
+	filters, ok := arg.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("containsAll needs an array argument")}, 0, nil
 	}
 
-	return &RawData{Type: bind.Type, Value: filters}, 0, nil
+	return &RawData{Type: bind.Type, Value: missingValues(org, filters, equalFunc)}, 0, nil
+}
+
+// missingValues returns the values of want that have no equal entry in have,
+// each listed once and in the order of their first occurrence in want. How
+// often a value repeats in either list does not matter. It returns nil when
+// every value of want is in have, and never modifies either slice.
+func missingValues(have []any, want []any, equal func(any, any) bool) []any {
+	var missing []any
+	for _, w := range want {
+		if containsValue(have, w, equal) || containsValue(missing, w, equal) {
+			continue
+		}
+		missing = append(missing, w)
+	}
+	return missing
+}
+
+func containsValue(list []any, v any, equal func(any, any) bool) bool {
+	for i := range list {
+		if equal(list[i], v) {
+			return true
+		}
+	}
+	return false
 }
 
 func arrayContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -995,15 +1010,19 @@ func arrayContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64
 		return nil, 0, errors.New("cannot compare array entries")
 	}
 
-	org := bind.Value.([]any)
-	filters := arg.Value.([]any)
+	org, ok := bind.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("cannot call containsNone on a non-array")}, 0, nil
+	}
+	filters, ok := arg.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("containsNone needs an array argument")}, 0, nil
+	}
 
 	res := make([]any, 0)
 	for i := range org {
-		for j := range filters {
-			if equalFunc(org[i], filters[j]) {
-				res = append(res, org[i])
-			}
+		if containsValue(filters, org[i], equalFunc) {
+			res = append(res, org[i])
 		}
 	}
 

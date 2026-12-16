@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/types"
 )
@@ -167,4 +168,30 @@ func TestTarrayCmpTarray_IP(t *testing.T) {
 	require.True(t, cmpArrays(left, ips("192.0.2.1", "2001:db8::1"), tArrayCmp(left, left)))
 	require.False(t, cmpArrays(left, ips("2001:db8::1", "192.0.2.1"), tArrayCmp(left, left)))
 	require.False(t, cmpArrays(left, ips("192.0.2.1"), tArrayCmp(left, left)))
+}
+
+func TestMissingValues(t *testing.T) {
+	eq := func(a, b any) bool { return a == b }
+	// Synthetic: the contract of containsAll's result, which lists each
+	// missing value once whatever the repetition in either list.
+	tests := []struct {
+		name       string
+		have, want []any
+		expected   []any
+	}{
+		{"all present", []any{1, 2, 3}, []any{1, 2}, nil},
+		{"repeats in want", []any{1, 2}, []any{1, 1, 2}, nil},
+		{"repeats in have", []any{1, 1, 2, 2}, []any{1, 2}, nil},
+		{"missing listed once, in order", []any{1}, []any{3, 2, 3, 1, 2}, []any{3, 2}},
+		{"empty have", nil, []any{1, 1}, []any{1}},
+		{"empty want", []any{1}, nil, nil},
+		{"both empty", nil, nil, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := append([]any(nil), tc.want...)
+			assert.Equal(t, tc.expected, missingValues(tc.have, tc.want, eq))
+			assert.Equal(t, want, tc.want, "want must not be modified")
+		})
+	}
 }
