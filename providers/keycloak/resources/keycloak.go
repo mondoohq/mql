@@ -14,8 +14,19 @@ import (
 	"go.mondoo.com/mql/providers/keycloak/connection"
 )
 
+// id keys the root resource by the realm the connection is scoped to. A
+// discovered realm asset shares the resource cache of the connection that
+// discovered it, so a fixed id would hand every realm asset the unscoped root
+// cached during discovery, together with its list of every realm.
 func (k *mqlKeycloak) id() (string, error) {
-	return "keycloak", nil
+	return rootID(keycloakConn(k.MqlRuntime).RealmFilter()), nil
+}
+
+func rootID(realmFilter string) string {
+	if realmFilter == "" {
+		return "keycloak"
+	}
+	return "keycloak/realm/" + realmFilter
 }
 
 // keycloakConn returns the Keycloak connection backing the runtime.
