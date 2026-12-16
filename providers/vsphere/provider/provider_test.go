@@ -11,6 +11,7 @@ import (
 	"github.com/vmware/govmomi/simulator/esx"
 
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -203,4 +204,75 @@ func TestVsphereDiscovery(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, resp.Asset)
 	// assert.Equal(t, 8, len(resp.Inventory.Spec.Assets)) // api + esx + vm
+}
+
+func TestParseCLIInsecure(t *testing.T) {
+	srv := Init()
+
+	tests := []struct {
+		name  string
+		flags map[string]*llx.Primitive
+		want  bool
+	}{
+		{name: "flag absent verifies certificates", flags: nil, want: false},
+		{name: "insecure false", flags: map[string]*llx.Primitive{"insecure": llx.BoolPrimitive(false)}, want: false},
+		{name: "insecure true", flags: map[string]*llx.Primitive{"insecure": llx.BoolPrimitive(true)}, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := srv.ParseCLI(&plugin.ParseCLIReq{
+				Connector: "vsphere",
+				Args:      []string{"root@vcenter.example.com"},
+				Flags:     tc.flags,
+			})
+			require.NoError(t, err)
+			require.Len(t, res.Asset.Connections, 1)
+			assert.Equal(t, tc.want, res.Asset.Connections[0].Insecure)
+		})
+	}
+}
+
+// Discovered VMs (and hosts) connect with a clone of the parent config, so they
+// must keep its insecure setting or discovery fails on a self-signed vCenter.
+func TestVsphereDiscoveryKeepsInsecure(t *testing.T) {
+	vs, err := vsimulator.New()
+	require.NoError(t, err)
+	defer vs.Close()
+
+	port, err := strconv.Atoi(vs.Server.URL.Port())
+	require.NoError(t, err)
+
+	srv := &Service{
+		Service: plugin.NewService(),
+	}
+
+	resp, err := srv.Connect(&plugin.ConnectReq{
+		Asset: &inventory.Asset{
+			Connections: []*inventory.Config{
+				{
+					Type:     "vsphere",
+					Host:     vs.Server.URL.Hostname(),
+					Port:     int32(port),
+					Insecure: true,
+					Discover: &inventory.Discovery{
+						Targets: []string{"instances"},
+					},
+					Credentials: []*vault.Credential{
+						{
+							Type:   vault.CredentialType_password,
+							User:   vsimulator.Username,
+							Secret: []byte(vsimulator.Password),
+						},
+					},
+				},
+			},
+		},
+	}, nil)
+	require.NoError(t, err)
+	require.NotNil(t, resp.Inventory)
+	require.NotEmpty(t, resp.Inventory.Spec.Assets)
+	for _, a := range resp.Inventory.Spec.Assets {
+		require.Len(t, a.Connections, 1, a.Name)
+		assert.True(t, a.Connections[0].Insecure, a.Name)
+	}
 }
