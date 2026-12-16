@@ -408,6 +408,11 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 		// by all other namespaces, returning stale data.
 		nsConfig := invConfig.Clone() // Clone() copies Options, propagating OPTION_STAGED_DISCOVERY
 		nsConfig.Options[shared.OPTION_NAMESPACE] = ns.Name
+		nsConfig.Options[shared.OPTION_NAMESPACE_STAGE] = ""
+		// The namespace filter already chose this namespace. An exclude list
+		// left on the config would only keep the connection from scoping its
+		// requests to the namespace.
+		delete(nsConfig.Options, shared.OPTION_NAMESPACE_EXCLUDE)
 		if verdicts != nil {
 			nsConfig.Options[shared.OPTION_INHERIT_NAMESPACE_LABELS_VERDICTS] = encodeImageLabelVerdicts(verdictsForImages(verdicts, imagesByNs[ns.Name]))
 		}
@@ -2125,10 +2130,15 @@ func newFilterOpts(include, exclude []string) (FilterOpts, error) {
 	return FilterOpts{include: include, exclude: exclude}, nil
 }
 
-// namespaceStageName returns a namespace only when the config targets exactly
-// one namespace, which indicates staged discovery should run the namespace stage.
-// Empty or multi-namespace filters fall through to cluster-stage discovery.
+// namespaceStageName returns a namespace only for the connection of a
+// namespace that the cluster stage emitted, which indicates staged discovery
+// should run the namespace stage. Every other config, including a user's
+// --namespaces naming one namespace, runs the cluster stage: only that stage
+// emits the namespace asset.
 func namespaceStageName(cfg *inventory.Config) (string, bool) {
+	if _, ok := cfg.Options[shared.OPTION_NAMESPACE_STAGE]; !ok {
+		return "", false
+	}
 	namespaces := shared.SplitFilterValues(cfg.Options[shared.OPTION_NAMESPACE])
 	if len(namespaces) != 1 {
 		return "", false
