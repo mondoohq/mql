@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
-	"path/filepath"
+	pathpkg "path"
 	"strings"
 	"testing"
 
@@ -295,19 +295,19 @@ func macOSMock(t *testing.T, bundles []macOSBundle, report func(path string) boo
 	}
 	var items []map[string]any
 	for _, b := range bundles {
-		for dir := filepath.Dir(b.path); dir != "/"; dir = filepath.Dir(dir) {
+		for dir := pathpkg.Dir(b.path); dir != "/"; dir = pathpkg.Dir(dir) {
 			add(dir, nil)
 		}
 		add(b.path, nil)
 		info, err := plist.Marshal(b.info, plist.XMLFormat)
 		require.NoError(t, err)
-		add(filepath.Join(b.path, "Contents", "Info.plist"), info)
+		add(pathpkg.Join(b.path, "Contents", "Info.plist"), info)
 		if b.loc != nil {
 			loc, err := plist.Marshal(map[string]map[string]string{"en": b.loc}, plist.BinaryFormat)
 			require.NoError(t, err)
-			add(filepath.Join(b.path, "Contents", "Resources", "InfoPlist.loctable"), loc)
+			add(pathpkg.Join(b.path, "Contents", "Resources", "InfoPlist.loctable"), loc)
 		}
-		add(filepath.Join(b.path, "Contents", "MacOS", b.info["CFBundleExecutable"].(string)), b.exe)
+		add(pathpkg.Join(b.path, "Contents", "MacOS", b.info["CFBundleExecutable"].(string)), b.exe)
 		if b.sp != nil && report(b.path) {
 			item := maps.Clone(b.sp)
 			item["path"] = b.path

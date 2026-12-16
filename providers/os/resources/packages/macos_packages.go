@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"path/filepath"
+	pathpkg "path"
 	"regexp"
 	"sort"
 	"strings"
@@ -441,11 +441,11 @@ func isApplicationBundlePath(path string) bool {
 		return false
 	}
 
-	path = filepath.Clean(path)
+	path = pathpkg.Clean(path)
 
 	// macOS filesystems are case-insensitive by default, so a bundle stored as
 	// .APP is a working application and must not be dropped.
-	if !strings.EqualFold(filepath.Ext(path), ".app") {
+	if !strings.EqualFold(pathpkg.Ext(path), ".app") {
 		return false
 	}
 
@@ -771,7 +771,7 @@ func readInfoPlist(conn shared.Connection, path string) (infoPlist, bool) {
 		return info, false
 	}
 
-	infoPath := filepath.Join(path, "Contents", "Info.plist")
+	infoPath := pathpkg.Join(path, "Contents", "Info.plist")
 	f, err := conn.FileSystem().Open(infoPath)
 	if err != nil {
 		log.Debug().Err(err).Str("path", infoPath).Msg("could not open Info.plist")
@@ -838,28 +838,28 @@ func cryptexApplications(conn shared.Connection, reported []sysProfilerItem) []s
 	seen := make(map[string]struct{}, len(reported))
 	for _, entry := range reported {
 		if entry.Path != "" {
-			seen[filepath.Clean(entry.Path)] = struct{}{}
+			seen[pathpkg.Clean(entry.Path)] = struct{}{}
 		}
 	}
 
 	var items []sysProfilerItem
 	for _, cryptex := range cryptexes {
 		for _, dir := range cryptexApplicationDirs {
-			base := filepath.Join(cryptexRoot, cryptex, dir)
+			base := pathpkg.Join(cryptexRoot, cryptex, dir)
 			names, err := readDirNames(fs, base)
 			if err != nil {
 				continue
 			}
 			for _, name := range names {
-				if !strings.EqualFold(filepath.Ext(name), ".app") {
+				if !strings.EqualFold(pathpkg.Ext(name), ".app") {
 					continue
 				}
-				rel := filepath.Join(dir, name)
+				rel := pathpkg.Join(dir, name)
 				if isReportedCryptexBundle(seen, cryptex, rel) {
 					continue
 				}
 
-				path := filepath.Join(base, name)
+				path := pathpkg.Join(base, name)
 				info, isBundle := readInfoPlist(conn, path)
 				if !isBundle {
 					continue
@@ -885,12 +885,12 @@ func cryptexApplications(conn shared.Connection, reported []sysProfilerItem) []s
 // is firmlinked to, or the /Applications symlink for applications.
 func isReportedCryptexBundle(seen map[string]struct{}, cryptex, rel string) bool {
 	aliases := []string{
-		filepath.Join(cryptexRoot, cryptex, rel),
-		filepath.Join(cryptexPrebootRoot, cryptex, rel),
-		filepath.Join("/", rel),
+		pathpkg.Join(cryptexRoot, cryptex, rel),
+		pathpkg.Join(cryptexPrebootRoot, cryptex, rel),
+		pathpkg.Join("/", rel),
 	}
 	if app, ok := strings.CutPrefix(rel, "System/Applications/"); ok {
-		aliases = append(aliases, filepath.Join("/Applications", app))
+		aliases = append(aliases, pathpkg.Join("/Applications", app))
 	}
 	for _, alias := range aliases {
 		if _, ok := seen[alias]; ok {
@@ -909,7 +909,7 @@ func cryptexBundleName(info infoPlist, dirName string) string {
 	if info.BundleName != "" {
 		return info.BundleName
 	}
-	return strings.TrimSuffix(dirName, filepath.Ext(dirName))
+	return strings.TrimSuffix(dirName, pathpkg.Ext(dirName))
 }
 
 func readDirNames(fs afero.Fs, dir string) ([]string, error) {
@@ -931,7 +931,7 @@ func getPurlQualifiers(conn shared.Connection, entry sysProfilerItem) map[string
 	if entry.Name == "Firefox" {
 		appIni := ""
 		if entry.Path != "" {
-			appIni = filepath.Join(entry.Path, "Contents", "Resources", "application.ini")
+			appIni = pathpkg.Join(entry.Path, "Contents", "Resources", "application.ini")
 		}
 		if appIni != "" {
 			f, err := conn.FileSystem().Open(appIni)
