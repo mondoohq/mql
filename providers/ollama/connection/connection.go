@@ -108,8 +108,9 @@ func NewOllamaConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	httpClient := &http.Client{Transport: baseTransport}
 	if token != "" {
 		httpClient.Transport = &tokenTransport{
-			token: token,
-			base:  baseTransport,
+			token:  token,
+			target: baseURL,
+			base:   baseTransport,
 		}
 	}
 
@@ -244,7 +245,7 @@ func isOllamaCloud(value string) bool {
 // on a trusted network, or one this provider already reached that way), so
 // the token is sent and a warning names the risk.
 func checkTokenTransport(h hostSpec) error {
-	if !strings.EqualFold(h.url.Scheme, "http") || isLoopbackHost(h.url.Hostname()) {
+	if !strings.EqualFold(h.url.Scheme, "http") || isLoopbackAddress(h.url.Hostname()) {
 		return nil
 	}
 	if !h.schemeGiven {
@@ -254,13 +255,21 @@ func checkTokenTransport(h hostSpec) error {
 	return nil
 }
 
-// isLoopbackHost reports whether hostname is a loopback address or a
-// localhost name. No name resolution is performed.
-func isLoopbackHost(hostname string) bool {
+// isLoopbackAddress reports whether hostname is a literal loopback IP or
+// exactly localhost. It decides whether the token may go out over http, so it
+// trusts no other name: a *.localhost name is only loopback if the resolver
+// on this machine follows RFC 6761, and nothing guarantees that.
+func isLoopbackAddress(hostname string) bool {
 	if ip := net.ParseIP(hostname); ip != nil {
 		return ip.IsLoopback()
 	}
-	return strings.EqualFold(hostname, "localhost") ||
+	return strings.EqualFold(hostname, "localhost")
+}
+
+// isLoopbackHost reports whether hostname is a loopback address or a
+// localhost name, including *.localhost. No name resolution is performed.
+func isLoopbackHost(hostname string) bool {
+	return isLoopbackAddress(hostname) ||
 		strings.HasSuffix(strings.ToLower(hostname), ".localhost")
 }
 
@@ -517,6 +526,28 @@ func (c *OllamaConnection) tagsStatusForHost(ctx context.Context, host string) (
 	return resp.StatusCode, nil
 }
 
+// sameOrigin reports whether a and b have the same scheme, host and port, with
+// the scheme's default port filled in where a URL leaves it out.
+func sameOrigin(a, b *url.URL) bool {
+	if a == nil || b == nil || !strings.EqualFold(a.Scheme, b.Scheme) {
+		return false
+	}
+	return strings.EqualFold(originHostPort(a), originHostPort(b))
+}
+
+func originHostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
 // randomProbeLabel returns an unguessable DNS label. Both host and origin
 // probes build their name from one, so a probe cannot accidentally name
 // something the operator deliberately allowed and report it as a weakness.
@@ -528,14 +559,22 @@ func randomProbeLabel() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
+// tokenTransport adds the API token to requests for the configured instance.
+// It sends it only when the request goes to the configured scheme, host and
+// port: the HTTP client follows redirects through this transport and strips
+// only the headers set on the original request, so a redirect to another host
+// or to http would otherwise receive the token.
 type tokenTransport struct {
-	token string
-	base  http.RoundTripper
+	token  string
+	target *url.URL
+	base   http.RoundTripper
 }
 
 func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	req = req.Clone(req.Context())
-	req.Header.Set("Authorization", "Bearer "+t.token)
+	if sameOrigin(req.URL, t.target) {
+		req = req.Clone(req.Context())
+		req.Header.Set("Authorization", "Bearer "+t.token)
+	}
 	base := t.base
 	if base == nil {
 		base = http.DefaultTransport

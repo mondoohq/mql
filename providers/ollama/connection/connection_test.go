@@ -5,6 +5,7 @@ package connection
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -177,6 +178,10 @@ func TestNewOllamaConnectionTokenOverHTTP(t *testing.T) {
 		{name: "scheme-less IPv6 is refused", host: "[2001:db8::1]:11434", wantErr: true},
 		{name: "explicit http to a remote host warns", host: "http://10.0.0.5:11434", wantWarn: true},
 		{name: "explicit http by name warns", host: "http://ollama.example.com", wantWarn: true},
+		// Only a literal loopback IP or exactly localhost is trusted with the
+		// token over http; a *.localhost name depends on the resolver.
+		{name: "scheme-less *.localhost is refused", host: "ollama.localhost:11434", wantErr: true},
+		{name: "explicit http to *.localhost warns", host: "http://ollama.localhost:11434", wantWarn: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -197,6 +202,43 @@ func TestNewOllamaConnectionTokenOverHTTP(t *testing.T) {
 			assert.Equal(t, tc.wantWarn, strings.Contains(logs.String(), "unencrypted http"))
 		})
 	}
+}
+
+// Synthetic: a redirect must not carry the API token away from the configured
+// instance, neither to another host nor to another port on the same one.
+func TestTokenNotSentOnRedirect(t *testing.T) {
+	var elsewhereAuth []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhereAuth = append(elsewhereAuth, r.Header.Get("Authorization"))
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": "0.0.0"})
+	}))
+	defer elsewhere.Close()
+
+	var ownAuth []string
+	own := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ownAuth = append(ownAuth, r.Header.Get("Authorization"))
+		switch r.URL.Path {
+		case "/api/version":
+			http.Redirect(w, r, elsewhere.URL+"/api/version", http.StatusFound)
+		case "/api/tags":
+			// A redirect on the same instance keeps the token.
+			http.Redirect(w, r, "/api/tags/", http.StatusFound)
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": []any{}})
+		}
+	}))
+	defer own.Close()
+
+	conn := testConnection(t, own.URL, func(c *inventory.Config) { c.Options[TokenOption] = "secret-token" })
+
+	_, err := conn.Version(context.Background())
+	require.NoError(t, err)
+	require.Len(t, elsewhereAuth, 1, "the redirect was followed")
+	assert.Empty(t, elsewhereAuth[0], "the token must not follow a redirect to another host")
+
+	_, err = conn.Client().List(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Bearer secret-token", "Bearer secret-token", "Bearer secret-token"}, ownAuth)
 }
 
 // Synthetic: the token is sent without complaint over https and to loopback,
