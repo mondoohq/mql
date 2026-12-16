@@ -77,18 +77,39 @@ func (c *MistralConnection) Workspace() string {
 	return c.workspace
 }
 
+// tokenFromConfig resolves the API key in the same order as the openai and
+// claude providers: an explicit --token option, then an inventory password
+// credential, then the MISTRAL_API_KEY and MISTRAL_KEY environment variables.
 func tokenFromConfig(conf *inventory.Config) string {
-	token := os.Getenv("MISTRAL_API_KEY")
-	if token == "" {
-		token = os.Getenv("MISTRAL_KEY")
+	var option string
+	if conf.Options != nil {
+		option = strings.TrimSpace(conf.Options[OptionToken])
 	}
-	if conf.Options != nil && conf.Options[OptionToken] != "" {
-		token = conf.Options[OptionToken]
-	}
-	for _, cred := range conf.Credentials {
-		if cred.Type == vault.CredentialType_password {
-			token = string(cred.Secret)
+	return firstNonEmpty(
+		option,
+		strings.TrimSpace(passwordSecret(conf)),
+		strings.TrimSpace(os.Getenv("MISTRAL_API_KEY")),
+		strings.TrimSpace(os.Getenv("MISTRAL_KEY")),
+	)
+}
+
+// passwordSecret returns the secret of the first password credential that
+// carries one. The user name is not checked, since a Mistral API key has none.
+func passwordSecret(conf *inventory.Config) string {
+	for _, cred := range conf.GetCredentials() {
+		if cred.GetType() == vault.CredentialType_password && len(cred.GetSecret()) > 0 {
+			return string(cred.GetSecret())
 		}
 	}
-	return strings.TrimSpace(token)
+	return ""
+}
+
+// firstNonEmpty returns the first value that is not empty.
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
