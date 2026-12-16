@@ -1,0 +1,4 @@
+# Test fixtures are checked out byte for byte, as committed: a CRLF conversion
+# on Windows changes what a parser under test reads (an os-release value ending
+# in \r), and some fixtures hold CRLF on purpose.
+providers/os/resources/packages/testdata/** -text
