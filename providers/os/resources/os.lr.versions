@@ -7269,6 +7269,7 @@ website 14.33.1
 website.address 14.33.1
 website.certificates 14.33.1
 website.documentRoot 14.33.1
+website.domain 14.71.1
 website.file 14.33.1
 website.isDefault 14.33.1
 website.name 14.33.1
@@ -7278,6 +7279,7 @@ website.proxyTarget 14.33.1
 website.sources 14.33.1
 website.tls 14.33.1
 websites 14.33.1
+websites.domains 14.71.1
 websites.list 14.33.1
 windows 9.0.1
 windows.acl 13.40.10
