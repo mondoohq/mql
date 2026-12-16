@@ -14761,12 +14761,13 @@ ports {
 // `apache2.conf`, `haproxy.config`, and `iis`.
 websites {
   []website
-  // Registrable domains of the sites
+  // Domain names of the sites
   //
-  // The registrable domain of each site's `name`, such as `example.com` for
-  // `www.example.com` and `*.example.com`, once each and sorted. Names that
-  // no domain can be derived from are left out, as described on
-  // `website.domain`.
+  // The domain name of each site, as on `website.domain`, once each and
+  // sorted. `effectiveTLDPlusOne` gives the registrable domain each belongs
+  // to, for example
+  // `websites.domains.map(effectiveTLDPlusOne)` for the registrable domains
+  // this host serves.
   domains() []network.domainName
 }
 
@@ -14802,16 +14803,17 @@ private website @defaults("name port tls") {
   port int
   // Whether the listener speaks TLS
   tls bool
-  // Registrable domain of the site's name
+  // Domain name the site answers for
   //
-  // The public suffix plus one label, such as `example.com` for
-  // `www.example.com`. A wildcard such as `*.example.com`, or nginx's
-  // `.example.com`, gives the domain it covers. A name under a suffix that
-  // is not ICANN managed, such as `app.internal` or `nas.local`, gives a
-  // domain whose `tldIcannManaged` is false. Null when `name` is empty, a
-  // regular expression, a pattern with a wildcard elsewhere than its first
-  // label (`www.*`, `www.example.*`), an IP address, a single label such as
-  // `localhost`, or a public suffix itself.
+  // The site's `name` as a domain name, such as `omv.home.example.com`, with
+  // `effectiveTLDPlusOne` giving the registrable domain it belongs to
+  // (`example.com`). A wildcard keeps its first label, as in
+  // `*.example.com`; nginx's `.example.com` gives `example.com`. A name under
+  // a suffix that is not ICANN managed, such as `app.internal` or
+  // `nas.local`, gives a domain whose `tldIcannManaged` is false. Null when
+  // `name` is empty, a regular expression, a pattern with a wildcard
+  // elsewhere than its first label (`www.*`, `www.example.*`), an IP address,
+  // a single label such as `localhost`, or a public suffix itself.
   domain() network.domainName
   // Web servers whose configuration declares the site
   //

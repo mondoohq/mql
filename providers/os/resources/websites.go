@@ -185,8 +185,7 @@ func (w *mqlWebsites) list() ([]any, error) {
 	return res, nil
 }
 
-// domains collects the registrable domain of every site's name, once each,
-// sorted.
+// domains collects the domain name of every site, once each, sorted.
 func (w *mqlWebsites) domains() ([]any, error) {
 	list := w.GetList()
 	if list.Error != nil {
@@ -195,7 +194,7 @@ func (w *mqlWebsites) domains() ([]any, error) {
 	seen := map[string]bool{}
 	var names []string
 	for _, s := range list.Data {
-		d, ok := websiteRegistrableDomain(s.(*mqlWebsite).Name.Data)
+		d, ok := websiteDomainName(s.(*mqlWebsite).Name.Data)
 		if !ok || seen[d] {
 			continue
 		}
@@ -216,7 +215,7 @@ func (w *mqlWebsites) domains() ([]any, error) {
 }
 
 func (w *mqlWebsite) domain() (plugin.Resource, error) {
-	d, ok := websiteRegistrableDomain(w.Name.Data)
+	d, ok := websiteDomainName(w.Name.Data)
 	if !ok {
 		w.Domain.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
@@ -231,28 +230,25 @@ func newDomainName(runtime *plugin.Runtime, fqdn string) (plugin.Resource, error
 	})
 }
 
-// websiteRegistrableDomain returns the registrable domain (public suffix
-// plus one label) of a site name as web servers write it. A leading `*.`
-// wildcard, nginx's leading `.`, and a trailing root `.` are dropped first.
-// It reports false for a name no domain can be derived from: empty, a
-// regular expression (`~...`), a pattern with another wildcard (`www.*`,
-// Apache's `?`), an IP address, a single label, or a public suffix itself.
-func websiteRegistrableDomain(name string) (string, bool) {
+// websiteDomainName returns the domain name a site name stands for, as
+// written, lowercased and without a trailing root `.`. A leading `*.`
+// wildcard is kept; nginx's leading `.` (the name and every name under it)
+// gives the name itself. It reports false for a name with no registrable
+// domain: empty, a regular expression (`~...`), a pattern with another
+// wildcard (`www.*`, Apache's `?`), an IP address, a single label, or a
+// public suffix itself.
+func websiteDomainName(name string) (string, bool) {
 	host := strings.ToLower(strings.TrimSpace(name))
 	host = strings.TrimSuffix(host, ".")
-	switch {
-	case strings.HasPrefix(host, "*."):
-		host = host[2:]
-	case strings.HasPrefix(host, "."):
-		host = host[1:]
-	}
-	if host == "" {
+	host = strings.TrimPrefix(host, ".")
+	bare := strings.TrimPrefix(host, "*.")
+	if bare == "" {
 		return "", false
 	}
-	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+	if _, err := netip.ParseAddr(strings.Trim(bare, "[]")); err == nil {
 		return "", false
 	}
-	labels := strings.Split(host, ".")
+	labels := strings.Split(bare, ".")
 	if len(labels) < 2 {
 		return "", false
 	}
@@ -261,11 +257,10 @@ func websiteRegistrableDomain(name string) (string, bool) {
 			return "", false
 		}
 	}
-	d, err := publicsuffix.EffectiveTLDPlusOne(host)
-	if err != nil {
+	if _, err := publicsuffix.EffectiveTLDPlusOne(bare); err != nil {
 		return "", false
 	}
-	return d, true
+	return host, true
 }
 
 // isHostLabel reports whether l is a non-empty DNS label: letters, digits,
