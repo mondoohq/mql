@@ -91,7 +91,7 @@ Examples:
 					Long:    "auth-db",
 					Type:    plugin.FlagType_String,
 					Default: "admin",
-					Desc:    "Authentication database (default admin)",
+					Desc:    "Authentication database",
 				},
 				{
 					Long:    "tls",
