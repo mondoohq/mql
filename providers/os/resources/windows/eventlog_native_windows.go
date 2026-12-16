@@ -51,6 +51,12 @@ type evtVariant struct {
 	typ   uint32
 }
 
+// stringPtr reads the union as the LPCWSTR it holds for evtVarTypeString.
+// Converting value itself to a pointer is what go vet rejects.
+func (v *evtVariant) stringPtr() *uint16 {
+	return *(**uint16)(unsafe.Pointer(&v.value))
+}
+
 // NativeEventLogChannel reads what EventLogChannelScript reads, from the same
 // API that Get-WinEvent -ListLog uses. Like the script, it fails as a whole
 // when the channel is unknown or the caller may not read the log, so that the
@@ -186,7 +192,7 @@ func evtString(get evtGetter, handle uintptr, id uint32) (string, error) {
 	case evtVarTypeNull:
 		return "", nil
 	case evtVarTypeString:
-		s := windows.UTF16PtrToString(*(**uint16)(unsafe.Pointer(&buf[0].value)))
+		s := windows.UTF16PtrToString(buf[0].stringPtr())
 		runtime.KeepAlive(buf)
 		return s, nil
 	}
