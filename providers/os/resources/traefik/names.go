@@ -239,56 +239,26 @@ func settingValue(path, leaf, value string) any {
 	return value
 }
 
-// RedactURL replaces the password of user information, as in
-// redis://user:pass@host, with Redacted, in each element of a
-// comma-separated list. It fails closed: in each element, everything from
-// the first colon after the scheme up to the last @ is replaced, so a
-// password holding `/`, `?`, `#` or `@` is never cut short, at the cost of
-// over-redacting the rare value with an @ in its query. An element with a
-// colon and no @ is joined with the elements after it up to the one holding
-// the @, so a password holding a comma is redacted whole.
+// RedactURL replaces the user information password of a URL, as in
+// redis://user:pass@host, with Redacted. A password can hold any character,
+// so this fails closed over the whole value: everything from the first colon
+// after the scheme up to the last @ is replaced. A comma-separated list with
+// credentials loses the hosts between them, and a value with an @ in its
+// query after a port can be over-redacted; no password survives.
 func RedactURL(v string) string {
-	if !strings.Contains(v, "@") {
+	at := strings.LastIndexByte(v, '@')
+	if at < 0 {
 		return v
 	}
-	parts := strings.Split(v, ",")
-	out := make([]string, 0, len(parts))
-	for i := 0; i < len(parts); i++ {
-		part := parts[i]
-		if !strings.Contains(part, "@") && strings.Contains(part[schemeEnd(part):], ":") {
-			for j := i + 1; j < len(parts) && !strings.Contains(parts[j], "://"); j++ {
-				if strings.Contains(parts[j], "@") {
-					part = strings.Join(parts[i:j+1], ",")
-					i = j
-					break
-				}
-			}
-		}
-		out = append(out, redactUserinfo(part))
+	start := 0
+	if j := strings.Index(v, "://"); j > 0 && j < at {
+		start = j + 3
 	}
-	return strings.Join(out, ",")
-}
-
-// schemeEnd returns where what follows a URL's `scheme://` starts, 0
-// without one.
-func schemeEnd(s string) int {
-	if j := strings.Index(s, "://"); j > 0 {
-		return j + 3
-	}
-	return 0
-}
-
-func redactUserinfo(part string) string {
-	start := schemeEnd(part)
-	at := strings.LastIndexByte(part, '@')
-	if at < start {
-		return part
-	}
-	colon := strings.IndexByte(part[start:at], ':')
+	colon := strings.IndexByte(v[start:at], ':')
 	if colon < 0 {
-		return part
+		return v
 	}
-	return part[:start+colon+1] + Redacted + part[at:]
+	return v[:start+colon+1] + Redacted + v[at:]
 }
 
 // redactUsers keeps the user name and hash scheme of htpasswd entries,
