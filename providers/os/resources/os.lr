@@ -14761,6 +14761,13 @@ ports {
 // `apache2.conf`, `haproxy.config`, and `iis`.
 websites {
   []website
+  // Registrable domains of the sites
+  //
+  // The registrable domain of each site's `name`, such as `example.com` for
+  // `www.example.com` and `*.example.com`, once each and sorted. Names that
+  // no domain can be derived from are left out, as described on
+  // `website.domain`.
+  domains() []network.domainName
 }
 
 // Host name a web server answers for on one listener
@@ -14795,6 +14802,17 @@ private website @defaults("name port tls") {
   port int
   // Whether the listener speaks TLS
   tls bool
+  // Registrable domain of the site's name
+  //
+  // The public suffix plus one label, such as `example.com` for
+  // `www.example.com`. A wildcard such as `*.example.com`, or nginx's
+  // `.example.com`, gives the domain it covers. A name under a suffix that
+  // is not ICANN managed, such as `app.internal` or `nas.local`, gives a
+  // domain whose `tldIcannManaged` is false. Null when `name` is empty, a
+  // regular expression, a pattern with a wildcard elsewhere than its first
+  // label (`www.*`, `www.example.*`), an IP address, a single label such as
+  // `localhost`, or a public suffix itself.
+  domain() network.domainName
   // Web servers whose configuration declares the site
   //
   // One or more of `nginx`, `apache2`, `haproxy`, `traefik`, and `iis`.

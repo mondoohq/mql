@@ -15224,6 +15224,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ports.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPorts).GetList()).ToDataRes(types.Array(types.Resource("port")))
 	},
+	"websites.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWebsites).GetDomains()).ToDataRes(types.Array(types.Resource("domainName")))
+	},
 	"websites.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsites).GetList()).ToDataRes(types.Array(types.Resource("website")))
 	},
@@ -15238,6 +15241,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"website.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsite).GetTls()).ToDataRes(types.Bool)
+	},
+	"website.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWebsite).GetDomain()).ToDataRes(types.Resource("domainName"))
 	},
 	"website.sources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsite).GetSources()).ToDataRes(types.Array(types.String))
@@ -43602,6 +43608,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWebsites).__id, ok = v.Value.(string)
 		return
 	},
+	"websites.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWebsites).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"websites.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWebsites).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -43624,6 +43634,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"website.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWebsite).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"website.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWebsite).Domain, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"website.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -106194,7 +106208,8 @@ type mqlWebsites struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlWebsitesInternal it will be used here
-	List plugin.TValue[[]any]
+	Domains plugin.TValue[[]any]
+	List    plugin.TValue[[]any]
 }
 
 // createWebsites creates a new instance of this resource
@@ -106229,6 +106244,22 @@ func (c *mqlWebsites) MqlID() string {
 	return c.__id
 }
 
+func (c *mqlWebsites) GetDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Domains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("websites", c.__id, "domains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domains()
+	})
+}
+
 func (c *mqlWebsites) GetList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -106254,6 +106285,7 @@ type mqlWebsite struct {
 	Address      plugin.TValue[string]
 	Port         plugin.TValue[int64]
 	Tls          plugin.TValue[bool]
+	Domain       plugin.TValue[plugin.Resource]
 	Sources      plugin.TValue[[]any]
 	File         plugin.TValue[*mqlFile]
 	Certificates plugin.TValue[[]any]
@@ -106309,6 +106341,22 @@ func (c *mqlWebsite) GetPort() *plugin.TValue[int64] {
 
 func (c *mqlWebsite) GetTls() *plugin.TValue[bool] {
 	return &c.Tls
+}
+
+func (c *mqlWebsite) GetDomain() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Domain, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("website", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.domain()
+	})
 }
 
 func (c *mqlWebsite) GetSources() *plugin.TValue[[]any] {

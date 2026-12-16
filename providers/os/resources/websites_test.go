@@ -606,3 +606,52 @@ func TestCertificateServerNames(t *testing.T) {
 	assert.Nil(t, certificateServerNames([]byte("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n")))
 	assert.Nil(t, certificateServerNames(nil))
 }
+
+func TestWebsiteRegistrableDomain(t *testing.T) {
+	// Synthetic: name shapes nginx, Apache, HAProxy, Traefik and IIS
+	// configurations allow, as documented on website.name; no target showed
+	// these yet.
+	cases := []struct {
+		name string
+		want string
+		ok   bool
+	}{
+		{"www.example.com", "example.com", true},
+		{"example.com", "example.com", true},
+		{"WWW.Example.COM", "example.com", true},
+		{"example.com.", "example.com", true},
+		{"api.eu.example.co.uk", "example.co.uk", true},
+		{"*.example.com", "example.com", true},
+		{"*.app.example.com", "example.com", true},
+		{".example.com", "example.com", true},
+		{"_acme.example.com", "example.com", true},
+		{"bücher.example.de", "example.de", true},
+		{"xn--bcher-kva.de", "xn--bcher-kva.de", true},
+		{"app.internal", "app.internal", true},
+		{"nas.local", "nas.local", true},
+
+		{"", "", false},
+		{"_", "", false},
+		{"localhost", "", false},
+		{"~^www\\.(.+)\\.com$", "", false},
+		{"~^(?<sub>.+)\\.example\\.com$", "", false},
+		{"www.*", "", false},
+		{"www.example.*", "", false},
+		{"w?w.example.com", "", false},
+		{"*", "", false},
+		{"*.co.uk", "", false},
+		{"co.uk", "", false},
+		{"com", "", false},
+		{"10.0.0.5", "", false},
+		{"[2001:db8::1]", "", false},
+		{"2001:db8::1", "", false},
+		{"a..example.com", "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := websiteRegistrableDomain(c.name)
+			assert.Equal(t, c.ok, ok)
+			assert.Equal(t, c.want, got)
+		})
+	}
+}

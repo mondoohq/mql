@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -20,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/apache2"
 	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/types"
+	"golang.org/x/net/publicsuffix"
 )
 
 // websiteEntry is one site as one web server's configuration declares it,
@@ -181,6 +183,108 @@ func (w *mqlWebsites) list() ([]any, error) {
 		res = append(res, site)
 	}
 	return res, nil
+}
+
+// domains collects the registrable domain of every site's name, once each,
+// sorted.
+func (w *mqlWebsites) domains() ([]any, error) {
+	list := w.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, s := range list.Data {
+		d, ok := websiteRegistrableDomain(s.(*mqlWebsite).Name.Data)
+		if !ok || seen[d] {
+			continue
+		}
+		seen[d] = true
+		names = append(names, d)
+	}
+	slices.Sort(names)
+
+	res := make([]any, 0, len(names))
+	for _, d := range names {
+		r, err := newDomainName(w.MqlRuntime, d)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (w *mqlWebsite) domain() (plugin.Resource, error) {
+	d, ok := websiteRegistrableDomain(w.Name.Data)
+	if !ok {
+		w.Domain.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newDomainName(w.MqlRuntime, d)
+}
+
+// newDomainName creates the network provider's domainName for fqdn.
+func newDomainName(runtime *plugin.Runtime, fqdn string) (plugin.Resource, error) {
+	return runtime.CreateSharedResource("domainName", map[string]*llx.RawData{
+		"fqdn": llx.StringData(fqdn),
+	})
+}
+
+// websiteRegistrableDomain returns the registrable domain (public suffix
+// plus one label) of a site name as web servers write it. A leading `*.`
+// wildcard, nginx's leading `.`, and a trailing root `.` are dropped first.
+// It reports false for a name no domain can be derived from: empty, a
+// regular expression (`~...`), a pattern with another wildcard (`www.*`,
+// Apache's `?`), an IP address, a single label, or a public suffix itself.
+func websiteRegistrableDomain(name string) (string, bool) {
+	host := strings.ToLower(strings.TrimSpace(name))
+	host = strings.TrimSuffix(host, ".")
+	switch {
+	case strings.HasPrefix(host, "*."):
+		host = host[2:]
+	case strings.HasPrefix(host, "."):
+		host = host[1:]
+	}
+	if host == "" {
+		return "", false
+	}
+	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		return "", false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return "", false
+	}
+	for _, l := range labels {
+		if !isHostLabel(l) {
+			return "", false
+		}
+	}
+	d, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return "", false
+	}
+	return d, true
+}
+
+// isHostLabel reports whether l is a non-empty DNS label: letters, digits,
+// hyphens and underscores, or non-ASCII letters of an internationalized
+// name. Anything else, such as `*`, `?` or regular expression syntax, marks
+// a pattern rather than a name.
+func isHostLabel(l string) bool {
+	if l == "" {
+		return false
+	}
+	for _, r := range l {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+		case r > 0x7f && unicode.IsLetter(r):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // websiteKey is the identity of a site: a name on one listener.
