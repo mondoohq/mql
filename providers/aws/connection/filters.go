@@ -50,7 +50,6 @@ func DiscoveryFiltersFromOpts(opts map[string]string) DiscoveryFilters {
 		Ecs: EcsDiscoveryFilters{
 			OnlyRunningContainers: filteropts.ParseBoolOpt(opts, "ecs:only-running-containers", false),
 			DiscoverInstances:     filteropts.ParseBoolOpt(opts, "ecs:discover-instances", false),
-			DiscoverImages:        filteropts.ParseBoolOpt(opts, "ecs:discover-images", false),
 		},
 		S3: S3DiscoveryFilters{
 			BucketNames:        filteropts.ParseCsvSliceOpt(opts, "s3:bucket-names"),
@@ -241,7 +240,6 @@ func batchRepositoryNames(names []string) [][]string {
 
 type EcsDiscoveryFilters struct {
 	OnlyRunningContainers bool
-	DiscoverImages        bool
 	DiscoverInstances     bool
 }
 

@@ -410,18 +410,28 @@ func initAwsWaf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[stri
 		return args, nil, nil
 	}
 
-	// No scope means both. Defaulting to CLOUDFRONT reported an empty WAF
-	// estate for every account whose web ACLs are regional, which is most of
-	// them, and said nothing about having only looked at one half.
-	scope := ""
-	if x, ok := args["scope"]; ok {
-		scope, _ = x.Value.(string)
+	connScope := ""
+	if conn, ok := runtime.Connection.(*connection.AwsConnection); ok {
+		connScope = conn.Scope()
 	}
+	scope := wafScopeArg(args, connScope)
 	args["scope"] = llx.StringData(scope)
 
 	log.Debug().Str("scope", scope).Msg("aws waf scope")
 
 	return args, nil, nil
+}
+
+// wafScopeArg picks the scope aws.waf lists for: the scope the query names,
+// else the connection's --scope. No scope means both. Defaulting to CLOUDFRONT
+// reported an empty WAF estate for every account whose web ACLs are regional,
+// which is most of them, and said nothing about having only looked at one half.
+func wafScopeArg(args map[string]*llx.RawData, connScope string) string {
+	if x, ok := args["scope"]; ok {
+		scope, _ := x.Value.(string)
+		return scope
+	}
+	return connScope
 }
 
 // wafAcross runs fn once for every scope and region in play and concatenates

@@ -171,7 +171,7 @@ Notes:
 					Long:    "scope",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Set the scope for the AWS WAFV2 to either CLOUDFRONT or REGIONAL",
+					Desc:    "Limit aws.waf to CLOUDFRONT or REGIONAL resources. Without it, aws.waf lists both",
 				},
 				{
 					Long:    "ssh-agent",
