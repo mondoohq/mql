@@ -374,7 +374,7 @@ func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
 			want:    unknownSource(),
 		},
 		{
-			// the Debian 12 nginx at its release version, Debian's maintainer
+			// the Debian 13 nginx at its release version, Debian's maintainer
 			name: "an outdated Debian nginx at its release version is not nginx.org's",
 			pkg:  installed("nginx", "1.26.3-3", "amd64", mDebNginx),
 			entries: []aptIndexEntry{
@@ -880,6 +880,50 @@ func TestAptIndexReadsMaintainerOnlyForVendorReleases(t *testing.T) {
 		idx, err := l.parseRemote(strings.NewReader(out), installed)
 		require.NoError(t, err)
 		check(t, idx)
+	})
+}
+
+// TestAptIndexFieldsBeforePackage checks that a stanza whose first field is not
+// Package: gives its earlier fields to no name, in both readers: they must not
+// land on the previous package. The remote program is tested in a container
+// with mawk, gawk and busybox awk; here its output for such a stanza is what
+// parseRemote reads.
+func TestAptIndexFieldsBeforePackage(t *testing.T) {
+	const stanzas = "Package: first-pkg\nVersion: 1.0-1\nArchitecture: amd64\nMaintainer: First <first@example.org>\n\n" +
+		"Maintainer: Second <second@example.org>\nVersion: 2.0-1\nArchitecture: amd64\nPackage: second-pkg\n\n"
+	installed := map[string]struct{}{"first-pkg": {}, "second-pkg": {}}
+	rel := &aptRelease{origin: "Example", trustKnown: true}
+	check := func(t *testing.T, byName map[string][]aptIndexEntry) {
+		t.Helper()
+		require.Len(t, byName["first-pkg"], 1)
+		assert.Equal(t, aptIndexEntry{version: "1.0-1", arch: "amd64", release: rel, maintainer: "First <first@example.org>"}, byName["first-pkg"][0])
+		require.Len(t, byName["second-pkg"], 1)
+		assert.Empty(t, byName["second-pkg"][0].maintainer, "no foreign maintainer")
+		assert.Empty(t, byName["second-pkg"][0].version, "no version from before Package:")
+	}
+	t.Run("files", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/idx", []byte(stanzas), 0o644))
+		out := map[string][]aptIndexEntry{}
+		require.NoError(t, readAptPackagesIndex(fs, "/idx", "", installed, rel, out))
+		check(t, out)
+	})
+	t.Run("remote", func(t *testing.T) {
+		fs := debianSourcesFS(t)
+		l := newTestAptLists(fs, nil, false, aptSources{})
+		// what the program prints for the two stanzas: nothing of the second
+		// one before its Package: line (checked in a container below)
+		out := "#/var/lib/apt/lists/nginx.org_packages_debian_dists_bookworm_nginx_binary-arm64_Packages\n" +
+			"Package: first-pkg\nVersion: 1.0-1\nArchitecture: amd64\nMaintainer: First <first@example.org>\n" +
+			"Package: second-pkg\n"
+		idx, err := l.parseRemote(strings.NewReader(out), installed)
+		require.NoError(t, err)
+		for _, es := range idx.byName {
+			for i := range es {
+				es[i].release = rel
+			}
+		}
+		check(t, idx.byName)
 	})
 }
 

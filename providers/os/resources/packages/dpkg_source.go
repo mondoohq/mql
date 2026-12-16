@@ -391,7 +391,10 @@ func archMatches(indexArch, pkgArch string) bool {
 //     so 2.2.4-1 and 2025.01-1 are both #-#: the number of upstream components
 //     is not part of how a revision is written, and counting it would let a
 //     vendor that re-ships a Debian package under a longer upstream version
-//     pass as unlike the distribution's. The epoch is dropped because it records
+//     pass as unlike the distribution's. Revision forms merge the same way
+//     (-1 and -1.1 share a shape). That costs coverage, not safety: a vendor
+//     with plain versions against a Debian build X-1.1+debNNuN stays unknown.
+//     The epoch is dropped because it records
 //     a repackaging decision, not the revision scheme. This holds on every path,
 //     also when no operating system index lists the name.
 //   - When an operating system index lists the name, the installed shape equals
@@ -488,15 +491,16 @@ var (
 	// The suffixes a distribution adds to a build: a binary rebuild, a Debian
 	// stable update or backport, an Ubuntu build.
 	debSuffixRes = []*regexp.Regexp{
-		regexp.MustCompile(`\+b\d+$`),
+		debBinNMURe,
 		regexp.MustCompile(`[+~]deb\d+(u\d+)?([+~].*)?$`),
 		regexp.MustCompile(`~bpo\d+\+\d+$`),
 		regexp.MustCompile(`ubuntu[\d.]+$`),
 	}
 )
 
-// dpkgDistributionMark reports whether the version of a package the new rule
-// considers looks built by Debian or Ubuntu: a release revision, a backport or
+// dpkgDistributionMark reports whether the version of a package
+// dpkgOutdatedVendorRelease considers looks built by Debian or Ubuntu: a
+// release revision, a backport or
 // a binary rebuild.
 func dpkgDistributionMark(pkg *Package, platform string) bool {
 	return dpkgDistributionRevision(pkg, platform) || debBackportRe.MatchString(pkg.Version) || debBinNMURe.MatchString(pkg.Version)
@@ -1357,7 +1361,7 @@ func (l *aptLists) read(installed map[string]struct{}) aptIndexes {
 const aptRemoteIndexCmd = `for f in /var/lib/apt/lists/*_Packages /var/lib/apt/lists/*_Packages.*; do ` +
 	`[ -f "$f" ] || continue; case "$f" in *.diff_Index) continue;; esac; printf '#%s\n' "$f"; ` +
 	`/usr/lib/apt/apt-helper cat-file "$f" 2>/dev/null | awk 'BEGIN{while((getline l < "/var/lib/dpkg/status")>0) if (l ~ /^Package: /) w[substr(l,10)]=1} ` +
-	`/^Package: /{k=(substr($0,10) in w)} k && /^(Package|Version|Architecture|Maintainer):/'; done`
+	`/^$/{k=0} /^Package: /{k=(substr($0,10) in w)} k && /^(Package|Version|Architecture|Maintainer):/'; done`
 
 // readRemote reads the indexes through aptRemoteIndexCmd on an SSH connection.
 // It reports false when it did not run, so the caller reads the files instead.
@@ -1413,6 +1417,8 @@ func (l *aptLists) parseRemote(r io.Reader, installed map[string]struct{}) (aptI
 		case strings.HasPrefix(line, "Package:"):
 			flush()
 			name = strings.TrimSpace(line[len("Package:"):])
+			// fields that came before Package: belong to no name
+			version, arch, maintainer = "", "", ""
 		case strings.HasPrefix(line, "Version:"):
 			version = strings.TrimSpace(line[len("Version:"):])
 		case strings.HasPrefix(line, "Architecture:"):
@@ -1470,6 +1476,8 @@ func readAptPackagesIndex(fs afero.Fs, p, compression string, installed map[stri
 		switch {
 		case bytes.HasPrefix(line, []byte("Package:")):
 			name = string(bytes.TrimSpace(line[len("Package:"):]))
+			// fields that came before Package: belong to no name
+			version, arch, maintainer = "", "", ""
 		case bytes.HasPrefix(line, []byte("Version:")):
 			version = string(bytes.TrimSpace(line[len("Version:"):]))
 		case bytes.HasPrefix(line, []byte("Architecture:")):

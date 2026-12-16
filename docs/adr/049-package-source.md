@@ -215,8 +215,8 @@ told apart from Debian's package of the same name by the maintainer too. A vendo
 that rebuilds Debian's packaging keeps Debian's maintainers (packages.sury.org,
 apt.postgresql.org), so for it the maintainer decides nothing and the shape does.
 The index reader keeps the `Maintainer` only for installed names of releases the
-operating system did not sign (about 40 KB and 350 allocations for 300 installed
-names against a 57 MB read), and the filtered read over SSH prints it with the
+operating system did not sign, so the other stanzas of an index allocate nothing
+for it, and the filtered read over SSH prints it with the
 other fields. Versions are ordered with the deb comparer.
 
 There is no rule that a version newer than every OS build is the vendor's: it
