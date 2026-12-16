@@ -58,6 +58,8 @@ type traefikStart struct {
 	dir string
 	// pid is the running process, 0 for an image or a systemd unit.
 	pid int
+	// afs reads the scanned system.
+	afs *afero.Afero
 	// contained is set for a process in another mount namespace than the
 	// scanned system's, such as one in a container: its paths are read
 	// through /proc/<pid>/root and /proc/<pid>/cwd, which show the files as
@@ -71,15 +73,14 @@ func (s traefikStart) resolve(p string) string {
 		return p
 	}
 	if s.contained {
-		proc := "/proc/" + strconv.Itoa(s.pid)
-		switch {
-		case strings.HasPrefix(p, proc+"/"):
-			return p
-		case path.IsAbs(p):
-			return path.Join(proc, "root", p)
-		default:
-			return path.Join(proc, "cwd", p)
+		if !path.IsAbs(p) {
+			dir := s.dir
+			if !path.IsAbs(dir) {
+				dir = "/"
+			}
+			p = path.Join(dir, p)
 		}
+		return s.inRoot(p)
 	}
 	if path.IsAbs(p) {
 		return p
@@ -91,6 +92,122 @@ func (s traefikStart) resolve(p string) string {
 	return path.Join(dir, p)
 }
 
+// traefikMaxLinks bounds the symbolic links one path resolves through, as
+// the kernel's limit does.
+const traefikMaxLinks = 40
+
+// inRoot returns the path the scan reads for a path of a contained process,
+// below /proc/<pid>/root, resolved without leaving that root: `..` stops at
+// it and a symbolic link's absolute target starts from it again, where the
+// kernel would resolve both against the scanner's root. It returns "" when
+// the path cannot be resolved safely.
+func (s traefikStart) inRoot(p string) string {
+	if s.afs == nil {
+		return ""
+	}
+	lr, okLinks := s.afs.Fs.(afero.LinkReader)
+	ls, okLstat := s.afs.Fs.(afero.Lstater)
+	if !okLinks || !okLstat {
+		return ""
+	}
+	root := "/proc/" + strconv.Itoa(s.pid) + "/root"
+	pending := strings.Split(p, "/")
+	cur := "/"
+	links := 0
+	for len(pending) > 0 {
+		c := pending[0]
+		pending = pending[1:]
+		switch c {
+		case "", ".":
+			continue
+		case "..":
+			cur = path.Dir(cur)
+			continue
+		}
+		next := path.Join(cur, c)
+		info, _, err := ls.LstatIfPossible(root + next)
+		if err != nil {
+			// What does not exist holds no link: the rest is joined as it
+			// is written, and path.Join keeps it inside the root.
+			return root + path.Join(append([]string{next}, pending...)...)
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
+			cur = next
+			continue
+		}
+		links++
+		if links > traefikMaxLinks {
+			return ""
+		}
+		target, err := lr.ReadlinkIfPossible(root + next)
+		if err != nil || target == "" {
+			return ""
+		}
+		if path.IsAbs(target) {
+			cur = "/"
+		}
+		pending = append(strings.Split(target, "/"), pending...)
+	}
+	if cur == "/" {
+		return root
+	}
+	return root + cur
+}
+
+// remap resolves a path the scan found below a contained process's root,
+// such as a file a directory walk listed, again, so a link it is goes
+// through inRoot too.
+func (s traefikStart) remap(p string) string {
+	if !s.contained {
+		return p
+	}
+	root := "/proc/" + strconv.Itoa(s.pid) + "/root"
+	rest, ok := strings.CutPrefix(p, root)
+	if !ok || (rest != "" && rest[0] != '/') {
+		return ""
+	}
+	return s.inRoot("/" + strings.TrimPrefix(rest, "/"))
+}
+
+// errTraefikNotFile and errTraefikTooLarge are files traefikReadFile does
+// not read.
+var (
+	errTraefikNotFile  = errors.New("not a regular file")
+	errTraefikTooLarge = errors.New("larger than 64 MiB")
+)
+
+// traefikMaxFileSize bounds a configuration, certificate or ACME storage
+// file the scan reads.
+const traefikMaxFileSize = 64 << 20
+
+// traefikReadFile reads a file Traefik's configuration names. A container
+// decides what is at that path, so it reads neither a FIFO, socket or device,
+// which would block or never end, nor a file over traefikMaxFileSize.
+func traefikReadFile(afs *afero.Afero, p string) ([]byte, error) {
+	if err := traefikCheckFile(afs, p); err != nil {
+		return nil, err
+	}
+	return afs.ReadFile(p)
+}
+
+// traefikCheckFile returns an error for a path traefikReadFile does not read.
+func traefikCheckFile(afs *afero.Afero, p string) error {
+	if p == "" {
+		return &fs.PathError{Op: "read", Path: p, Err: fs.ErrNotExist}
+	}
+	st, err := afs.Stat(p)
+	if err != nil {
+		return err
+	}
+	if !traefikReadableBinary(st.Mode()) {
+		return &fs.PathError{Op: "read", Path: p, Err: errTraefikNotFile}
+	}
+	if st.Size() > traefikMaxFileSize {
+		return &fs.PathError{Op: "read", Path: p, Err: errTraefikTooLarge}
+	}
+	return nil
+}
+
 // findTraefikStart returns how Traefik is started: the running process, or
 // the process a scanned image starts, or else the traefik systemd service. It
 // reports false when none of them starts Traefik. A process in a container
@@ -99,11 +216,11 @@ func (s traefikStart) resolve(p string) string {
 func findTraefikStart(runtime *plugin.Runtime, afs *afero.Afero) (traefikStart, bool) {
 	var contained *traefikStart
 	for _, l := range findServerLaunches(runtime, traefikLaunch) {
-		start := traefikStart{argv0: l.Argv[0], args: l.Argv[1:], env: l.Env, dir: l.Dir, pid: l.Pid}
+		start := traefikStart{argv0: l.Argv[0], args: l.Argv[1:], env: l.Env, dir: l.Dir, pid: l.Pid, afs: afs}
 		if l.Source == serverLaunchProcess && !sameMountNamespace(afs, l.Pid) {
 			if contained == nil {
+				// The working directory reads as the process sees it.
 				start.contained = true
-				start.dir = ""
 				contained = &start
 			}
 			continue
@@ -115,7 +232,7 @@ func findTraefikStart(runtime *plugin.Runtime, afs *afero.Afero) (traefikStart, 
 	}
 	argv, env, _ := systemdServiceLaunch(afs, systemdDropInDirs(runtime, afs), "traefik.service")
 	if len(argv) > 0 {
-		return traefikStart{argv0: argv[0], args: argv[1:], env: env}, true
+		return traefikStart{argv0: argv[0], args: argv[1:], env: env, afs: afs}, true
 	}
 	return traefikStart{}, false
 }
@@ -179,7 +296,7 @@ func traefikReadStatic(afs *afero.Afero, start traefikStart) (traefik.Keys, trae
 	}
 
 	for _, f := range candidates {
-		data, err := afs.ReadFile(f)
+		data, err := traefikReadFile(afs, f)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -219,7 +336,9 @@ func traefikDynamicFiles(afs *afero.Afero, static traefik.Static, start traefikS
 		}
 		switch strings.ToLower(path.Ext(p)) {
 		case ".toml", ".yaml", ".yml":
-			files = append(files, p)
+			if f := start.remap(p); f != "" {
+				files = append(files, f)
+			}
 		}
 		return nil
 	})
@@ -246,7 +365,7 @@ func traefikWebsites(runtime *plugin.Runtime) ([]websiteEntry, error) {
 	var certFiles []string
 	defaultCert := ""
 	for _, f := range traefikDynamicFiles(afs, static, start) {
-		data, err := afs.ReadFile(f)
+		data, err := traefikReadFile(afs, f)
 		if err != nil {
 			log.Debug().Err(err).Str("file", f).Msg("websites> cannot read traefik dynamic configuration")
 			continue
@@ -475,6 +594,10 @@ func (c *traefikCerts) forName(name string) ([]any, error) {
 func (c *traefikCerts) load() {
 	c.defaultIdx = -1
 	add := func(p string) bool {
+		if err := traefikCheckFile(c.afs, p); errors.Is(err, errTraefikNotFile) || errors.Is(err, errTraefikTooLarge) {
+			log.Debug().Err(err).Msg("websites> not reading traefik certificate")
+			return false
+		}
 		cert, ok, err := readSiteCertificate(c.runtime, p, nil, nil)
 		if err != nil {
 			c.err = err
@@ -518,7 +641,7 @@ type traefikACMEStore map[string]*struct {
 // loadACME reads the certificates of an ACME storage file. A file that does
 // not exist yet holds none.
 func (c *traefikCerts) loadACME(p string) error {
-	data, err := c.afs.ReadFile(p)
+	data, err := traefikReadFile(c.afs, p)
 	if err != nil {
 		return certificateReadError(err)
 	}

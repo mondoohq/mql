@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -280,19 +282,94 @@ func TestSameMountNamespace(t *testing.T) {
 }
 
 func TestTraefikStartResolve(t *testing.T) {
-	// Measured: a traefik:v3.7.20 container on a Debian 13 host, 2026-12-16,
-	// pid 4920 in its own mount namespace with /config bind-mounted; root
-	// read /proc/4920/root/config/services.yml over ssh.
-	c := traefikStart{pid: 4920, contained: true}
-	assert.Equal(t, "/proc/4920/root/config", c.resolve("/config"))
-	assert.Equal(t, "/proc/4920/cwd/acme.json", c.resolve("acme.json"))
-	assert.Equal(t, "/proc/4920/root/config/services.yml", c.resolve("/proc/4920/root/config/services.yml"), "already mapped")
-	assert.Empty(t, c.resolve(""))
-
 	// Synthetic: a process on the scanned system resolves against its
-	// working directory as before.
+	// working directory; contained processes are TestTraefikStartInRoot.
 	h := traefikStart{pid: 812, dir: "/srv/traefik"}
 	assert.Equal(t, "/config", h.resolve("/config"))
 	assert.Equal(t, "/srv/traefik/acme.json", h.resolve("acme.json"))
 	assert.Equal(t, "/acme.json", traefikStart{}.resolve("acme.json"))
+	assert.Empty(t, h.resolve(""))
+	// A contained process without a filesystem that reads links resolves
+	// nothing rather than a path outside its root.
+	assert.Empty(t, traefikStart{pid: 4920, contained: true}.resolve("/config"))
+}
+
+// containedFS lays out /proc/42/root as a container's filesystem below a
+// temporary directory, with the links a container could plant to read the
+// scanning host's files.
+func containedFS(t *testing.T) *afero.Afero {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on windows")
+	}
+	base := t.TempDir()
+	root := filepath.Join(base, "proc", "42", "root")
+	for _, d := range []string{"config", "etc", "srv/data", "app"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "config", "services.yml"), []byte("http: {}\n"), 0o644))
+	for link, target := range map[string]string{
+		"config/escape.yml": "/etc/shadow",
+		"config/rel.yml":    "../../../../../etc/passwd",
+		"config/loop-a":     "loop-b",
+		"config/loop-b":     "loop-a",
+		"data":              "/srv/data",
+	} {
+		require.NoError(t, os.Symlink(target, filepath.Join(root, link)))
+	}
+	return &afero.Afero{Fs: afero.NewBasePathFs(afero.NewOsFs(), base)}
+}
+
+func TestTraefikStartInRoot(t *testing.T) {
+	// Synthetic: no target showed these links; each one would make a root
+	// scanner on the host read the host's files if followed by the kernel.
+	afs := containedFS(t)
+	c := traefikStart{pid: 42, contained: true, afs: afs, dir: "/app"}
+
+	for _, tc := range []struct{ in, want string }{
+		{"/config/services.yml", "/proc/42/root/config/services.yml"},
+		{"/config/escape.yml", "/proc/42/root/etc/shadow"},
+		{"/config/rel.yml", "/proc/42/root/etc/passwd"},
+		{"/../../../etc/hosts", "/proc/42/root/etc/hosts"},
+		{"/data/x.yml", "/proc/42/root/srv/data/x.yml"},
+		{"/nope/../../x", "/proc/42/root/x"},
+		{"/config/loop-a", ""},
+		{"acme.json", "/proc/42/root/app/acme.json"},
+		{"../../../acme.json", "/proc/42/root/acme.json"},
+		{"/", "/proc/42/root"},
+	} {
+		assert.Equal(t, tc.want, c.resolve(tc.in), tc.in)
+	}
+
+	// A directory walk lists the link itself; remap resolves it again.
+	assert.Equal(t, "/proc/42/root/etc/shadow", c.remap("/proc/42/root/config/escape.yml"))
+	assert.Equal(t, "", c.remap("/proc/43/root/config/services.yml"))
+	assert.Equal(t, "", c.remap("/proc/42/rootx/config/services.yml"))
+	assert.Equal(t, "/etc/x", traefikStart{}.remap("/etc/x"))
+
+	// The walk lists only what the walker resolves.
+	files := traefikDynamicFiles(afs, traefik.Static{FileDirectory: "/config"}, c)
+	assert.Equal(t, []string{"/proc/42/root/etc/shadow", "/proc/42/root/etc/passwd", "/proc/42/root/config/services.yml"}, files)
+}
+
+func TestTraefikReadFile(t *testing.T) {
+	// Synthetic: a file over the size bound, and a directory.
+	base := t.TempDir()
+	big := filepath.Join(base, "big.json")
+	f, err := os.Create(big)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(traefikMaxFileSize+1))
+	require.NoError(t, f.Close())
+	require.NoError(t, os.WriteFile(filepath.Join(base, "ok.yml"), []byte("x: 1\n"), 0o644))
+	afs := &afero.Afero{Fs: afero.NewBasePathFs(afero.NewOsFs(), base)}
+
+	_, err = traefikReadFile(afs, "/big.json")
+	assert.ErrorIs(t, err, errTraefikTooLarge)
+	_, err = traefikReadFile(afs, "/")
+	assert.ErrorIs(t, err, errTraefikNotFile)
+	_, err = traefikReadFile(afs, "")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	data, err := traefikReadFile(afs, "/ok.yml")
+	require.NoError(t, err)
+	assert.Equal(t, "x: 1\n", string(data))
 }

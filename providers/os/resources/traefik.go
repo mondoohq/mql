@@ -257,13 +257,13 @@ func (s *mqlTraefikConfig) loadFileProvider(afs *afero.Afero) {
 	s.dynamicFiles = traefikDynamicFiles(afs, traefik.Static{FileFilename: filename, FileDirectory: directory}, s.start)
 	if directory != "" && filename == "" {
 		if _, err := afs.Stat(s.resolve(directory)); err != nil {
-			s.problems = append(s.problems, s.resolve(directory)+": the file provider's directory cannot be read: "+err.Error())
+			s.problems = append(s.problems, directory+": the file provider's directory cannot be read: "+err.Error())
 		}
 	}
 
 	var parts []traefik.NamedRouting
 	for _, f := range s.dynamicFiles {
-		data, err := afs.ReadFile(f)
+		data, err := traefikReadFile(afs, f)
 		if err != nil {
 			s.problems = append(s.problems, f+": "+err.Error())
 			continue
@@ -931,7 +931,11 @@ func (s *mqlTraefikConfig) certificates(values []string) ([]any, error) {
 		if traefikInlinePEM(v) {
 			certs, err = certificatesFromPEM(s.MqlRuntime, v)
 		} else {
-			certs, err = readCertificatesFromPath(s.MqlRuntime, s.resolve(v))
+			p := s.resolve(v)
+			if err := traefikCheckFile(&afero.Afero{Fs: s.MqlRuntime.Connection.(shared.Connection).FileSystem()}, p); errors.Is(err, errTraefikNotFile) || errors.Is(err, errTraefikTooLarge) {
+				return nil, err
+			}
+			certs, err = readCertificatesFromPath(s.MqlRuntime, p)
 		}
 		if err != nil {
 			return nil, err
@@ -947,7 +951,7 @@ func (s *mqlTraefikConfig) fileResource(p string, tv *plugin.TValue[*mqlFile]) (
 		tv.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{"path": llx.StringData(s.resolve(p))})
+	f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{"path": llx.StringData(p)})
 	if err != nil {
 		return nil, err
 	}
@@ -1094,7 +1098,7 @@ type mqlTraefikCertificateResolverInternal struct {
 }
 
 func (r *mqlTraefikCertificateResolver) storageFile() (*mqlFile, error) {
-	return r.cfg.fileResource(r.conf.Storage, &r.StorageFile)
+	return r.cfg.fileResource(r.cfg.resolve(r.conf.Storage), &r.StorageFile)
 }
 
 func (r *mqlTraefikCertificateResolver) challengeEntryPoint() (*mqlTraefikEntryPoint, error) {

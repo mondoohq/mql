@@ -154,6 +154,13 @@ func (s Fs) Lstat(p string) (os.FileInfo, error) {
 	return s.client.Lstat(p)
 }
 
+// LstatIfPossible returns the file info of a path without following a final
+// symbolic link.
+func (s Fs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	fi, err := s.client.Lstat(name)
+	return fi, true, err
+}
+
 // ReadlinkIfPossible returns the target of a symbolic link.
 func (s Fs) ReadlinkIfPossible(name string) (string, error) {
 	return s.client.ReadLink(name)
