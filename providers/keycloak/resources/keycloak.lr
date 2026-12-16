@@ -221,7 +221,7 @@ keycloak.realm @defaults("name enabled sslRequired") {
   roles() []keycloak.role
   // Groups defined in the realm
   groups() []keycloak.group
-  // Users in the realm
+  // Users in the realm, including the service accounts of its clients
   users() []keycloak.user
   // Federated identity providers configured for the realm
   identityProviders() []keycloak.identityProvider
