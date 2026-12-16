@@ -4,6 +4,7 @@
 package providers
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/sbom"
 	"go.mondoo.com/mql/types"
 )
@@ -187,4 +189,44 @@ func TestNewRecording_LanguagePackages(t *testing.T) {
 		assert.Nilf(t, f.Error, "python.package.%s", field)
 		assert.Nilf(t, f.Value, "python.package.%s is unknown for a document", field)
 	}
+}
+
+func TestSbomParseCLIFormat(t *testing.T) {
+	s := &sbomProviderService{}
+
+	res, err := s.ParseCLI(&plugin.ParseCLIReq{Args: []string{"bom.json"}})
+	require.NoError(t, err)
+	assert.Empty(t, res.Asset.Connections[0].Options[sbomFormatOption])
+
+	res, err = s.ParseCLI(&plugin.ParseCLIReq{
+		Args:  []string{"bom.xml"},
+		Flags: map[string]*llx.Primitive{"format": llx.StringPrimitive("CycloneDX-XML")},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "bom.xml", res.Asset.Connections[0].Path)
+	assert.Equal(t, sbom.FormatCycloneDxXML, res.Asset.Connections[0].Options[sbomFormatOption])
+
+	_, err = s.ParseCLI(&plugin.ParseCLIReq{
+		Args:  []string{"bom.json"},
+		Flags: map[string]*llx.Primitive{"format": llx.StringPrimitive("cyclone")},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cyclone")
+}
+
+func TestParseSbomFormat(t *testing.T) {
+	data, err := os.ReadFile("../sbom/testdata/alpine-319.spdx.json")
+	require.NoError(t, err)
+
+	bom, err := parseSbom(data, "")
+	require.NoError(t, err)
+	assert.NotEmpty(t, bom.Packages)
+
+	bom, err = parseSbom(data, sbom.FormatSpdxJSON)
+	require.NoError(t, err)
+	assert.NotEmpty(t, bom.Packages)
+
+	_, err = parseSbom(data, sbom.FormatCycloneDxJSON)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), sbom.FormatCycloneDxJSON)
 }
