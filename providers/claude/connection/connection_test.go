@@ -4,8 +4,10 @@
 package connection
 
 import (
+	"os"
 	"testing"
 
+	"github.com/anthropics/anthropic-sdk-go/v2/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -13,6 +15,8 @@ import (
 )
 
 // clearClaudeEnv keeps ambient credentials out of a connection under test.
+// The empty config directory hides the profiles that `ant auth login` wrote
+// on this machine.
 func clearClaudeEnv(t *testing.T) {
 	t.Helper()
 	for _, v := range []string{
@@ -21,6 +25,7 @@ func clearClaudeEnv(t *testing.T) {
 	} {
 		t.Setenv(v, "")
 	}
+	t.Setenv("ANTHROPIC_CONFIG_DIR", t.TempDir())
 }
 
 // newTestConnection builds a connection whose best-effort organization
@@ -71,4 +76,17 @@ func TestAnAdminAuthTokenAloneIsEnoughCredential(t *testing.T) {
 
 	_, err = newTestConnection(&inventory.Config{Options: map[string]string{}})
 	assert.ErrorContains(t, err, "no credentials provided")
+}
+
+func TestAnAntLoginProfileAloneIsEnoughCredential(t *testing.T) {
+	clearClaudeEnv(t)
+	// The SDK falls back to the active profile only when ANTHROPIC_PROFILE is
+	// unset. An empty value names no profile.
+	require.NoError(t, os.Unsetenv("ANTHROPIC_PROFILE"))
+	require.NoError(t, config.SaveProfile(os.Getenv("ANTHROPIC_CONFIG_DIR"), "default", &config.Config{
+		AuthenticationInfo: config.NewUserOAuthAuthentication("client-placeholder"),
+	}))
+
+	_, err := newTestConnection(&inventory.Config{Options: map[string]string{}})
+	assert.NoError(t, err)
 }

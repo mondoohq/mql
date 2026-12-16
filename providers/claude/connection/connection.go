@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/config"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -46,6 +47,16 @@ type ClaudeConnection struct {
 	host           string
 	orgID          string
 	orgName        string
+}
+
+// hasDefaultProfile reports whether a profile from `ant auth login` exists
+// for the SDK to fall back to when no other credential is set: the profile
+// that the active_config file names, else "default". It reads only the
+// profile's config file. The SDK reads and refreshes the profile's
+// credentials on the first request.
+func hasDefaultProfile() bool {
+	_, err := config.LoadConfig()
+	return err == nil
 }
 
 // firstNonEmpty returns the first value that is not empty.
@@ -120,9 +131,10 @@ func newClaudeConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		os.Getenv("ANTHROPIC_AUTH_TOKEN") != "" ||
 		os.Getenv("ANTHROPIC_PROFILE") != "" ||
 		conf.Options[IdentityTokenFileOption] != "" ||
-		os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != ""
+		os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" ||
+		hasDefaultProfile()
 	if !hasSDKCreds && adminToken == "" && adminAuthToken == "" {
-		return nil, errors.New("no credentials provided: set --token, --auth-token, --admin-token, --admin-auth-token, ANTHROPIC_API_KEY, or configure WIF")
+		return nil, errors.New("no credentials provided: set --token, --auth-token, --admin-token, --admin-auth-token, ANTHROPIC_API_KEY, configure WIF, or run 'ant auth login'")
 	}
 
 	client := anthropic.NewClient(opts...)
