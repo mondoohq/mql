@@ -78,7 +78,7 @@ func (m *GRPCClient) connect(req *ConnectReq, callback ProviderCallback) {
 func (m *GRPCClient) Connect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
 	res, err := m.client.Connect(context.Background(), req)
-	return res, connectErrorFromStatus(err)
+	return res, classifiedErrorFromStatus(err)
 }
 
 func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
@@ -88,7 +88,7 @@ func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
 func (m *GRPCClient) MockConnect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
 	res, err := m.client.MockConnect(context.Background(), req)
-	return res, connectErrorFromStatus(err)
+	return res, classifiedErrorFromStatus(err)
 }
 
 func (m *GRPCClient) Shutdown(req *ShutdownReq) (*ShutdownRes, error) {
@@ -100,7 +100,8 @@ func (m *GRPCClient) GetData(req *DataReq) (*DataRes, error) {
 }
 
 func (m *GRPCClient) GetDataContext(ctx context.Context, req *DataReq) (*DataRes, error) {
-	return m.client.GetData(ctx, req)
+	res, err := m.client.GetData(ctx, req)
+	return res, classifiedErrorFromStatus(err)
 }
 
 func (m *GRPCClient) StoreData(req *StoreReq) (*StoreRes, error) {
@@ -255,7 +256,7 @@ func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, 
 	defer recoverPanic("GetData", &err)
 	resp, err = GetDataContext(ctx, m.Impl, req)
 	if err != nil {
-		return nil, err
+		return nil, normalizeDataError(err)
 	}
 	sanitizeDataRes(resp)
 	return resp, nil

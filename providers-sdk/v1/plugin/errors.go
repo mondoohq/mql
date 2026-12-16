@@ -113,13 +113,25 @@ func classifiedStatus(err error, detail *ErrorDetail) error {
 	return st.Err()
 }
 
-// connectErrorFromStatus rebuilds a classified Connect failure on the caller's
-// side of the process boundary, so an expired credential or a throttled
-// target reaches the scan as an *llx.Error and not as a bare status. A no-match
+// normalizeDataError puts a classified GetData failure (ADR 046) into its wire
+// form. A field's error travels in DataRes; this is for the errors GetData
+// returns itself, such as a resource's init refusing to create it. A no-match
+// is a Connect outcome and is left as is, like every unclassified error.
+func normalizeDataError(err error) error {
+	if detail := llx.ErrorDetailOf(err); detail != nil {
+		return classifiedStatus(err, detail)
+	}
+	return err
+}
+
+// classifiedErrorFromStatus rebuilds a classified Connect or GetData failure
+// on the caller's side of the process boundary, so an expired credential, a
+// throttled target or a refused resource init reaches the scan as an
+// *llx.Error and not as a bare status. A no-match
 // stays a status: IsNoMatchError reads it there. An error without a detail,
 // from a provider built before classifiedStatus existed or one that did not
 // classify, is returned unchanged.
-func connectErrorFromStatus(err error) error {
+func classifiedErrorFromStatus(err error) error {
 	if err == nil {
 		return nil
 	}

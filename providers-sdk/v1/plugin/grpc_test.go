@@ -5,12 +5,14 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -38,20 +40,58 @@ func (p *blockingContextProvider) StoreDataContext(ctx context.Context, _ *Store
 	return nil, status.FromContextError(ctx.Err()).Err()
 }
 
+// bufconnClient serves provider over an in-memory gRPC connection and returns
+// the client side, the way mql talks to a provider process.
+func bufconnClient(t *testing.T, provider ProviderPlugin) *GRPCClient {
+	t.Helper()
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	RegisterProviderPluginServer(server, &GRPCServer{Impl: provider})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///provider", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return &GRPCClient{client: NewProviderPluginClient(conn)}
+}
+
+// failingDataProvider answers every GetData with err, as a resource init that
+// refuses to create the resource does.
+type failingDataProvider struct {
+	ProviderPlugin
+	err error
+}
+
+func (p *failingDataProvider) GetData(*DataReq) (*DataRes, error) {
+	return nil, p.err
+}
+
+func TestGRPCGetDataKeepsTheErrorKind(t *testing.T) {
+	// Synthetic: the error talos.kernelParameter's init returns when the
+	// talosconfig has the os:reader role and the parameter needs /proc/sys.
+	refused := llx.Forbidden(
+		errors.New("talos: Talos doesn't manage kernel.kexec_load_disabled, and reading it from /proc/sys needs the os:admin role"),
+		llx.WithPermissions("os:admin"))
+	_, err := bufconnClient(t, &failingDataProvider{err: refused}).GetData(&DataReq{Resource: "talos.kernelParameter"})
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "want Forbidden, got %T %v", err, err)
+	assert.Equal(t, []string{"os:admin"}, llx.ErrorDetailOf(err).Permissions)
+	assert.Equal(t, refused.Error(), err.Error())
+
+	// An unclassified error stays the status it always was, same message.
+	_, err = bufconnClient(t, &failingDataProvider{err: errors.New("cannot find user with name 'notthere'")}).GetData(&DataReq{})
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+	assert.Equal(t, codes.Unknown, status.Code(err))
+	assert.Equal(t, "cannot find user with name 'notthere'", status.Convert(err).Message())
+}
+
 func TestGRPCDataCallsForwardCancellation(t *testing.T) {
 	for _, operation := range []string{"read", "write"} {
 		t.Run(operation, func(t *testing.T) {
 			provider := &blockingContextProvider{entered: make(chan struct{}), exited: make(chan struct{})}
-			listener := bufconn.Listen(1 << 20)
-			server := grpc.NewServer()
-			RegisterProviderPluginServer(server, &GRPCServer{Impl: provider})
-			go func() { _ = server.Serve(listener) }()
-			t.Cleanup(server.Stop)
-			conn, err := grpc.NewClient("passthrough:///provider", grpc.WithTransportCredentials(insecure.NewCredentials()),
-				grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = conn.Close() })
-			client := &GRPCClient{client: NewProviderPluginClient(conn)}
+			client := bufconnClient(t, provider)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
