@@ -34,7 +34,7 @@ const (
 	// OptionDatabase marks a connection as scoped to a single database. When set,
 	// the asset is a mssql-database rather than the whole instance.
 	OptionDatabase = "database"
-	// OptionAuth selects the authentication mode: sql, windows, kerberos, or azure.
+	// OptionAuth selects the authentication mode: sql, windows, or azure.
 	OptionAuth = "auth"
 	// OptionEncrypt selects the TDS encryption mode: strict, mandatory, optional, or disable.
 	OptionEncrypt = "encrypt"
