@@ -292,8 +292,10 @@ func (u *mqlGrafanaUser) fetchDetail() (grafanaUserDetailJSON, error) {
 
 // fetchUserDetail issues a single /api/users/{id} request. A 404 (the user was
 // deleted) returns the zero-value detail. A 403 (the caller is an org admin
-// without server admin rights) is a refusal; without structured errors it
-// returns the zero-value detail as before.
+// without server admin rights) is a refusal and returns an error whether or
+// not structured errors are enabled: a zero-value detail would report
+// isGrafanaAdmin, isDisabled, isExternal and mfaEnabled as false for every
+// user, which checks read as real answers.
 func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, userID int64) (grafanaUserDetailJSON, error) {
 	var detail grafanaUserDetailJSON
 	path := "/api/users/" + strconv.FormatInt(userID, 10)
@@ -303,9 +305,6 @@ func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, us
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusForbidden {
-		if !plugin.StructuredErrors() {
-			return detail, nil
-		}
 		return detail, forbiddenError(resp, path, "users:read")
 	}
 	if resp.StatusCode == http.StatusNotFound {
