@@ -333,6 +333,9 @@ func TestTraefikStartInRoot(t *testing.T) {
 		{"/../../../etc/hosts", "/proc/42/root/etc/hosts"},
 		{"/data/x.yml", "/proc/42/root/srv/data/x.yml"},
 		{"/nope/../../x", "/proc/42/root/x"},
+		{"/nope/../config/escape.yml", "/proc/42/root/etc/shadow"},
+		{"/nope/deeper/../../config/rel.yml", "/proc/42/root/etc/passwd"},
+		{"/nope/x.yml", "/proc/42/root/nope/x.yml"},
 		{"/config/loop-a", ""},
 		{"acme.json", "/proc/42/root/app/acme.json"},
 		{"../../../acme.json", "/proc/42/root/acme.json"},
@@ -346,6 +349,11 @@ func TestTraefikStartInRoot(t *testing.T) {
 	assert.Equal(t, "", c.remap("/proc/43/root/config/services.yml"))
 	assert.Equal(t, "", c.remap("/proc/42/rootx/config/services.yml"))
 	assert.Equal(t, "/etc/x", traefikStart{}.remap("/etc/x"))
+
+	// A link below a process root is not read, should one appear after the
+	// walk resolved its path.
+	assert.ErrorIs(t, traefikCheckFile(afs, "/proc/42/root/config/escape.yml"), errTraefikNotFile)
+	assert.NoError(t, traefikCheckFile(afs, "/proc/42/root/config/services.yml"))
 
 	// The walk lists only what the walker resolves.
 	files := traefikDynamicFiles(afs, traefik.Static{FileDirectory: "/config"}, c)

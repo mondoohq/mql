@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,9 +128,13 @@ func (s traefikStart) inRoot(p string) string {
 		next := path.Join(cur, c)
 		info, _, err := ls.LstatIfPossible(root + next)
 		if err != nil {
-			// What does not exist holds no link: the rest is joined as it
-			// is written, and path.Join keeps it inside the root.
-			return root + path.Join(append([]string{next}, pending...)...)
+			if !errors.Is(err, fs.ErrNotExist) {
+				return ""
+			}
+			// What does not exist holds no link. The walk goes on, so a
+			// later `..` returns to a directory that is checked again.
+			cur = next
+			continue
 		}
 		if info.Mode()&fs.ModeSymlink == 0 {
 			cur = next
@@ -190,10 +195,24 @@ func traefikReadFile(afs *afero.Afero, p string) ([]byte, error) {
 	return afs.ReadFile(p)
 }
 
+// traefikProcRoot matches a path below a process's root.
+var traefikProcRoot = regexp.MustCompile(`^/proc/[0-9]+/root(/|$)`)
+
 // traefikCheckFile returns an error for a path traefikReadFile does not read.
+// Below a process root, the file inRoot resolved must still not be a link
+// when it is read: a container can replace it in between, which narrows to
+// the time between this check and the read, since reading over ssh cannot
+// resolve a path inside a root the way openat2 does.
 func traefikCheckFile(afs *afero.Afero, p string) error {
 	if p == "" {
 		return &fs.PathError{Op: "read", Path: p, Err: fs.ErrNotExist}
+	}
+	if traefikProcRoot.MatchString(p) {
+		if ls, ok := afs.Fs.(afero.Lstater); ok {
+			if info, _, err := ls.LstatIfPossible(p); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+				return &fs.PathError{Op: "read", Path: p, Err: errTraefikNotFile}
+			}
+		}
 	}
 	st, err := afs.Stat(p)
 	if err != nil {
