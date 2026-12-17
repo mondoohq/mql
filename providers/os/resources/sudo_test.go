@@ -210,11 +210,86 @@ func (c *sudoBuiltinConn) RunCommand(command string) (*shared.Command, error) {
 }
 
 func TestLookupViaCommandUnderSudo(t *testing.T) {
-	conn := &sudoBuiltinConn{answers: map[string]string{
+	conn := &sudoBuiltinConn{Connection: &sudoTestConn{}, answers: map[string]string{
 		"sh -c 'command -v visudo'": "/usr/local/sbin/visudo\n",
 	}}
 	assert.Equal(t, "/usr/local/sbin/visudo", lookupViaCommand(conn, "visudo"))
 	assert.Equal(t, "", lookupViaCommand(conn, "sudo"), "not on PATH")
+}
+
+// commandRecorder keeps every command line that reaches the connection.
+type commandRecorder struct {
+	*mock.Connection
+	commands []string
+}
+
+func (c *commandRecorder) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	return c.Connection.RunCommand(command)
+}
+
+// newCommandRecorder returns a runtime on an asset of the given platform that
+// answers the given commands and records every command it is asked to run.
+func newCommandRecorder(t *testing.T, pf *inventory.Platform, commands map[string]*mock.Command) (*plugin.Runtime, *commandRecorder) {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(&mock.TomlData{Commands: commands}))
+	require.NoError(t, err)
+	rec := &commandRecorder{Connection: conn}
+	return &plugin.Runtime{Connection: rec, Resources: &syncx.Map[plugin.Resource]{}}, rec
+}
+
+func windowsTestPlatform() *inventory.Platform {
+	return &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}}
+}
+
+func ubuntuTestPlatform() *inventory.Platform {
+	return &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}}
+}
+
+// Synthetic: the lookup would succeed if it ran, so a Windows asset that runs
+// it fails on the value as well as on the recorded command. No target showed
+// this; a real Windows host has no `sh` to answer.
+func TestLookupViaCommandRunsNothingOnWindows(t *testing.T) {
+	answers := map[string]*mock.Command{}
+	for _, name := range []string{"sudo", "visudo", "iptables", "ip6tables", "nft"} {
+		answers[lookupViaCommandLine(name)] = &mock.Command{Stdout: "/opt/bin/" + name + "\n"}
+	}
+
+	t.Run("windows", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, windowsTestPlatform(), answers)
+
+		s := &mqlSudo{MqlRuntime: runtime}
+		path := s.GetPath()
+		require.NoError(t, path.Error)
+		assert.True(t, path.IsNull())
+		impl := s.GetImplementation()
+		require.NoError(t, impl.Error)
+		assert.True(t, impl.IsNull())
+		installed := s.GetInstalled()
+		require.NoError(t, installed.Error)
+		assert.False(t, installed.Data)
+		validate := s.GetValidate()
+		require.NoError(t, validate.Error)
+		assert.True(t, validate.IsNull())
+
+		for _, name := range []string{"iptables", "ip6tables", "nft"} {
+			assert.False(t, binaryInstalled(rec, name), name)
+		}
+		assert.Empty(t, rec.commands)
+	})
+
+	t.Run("linux", func(t *testing.T) {
+		_, rec := newCommandRecorder(t, ubuntuTestPlatform(), answers)
+
+		assert.Equal(t, "/opt/bin/sudo", lookupViaCommand(rec, "sudo"))
+		assert.Equal(t, "/opt/bin/visudo", resolveVisudoPath(rec))
+		assert.True(t, binaryInstalled(rec, "nft"))
+		assert.Equal(t, []string{
+			"sh -c 'command -v sudo'",
+			"sh -c 'command -v visudo'",
+			"sh -c 'command -v nft'",
+		}, rec.commands)
+	})
 }
 
 // Output of sudo 1.9.15p5 on Ubuntu 24.04, run as a non-root user, in the C
