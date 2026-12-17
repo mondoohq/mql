@@ -41,6 +41,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 	"go.mondoo.com/mql/utils/stringx"
 )
 
@@ -448,12 +449,18 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		mcpInv, err := s.discoverMCPServers(conn)
 		if err != nil {
 			log.Warn().Err(err).Msg("failed to discover mcp servers")
-		} else if mcpInv != nil {
-			if inv == nil {
-				inv = mcpInv
-			} else {
-				inv.AddAssets(mcpInv.Spec.GetAssets()...)
-			}
+		} else {
+			inv = mergeInventory(inv, mcpInv)
+		}
+	}
+
+	switch connType {
+	case shared.Type_Local.String(), shared.Type_SSH.String(), shared.Type_Winrm.String():
+		siteInv, err := s.discoverWebsites(conn)
+		if err != nil {
+			log.Warn().Err(err).Msg("failed to discover the domains of websites")
+		} else {
+			inv = mergeInventory(inv, siteInv)
 		}
 	}
 
@@ -837,6 +844,46 @@ func (s *Service) discoverMCPServers(conn shared.Connection) (*inventory.Invento
 	inv := &inventory.Inventory{}
 	inv.AddAssets(resolvedAssets...)
 	return inv, nil
+}
+
+// discoverWebsites discovers the domain names of the websites the host serves
+// as domain assets of the network provider. It is opt-in: it runs only when
+// the `websites` target (or `all`) is requested, because scanning the domains
+// connects to them from wherever the scan runs.
+func (s *Service) discoverWebsites(conn shared.Connection) (*inventory.Inventory, error) {
+	conf := conn.Asset().Connections[0]
+	if conf == nil || conf.Discover == nil {
+		return nil, nil
+	}
+	if !stringx.ContainsAnyOf(conf.Discover.Targets, "all", websites.DiscoveryWebsites) {
+		return nil, nil
+	}
+
+	runtime, err := s.GetRuntime(uint32(conn.ID()))
+	if err != nil {
+		return nil, err
+	}
+
+	assets, err := resources.DiscoverWebsiteAssets(runtime, conn.Asset())
+	if err != nil {
+		return nil, err
+	}
+
+	inv := &inventory.Inventory{}
+	inv.AddAssets(assets...)
+	return inv, nil
+}
+
+// mergeInventory adds the assets of more to inv, either of which can be nil.
+func mergeInventory(inv, more *inventory.Inventory) *inventory.Inventory {
+	if more == nil {
+		return inv
+	}
+	if inv == nil {
+		return more
+	}
+	inv.AddAssets(more.Spec.GetAssets()...)
+	return inv
 }
 
 // applyImagePlatform validates a --platform value and stores it on conf.

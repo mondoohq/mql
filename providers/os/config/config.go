@@ -10,6 +10,7 @@ import (
 	"go.mondoo.com/mql/providers/os/detector"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 )
 
 var Config = plugin.Provider{
@@ -73,6 +74,7 @@ Examples:
 				// advertising the target in --discover help does NOT enable it
 				// (opt-in only).
 				mcp_servers.DiscoveryMCPServers,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -103,6 +105,9 @@ Examples:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "sudo",
@@ -164,6 +169,9 @@ Domain accounts use the down-level logon name or the user principal name:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "insecure",
