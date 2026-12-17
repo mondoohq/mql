@@ -46,6 +46,8 @@ func mqlResourceNames(t *testing.T, items []any) []string {
 		switch v := it.(type) {
 		case *mqlK8sPod:
 			out = append(out, v.Name.Data)
+		case *mqlK8sDeviceTaintRule:
+			out = append(out, v.Name.Data)
 		case *mqlK8sDeployment:
 			out = append(out, v.Name.Data)
 		case *mqlK8sStatefulset:

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strconv"
+	"time"
 )
 
 // ResourceSlice is the published device inventory of one driver pool.
@@ -24,13 +25,14 @@ type ResourceSlice struct {
 
 // ResourceSliceSpec holds the pool, the node selection and the devices.
 type ResourceSliceSpec struct {
-	Driver                 string         `json:"driver"`
-	Pool                   ResourcePool   `json:"pool"`
-	NodeName               string         `json:"nodeName"`
-	NodeSelector           map[string]any `json:"nodeSelector"`
-	AllNodes               bool           `json:"allNodes"`
-	PerDeviceNodeSelection bool           `json:"perDeviceNodeSelection"`
-	Devices                []Device       `json:"devices"`
+	Driver                 string           `json:"driver"`
+	Pool                   ResourcePool     `json:"pool"`
+	NodeName               string           `json:"nodeName"`
+	NodeSelector           map[string]any   `json:"nodeSelector"`
+	AllNodes               bool             `json:"allNodes"`
+	PerDeviceNodeSelection bool             `json:"perDeviceNodeSelection"`
+	Devices                []Device         `json:"devices"`
+	SharedCounters         []map[string]any `json:"sharedCounters"`
 }
 
 // ResourcePool identifies the pool a slice belongs to.
@@ -50,6 +52,7 @@ type Device struct {
 	AllNodes                 bool                      `json:"allNodes"`
 	Taints                   []map[string]any          `json:"taints"`
 	BindingConditions        []string                  `json:"bindingConditions"`
+	ConsumesCounters         []map[string]any          `json:"consumesCounters"`
 }
 
 // UnmarshalJSON reads a device in either shape the API server serves.
@@ -172,6 +175,7 @@ type DeviceRequestAllocationResult struct {
 	AdminAccess       *bool            `json:"adminAccess"`
 	Tolerations       []map[string]any `json:"tolerations"`
 	BindingConditions []string         `json:"bindingConditions"`
+	ConsumedCounters  []map[string]any `json:"consumedCounters"`
 }
 
 // ConsumerRef names an object that reserved the claim.
@@ -204,11 +208,80 @@ type DeviceClass struct {
 	Spec DeviceClassSpec `json:"spec"`
 }
 
-// DeviceClassSpec holds the selectors, the config and the extended resource name.
+// DeviceClassSpec holds the selectors, the config and the extended resource
+// mapping.
 type DeviceClassSpec struct {
-	Selectors            []map[string]any `json:"selectors"`
-	Config               []map[string]any `json:"config"`
-	ExtendedResourceName string           `json:"extendedResourceName"`
+	Selectors               []map[string]any `json:"selectors"`
+	Config                  []map[string]any `json:"config"`
+	ExtendedResourceName    string           `json:"extendedResourceName"`
+	ExtendedResourceRequest map[string]any   `json:"extendedResourceRequest"`
+}
+
+// DeviceTaintRule taints the devices its selector matches.
+type DeviceTaintRule struct {
+	Spec   DeviceTaintRuleSpec   `json:"spec"`
+	Status DeviceTaintRuleStatus `json:"status"`
+}
+
+// DeviceTaintRuleSpec holds the device selector and the taint.
+type DeviceTaintRuleSpec struct {
+	DeviceSelector *DeviceTaintSelector `json:"deviceSelector"`
+	Taint          DeviceTaint          `json:"taint"`
+}
+
+// DeviceTaintSelector narrows the devices a rule taints. Every set member must
+// match; a selector with none of driver, pool and device set matches every
+// device.
+type DeviceTaintSelector struct {
+	Driver *string `json:"driver"`
+	Pool   *string `json:"pool"`
+	Device *string `json:"device"`
+	All    *bool   `json:"all"`
+}
+
+// DeviceTaint is the taint a rule applies.
+type DeviceTaint struct {
+	Key       string     `json:"key"`
+	Value     string     `json:"value"`
+	Effect    string     `json:"effect"`
+	TimeAdded *time.Time `json:"timeAdded"`
+}
+
+// DeviceTaintRuleStatus reports the rule's conditions.
+type DeviceTaintRuleStatus struct {
+	Conditions []map[string]any `json:"conditions"`
+}
+
+// Matches reports whether the selector selects the named device of a pool.
+// A rule without a selector matches no device; an empty selector, or one that
+// sets all, matches every device.
+func (s *DeviceTaintSelector) Matches(driver, pool, device string) bool {
+	if s == nil {
+		return false
+	}
+	if s.Driver != nil && *s.Driver != driver {
+		return false
+	}
+	if s.Pool != nil && *s.Pool != pool {
+		return false
+	}
+	if s.Device != nil && *s.Device != device {
+		return false
+	}
+	return true
+}
+
+// SelectsAllDevices reports whether the selector matches every device in the
+// cluster: it sets all, or it narrows by nothing. A rule without a selector
+// matches no device.
+func (s *DeviceTaintSelector) SelectsAllDevices() bool {
+	if s == nil {
+		return false
+	}
+	if s.All != nil && *s.All {
+		return true
+	}
+	return s.Driver == nil && s.Pool == nil && s.Device == nil
 }
 
 // ResourceClaimTemplate produces a ResourceClaim per pod.

@@ -312,6 +312,16 @@ func (k *mqlK8sNode) supportsUserNamespaces() (bool, error) {
 	return supported, nil
 }
 
+func (k *mqlK8sNode) supportsCgroupNamespaces() (bool, error) {
+	supported, reported := nodeRuntimeHandlerFeatures(k.obj.Status.RuntimeHandlers,
+		func(f *corev1.NodeRuntimeHandlerFeatures) *bool { return f.CgroupNamespaces })
+	if !reported {
+		k.SupportsCgroupNamespaces.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return supported, nil
+}
+
 func (k *mqlK8sNode) supportsSupplementalGroupsPolicy() (bool, error) {
 	features := k.obj.Status.Features
 	if features == nil || features.SupplementalGroupsPolicy == nil {

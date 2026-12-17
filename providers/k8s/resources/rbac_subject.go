@@ -643,6 +643,7 @@ var builtinClusterScopedResources = map[string]struct{}{
 	"flowcontrol.apiserver.k8s.io/prioritylevelconfigurations":       {},
 	"resource.k8s.io/deviceclasses":                                  {},
 	"resource.k8s.io/resourceslices":                                 {},
+	"resource.k8s.io/devicetaintrules":                               {},
 	"authentication.k8s.io/tokenreviews":                             {},
 	"authentication.k8s.io/selfsubjectreviews":                       {},
 	"authorization.k8s.io/subjectaccessreviews":                      {},

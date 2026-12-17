@@ -412,6 +412,17 @@ func (k *mqlK8sPod) hostNetwork() (bool, error) {
 	return spec.HostNetwork, nil
 }
 
+func (k *mqlK8sPod) podNetwork() (string, error) {
+	spec, err := k.podSpecTyped()
+	if err != nil {
+		return "", err
+	}
+	if spec.PodNetwork == nil {
+		return "", nil
+	}
+	return string(*spec.PodNetwork), nil
+}
+
 func (k *mqlK8sPod) hostPID() (bool, error) {
 	spec, err := k.podSpecTyped()
 	if err != nil {
@@ -641,6 +652,22 @@ func (k *mqlK8sPod) conditions() ([]any, error) {
 		return nil, err
 	}
 	return convert.JsonToDictSlice(pod.Status.Conditions)
+}
+
+func (k *mqlK8sPod) extraNodeAllocatableResources() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(pod.Status.ExtraNodeAllocatableResources)
+}
+
+func (k *mqlK8sPod) volumeStatuses() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(pod.Status.VolumeStatuses)
 }
 
 func (k *mqlK8sPod) reason() (string, error) {

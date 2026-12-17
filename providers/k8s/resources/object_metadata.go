@@ -193,6 +193,18 @@ func (k *mqlK8sDeviceclass) generation() (int64, error) {
 	return k8sGeneration(k.obj)
 }
 
+func (k *mqlK8sDeviceTaintRule) finalizers() ([]any, error) {
+	return k8sFinalizers(k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) deletionTimestamp() (*time.Time, error) {
+	return k8sDeletionTimestamp(&k.DeletionTimestamp, k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) generation() (int64, error) {
+	return k8sGeneration(k.obj)
+}
+
 func (k *mqlK8sEndpointslice) finalizers() ([]any, error) {
 	return k8sFinalizers(k.obj)
 }

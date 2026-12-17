@@ -9,6 +9,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/types"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -180,6 +181,9 @@ func newVolumes(runtime *plugin.Runtime, ownerID, namespace string, spec *corev1
 			"hostPathType":      llx.NilData,
 			"emptyDirMedium":    llx.NilData,
 			"emptyDirSizeLimit": llx.NilData,
+			"emptyDirMode":      llx.NilData,
+			"defaultFileUser":   llx.IntDataPtr(volumeDefaultFileUser(v.VolumeSource)),
+			"fileUsers":         llx.ArrayData(volumeFileUsers(v.VolumeSource), types.Int),
 			"csiDriver":         llx.NilData,
 			"source":            llx.DictData(source),
 		}
@@ -192,6 +196,9 @@ func newVolumes(runtime *plugin.Runtime, ownerID, namespace string, spec *corev1
 			args["emptyDirMedium"] = llx.StringData(string(ed.Medium))
 			if ed.SizeLimit != nil {
 				args["emptyDirSizeLimit"] = llx.StringData(ed.SizeLimit.String())
+			}
+			if ed.Mode != nil {
+				args["emptyDirMode"] = llx.IntData(int64(*ed.Mode))
 			}
 		}
 		if csi := v.CSI; csi != nil {
@@ -265,4 +272,79 @@ func (k *mqlK8sVolume) persistentVolumeClaim() (*mqlK8sPersistentvolumeclaim, er
 		return nil, errors.New("not a k8s persistentvolumeclaim")
 	}
 	return claim, nil
+}
+
+// volumeDefaultFileUser returns the defaultUser of the volume source that
+// writes files, or nil when the source sets none or writes no files.
+func volumeDefaultFileUser(src corev1.VolumeSource) *int64 {
+	switch {
+	case src.Secret != nil:
+		return src.Secret.DefaultUser
+	case src.ConfigMap != nil:
+		return src.ConfigMap.DefaultUser
+	case src.DownwardAPI != nil:
+		return src.DownwardAPI.DefaultUser
+	case src.Projected != nil:
+		return src.Projected.DefaultUser
+	}
+	return nil
+}
+
+// volumeFileUsers returns the distinct per-item owner UIDs of the volume's
+// files, in the order they first appear.
+func volumeFileUsers(src corev1.VolumeSource) []any {
+	out := []any{}
+	seen := map[int64]struct{}{}
+	add := func(u *int64) {
+		if u == nil {
+			return
+		}
+		if _, ok := seen[*u]; ok {
+			return
+		}
+		seen[*u] = struct{}{}
+		out = append(out, *u)
+	}
+	keys := func(items []corev1.KeyToPath) {
+		for i := range items {
+			add(items[i].User)
+		}
+	}
+	files := func(items []corev1.DownwardAPIVolumeFile) {
+		for i := range items {
+			add(items[i].User)
+		}
+	}
+	if src.Secret != nil {
+		keys(src.Secret.Items)
+	}
+	if src.ConfigMap != nil {
+		keys(src.ConfigMap.Items)
+	}
+	if src.DownwardAPI != nil {
+		files(src.DownwardAPI.Items)
+	}
+	if src.Projected != nil {
+		for _, p := range src.Projected.Sources {
+			if p.Secret != nil {
+				keys(p.Secret.Items)
+			}
+			if p.ConfigMap != nil {
+				keys(p.ConfigMap.Items)
+			}
+			if p.DownwardAPI != nil {
+				files(p.DownwardAPI.Items)
+			}
+			if p.ServiceAccountToken != nil {
+				add(p.ServiceAccountToken.User)
+			}
+			if p.ClusterTrustBundle != nil {
+				add(p.ClusterTrustBundle.User)
+			}
+			if p.PodCertificate != nil {
+				add(p.PodCertificate.User)
+			}
+		}
+	}
+	return out
 }

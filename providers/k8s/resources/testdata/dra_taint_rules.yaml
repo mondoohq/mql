@@ -1,0 +1,107 @@
+# Synthetic DRA objects for DeviceTaintRule tests: two GPU pools on one driver,
+# a NIC pool on another, and rules narrowing by pool, by device, selecting all
+# devices, and with no selector. No live cluster showed this exact mix.
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: node-a-gpu
+spec:
+  driver: gpu.example.com
+  nodeName: node-a
+  pool:
+    name: node-a
+    generation: 1
+    resourceSliceCount: 1
+  sharedCounters:
+    - name: gpu-0-memory
+      counters:
+        memory:
+          value: 80Gi
+  devices:
+    - name: gpu-0
+      consumesCounters:
+        - counterSet: gpu-0-memory
+          counters:
+            memory:
+              value: 40Gi
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: node-b-gpu
+spec:
+  driver: gpu.example.com
+  nodeName: node-b
+  pool:
+    name: node-b
+    generation: 1
+    resourceSliceCount: 1
+  devices:
+    - name: gpu-0
+    - name: gpu-1
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: shared-nic
+spec:
+  driver: nic.example.com
+  allNodes: true
+  pool:
+    name: shared
+    generation: 1
+    resourceSliceCount: 1
+  devices:
+    - name: vf-0
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceTaintRule
+metadata:
+  name: drain-node-b
+spec:
+  deviceSelector:
+    driver: gpu.example.com
+    pool: node-b
+  taint:
+    key: example.com/maintenance
+    value: drain
+    effect: NoExecute
+    timeAdded: "2026-12-01T10:00:00Z"
+status:
+  conditions:
+    - type: EvictionInProgress
+      status: "False"
+      reason: Completed
+      message: ""
+      lastTransitionTime: "2026-12-01T10:05:00Z"
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceTaintRule
+metadata:
+  name: bad-gpu-1
+spec:
+  deviceSelector:
+    device: gpu-1
+  taint:
+    key: example.com/unhealthy
+    effect: NoSchedule
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceTaintRule
+metadata:
+  name: freeze-all
+spec:
+  deviceSelector:
+    all: true
+  taint:
+    key: example.com/freeze
+    effect: NoSchedule
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceTaintRule
+metadata:
+  name: no-selector
+spec:
+  taint:
+    key: example.com/noop
+    effect: None
