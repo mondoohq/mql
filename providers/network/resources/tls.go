@@ -123,9 +123,14 @@ type mqlTlsInternal struct {
 	// during TLS detection, if we find any issue, we record it here
 	Error error
 	// cached stdlib TLS connection state for negotiated* fields
-	connState     *tls.ConnectionState
-	connStateErr  error
-	connStateDone bool
+	connState *tls.ConnectionState
+	// handshake13 caches readTLS13Handshake, which certificates and the
+	// negotiated parameters share.
+	handshake13     *tlsshake.Handshake13
+	handshake13Err  error
+	handshake13Done bool
+	connStateErr    error
+	connStateDone   bool
 }
 
 // id carries the domain name when it is not the socket's own address: one host
@@ -713,6 +718,16 @@ func readTLS13Handshake(proto, host, port, domainName string) (*tlsshake.Handsha
 	return tlsshake.ReadHandshake13(conn, domainName)
 }
 
+// tls13Handshake returns the result of readTLS13Handshake and connects only
+// once per resource. Callers hold s.lock.
+func (s *mqlTls) tls13Handshake(proto, host, port, domainName string) (*tlsshake.Handshake13, error) {
+	if !s.handshake13Done {
+		s.handshake13, s.handshake13Err = readTLS13Handshake(proto, host, port, domainName)
+		s.handshake13Done = true
+	}
+	return s.handshake13, s.handshake13Err
+}
+
 // preferMLDSAChain decides between the chain Go's TLS client received and the
 // one the server presents to a client that accepts ML-DSA certificates.
 //
@@ -754,7 +769,7 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 
 	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
 	if s.tls13Probed() {
-		if hs, hsErr := readTLS13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
 			certs, nonSniCerts, nonSniErr, err = preferMLDSAChain(hs, certs, nonSniCerts, nonSniErr, err)
 		} else {
 			log.Debug().Err(hsErr).Msg("network.tls> could not read the certificates as a client that accepts ML-DSA")
@@ -911,7 +926,7 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 		// Go's TLS client is refused by a server whose only certificate chain
 		// is signed with ML-DSA. The client that accepts such chains reads the
 		// same parameters.
-		if hs, hsErr := readTLS13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
 			s.connState = &tls.ConnectionState{
 				Version:          tls.VersionTLS13,
 				CipherSuite:      hs.CipherSuite,
