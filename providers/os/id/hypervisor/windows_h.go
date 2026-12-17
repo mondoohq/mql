@@ -4,6 +4,8 @@
 package hypervisor
 
 import (
+	"errors"
+
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/smbios"
@@ -14,15 +16,23 @@ const windowsDetectionCommand = `$cs = Get-CimInstance -ClassName Win32_Computer
 	`$bios = Get-CimInstance -ClassName Win32_BIOS; ` +
 	`"$($cs.Model)|$($cs.Manufacturer)|$($bios.SMBIOSBIOSVersion)"`
 
+// errNativeSmbiosUnread records, for diagnostics, an SMBIOS read that could
+// not answer and left hypervisor detection to PowerShell.
+var errNativeSmbiosUnread = errors.New("SMBIOS read for hypervisor detection failed")
+
 // detectWindowsHypervisor detects the hypervisor on Windows.
 func (h *hyper) detectWindowsHypervisor() (string, bool) {
 	// With MONDOO_WINDOWS_NATIVE on a local connection, the three values come
 	// from the SMBIOS data the provider has already read natively and memoized
 	// for this connection, instead of a PowerShell process of their own.
 	if shared.WindowsNative(h.connection) {
+		done := shared.NativeCall("hypervisor")
 		if info, ok := h.windowsSmbiosDetectionInfo(); ok {
+			done(nil)
 			return mapHypervisor(info)
 		}
+		done(errNativeSmbiosUnread)
+		shared.NativeFallback("hypervisor", errNativeSmbiosUnread)
 	}
 
 	stdout, err := h.RunCommand(windowsDetectionCommand)

@@ -207,7 +207,9 @@ func (s *WindowsUserManager) User(id string) (*User, error) {
 
 func (s *WindowsUserManager) List() ([]*User, error) {
 	if shared.WindowsNative(s.conn) {
+		done := shared.NativeCall("local-users")
 		native, err := nativeWindowsLocalUsers()
+		done(err)
 		if err == nil {
 			res := []*User{}
 			for i := range native {
@@ -215,6 +217,7 @@ func (s *WindowsUserManager) List() ([]*User, error) {
 			}
 			return res, nil
 		}
+		shared.NativeFallback("local-users", err)
 		log.Debug().Err(err).Msg("native Windows users failed, falling back to PowerShell")
 	}
 	// getLocalUsersScript is 5,294 characters, about 14,000 once Encode has

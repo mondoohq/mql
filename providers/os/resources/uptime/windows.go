@@ -46,10 +46,13 @@ func (s *Windows) Name() string {
 
 func (s *Windows) Duration() (time.Duration, error) {
 	if shared.WindowsNative(s.conn) {
+		done := shared.NativeCall("uptime")
 		d, err := nativeWindowsUptime()
+		done(err)
 		if err == nil {
 			return d, nil
 		}
+		shared.NativeFallback("uptime", err)
 		log.Debug().Err(err).Msg("could not read the uptime natively, falling back to PowerShell")
 	}
 	return s.powershellDuration()

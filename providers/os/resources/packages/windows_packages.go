@@ -1066,14 +1066,22 @@ func (w *WinPkgManager) getDotNetFramework35() (*Package, error) {
 	return newDotNetFrameworkPackage(version, installLocation, w.platform), nil
 }
 
+// errNativeVersionUnread records, for diagnostics, a native file version read
+// that yielded nothing and left the version to PowerShell.
+var errNativeVersionUnread = errors.New("native file version read yielded nothing")
+
 // dotNetClrVersion returns the version of the clr.dll under installLocation. A
 // local scan with the native paths on reads the file itself, and asks
 // PowerShell only when that yields nothing.
 func (w *WinPkgManager) dotNetClrVersion(installLocation string) (string, error) {
 	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-dotnet-clr")
 		if v, ok := fsProductVersion(w.conn.FileSystem(), installLocation+"clr.dll"); ok && strings.TrimSpace(v) != "" {
+			done(nil)
 			return strings.TrimSpace(v), nil
 		}
+		done(errNativeVersionUnread)
+		shared.NativeFallback("packages-dotnet-clr", errNativeVersionUnread)
 		log.Debug().Str("dir", installLocation).Msg("could not read the version of clr.dll natively, falling back to PowerShell")
 	}
 	return w.runPwshVersion(fmt.Sprintf(dotNetClrVersionScript, installLocation))
@@ -1082,9 +1090,13 @@ func (w *WinPkgManager) dotNetClrVersion(installLocation string) (string, error)
 // dotNetClr2Version is dotNetClrVersion for the CLR 2.0 assemblies.
 func (w *WinPkgManager) dotNetClr2Version() (string, error) {
 	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-dotnet-clr2")
 		if v := fsDotNetClr2Version(w.conn.FileSystem(), os.Getenv("WINDIR")); v != "" {
+			done(nil)
 			return v, nil
 		}
+		done(errNativeVersionUnread)
+		shared.NativeFallback("packages-dotnet-clr2", errNativeVersionUnread)
 		log.Debug().Msg("could not read the CLR 2.0 version natively, falling back to PowerShell")
 	}
 	return w.runPwshVersion(dotNetClr2VersionScript)
@@ -1265,13 +1277,16 @@ func (w *WinPkgManager) runPwshVersion(script string) (string, error) {
 // key is an empty result rather than an error.
 func (w *WinPkgManager) readRegistryItems(path string) ([]registry.RegistryKeyItem, error) {
 	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-registry")
 		items, err := registry.GetNativeRegistryKeyItems(path)
+		done(err)
 		if err == nil {
 			return items, nil
 		}
 		if nativeKeyAbsent(err) {
 			return nil, nil
 		}
+		shared.NativeFallback("packages-registry", err)
 		log.Debug().Err(err).Str("path", path).Msg("could not read registry key natively, falling back to PowerShell")
 	}
 	cmd, err := w.conn.RunCommand(powershell.Encode(registry.GetRegistryKeyItemScript(path)))

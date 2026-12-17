@@ -361,6 +361,20 @@ func (r *RestartableProvider) Translations(req *pp.TranslationsReq) (*pp.Transla
 	return r.plugin.Translations(req)
 }
 
+// Diagnostics implements plugin.DiagnosticsClient for the current plugin
+// subprocess. A restart replaces the subprocess, so the answer always comes
+// from the process running now.
+func (r *RestartableProvider) Diagnostics(req *pp.DiagnosticsReq) (*pp.DiagnosticsRes, error) {
+	r.lock.Lock()
+	p := r.plugin
+	r.lock.Unlock()
+	dc, ok := p.(pp.DiagnosticsClient)
+	if !ok {
+		return nil, errNoDiagnostics
+	}
+	return dc.Diagnostics(req)
+}
+
 // ResolveAsset implements plugin.ProviderPlugin.
 func (r *RestartableProvider) ResolveAsset(req *pp.ResolveAssetReq) (*pp.ResolveAssetRes, error) {
 	return r.plugin.ResolveAsset(req)
@@ -614,6 +628,11 @@ func (p *RunningProvider) Shutdown() error {
 
 	var err error
 	if !p.isClosed {
+		// While diagnostics are being collected, read this process's before
+		// it goes away: a provider shut down mid-scan would otherwise take
+		// its counters with it.
+		collectDiagnosticsBeforeShutdown(p)
+
 		_, err = p.Plugin.Shutdown(&pp.ShutdownReq{})
 		if err != nil {
 			log.Debug().Err(err).Str("plugin", p.Name).Msg("error in plugin shutdown")
@@ -640,6 +659,15 @@ func (p *RunningProvider) Shutdown() error {
 	}
 
 	return err
+}
+
+// Pid returns the process ID of the provider's plugin subprocess while it is
+// running. Builtin providers run inside the caller's process and report false.
+func (p *RunningProvider) Pid() (int, bool) {
+	if p == nil || p.proc == nil {
+		return 0, false
+	}
+	return p.proc.pid()
 }
 
 func (p *RunningProvider) KillClient() {

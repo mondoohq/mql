@@ -33,7 +33,18 @@ func (n *neti) detectWindowsInterfaces() ([]Interface, error) {
 		n.getWindowsIpconfigCmdInterfaces,
 	}
 	if shared.WindowsNative(n.connection) {
-		detectors = append([]func() ([]Interface, error){nativeWindowsInterfaces}, detectors...)
+		// The loop below moves on to the next detector on an error or an
+		// empty result; the native read is counted the same way.
+		native := func() ([]Interface, error) {
+			done := shared.NativeCall("network-interfaces")
+			res, err := nativeWindowsInterfaces()
+			done(err)
+			if err != nil || len(res) == 0 {
+				shared.NativeFallback("network-interfaces", err)
+			}
+			return res, err
+		}
+		detectors = append([]func() ([]Interface, error){native}, detectors...)
 	}
 
 	for _, detectFn := range detectors {

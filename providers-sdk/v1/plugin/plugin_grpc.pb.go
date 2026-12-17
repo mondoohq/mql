@@ -32,6 +32,7 @@ const (
 	ProviderPlugin_GetData_FullMethodName      = "/cnquery.providers.v1.ProviderPlugin/GetData"
 	ProviderPlugin_StoreData_FullMethodName    = "/cnquery.providers.v1.ProviderPlugin/StoreData"
 	ProviderPlugin_ResolveAsset_FullMethodName = "/cnquery.providers.v1.ProviderPlugin/ResolveAsset"
+	ProviderPlugin_Diagnostics_FullMethodName  = "/cnquery.providers.v1.ProviderPlugin/Diagnostics"
 )
 
 // ProviderPluginClient is the client API for ProviderPlugin service.
@@ -48,6 +49,10 @@ type ProviderPluginClient interface {
 	GetData(ctx context.Context, in *DataReq, opts ...grpc.CallOption) (*DataRes, error)
 	StoreData(ctx context.Context, in *StoreReq, opts ...grpc.CallOption) (*StoreRes, error)
 	ResolveAsset(ctx context.Context, in *ResolveAssetReq, opts ...grpc.CallOption) (*ResolveAssetRes, error)
+	// Diagnostics is answered by the SDK for the whole process; a provider
+	// implements nothing for it. Providers built before it existed answer
+	// Unimplemented.
+	Diagnostics(ctx context.Context, in *DiagnosticsReq, opts ...grpc.CallOption) (*DiagnosticsRes, error)
 }
 
 type providerPluginClient struct {
@@ -158,6 +163,16 @@ func (c *providerPluginClient) ResolveAsset(ctx context.Context, in *ResolveAsse
 	return out, nil
 }
 
+func (c *providerPluginClient) Diagnostics(ctx context.Context, in *DiagnosticsReq, opts ...grpc.CallOption) (*DiagnosticsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DiagnosticsRes)
+	err := c.cc.Invoke(ctx, ProviderPlugin_Diagnostics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProviderPluginServer is the server API for ProviderPlugin service.
 // All implementations must embed UnimplementedProviderPluginServer
 // for forward compatibility.
@@ -172,6 +187,10 @@ type ProviderPluginServer interface {
 	GetData(context.Context, *DataReq) (*DataRes, error)
 	StoreData(context.Context, *StoreReq) (*StoreRes, error)
 	ResolveAsset(context.Context, *ResolveAssetReq) (*ResolveAssetRes, error)
+	// Diagnostics is answered by the SDK for the whole process; a provider
+	// implements nothing for it. Providers built before it existed answer
+	// Unimplemented.
+	Diagnostics(context.Context, *DiagnosticsReq) (*DiagnosticsRes, error)
 	mustEmbedUnimplementedProviderPluginServer()
 }
 
@@ -211,6 +230,9 @@ func (UnimplementedProviderPluginServer) StoreData(context.Context, *StoreReq) (
 }
 func (UnimplementedProviderPluginServer) ResolveAsset(context.Context, *ResolveAssetReq) (*ResolveAssetRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveAsset not implemented")
+}
+func (UnimplementedProviderPluginServer) Diagnostics(context.Context, *DiagnosticsReq) (*DiagnosticsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method Diagnostics not implemented")
 }
 func (UnimplementedProviderPluginServer) mustEmbedUnimplementedProviderPluginServer() {}
 func (UnimplementedProviderPluginServer) testEmbeddedByValue()                        {}
@@ -413,6 +435,24 @@ func _ProviderPlugin_ResolveAsset_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderPlugin_Diagnostics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiagnosticsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderPluginServer).Diagnostics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderPlugin_Diagnostics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderPluginServer).Diagnostics(ctx, req.(*DiagnosticsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProviderPlugin_ServiceDesc is the grpc.ServiceDesc for ProviderPlugin service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -459,6 +499,10 @@ var ProviderPlugin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveAsset",
 			Handler:    _ProviderPlugin_ResolveAsset_Handler,
+		},
+		{
+			MethodName: "Diagnostics",
+			Handler:    _ProviderPlugin_Diagnostics_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

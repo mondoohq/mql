@@ -324,11 +324,14 @@ func (w *mqlWindowsUpdate) readWUAResults(conn shared.Connection) (*windows.WUAR
 	// On a local Windows scan with the native readers on: COM and the event
 	// log from Go, no PowerShell. On error, the script as before.
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("windows-update")
 		res, err := windows.NativeWUAResults()
+		done(err)
 		if err == nil {
 			log.Debug().Msg("windows.update.config> read Windows Update Agent results natively")
 			return res, nil
 		}
+		shared.NativeFallback("windows-update", err)
 		log.Debug().Err(err).Msg("windows.update.config> native Windows Update Agent read failed, falling back to PowerShell")
 	} else {
 		log.Debug().Msg("windows.update.config> reading Windows Update Agent results with PowerShell")

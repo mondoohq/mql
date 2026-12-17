@@ -1021,10 +1021,13 @@ func parseComponentHints(r io.Reader) (componentHints, error) {
 // and when the native read fails.
 func (w *WinPkgManager) liveComponentHints() componentHints {
 	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("packages-component-hints")
 		h, err := nativeComponentHints(defaultNativeRegistryReader{})
+		done(err)
 		if err == nil {
 			return h
 		}
+		shared.NativeFallback("packages-component-hints", err)
 		log.Debug().Err(err).Msg("could not read PATH and services natively, falling back to PowerShell")
 	}
 	return w.remoteComponentHints()

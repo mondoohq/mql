@@ -164,10 +164,13 @@ func (s *WindowsGroupManager) Group(id string) (*Group, error) {
 func (s *WindowsGroupManager) List() ([]*Group, error) {
 	var winGroups []WindowsLocalGroup
 	if shared.WindowsNative(s.conn) {
+		done := shared.NativeCall("local-groups")
 		native, err := nativeWindowsLocalGroups()
+		done(err)
 		if err == nil {
 			winGroups = native
 		} else {
+			shared.NativeFallback("local-groups", err)
 			log.Debug().Err(err).Msg("native Windows groups failed, falling back to PowerShell")
 		}
 	}

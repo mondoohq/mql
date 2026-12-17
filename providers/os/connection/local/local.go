@@ -14,8 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers-sdk/v1/diagnostics"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -267,6 +269,9 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 
 	// this only stores the user command, not the shell
 	c.Command.Command = usercmd + " " + strings.Join(args, " ")
+	// Started before the process, so goroutines os/exec starts for it carry
+	// the command's profile label too.
+	finished := startCommand(cmd, usercmd)
 	c.cmdExecutor = exec.CommandContext(ctx, cmd, cmdArgs...)
 	c.cmdExecutor.Env = commandEnv(os.Environ())
 	// A command's descendants may keep inherited output pipes open after its
@@ -274,12 +279,14 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 	c.cmdExecutor.WaitDelay = time.Second
 	process, err := newCommandProcess(c.cmdExecutor)
 	if err != nil {
+		finished(time.Since(c.Stats.Start), err)
 		return nil, err
 	}
 	defer process.close()
 
 	output, err := shared.NewCommandOutput(cancel)
 	if err != nil {
+		finished(time.Since(c.Stats.Start), err)
 		return nil, err
 	}
 	c.Stdout = output.Stdout
@@ -298,6 +305,7 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 		}
 	}
 	c.Stats.Duration = time.Since(c.Stats.Start)
+	finished(c.Stats.Duration, err)
 
 	if err := output.Error(); err != nil {
 		return &c.Command, err
@@ -324,6 +332,41 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 
 	// all other errors are real errors and not expected
 	return &c.Command, err
+}
+
+// startCommand begins counting a command for diagnostics, as
+// command/<name> (see commandName), and returns the function to call when it
+// has finished. That function also logs the command's duration and outcome at
+// debug level, next to the "run command" line logged when it started. While
+// diagnostics are on and the provider is profiling, the goroutine is labeled
+// with the command until then, so profile samples taken while the provider
+// waits for it name it.
+//
+// With diagnostics off and debug logging off it does nothing, not even
+// naming the command.
+func startCommand(program, usercmd string) func(d time.Duration, err error) {
+	debug := zerolog.GlobalLevel() <= zerolog.DebugLevel && log.Logger.GetLevel() <= zerolog.DebugLevel
+	if !debug && !diagnostics.Enabled() {
+		return func(time.Duration, error) {}
+	}
+	name := commandName(program, usercmd)
+	done := diagnostics.Time("command/" + name)
+	return func(d time.Duration, err error) {
+		done(err)
+		if !debug {
+			return
+		}
+		var exitCode int
+		if exiterr, ok := err.(*exec.ExitError); ok {
+			exitCode = exiterr.ExitCode()
+		}
+		log.Debug().
+			Str("command", name).
+			Dur("duration", d).
+			Int("exit_code", exitCode).
+			Err(err).
+			Msg("local> command finished")
+	}
 }
 
 // pluginHandshakeEnv names the variables the mql host sets on a provider

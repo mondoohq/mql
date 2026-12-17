@@ -188,11 +188,14 @@ func readOracleWindowsRegistry(conn shared.Connection) oracleWinRegistry {
 		}
 		return readOracleRegistry(softwareHive{rh})
 	case shared.WindowsNative(conn):
+		done := shared.NativeCall("packages-oracle")
 		src := &nativeSoftware{reader: defaultNativeRegistryReader{}}
 		res := readOracleRegistry(src)
+		done(src.err)
 		if src.err == nil {
 			return res
 		}
+		shared.NativeFallback("packages-oracle", src.err)
 		log.Debug().Err(src.err).Msg("mql[packages]> oracle: could not read the Oracle registry keys natively, falling back to PowerShell")
 		return remoteOracleRegistry(conn)
 	case conn.Capabilities().Has(shared.Capability_RunCommand):

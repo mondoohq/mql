@@ -222,7 +222,9 @@ $result | ConvertTo-Json
 
 func getCpuInfoWindows(conn shared.Connection) (*cpuInfo, error) {
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("cpu")
 		cpu, err := windows.NativeProcessors()
+		done(err)
 		if err == nil {
 			return &cpuInfo{
 				Model:          strings.TrimSpace(cpu.Name),
@@ -232,6 +234,7 @@ func getCpuInfoWindows(conn shared.Connection) (*cpuInfo, error) {
 				MaxClockSpeed:  cpu.MaxClockSpeed,
 			}, nil
 		}
+		shared.NativeFallback("cpu", err)
 		log.Debug().Err(err).Msg("could not read the processors natively, falling back to PowerShell")
 	}
 

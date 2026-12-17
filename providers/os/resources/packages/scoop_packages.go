@@ -87,7 +87,10 @@ func (s *ScoopPkgManager) roots(fs afero.Fs, toFsPath func(string) (string, bool
 		return scoopRoots(fs, toFsPath, func() map[string]string { return profileSIDs(s.offlineProfiles()) })
 	case shared.WindowsNative(s.conn):
 		return scoopRoots(fs, toFsPath, func() map[string]string {
-			return profileSIDs(listWindowsProfiles(defaultNativeRegistryReader{}))
+			done := shared.NativeCall("packages-scoop")
+			profiles := listWindowsProfiles(defaultNativeRegistryReader{})
+			done(nil)
+			return profileSIDs(profiles)
 		})
 	case t == shared.Type_Winrm && canRun:
 		roots, err := s.remoteRoots()

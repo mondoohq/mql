@@ -41,10 +41,13 @@ func (w *Windows) Get() (*Result, error) {
 	}
 
 	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("date")
 		res, err := w.nativeGet()
+		done(err)
 		if err == nil {
 			return res, nil
 		}
+		shared.NativeFallback("date", err)
 		log.Debug().Err(err).Msg("could not read the time zone natively, falling back to PowerShell")
 	}
 	return w.powershellGet()

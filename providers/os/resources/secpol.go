@@ -49,10 +49,13 @@ func (s *mqlSecpol) policy() (*windows.Secpol, error) {
 // otherwise, or when the native read fails, secedit runs through PowerShell.
 func (s *mqlSecpol) export() (string, error) {
 	if conn, ok := s.MqlRuntime.Connection.(shared.Connection); ok && shared.WindowsNative(conn) {
+		done := shared.NativeCall("secpol")
 		out, err := windows.NativeSecpolExport()
+		done(err)
 		if err == nil {
 			return out, nil
 		}
+		shared.NativeFallback("secpol", err)
 		log.Debug().Err(err).Msg("secpol: native read failed, falling back to secedit")
 	}
 	out, err := s.runPowershell(windows.SecpolScript)

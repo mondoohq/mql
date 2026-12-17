@@ -100,7 +100,9 @@ func readMemoryInfo(conn shared.Connection) (*memoryInfo, error) {
 		return parseSolarisMemory(out)
 	case pf.IsFamily("windows"):
 		if shared.WindowsNative(conn) {
+			done := shared.NativeCall("memory")
 			counters, err := windows.NativeMemory()
+			done(err)
 			if err == nil {
 				return &memoryInfo{
 					Total:       &counters.Total,
@@ -109,6 +111,7 @@ func readMemoryInfo(conn shared.Connection) (*memoryInfo, error) {
 					CommitLimit: &counters.CommitLimit,
 				}, nil
 			}
+			shared.NativeFallback("memory", err)
 			log.Debug().Err(err).Msg("could not read the memory counters natively, falling back to PowerShell")
 		}
 		out, err := runMemoryCommand(conn, powershell.Encode(windowsMemoryScript))

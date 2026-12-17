@@ -97,10 +97,13 @@ func (s *mqlWindows) computerInfo() (map[string]any, error) {
 	// Get-ComputerInfo reports that can be read without PowerShell (registry,
 	// Win32 APIs, in-process WMI). On any error, Get-ComputerInfo as before.
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("computerinfo")
 		info, err := windows.NativeComputerInfo()
+		done(err)
 		if err == nil {
 			return info, nil
 		}
+		shared.NativeFallback("computerinfo", err)
 		log.Debug().Err(err).Msg("could not read computer info natively, falling back to PowerShell")
 	}
 
@@ -543,11 +546,14 @@ func (w *mqlWindows) lookupOptionalFeature(conn shared.Connection, name string) 
 // queryOptionalFeature runs the query for one feature name.
 func (w *mqlWindows) queryOptionalFeature(conn shared.Connection, name string) (optionalFeatureLookup, error) {
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("optional-feature")
 		feature, found, err := windows.NativeOptionalFeature(name)
+		done(err)
 		if err == nil {
 			lookup := optionalFeatureLookup{feature: feature, notFound: !found}
 			return lookup, nil
 		}
+		shared.NativeFallback("optional-feature", err)
 		log.Debug().Err(err).Str("feature", name).Msg("native DISM lookup failed, falling back to PowerShell")
 	}
 
@@ -608,10 +614,13 @@ func (w *mqlWindows) optionalFeatures() ([]any, error) {
 	conn := w.MqlRuntime.Connection.(shared.Connection)
 
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("optional-features")
 		features, err := windows.NativeOptionalFeatures()
+		done(err)
 		if err == nil {
 			return w.optionalFeatureResources(features)
 		}
+		shared.NativeFallback("optional-features", err)
 		log.Debug().Err(err).Msg("native DISM feature list failed, falling back to PowerShell")
 	}
 
@@ -692,13 +701,16 @@ func (f *mqlWindowsOptionalFeature) fetchDetails() (windows.WindowsOptionalFeatu
 	if shared.WindowsNative(conn) {
 		// DismGetFeatureInfo answers one feature at a time, so the details of an
 		// enumeration are read feature by feature, each only when asked for.
+		done := shared.NativeCall("optional-feature-details")
 		feature, found, err := windows.NativeOptionalFeature(name.Data)
+		done(err)
 		if err == nil {
 			if !found {
 				return empty, optionalFeatureNotFound(name.Data)
 			}
 			return feature, nil
 		}
+		shared.NativeFallback("optional-feature-details", err)
 		log.Debug().Err(err).Str("feature", name.Data).Msg("native DISM details failed, falling back to PowerShell")
 	}
 
