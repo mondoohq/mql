@@ -8,12 +8,17 @@
 package wmiquery
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"sync"
 
+	ole "github.com/go-ole/go-ole"
 	cim "github.com/microsoft/wmi/pkg/wmiinstance"
 )
+
+// sFalse is the HRESULT S_FALSE.
+const sFalse = 1
 
 // query runs the WMI query; tests replace it to simulate a failing library.
 var query = queryNamespace
@@ -77,8 +82,17 @@ func queryNamespace(namespace, q string, props []string) ([]Row, error) {
 	defer enum.Release()
 
 	rows := []Row{}
-	for item, n, err := enum.Next(1); n > 0; item, n, err = enum.Next(1) {
+	for {
+		item, n, err := enum.Next(1)
+		if n == 0 {
+			if err := enumError(err); err != nil {
+				return nil, fmt.Errorf("WMI query %q in %s failed: %w", q, namespace, err)
+			}
+			return rows, nil
+		}
 		if err != nil {
+			// Next can return an object with an error; release it.
+			_ = ole.VariantClear(&item)
 			return nil, err
 		}
 		instance, err := cim.CreateWmiInstance(&item, session)
@@ -92,7 +106,19 @@ func queryNamespace(namespace, q string, props []string) ([]Row, error) {
 		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+}
+
+// enumError tells a failed query from the end of its rows, given the error of
+// an IEnumVARIANT::Next that returned no object. ExecQuery returns before WMI
+// has run the query, so this is where an invalid query, an unknown class or a
+// denied read is reported. go-ole makes an error of every HRESULT but S_OK,
+// also of S_FALSE, which only says that there are no more objects.
+func enumError(err error) error {
+	var oleErr *ole.OleError
+	if errors.As(err, &oleErr) && oleErr.Code() == sFalse {
+		return nil
+	}
+	return err
 }
 
 func readRow(instance *cim.WmiInstance, props []string) (Row, error) {

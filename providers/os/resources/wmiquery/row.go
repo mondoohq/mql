@@ -68,6 +68,27 @@ func (r Row) Int64(name string) (int64, bool) {
 	return toInt64(r[name])
 }
 
+// Uint64 returns an unsigned integer property of any width, for uint64
+// properties such as MSFT_SmbSession.SessionId whose values can exceed
+// math.MaxInt64. ok is false when the property is NULL, missing, negative or
+// not an integer.
+func (r Row) Uint64(name string) (uint64, bool) {
+	switch n := r[name].(type) {
+	case uint64:
+		return n, true
+	case uint:
+		return uint64(n), true
+	case string:
+		u, err := strconv.ParseUint(n, 10, 64)
+		return u, err == nil
+	}
+	i, ok := toInt64(r[name])
+	if !ok || i < 0 {
+		return 0, false
+	}
+	return uint64(i), true
+}
+
 // Int64s returns an integer array property, such as ChassisTypes, whatever
 // width its elements have. ok is false when the property is NULL, missing, not
 // an array, or holds anything but integers.
