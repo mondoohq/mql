@@ -138,6 +138,12 @@ func TestPodSecurityBaseline_Controls(t *testing.T) {
 		{"windows hostProcess", func(s *corev1.PodSpec) {
 			container(s).WindowsOptions = &corev1.WindowsSecurityContextOptions{HostProcess: new(true)}
 		}},
+		// Synthetic: the Kubernetes 1.38 pod-security-admission hostNamespaces
+		// check rejects hostCgroupNamespace=true; no cluster showed this.
+		{"hostCgroupNamespace", func(s *corev1.PodSpec) { s.Containers[0].HostCgroupNamespace = new(true) }},
+		{"init container hostCgroupNamespace", func(s *corev1.PodSpec) {
+			s.InitContainers = []corev1.Container{{Name: "init", HostCgroupNamespace: new(true)}}
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,6 +194,25 @@ func TestPodSecurityRestricted_CapabilityNamesAreExact(t *testing.T) {
 // TestPodSecurityRestricted_Controls checks that each restricted-only control,
 // violated in isolation, drops a baseline-compliant spec from restricted to
 // baseline.
+// TestPodSecurityStandard_CgroupSettingsThatPass checks the 1.38 cgroup
+// settings the upstream checks still accept.
+// Synthetic: values from the pod-security-admission v0.38.0 allowed lists; no
+// cluster showed this.
+func TestPodSecurityStandard_CgroupSettingsThatPass(t *testing.T) {
+	spec := restrictedSpec()
+	spec.Containers[0].HostCgroupNamespace = new(false)
+	ro := corev1.CgroupMountModeReadOnly
+	container(spec).CgroupOptions = &corev1.CgroupOptions{MountMode: &ro}
+	assert.Equal(t, "restricted", specPodSecurityStandard(spec))
+	assert.False(t, specUsesHostNamespaces(spec), "usesHostNamespaces")
+
+	container(spec).CgroupOptions = &corev1.CgroupOptions{}
+	assert.Equal(t, "restricted", specPodSecurityStandard(spec), "unset mountMode")
+
+	spec.Containers[0].HostCgroupNamespace = new(true)
+	assert.True(t, specUsesHostNamespaces(spec), "usesHostNamespaces with hostCgroupNamespace")
+}
+
 func TestPodSecurityRestricted_Controls(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -215,6 +240,12 @@ func TestPodSecurityRestricted_Controls(t *testing.T) {
 		{"adds baseline-allowed cap beyond NET_BIND_SERVICE", func(s *corev1.PodSpec) {
 			// CHOWN is allowed by baseline but not by restricted's add list.
 			container(s).Capabilities.Add = []corev1.Capability{"CHOWN"}
+		}},
+		// Synthetic: the Kubernetes 1.38 pod-security-admission cgroupOptions
+		// check allows only an unset or ReadOnly mountMode; no cluster showed this.
+		{"cgroup mountMode ReadWrite", func(s *corev1.PodSpec) {
+			m := corev1.CgroupMountModeReadWrite
+			container(s).CgroupOptions = &corev1.CgroupOptions{MountMode: &m}
 		}},
 	}
 	for _, tc := range cases {

@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func TestContainerSecurityContextFields(t *testing.T) {
@@ -55,6 +56,11 @@ func TestContainerSecurityContextFields(t *testing.T) {
 		assert.Equal(t, "Unmasked", c.GetProcMount().Data)
 		assert.Equal(t, "spc_t", c.GetSeLinuxType().Data)
 		assert.Equal(t, "s0:c1,c2", c.GetSeLinuxLevel().Data)
+		assert.Equal(t, "ReadWrite", c.GetCgroupMountMode().Data)
+		hostCgroup := c.GetHostCgroupNamespace()
+		assert.Zero(t, hostCgroup.State&plugin.StateIsNull, "explicit false is not null")
+		assert.False(t, hostCgroup.Data)
+		assert.Equal(t, "", c.GetSeccompProfileOciReference().Data)
 	})
 
 	t.Run("absent security context leaves pointer fields null", func(t *testing.T) {
@@ -72,9 +78,35 @@ func TestContainerSecurityContextFields(t *testing.T) {
 		assert.Equal(t, "", c.GetProcMount().Data)
 		assert.Equal(t, "", c.GetSeLinuxType().Data)
 		assert.Equal(t, "", c.GetSeLinuxLevel().Data)
+		assert.Equal(t, "", c.GetCgroupMountMode().Data)
+		assert.NotEqual(t, 0, c.GetHostCgroupNamespace().State&plugin.StateIsNull)
 	})
 
 	t.Run("pod requesting its own user namespace", func(t *testing.T) {
 		assert.Equal(t, false, pod.GetHostUsers().Data)
 	})
+}
+
+// TestContainerSecurityContextArgs_OCISeccomp checks the OCI seccomp profile
+// fields. Synthetic: shape from the k8s.io/api v0.38.0 SecurityProfileOCI type
+// (Alpha, SecurityProfileOCI gate); no cluster showed this.
+func TestContainerSecurityContextArgs_OCISeccomp(t *testing.T) {
+	ref := "registry.example.com/profiles/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	args := containerSecurityContextArgs(&corev1.SecurityContext{
+		SeccompProfile: &corev1.SeccompProfile{
+			Type: corev1.SeccompProfileTypeOCI,
+			OCI: &corev1.SecurityProfileOCI{
+				Ref:         ref,
+				BaseProfile: &corev1.SecurityProfileOCIBase{Type: corev1.SecurityProfileOCIBaseTypeLocalhost},
+			},
+		},
+	})
+	assert.Equal(t, "OCI", args["seccompProfileType"].Value)
+	assert.Equal(t, ref, args["seccompProfileOciReference"].Value)
+	assert.Equal(t, "Localhost", args["seccompProfileOciBaseProfileType"].Value)
+
+	noBase := containerSecurityContextArgs(&corev1.SecurityContext{
+		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeOCI, OCI: &corev1.SecurityProfileOCI{Ref: ref}},
+	})
+	assert.Equal(t, "", noBase["seccompProfileOciBaseProfileType"].Value)
 }

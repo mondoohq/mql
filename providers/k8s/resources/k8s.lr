@@ -705,7 +705,10 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1113,7 +1116,10 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1386,7 +1392,10 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1638,7 +1647,10 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1926,7 +1938,10 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2190,7 +2205,10 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2429,7 +2447,10 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2704,7 +2725,10 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2987,10 +3011,37 @@ private k8s.container @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3208,10 +3259,37 @@ private k8s.initContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3355,10 +3433,37 @@ private k8s.ephemeralContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the

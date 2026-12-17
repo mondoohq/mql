@@ -3358,6 +3358,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.container.seccompProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sContainer).GetSeccompProfileType()).ToDataRes(types.String)
 	},
+	"k8s.container.seccompProfileOciReference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainer).GetSeccompProfileOciReference()).ToDataRes(types.String)
+	},
+	"k8s.container.seccompProfileOciBaseProfileType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainer).GetSeccompProfileOciBaseProfileType()).ToDataRes(types.String)
+	},
+	"k8s.container.hostCgroupNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainer).GetHostCgroupNamespace()).ToDataRes(types.Bool)
+	},
+	"k8s.container.cgroupMountMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainer).GetCgroupMountMode()).ToDataRes(types.String)
+	},
 	"k8s.container.appArmorProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sContainer).GetAppArmorProfileType()).ToDataRes(types.String)
 	},
@@ -3514,6 +3526,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.initContainer.seccompProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sInitContainer).GetSeccompProfileType()).ToDataRes(types.String)
 	},
+	"k8s.initContainer.seccompProfileOciReference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sInitContainer).GetSeccompProfileOciReference()).ToDataRes(types.String)
+	},
+	"k8s.initContainer.seccompProfileOciBaseProfileType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sInitContainer).GetSeccompProfileOciBaseProfileType()).ToDataRes(types.String)
+	},
+	"k8s.initContainer.hostCgroupNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sInitContainer).GetHostCgroupNamespace()).ToDataRes(types.Bool)
+	},
+	"k8s.initContainer.cgroupMountMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sInitContainer).GetCgroupMountMode()).ToDataRes(types.String)
+	},
 	"k8s.initContainer.appArmorProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sInitContainer).GetAppArmorProfileType()).ToDataRes(types.String)
 	},
@@ -3618,6 +3642,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.ephemeralContainer.seccompProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEphemeralContainer).GetSeccompProfileType()).ToDataRes(types.String)
+	},
+	"k8s.ephemeralContainer.seccompProfileOciReference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEphemeralContainer).GetSeccompProfileOciReference()).ToDataRes(types.String)
+	},
+	"k8s.ephemeralContainer.seccompProfileOciBaseProfileType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEphemeralContainer).GetSeccompProfileOciBaseProfileType()).ToDataRes(types.String)
+	},
+	"k8s.ephemeralContainer.hostCgroupNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEphemeralContainer).GetHostCgroupNamespace()).ToDataRes(types.Bool)
+	},
+	"k8s.ephemeralContainer.cgroupMountMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEphemeralContainer).GetCgroupMountMode()).ToDataRes(types.String)
 	},
 	"k8s.ephemeralContainer.appArmorProfileType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEphemeralContainer).GetAppArmorProfileType()).ToDataRes(types.String)
@@ -11874,6 +11910,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sContainer).SeccompProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.container.seccompProfileOciReference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainer).SeccompProfileOciReference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.container.seccompProfileOciBaseProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainer).SeccompProfileOciBaseProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.container.hostCgroupNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainer).HostCgroupNamespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.container.cgroupMountMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainer).CgroupMountMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"k8s.container.appArmorProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sContainer).AppArmorProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12090,6 +12142,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sInitContainer).SeccompProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.initContainer.seccompProfileOciReference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sInitContainer).SeccompProfileOciReference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.initContainer.seccompProfileOciBaseProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sInitContainer).SeccompProfileOciBaseProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.initContainer.hostCgroupNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sInitContainer).HostCgroupNamespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.initContainer.cgroupMountMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sInitContainer).CgroupMountMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"k8s.initContainer.appArmorProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sInitContainer).AppArmorProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12232,6 +12300,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ephemeralContainer.seccompProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sEphemeralContainer).SeccompProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.ephemeralContainer.seccompProfileOciReference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEphemeralContainer).SeccompProfileOciReference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.ephemeralContainer.seccompProfileOciBaseProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEphemeralContainer).SeccompProfileOciBaseProfileType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.ephemeralContainer.hostCgroupNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEphemeralContainer).HostCgroupNamespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.ephemeralContainer.cgroupMountMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEphemeralContainer).CgroupMountMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.ephemeralContainer.appArmorProfileType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27799,45 +27883,49 @@ type mqlK8sContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlK8sContainerInternal it will be used here
-	Uid                      plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	ImageName                plugin.TValue[string]
-	ContainerImage           plugin.TValue[plugin.Resource]
-	Command                  plugin.TValue[[]any]
-	Args                     plugin.TValue[[]any]
-	Resources                plugin.TValue[any]
-	VolumeMounts             plugin.TValue[[]any]
-	VolumeDevices            plugin.TValue[[]any]
-	LivenessProbe            plugin.TValue[any]
-	ReadinessProbe           plugin.TValue[any]
-	StartupProbe             plugin.TValue[any]
-	ImagePullPolicy          plugin.TValue[string]
-	SecurityContext          plugin.TValue[any]
-	Privileged               plugin.TValue[bool]
-	AllowPrivilegeEscalation plugin.TValue[bool]
-	RunAsNonRoot             plugin.TValue[bool]
-	RunAsUser                plugin.TValue[int64]
-	RunAsGroup               plugin.TValue[int64]
-	ReadOnlyRootFilesystem   plugin.TValue[bool]
-	AddedCapabilities        plugin.TValue[[]any]
-	DroppedCapabilities      plugin.TValue[[]any]
-	SeccompProfileType       plugin.TValue[string]
-	AppArmorProfileType      plugin.TValue[string]
-	ProcMount                plugin.TValue[string]
-	SeLinuxType              plugin.TValue[string]
-	SeLinuxLevel             plugin.TValue[string]
-	WorkingDir               plugin.TValue[string]
-	Tty                      plugin.TValue[bool]
-	Stdin                    plugin.TValue[bool]
-	StdinOnce                plugin.TValue[bool]
-	Env                      plugin.TValue[any]
-	EnvFrom                  plugin.TValue[any]
-	Ports                    plugin.TValue[[]any]
-	Lifecycle                plugin.TValue[any]
-	TerminationMessagePath   plugin.TValue[string]
-	TerminationMessagePolicy plugin.TValue[string]
-	ResizePolicy             plugin.TValue[[]any]
-	RestartPolicy            plugin.TValue[string]
+	Uid                              plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	ImageName                        plugin.TValue[string]
+	ContainerImage                   plugin.TValue[plugin.Resource]
+	Command                          plugin.TValue[[]any]
+	Args                             plugin.TValue[[]any]
+	Resources                        plugin.TValue[any]
+	VolumeMounts                     plugin.TValue[[]any]
+	VolumeDevices                    plugin.TValue[[]any]
+	LivenessProbe                    plugin.TValue[any]
+	ReadinessProbe                   plugin.TValue[any]
+	StartupProbe                     plugin.TValue[any]
+	ImagePullPolicy                  plugin.TValue[string]
+	SecurityContext                  plugin.TValue[any]
+	Privileged                       plugin.TValue[bool]
+	AllowPrivilegeEscalation         plugin.TValue[bool]
+	RunAsNonRoot                     plugin.TValue[bool]
+	RunAsUser                        plugin.TValue[int64]
+	RunAsGroup                       plugin.TValue[int64]
+	ReadOnlyRootFilesystem           plugin.TValue[bool]
+	AddedCapabilities                plugin.TValue[[]any]
+	DroppedCapabilities              plugin.TValue[[]any]
+	SeccompProfileType               plugin.TValue[string]
+	SeccompProfileOciReference       plugin.TValue[string]
+	SeccompProfileOciBaseProfileType plugin.TValue[string]
+	HostCgroupNamespace              plugin.TValue[bool]
+	CgroupMountMode                  plugin.TValue[string]
+	AppArmorProfileType              plugin.TValue[string]
+	ProcMount                        plugin.TValue[string]
+	SeLinuxType                      plugin.TValue[string]
+	SeLinuxLevel                     plugin.TValue[string]
+	WorkingDir                       plugin.TValue[string]
+	Tty                              plugin.TValue[bool]
+	Stdin                            plugin.TValue[bool]
+	StdinOnce                        plugin.TValue[bool]
+	Env                              plugin.TValue[any]
+	EnvFrom                          plugin.TValue[any]
+	Ports                            plugin.TValue[[]any]
+	Lifecycle                        plugin.TValue[any]
+	TerminationMessagePath           plugin.TValue[string]
+	TerminationMessagePolicy         plugin.TValue[string]
+	ResizePolicy                     plugin.TValue[[]any]
+	RestartPolicy                    plugin.TValue[string]
 }
 
 // createK8sContainer creates a new instance of this resource
@@ -27979,6 +28067,22 @@ func (c *mqlK8sContainer) GetDroppedCapabilities() *plugin.TValue[[]any] {
 
 func (c *mqlK8sContainer) GetSeccompProfileType() *plugin.TValue[string] {
 	return &c.SeccompProfileType
+}
+
+func (c *mqlK8sContainer) GetSeccompProfileOciReference() *plugin.TValue[string] {
+	return &c.SeccompProfileOciReference
+}
+
+func (c *mqlK8sContainer) GetSeccompProfileOciBaseProfileType() *plugin.TValue[string] {
+	return &c.SeccompProfileOciBaseProfileType
+}
+
+func (c *mqlK8sContainer) GetHostCgroupNamespace() *plugin.TValue[bool] {
+	return &c.HostCgroupNamespace
+}
+
+func (c *mqlK8sContainer) GetCgroupMountMode() *plugin.TValue[string] {
+	return &c.CgroupMountMode
 }
 
 func (c *mqlK8sContainer) GetAppArmorProfileType() *plugin.TValue[string] {
@@ -28154,45 +28258,49 @@ type mqlK8sInitContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlK8sInitContainerInternal it will be used here
-	Uid                      plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	ImageName                plugin.TValue[string]
-	ContainerImage           plugin.TValue[plugin.Resource]
-	Command                  plugin.TValue[[]any]
-	Args                     plugin.TValue[[]any]
-	Resources                plugin.TValue[any]
-	VolumeMounts             plugin.TValue[[]any]
-	VolumeDevices            plugin.TValue[[]any]
-	LivenessProbe            plugin.TValue[any]
-	ReadinessProbe           plugin.TValue[any]
-	StartupProbe             plugin.TValue[any]
-	ImagePullPolicy          plugin.TValue[string]
-	SecurityContext          plugin.TValue[any]
-	Privileged               plugin.TValue[bool]
-	AllowPrivilegeEscalation plugin.TValue[bool]
-	RunAsNonRoot             plugin.TValue[bool]
-	RunAsUser                plugin.TValue[int64]
-	RunAsGroup               plugin.TValue[int64]
-	ReadOnlyRootFilesystem   plugin.TValue[bool]
-	AddedCapabilities        plugin.TValue[[]any]
-	DroppedCapabilities      plugin.TValue[[]any]
-	SeccompProfileType       plugin.TValue[string]
-	AppArmorProfileType      plugin.TValue[string]
-	ProcMount                plugin.TValue[string]
-	SeLinuxType              plugin.TValue[string]
-	SeLinuxLevel             plugin.TValue[string]
-	WorkingDir               plugin.TValue[string]
-	Tty                      plugin.TValue[bool]
-	Stdin                    plugin.TValue[bool]
-	StdinOnce                plugin.TValue[bool]
-	Env                      plugin.TValue[any]
-	EnvFrom                  plugin.TValue[any]
-	Ports                    plugin.TValue[[]any]
-	Lifecycle                plugin.TValue[any]
-	TerminationMessagePath   plugin.TValue[string]
-	TerminationMessagePolicy plugin.TValue[string]
-	ResizePolicy             plugin.TValue[[]any]
-	RestartPolicy            plugin.TValue[string]
+	Uid                              plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	ImageName                        plugin.TValue[string]
+	ContainerImage                   plugin.TValue[plugin.Resource]
+	Command                          plugin.TValue[[]any]
+	Args                             plugin.TValue[[]any]
+	Resources                        plugin.TValue[any]
+	VolumeMounts                     plugin.TValue[[]any]
+	VolumeDevices                    plugin.TValue[[]any]
+	LivenessProbe                    plugin.TValue[any]
+	ReadinessProbe                   plugin.TValue[any]
+	StartupProbe                     plugin.TValue[any]
+	ImagePullPolicy                  plugin.TValue[string]
+	SecurityContext                  plugin.TValue[any]
+	Privileged                       plugin.TValue[bool]
+	AllowPrivilegeEscalation         plugin.TValue[bool]
+	RunAsNonRoot                     plugin.TValue[bool]
+	RunAsUser                        plugin.TValue[int64]
+	RunAsGroup                       plugin.TValue[int64]
+	ReadOnlyRootFilesystem           plugin.TValue[bool]
+	AddedCapabilities                plugin.TValue[[]any]
+	DroppedCapabilities              plugin.TValue[[]any]
+	SeccompProfileType               plugin.TValue[string]
+	SeccompProfileOciReference       plugin.TValue[string]
+	SeccompProfileOciBaseProfileType plugin.TValue[string]
+	HostCgroupNamespace              plugin.TValue[bool]
+	CgroupMountMode                  plugin.TValue[string]
+	AppArmorProfileType              plugin.TValue[string]
+	ProcMount                        plugin.TValue[string]
+	SeLinuxType                      plugin.TValue[string]
+	SeLinuxLevel                     plugin.TValue[string]
+	WorkingDir                       plugin.TValue[string]
+	Tty                              plugin.TValue[bool]
+	Stdin                            plugin.TValue[bool]
+	StdinOnce                        plugin.TValue[bool]
+	Env                              plugin.TValue[any]
+	EnvFrom                          plugin.TValue[any]
+	Ports                            plugin.TValue[[]any]
+	Lifecycle                        plugin.TValue[any]
+	TerminationMessagePath           plugin.TValue[string]
+	TerminationMessagePolicy         plugin.TValue[string]
+	ResizePolicy                     plugin.TValue[[]any]
+	RestartPolicy                    plugin.TValue[string]
 }
 
 // createK8sInitContainer creates a new instance of this resource
@@ -28336,6 +28444,22 @@ func (c *mqlK8sInitContainer) GetSeccompProfileType() *plugin.TValue[string] {
 	return &c.SeccompProfileType
 }
 
+func (c *mqlK8sInitContainer) GetSeccompProfileOciReference() *plugin.TValue[string] {
+	return &c.SeccompProfileOciReference
+}
+
+func (c *mqlK8sInitContainer) GetSeccompProfileOciBaseProfileType() *plugin.TValue[string] {
+	return &c.SeccompProfileOciBaseProfileType
+}
+
+func (c *mqlK8sInitContainer) GetHostCgroupNamespace() *plugin.TValue[bool] {
+	return &c.HostCgroupNamespace
+}
+
+func (c *mqlK8sInitContainer) GetCgroupMountMode() *plugin.TValue[string] {
+	return &c.CgroupMountMode
+}
+
 func (c *mqlK8sInitContainer) GetAppArmorProfileType() *plugin.TValue[string] {
 	return &c.AppArmorProfileType
 }
@@ -28405,38 +28529,42 @@ type mqlK8sEphemeralContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlK8sEphemeralContainerInternal it will be used here
-	Uid                      plugin.TValue[string]
-	Name                     plugin.TValue[string]
-	ImageName                plugin.TValue[string]
-	ContainerImage           plugin.TValue[plugin.Resource]
-	Command                  plugin.TValue[[]any]
-	Args                     plugin.TValue[[]any]
-	VolumeMounts             plugin.TValue[[]any]
-	VolumeDevices            plugin.TValue[[]any]
-	ImagePullPolicy          plugin.TValue[string]
-	SecurityContext          plugin.TValue[any]
-	Privileged               plugin.TValue[bool]
-	AllowPrivilegeEscalation plugin.TValue[bool]
-	RunAsNonRoot             plugin.TValue[bool]
-	RunAsUser                plugin.TValue[int64]
-	RunAsGroup               plugin.TValue[int64]
-	ReadOnlyRootFilesystem   plugin.TValue[bool]
-	AddedCapabilities        plugin.TValue[[]any]
-	DroppedCapabilities      plugin.TValue[[]any]
-	SeccompProfileType       plugin.TValue[string]
-	AppArmorProfileType      plugin.TValue[string]
-	ProcMount                plugin.TValue[string]
-	SeLinuxType              plugin.TValue[string]
-	SeLinuxLevel             plugin.TValue[string]
-	WorkingDir               plugin.TValue[string]
-	Tty                      plugin.TValue[bool]
-	Stdin                    plugin.TValue[bool]
-	StdinOnce                plugin.TValue[bool]
-	Env                      plugin.TValue[any]
-	EnvFrom                  plugin.TValue[any]
-	Ports                    plugin.TValue[[]any]
-	TerminationMessagePath   plugin.TValue[string]
-	TerminationMessagePolicy plugin.TValue[string]
+	Uid                              plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	ImageName                        plugin.TValue[string]
+	ContainerImage                   plugin.TValue[plugin.Resource]
+	Command                          plugin.TValue[[]any]
+	Args                             plugin.TValue[[]any]
+	VolumeMounts                     plugin.TValue[[]any]
+	VolumeDevices                    plugin.TValue[[]any]
+	ImagePullPolicy                  plugin.TValue[string]
+	SecurityContext                  plugin.TValue[any]
+	Privileged                       plugin.TValue[bool]
+	AllowPrivilegeEscalation         plugin.TValue[bool]
+	RunAsNonRoot                     plugin.TValue[bool]
+	RunAsUser                        plugin.TValue[int64]
+	RunAsGroup                       plugin.TValue[int64]
+	ReadOnlyRootFilesystem           plugin.TValue[bool]
+	AddedCapabilities                plugin.TValue[[]any]
+	DroppedCapabilities              plugin.TValue[[]any]
+	SeccompProfileType               plugin.TValue[string]
+	SeccompProfileOciReference       plugin.TValue[string]
+	SeccompProfileOciBaseProfileType plugin.TValue[string]
+	HostCgroupNamespace              plugin.TValue[bool]
+	CgroupMountMode                  plugin.TValue[string]
+	AppArmorProfileType              plugin.TValue[string]
+	ProcMount                        plugin.TValue[string]
+	SeLinuxType                      plugin.TValue[string]
+	SeLinuxLevel                     plugin.TValue[string]
+	WorkingDir                       plugin.TValue[string]
+	Tty                              plugin.TValue[bool]
+	Stdin                            plugin.TValue[bool]
+	StdinOnce                        plugin.TValue[bool]
+	Env                              plugin.TValue[any]
+	EnvFrom                          plugin.TValue[any]
+	Ports                            plugin.TValue[[]any]
+	TerminationMessagePath           plugin.TValue[string]
+	TerminationMessagePolicy         plugin.TValue[string]
 }
 
 // createK8sEphemeralContainer creates a new instance of this resource
@@ -28562,6 +28690,22 @@ func (c *mqlK8sEphemeralContainer) GetDroppedCapabilities() *plugin.TValue[[]any
 
 func (c *mqlK8sEphemeralContainer) GetSeccompProfileType() *plugin.TValue[string] {
 	return &c.SeccompProfileType
+}
+
+func (c *mqlK8sEphemeralContainer) GetSeccompProfileOciReference() *plugin.TValue[string] {
+	return &c.SeccompProfileOciReference
+}
+
+func (c *mqlK8sEphemeralContainer) GetSeccompProfileOciBaseProfileType() *plugin.TValue[string] {
+	return &c.SeccompProfileOciBaseProfileType
+}
+
+func (c *mqlK8sEphemeralContainer) GetHostCgroupNamespace() *plugin.TValue[bool] {
+	return &c.HostCgroupNamespace
+}
+
+func (c *mqlK8sEphemeralContainer) GetCgroupMountMode() *plugin.TValue[string] {
+	return &c.CgroupMountMode
 }
 
 func (c *mqlK8sEphemeralContainer) GetAppArmorProfileType() *plugin.TValue[string] {

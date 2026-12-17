@@ -398,9 +398,27 @@ func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// specRestrictedCgroupOptions reports whether every container leaves
+// cgroupOptions.mountMode unset or ReadOnly. Restricted forbids a writable
+// cgroup filesystem since Kubernetes 1.38; the upstream check does not exempt
+// Windows pods.
+func specRestrictedCgroupOptions(spec *corev1.PodSpec) bool {
+	for _, c := range allWorkloadContainers(spec) {
+		if c.SecurityContext == nil || c.SecurityContext.CgroupOptions == nil {
+			continue
+		}
+		m := c.SecurityContext.CgroupOptions.MountMode
+		if m != nil && *m != corev1.CgroupMountModeReadOnly {
+			return false
+		}
+	}
+	return true
+}
+
 func specMeetsPodSecurityRestricted(spec *corev1.PodSpec) bool {
 	return specMeetsPodSecurityBaseline(spec) &&
 		specRestrictedVolumeTypes(spec) &&
+		specRestrictedCgroupOptions(spec) &&
 		// Since Kubernetes 1.35 a pod with its own user namespace
 		// (hostUsers: false) may run as UID 0, which maps to an unprivileged
 		// user on the node.

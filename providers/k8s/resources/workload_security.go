@@ -156,8 +156,23 @@ func specAddedCapabilities(spec *corev1.PodSpec) []any {
 	return out
 }
 
+// specUsesHostNamespaces reports whether the pod shares the host network, PID
+// or IPC namespace, or any container shares the host cgroup namespace
+// (hostCgroupNamespace). The Pod Security Standards host namespaces check
+// covers all four since Kubernetes 1.38.
 func specUsesHostNamespaces(spec *corev1.PodSpec) bool {
-	return spec != nil && (spec.HostNetwork || spec.HostPID || spec.HostIPC)
+	if spec == nil {
+		return false
+	}
+	if spec.HostNetwork || spec.HostPID || spec.HostIPC {
+		return true
+	}
+	for _, c := range allWorkloadContainers(spec) {
+		if c.HostCgroupNamespace != nil && *c.HostCgroupNamespace {
+			return true
+		}
+	}
+	return false
 }
 
 func specUsesHostPath(spec *corev1.PodSpec) bool {
