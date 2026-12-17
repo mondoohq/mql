@@ -283,9 +283,7 @@ tls @defaults("socket domainName") @global {
   // Each scheme is offered on its own, and counts when the server's
   // CertificateVerify uses it. This lists every scheme the endpoint has a
   // certificate for, not only the one it prefers, so an endpoint with both an
-  // ECDSA and an RSA certificate lists schemes of both, and one that also has
-  // an ML-DSA certificate lists that scheme even when certificates shows a
-  // classical chain. The
+  // ECDSA and an RSA certificate lists schemes of both. The
   // post-quantum schemes are mldsa44, mldsa65, and mldsa87; the classical
   // ones are ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384,
   // ecdsa_secp521r1_sha512, rsa_pss_rsae_sha256 through _sha512,
@@ -297,6 +295,11 @@ tls @defaults("socket domainName") @global {
   // Cipher suite negotiated by a modern client (e.g., "TLS_AES_128_GCM_SHA256")
   negotiatedCipher(socket, domainName) string
   // Certificates provided in this TLS/SSL connection
+  //
+  // The chain a modern client receives, leaf first. An endpoint that has an
+  // ML-DSA certificate next to a classical one presents the ML-DSA chain to
+  // clients that accept it, and that chain is listed here. The classical
+  // chain of such an endpoint is not listed.
   certificates(socket, domainName) []certificate
   // Certificates provided without server name indication (SNI)
   nonSniCertificates(socket, domainName) []certificate
