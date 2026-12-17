@@ -9580,6 +9580,8 @@ systemd.units {
 // `active` is null. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
 systemd.resolved @defaults("active dns") {
   // Whether the systemd-resolved daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Effective DNS server addresses for the Global scope
   dns() []string
@@ -9625,6 +9627,8 @@ systemd.resolved @defaults("active dns") {
 // synchronized to an approved source.
 systemd.timesyncd @defaults("active synchronized serverName") {
   // Whether the systemd-timesyncd daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Whether the system clock is synchronized to a time source
   synchronized() bool

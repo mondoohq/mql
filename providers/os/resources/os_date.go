@@ -175,11 +175,7 @@ func linuxTimeSync(runtime *plugin.Runtime) (*date.TimeSync, error) {
 
 	// Ask systemd-timesyncd only when it runs: a query starts it through
 	// D-Bus activation otherwise (see systemd.timesyncd).
-	running, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
-	if err != nil {
-		return nil, err
-	}
-	if running {
+	if isSystemdUnitKnownActive(runtime, "systemd-timesyncd") {
 		if stdout, ok, err := runSystemctl(runtime, "timedatectl show-timesync --no-pager"); err != nil {
 			return nil, err
 		} else if ok {
