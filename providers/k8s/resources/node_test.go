@@ -202,3 +202,30 @@ func TestNodeManifest(t *testing.T) {
 	assert.Equal(t, map[string]any{"cpu": "3920m", "memory": "13604896Ki"}, status["allocatable"])
 	assert.Equal(t, "v1.30.2", status["nodeInfo"].(map[string]any)["kubeletVersion"])
 }
+
+// TestNodeSupportsCgroupNamespaces checks that the field reads the
+// cgroupNamespaces handler feature, not a sibling feature.
+// Synthetic: handler features shaped like a Kubernetes 1.38 kubelet's; no
+// cluster showed this.
+func TestNodeSupportsCgroupNamespaces(t *testing.T) {
+	node := func(f *corev1.NodeRuntimeHandlerFeatures) *mqlK8sNode {
+		n := &mqlK8sNode{}
+		n.obj = &corev1.Node{Status: corev1.NodeStatus{RuntimeHandlers: []corev1.NodeRuntimeHandler{{Name: "runc", Features: f}}}}
+		return n
+	}
+
+	n := node(&corev1.NodeRuntimeHandlerFeatures{UserNamespaces: new(true), CgroupNamespaces: new(false)})
+	got, err := n.supportsCgroupNamespaces()
+	require.NoError(t, err)
+	assert.False(t, got)
+
+	n = node(&corev1.NodeRuntimeHandlerFeatures{CgroupNamespaces: new(true)})
+	got, err = n.supportsCgroupNamespaces()
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	n = node(&corev1.NodeRuntimeHandlerFeatures{UserNamespaces: new(true)})
+	_, err = n.supportsCgroupNamespaces()
+	require.NoError(t, err)
+	assert.NotZero(t, n.SupportsCgroupNamespaces.State&plugin.StateIsNull, "unreported feature is null")
+}

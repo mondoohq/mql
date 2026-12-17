@@ -23,6 +23,7 @@ const (
 	resourceSliceKind         = "resourceslices"
 	resourceClaimKind         = "resourceclaims"
 	resourceClaimTemplateKind = "resourceclaimtemplates"
+	deviceTaintRuleKind       = "devicetaintrules"
 )
 
 type mqlK8sDeviceclassInternal struct {
@@ -42,6 +43,11 @@ type mqlK8sResourceclaimtemplateInternal struct {
 	obj metav1.Object
 }
 
+type mqlK8sDeviceTaintRuleInternal struct {
+	obj      metav1.Object
+	selector *dra.DeviceTaintSelector
+}
+
 func (k *mqlK8s) deviceClasses() ([]any, error) {
 	return k8sOptionalResourceToMql(k.MqlRuntime, deviceClassKind, func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		class, err := dra.Decode[dra.DeviceClass](resource)
@@ -57,19 +63,24 @@ func (k *mqlK8s) deviceClasses() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		extendedResourceRequest := llx.NilData
+		if class.Spec.ExtendedResourceRequest != nil {
+			extendedResourceRequest = llx.DictData(class.Spec.ExtendedResourceRequest)
+		}
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.deviceclass", map[string]*llx.RawData{
-			"id":                   llx.StringData(objIdFromK8sObj(obj, objT)),
-			"uid":                  llx.StringData(string(obj.GetUID())),
-			"resourceVersion":      llx.StringData(obj.GetResourceVersion()),
-			"name":                 llx.StringData(obj.GetName()),
-			"kind":                 llx.StringData(objT.GetKind()),
-			"created":              creationTimestampData(ts),
-			"selectors":            llx.ArrayData(selectors, types.Dict),
-			"config":               llx.ArrayData(config, types.Dict),
-			"extendedResourceName": llx.StringData(class.Spec.ExtendedResourceName),
-			"selectsAllDevices":    llx.BoolData(len(class.Spec.Selectors) == 0),
+			"id":                      llx.StringData(objIdFromK8sObj(obj, objT)),
+			"uid":                     llx.StringData(string(obj.GetUID())),
+			"resourceVersion":         llx.StringData(obj.GetResourceVersion()),
+			"name":                    llx.StringData(obj.GetName()),
+			"kind":                    llx.StringData(objT.GetKind()),
+			"created":                 creationTimestampData(ts),
+			"selectors":               llx.ArrayData(selectors, types.Dict),
+			"config":                  llx.ArrayData(config, types.Dict),
+			"extendedResourceName":    llx.StringData(class.Spec.ExtendedResourceName),
+			"extendedResourceRequest": extendedResourceRequest,
+			"selectsAllDevices":       llx.BoolData(len(class.Spec.Selectors) == 0),
 		})
 		if err != nil {
 			return nil, err
@@ -94,6 +105,10 @@ func (k *mqlK8s) resourceSlices() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		sharedCounters, err := convert.JsonToDictSlice(slice.Spec.SharedCounters)
+		if err != nil {
+			return nil, err
+		}
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.resourceslice", map[string]*llx.RawData{
@@ -112,6 +127,7 @@ func (k *mqlK8s) resourceSlices() ([]any, error) {
 			"perDeviceNodeSelection": llx.BoolData(slice.Spec.PerDeviceNodeSelection),
 			"nodeSelector":           llx.DictData(nodeSelector),
 			"devices":                llx.ArrayData(devices, types.Dict),
+			"sharedCounters":         llx.ArrayData(sharedCounters, types.Dict),
 			"deviceNames":            llx.ArrayData(convert.SliceAnyToInterface(slice.Spec.DeviceNames()), types.String),
 			"deviceCount":            llx.IntData(int64(len(slice.Spec.Devices))),
 		})
@@ -250,6 +266,7 @@ func draDeviceDicts(devices []dra.Device) []map[string]any {
 			"allNodes":                 device.AllNodes,
 			"taints":                   device.Taints,
 			"bindingConditions":        device.BindingConditions,
+			"consumesCounters":         device.ConsumesCounters,
 		})
 	}
 	return out
@@ -398,4 +415,129 @@ func initK8sResourceclaimtemplate(runtime *plugin.Runtime, args map[string]*llx.
 	return initNamespacedResource[*mqlK8sResourceclaimtemplate](runtime, args, func(k *mqlK8s) *plugin.TValue[[]any] {
 		return k.GetResourceClaimTemplates()
 	})
+}
+
+func (k *mqlK8s) deviceTaintRules() ([]any, error) {
+	return k8sOptionalResourceToMql(k.MqlRuntime, deviceTaintRuleKind, func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+		rule, err := dra.Decode[dra.DeviceTaintRule](resource)
+		if err != nil {
+			return nil, err
+		}
+		conditions, err := convert.JsonToDictSlice(rule.Status.Conditions)
+		if err != nil {
+			return nil, err
+		}
+
+		sel := rule.Spec.DeviceSelector
+		pick := func(f func(*dra.DeviceTaintSelector) *string) *llx.RawData {
+			if sel == nil {
+				return llx.NilData
+			}
+			return llx.StringDataPtr(f(sel))
+		}
+
+		ts := obj.GetCreationTimestamp()
+		r, err := CreateResource(k.MqlRuntime, "k8s.deviceTaintRule", map[string]*llx.RawData{
+			"id":                llx.StringData(objIdFromK8sObj(obj, objT)),
+			"uid":               llx.StringData(string(obj.GetUID())),
+			"resourceVersion":   llx.StringData(obj.GetResourceVersion()),
+			"name":              llx.StringData(obj.GetName()),
+			"kind":              llx.StringData(objT.GetKind()),
+			"created":           creationTimestampData(ts),
+			"driver":            pick(func(s *dra.DeviceTaintSelector) *string { return s.Driver }),
+			"pool":              pick(func(s *dra.DeviceTaintSelector) *string { return s.Pool }),
+			"device":            pick(func(s *dra.DeviceTaintSelector) *string { return s.Device }),
+			"selectsAllDevices": llx.BoolData(sel.SelectsAllDevices()),
+			"taintKey":          llx.StringData(rule.Spec.Taint.Key),
+			"taintValue":        llx.StringData(rule.Spec.Taint.Value),
+			"taintEffect":       llx.StringData(rule.Spec.Taint.Effect),
+			"taintTimeAdded":    llx.TimeDataPtr(rule.Spec.Taint.TimeAdded),
+			"conditions":        llx.ArrayData(conditions, types.Dict),
+		})
+		if err != nil {
+			return nil, err
+		}
+		tr := r.(*mqlK8sDeviceTaintRule)
+		tr.obj = obj
+		tr.selector = sel
+		return r, nil
+	})
+}
+
+func (k *mqlK8sDeviceTaintRule) id() (string, error) { return k.Id.Data, nil }
+
+func (k *mqlK8sDeviceTaintRule) manifest() (map[string]any, error) {
+	return convert.JsonToDict(k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) annotations() (map[string]any, error) {
+	return convert.MapToInterfaceMap(k.obj.GetAnnotations()), nil
+}
+
+func (k *mqlK8sDeviceTaintRule) labels() (map[string]any, error) {
+	return convert.MapToInterfaceMap(k.obj.GetLabels()), nil
+}
+
+func (k *mqlK8sDeviceTaintRule) ownerReferences() ([]any, error) {
+	return k8sOwnerReferences(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sDeviceTaintRule) managedFields() ([]any, error) {
+	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// resourceSlices returns the slices that publish at least one device the rule
+// taints. It reads the cluster's slice list once, shared by every rule.
+func (k *mqlK8sDeviceTaintRule) resourceSlices() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	slices := cluster.GetResourceSlices()
+	if slices.Error != nil {
+		return nil, slices.Error
+	}
+	return taintedResourceSlices(k.selector, slices.Data), nil
+}
+
+// taintedResourceSlices filters slices to those with a device sel matches.
+func taintedResourceSlices(sel *dra.DeviceTaintSelector, slices []any) []any {
+	out := []any{}
+	for _, raw := range slices {
+		s, ok := raw.(*mqlK8sResourceslice)
+		if !ok {
+			continue
+		}
+		for _, name := range s.DeviceNames.Data {
+			device, _ := name.(string)
+			if sel.Matches(s.Driver.Data, s.PoolName.Data, device) {
+				out = append(out, s)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// taintRules returns the DeviceTaintRules that match a device of the slice.
+func (k *mqlK8sResourceslice) taintRules() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	rules := cluster.GetDeviceTaintRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	out := []any{}
+	for _, raw := range rules.Data {
+		rule, ok := raw.(*mqlK8sDeviceTaintRule)
+		if !ok {
+			continue
+		}
+		if len(taintedResourceSlices(rule.selector, []any{k})) > 0 {
+			out = append(out, rule)
+		}
+	}
+	return out, nil
 }

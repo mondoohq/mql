@@ -130,6 +130,18 @@ metadata:
   name: manual
   namespace: team-a
 spec:
+  podFailurePolicy:
+    rules:
+      - name: config-error
+        action: FailJob
+        onExitCodes:
+          containerName: c
+          operator: In
+          values: [42, 43]
+      - action: Ignore
+        onPodConditions:
+          - type: DisruptionTarget
+            status: "True"
   template:
     spec:
       restartPolicy: Never

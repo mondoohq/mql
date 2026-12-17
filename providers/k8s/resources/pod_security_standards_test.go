@@ -138,6 +138,24 @@ func TestPodSecurityBaseline_Controls(t *testing.T) {
 		{"windows hostProcess", func(s *corev1.PodSpec) {
 			container(s).WindowsOptions = &corev1.WindowsSecurityContextOptions{HostProcess: new(true)}
 		}},
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// into a baseline namespace was denied, "host namespaces (container
+		// "app" must not set hostCgroupNamespace=true)".
+		{"hostCgroupNamespace", func(s *corev1.PodSpec) { s.Containers[0].HostCgroupNamespace = new(true) }},
+		{"init container hostCgroupNamespace", func(s *corev1.PodSpec) {
+			s.InitContainers = []corev1.Container{{Name: "init", HostCgroupNamespace: new(true)}}
+		}},
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// into a baseline namespace was denied, "seccompProfile (container "app"
+		// must not set securityContext.seccompProfile.type to "OCI")".
+		{"container OCI seccomp profile", func(s *corev1.PodSpec) {
+			s.Containers[0].SecurityContext = &corev1.SecurityContext{
+				SeccompProfile: &corev1.SeccompProfile{
+					Type: corev1.SeccompProfileTypeOCI,
+					OCI:  &corev1.SecurityProfileOCI{Ref: "docker.io/library/profile@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+				},
+			}
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,6 +206,26 @@ func TestPodSecurityRestricted_CapabilityNamesAreExact(t *testing.T) {
 // TestPodSecurityRestricted_Controls checks that each restricted-only control,
 // violated in isolation, drops a baseline-compliant spec from restricted to
 // baseline.
+// TestPodSecurityStandard_CgroupSettingsThatPass checks the 1.38 cgroup
+// settings the upstream checks still accept.
+// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: a pod with
+// hostCgroupNamespace: false and cgroupOptions.mountMode: ReadOnly was admitted
+// by server dry-run into a restricted namespace.
+func TestPodSecurityStandard_CgroupSettingsThatPass(t *testing.T) {
+	spec := restrictedSpec()
+	spec.Containers[0].HostCgroupNamespace = new(false)
+	ro := corev1.CgroupMountModeReadOnly
+	container(spec).CgroupOptions = &corev1.CgroupOptions{MountMode: &ro}
+	assert.Equal(t, "restricted", specPodSecurityStandard(spec))
+	assert.False(t, specUsesHostNamespaces(spec), "usesHostNamespaces")
+
+	container(spec).CgroupOptions = &corev1.CgroupOptions{}
+	assert.Equal(t, "restricted", specPodSecurityStandard(spec), "unset mountMode")
+
+	spec.Containers[0].HostCgroupNamespace = new(true)
+	assert.True(t, specUsesHostNamespaces(spec), "usesHostNamespaces with hostCgroupNamespace")
+}
+
 func TestPodSecurityRestricted_Controls(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -215,6 +253,14 @@ func TestPodSecurityRestricted_Controls(t *testing.T) {
 		{"adds baseline-allowed cap beyond NET_BIND_SERVICE", func(s *corev1.PodSpec) {
 			// CHOWN is allowed by baseline but not by restricted's add list.
 			container(s).Capabilities.Add = []corev1.Capability{"CHOWN"}
+		}},
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// was admitted by baseline and denied by restricted, "cgroupOptions
+		// (container "app" must not set securityContext.cgroupOptions.mountMode
+		// ...)".
+		{"cgroup mountMode ReadWrite", func(s *corev1.PodSpec) {
+			m := corev1.CgroupMountModeReadWrite
+			container(s).CgroupOptions = &corev1.CgroupOptions{MountMode: &m}
 		}},
 	}
 	for _, tc := range cases {

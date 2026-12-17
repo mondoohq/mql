@@ -303,6 +303,81 @@ func TestDecodeDeviceClass(t *testing.T) {
 	assert.Empty(t, class.Spec.Config)
 }
 
+// TestDecodeDRACounterFields checks the counter fields that Kubernetes 1.38
+// added or extended. Synthetic: shapes from the k8s.io/api v0.38.0 resource/v1
+// types (DRASharedConsumableCapacity and DRAExtendedResourceCapacity, Alpha);
+// no cluster showed this.
+func TestDecodeDRACounterFields(t *testing.T) {
+	class, err := decode[dra.DeviceClass](t, `{
+      "spec": {"extendedResourceRequest": {"capacity": {"requests": {"memory": "8Gi"}}}}
+    }`)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"capacity": map[string]any{"requests": map[string]any{"memory": "8Gi"}}},
+		class.Spec.ExtendedResourceRequest)
+
+	// A slice carries sharedCounters or devices, never both (the API server
+	// rejects both), so the counters and the consuming device are two slices.
+	counterSlice, err := decode[dra.ResourceSlice](t, `{
+      "spec": {"sharedCounters": [{"name": "gpu-0", "counters": {"memory": {"value": "80Gi", "consumptionPolicy": {"default": "1Gi"}}}}]}
+    }`)
+	require.NoError(t, err)
+	require.Len(t, counterSlice.Spec.SharedCounters, 1)
+	assert.Equal(t, "gpu-0", counterSlice.Spec.SharedCounters[0]["name"])
+	assert.Empty(t, counterSlice.Spec.Devices)
+
+	deviceSlice, err := decode[dra.ResourceSlice](t, `{
+      "spec": {"devices": [{"name": "mig-1", "consumesCounters": [{"counterSet": "gpu-0", "counters": {"memory": {"valueFrom": {"capacity": "memory"}}}}]}]}
+    }`)
+	require.NoError(t, err)
+	require.Len(t, deviceSlice.Spec.Devices[0].ConsumesCounters, 1)
+	assert.Equal(t, "gpu-0", deviceSlice.Spec.Devices[0].ConsumesCounters[0]["counterSet"])
+
+	claim, err := decode[dra.ResourceClaim](t, `{
+      "status": {"allocation": {"devices": {"results": [
+        {"request": "gpu", "driver": "gpu.example.com", "pool": "node-a", "device": "mig-1",
+         "consumedCounters": [{"counterSet": "gpu-0", "counters": {"memory": "10Gi"}}]}
+      ]}}}
+    }`)
+	require.NoError(t, err)
+	require.Len(t, claim.Status.AllocatedDevices()[0].ConsumedCounters, 1)
+	assert.Equal(t, "gpu-0", claim.Status.AllocatedDevices()[0].ConsumedCounters[0]["counterSet"])
+}
+
+// TestDeviceTaintRuleSelector checks which devices a DeviceTaintRule taints.
+// Synthetic: selectors from the resource.k8s.io/v1 DeviceTaintSelector
+// documentation (GA in Kubernetes 1.38); no cluster showed this.
+func TestDeviceTaintRuleSelector(t *testing.T) {
+	rule, err := decode[dra.DeviceTaintRule](t, `{
+      "spec": {
+        "deviceSelector": {"driver": "gpu.example.com", "pool": "node-a"},
+        "taint": {"key": "example.com/unhealthy", "value": "ecc", "effect": "NoExecute", "timeAdded": "2026-12-01T10:00:00Z"}
+      },
+      "status": {"conditions": [{"type": "EvictionInProgress", "status": "False"}]}
+    }`)
+	require.NoError(t, err)
+	assert.Equal(t, "example.com/unhealthy", rule.Spec.Taint.Key)
+	assert.Equal(t, "NoExecute", rule.Spec.Taint.Effect)
+	require.NotNil(t, rule.Spec.Taint.TimeAdded)
+	assert.Len(t, rule.Status.Conditions, 1)
+
+	sel := rule.Spec.DeviceSelector
+	assert.True(t, sel.Matches("gpu.example.com", "node-a", "gpu-0"))
+	assert.False(t, sel.Matches("gpu.example.com", "node-b", "gpu-0"), "other pool")
+	assert.False(t, sel.Matches("nic.example.com", "node-a", "gpu-0"), "other driver")
+	assert.False(t, sel.SelectsAllDevices())
+
+	all := &dra.DeviceTaintSelector{All: new(true)}
+	assert.True(t, all.SelectsAllDevices())
+	assert.True(t, all.Matches("any", "pool", "dev"))
+
+	empty := &dra.DeviceTaintSelector{}
+	assert.True(t, empty.SelectsAllDevices(), "empty selector matches every device")
+
+	var none *dra.DeviceTaintSelector
+	assert.False(t, none.SelectsAllDevices(), "no selector matches no device")
+	assert.False(t, none.Matches("any", "pool", "dev"))
+}
+
 // decode mirrors the provider path, which hands the decoder a decoded
 // Kubernetes object rather than raw bytes.
 func decode[T any](t *testing.T, raw string) (*T, error) {
