@@ -492,10 +492,13 @@ func (p *mqlPorts) listWindows() ([]any, error) {
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
 	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("ports")
 		conns, err := ports.NativeWindowsConnections()
+		done(err)
 		if err == nil {
 			return p.windowsPorts(conns, processes)
 		}
+		shared.NativeFallback("ports", err)
 		log.Debug().Err(err).Msg("could not read the ports natively, falling back to PowerShell")
 	}
 

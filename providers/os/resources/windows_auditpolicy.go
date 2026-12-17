@@ -22,10 +22,13 @@ import (
 // that fails, runs windows.AuditpolScript. Both give the same entries.
 func fetchAuditpolEntries(runtime *plugin.Runtime) ([]windows.AuditpolEntry, error) {
 	if conn, ok := runtime.Connection.(shared.Connection); ok && shared.WindowsNative(conn) {
+		done := shared.NativeCall("auditpolicy")
 		entries, err := windows.NativeAuditPolicy()
+		done(err)
 		if err == nil {
 			return entries, nil
 		}
+		shared.NativeFallback("auditpolicy", err)
 		log.Debug().Err(err).Msg("could not read the audit policy natively, falling back to auditpol")
 	}
 

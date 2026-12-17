@@ -41,10 +41,13 @@ func (s *WinReboot) Name() string {
 
 func (s *WinReboot) RebootPending() (bool, error) {
 	if shared.WindowsNative(s.conn) {
+		done := shared.NativeCall("reboot")
 		pending, err := anyKeyExists(registry.NativeRegistryKeyExists, rebootPendingKeys)
+		done(err)
 		if err == nil {
 			return pending, nil
 		}
+		shared.NativeFallback("reboot", err)
 		log.Debug().Err(err).Msg("could not read the pending reboot natively, falling back to PowerShell")
 	}
 	return s.powershellRebootPending()

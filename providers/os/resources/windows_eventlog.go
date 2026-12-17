@@ -438,10 +438,13 @@ func (w *mqlWindowsEventlog) loadState() (*windows.EventLogChannel, error) {
 // a channel the API could not read, so its error is the one reported.
 func (w *mqlWindowsEventlog) readState() (*windows.EventLogChannel, error) {
 	if conn, ok := w.MqlRuntime.Connection.(shared.Connection); ok && shared.WindowsNative(conn) {
+		done := shared.NativeCall("eventlog")
 		state, err := windows.NativeEventLogChannel(w.Name.Data)
+		done(err)
 		if err == nil {
 			return state, nil
 		}
+		shared.NativeFallback("eventlog", err)
 		log.Debug().Err(err).Str("channel", w.Name.Data).Msg("could not read the Event Log channel natively, falling back to PowerShell")
 	}
 

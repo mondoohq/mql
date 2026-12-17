@@ -284,10 +284,13 @@ func parseNdpAn(out string) []Neighbor {
 
 func (n *neti) detectWindowsNeighbors() ([]Neighbor, error) {
 	if shared.WindowsNative(n.connection) {
+		done := shared.NativeCall("network-neighbors")
 		neighbors, err := nativeWindowsNeighbors()
+		done(err)
 		if err == nil {
 			return neighbors, nil
 		}
+		shared.NativeFallback("network-neighbors", err)
 		log.Debug().Err(err).Msg("could not read the network neighbors natively, falling back to PowerShell")
 	}
 	return n.powershellNeighbors()
