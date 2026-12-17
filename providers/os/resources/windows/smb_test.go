@@ -4,6 +4,7 @@
 package windows
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -124,6 +125,11 @@ func TestSmbSessionsFromRows(t *testing.T) {
 		SessionId: 2937757630465, ClientComputerName: "127.0.0.1",
 		ClientUserName: `HOST\smbclient`, Dialect: "3.1.1", NumOpens: 1,
 	}}, sessions)
+
+	// Synthetic: a SessionId above math.MaxInt64; no target showed this.
+	sessions, err = smbSessionsFromRows([]wmiquery.Row{{"SessionId": "18446744073709551615", "NumOpens": "0"}})
+	require.NoError(t, err)
+	require.Equal(t, uint64(math.MaxUint64), sessions[0].SessionId)
 
 	// A host without sessions is a valid answer.
 	sessions, err = smbSessionsFromRows([]wmiquery.Row{})

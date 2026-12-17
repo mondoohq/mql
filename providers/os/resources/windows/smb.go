@@ -122,8 +122,8 @@ func smbSharesFromRows(rows []wmiquery.Row) ([]WindowsSmbShare, error) {
 func smbSessionsFromRows(rows []wmiquery.Row) ([]WindowsSmbSession, error) {
 	res := make([]WindowsSmbSession, 0, len(rows))
 	for _, row := range rows {
-		sessionID, ok := row.Int64("SessionId")
-		if !ok || sessionID < 0 {
+		sessionID, ok := row.Uint64("SessionId")
+		if !ok {
 			return nil, fmt.Errorf("MSFT_SmbSession: unexpected SessionId %v", row["SessionId"])
 		}
 		numOpens, ok := row.Int64("NumOpens")
@@ -131,7 +131,7 @@ func smbSessionsFromRows(rows []wmiquery.Row) ([]WindowsSmbSession, error) {
 			return nil, fmt.Errorf("MSFT_SmbSession: unexpected NumOpens %v", row["NumOpens"])
 		}
 		res = append(res, WindowsSmbSession{
-			SessionId:          uint64(sessionID),
+			SessionId:          sessionID,
 			ClientComputerName: row.String("ClientComputerName"),
 			ClientUserName:     row.String("ClientUserName"),
 			Dialect:            row.String("Dialect"),

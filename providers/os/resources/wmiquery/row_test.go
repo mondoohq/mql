@@ -49,6 +49,29 @@ func TestRowInt64(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestRowUint64(t *testing.T) {
+	for _, v := range []any{int8(7), int16(7), int32(7), int64(7), int(7), uint8(7), uint16(7), uint32(7), uint64(7), uint(7), "7"} {
+		n, ok := Row{"v": v}.Uint64("v")
+		assert.True(t, ok, "%T", v)
+		assert.Equal(t, uint64(7), n, "%T", v)
+	}
+
+	// Values above math.MaxInt64, which Int64 rejects
+	n, ok := Row{"v": "18446744073709551615"}.Uint64("v")
+	require.True(t, ok)
+	assert.Equal(t, uint64(math.MaxUint64), n)
+	n, ok = Row{"v": uint64(math.MaxUint64)}.Uint64("v")
+	require.True(t, ok)
+	assert.Equal(t, uint64(math.MaxUint64), n)
+
+	for _, v := range []any{nil, "abc", "-1", int32(-1), int64(-1), true, 1.5, []any{int32(1)}} {
+		_, ok := Row{"v": v}.Uint64("v")
+		assert.False(t, ok, "%T %v", v, v)
+	}
+	_, ok = Row{}.Uint64("missing")
+	assert.False(t, ok)
+}
+
 // ChassisTypes is documented as uint16[], but WMI sends VT_I4 elements: the
 // mismatch that panicked the struct-based WMI library.
 func TestRowInt64s(t *testing.T) {

@@ -91,6 +91,8 @@ func queryNamespace(namespace, q string, props []string) ([]Row, error) {
 			return rows, nil
 		}
 		if err != nil {
+			// Next can return an object with an error; release it.
+			_ = ole.VariantClear(&item)
 			return nil, err
 		}
 		instance, err := cim.CreateWmiInstance(&item, session)
