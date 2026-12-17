@@ -123,9 +123,14 @@ type mqlTlsInternal struct {
 	// during TLS detection, if we find any issue, we record it here
 	Error error
 	// cached stdlib TLS connection state for negotiated* fields
-	connState     *tls.ConnectionState
-	connStateErr  error
-	connStateDone bool
+	connState *tls.ConnectionState
+	// handshake13 caches readTLS13Handshake, which certificates and the
+	// negotiated parameters share.
+	handshake13     *tlsshake.Handshake13
+	handshake13Err  error
+	handshake13Done bool
+	connStateErr    error
+	connStateDone   bool
 }
 
 // id carries the domain name when it is not the socket's own address: one host
@@ -699,6 +704,52 @@ func certificatesWithFallback(dialed []*x509.Certificate, dialErr error, tester 
 	return nil, dialErr
 }
 
+// readTLS13Handshake connects to the server as a TLS 1.3 client that accepts
+// ML-DSA certificates and returns what the server presents to it.
+func readTLS13Handshake(proto, host, port, domainName string) (*tlsshake.Handshake13, error) {
+	conn, err := (&net.Dialer{Timeout: DefaultDialerTimeout}).Dial(proto, net.JoinHostPort(host, port))
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(DefaultDialerTimeout)); err != nil {
+		return nil, err
+	}
+	return tlsshake.ReadHandshake13(conn, domainName)
+}
+
+// tls13Handshake returns the result of readTLS13Handshake and connects only
+// once per resource. Callers hold s.lock.
+func (s *mqlTls) tls13Handshake(proto, host, port, domainName string) (*tlsshake.Handshake13, error) {
+	if !s.handshake13Done {
+		s.handshake13, s.handshake13Err = readTLS13Handshake(proto, host, port, domainName)
+		s.handshake13Done = true
+	}
+	return s.handshake13, s.handshake13Err
+}
+
+// preferMLDSAChain decides between the chain Go's TLS client received and the
+// one the server presents to a client that accepts ML-DSA certificates.
+//
+// Go 1.27 does not accept certificate chains signed with ML-DSA. A server that
+// only has such a chain refuses Go's client, and a server that also has a
+// classical certificate presents that one to it. The ML-DSA chain is what a
+// post-quantum client gets and what post-quantum readiness depends on, so it
+// is reported whenever the server has one. It also stands in when Go's client
+// was refused. In every other case Go's result is kept unchanged.
+func preferMLDSAChain(hs *tlsshake.Handshake13, certs, nonSniCerts []*x509.Certificate, nonSniErr, err error) ([]*x509.Certificate, []*x509.Certificate, error, error) {
+	if hs == nil || len(hs.Certificates) == 0 {
+		return certs, nonSniCerts, nonSniErr, err
+	}
+	if err != nil {
+		return hs.Certificates, []*x509.Certificate{}, nil, nil
+	}
+	if hs.Certificates[0].PublicKeyAlgorithm == x509.MLDSA {
+		return hs.Certificates, nonSniCerts, nonSniErr, nil
+	}
+	return certs, nonSniCerts, nonSniErr, err
+}
+
 func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) error {
 	enabled, err := s.TLSEnabled(socket, domainName)
 	if err != nil {
@@ -717,6 +768,13 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 	proto := socket.Protocol.Data
 
 	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
+	if s.tls13Probed() {
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+			certs, nonSniCerts, nonSniErr, err = preferMLDSAChain(hs, certs, nonSniCerts, nonSniErr, err)
+		} else {
+			log.Debug().Err(hsErr).Msg("network.tls> could not read the certificates as a client that accepts ML-DSA")
+		}
+	}
 	certs, err = certificatesWithFallback(certs, err, s.tester)
 	if err != nil {
 		err = explainRefusedHandshake(err, s.tls13Probed())
@@ -864,6 +922,20 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 		return s.connState, s.connStateErr
 	}
 	s.connStateDone = true
+	if err != nil && s.tls13Probed() {
+		// Go's TLS client is refused by a server whose only certificate chain
+		// is signed with ML-DSA. The client that accepts such chains reads the
+		// same parameters.
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+			s.connState = &tls.ConnectionState{
+				Version:          tls.VersionTLS13,
+				CipherSuite:      hs.CipherSuite,
+				CurveID:          tls.CurveID(hs.Group),
+				PeerCertificates: hs.Certificates,
+			}
+			return s.connState, nil
+		}
+	}
 	if err != nil {
 		s.connStateErr = explainRefusedHandshake(err, s.tls13Probed())
 		return nil, s.connStateErr
