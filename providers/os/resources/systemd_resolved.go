@@ -730,7 +730,11 @@ func parseResolvectlProtocols(value string, g *resolvedGlobal) {
 // connection, missing binary in a way that produces an error rather than
 // a non-zero exit, etc.) propagates back to the caller so connectivity
 // problems aren't silently rendered as "inactive".
+// Windows has no systemd, so no unit is active there and nothing is run.
 func isSystemdUnitActive(runtime *plugin.Runtime, unit string) (bool, error) {
+	if conn, ok := runtime.Connection.(shared.Connection); ok && isWindowsAsset(conn) {
+		return false, nil
+	}
 	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
 		"command": llx.StringData("systemctl is-active -- " + shellQuoteUnit(unit)),
 	})

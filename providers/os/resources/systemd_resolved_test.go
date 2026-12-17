@@ -672,3 +672,28 @@ func TestSystemdRelease(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: systemctl would report the unit active if it ran, so a Windows
+// asset that runs it fails on the value as well as on the recorded command.
+// No target showed this; a real Windows host has no systemctl.
+func TestIsSystemdUnitActiveRunsNothingOnWindows(t *testing.T) {
+	answers := map[string]*mock.Command{
+		"systemctl is-active -- systemd-timesyncd": {Stdout: "active\n"},
+	}
+
+	t.Run("windows", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, windowsTestPlatform(), answers)
+		active, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
+		require.NoError(t, err)
+		assert.False(t, active)
+		assert.Empty(t, rec.commands)
+	})
+
+	t.Run("linux", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, ubuntuTestPlatform(), answers)
+		active, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
+		require.NoError(t, err)
+		assert.True(t, active)
+		assert.Equal(t, []string{"systemctl is-active -- systemd-timesyncd"}, rec.commands)
+	})
+}
