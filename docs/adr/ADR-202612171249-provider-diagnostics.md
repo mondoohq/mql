@@ -125,7 +125,13 @@ Three constraints shape the design:
   profile holds function names and sample counts. A heap profile holds
   allocation sites and sizes. Neither holds the contents of memory.
 - A provider can write files to `profile_dir`. It runs as the same user as
-  the host and could already write there.
+  the host and could already write there. The directory is an absolute path
+  the host chose, so it is not checked against a base directory: the host
+  that sends it also launched the provider, and controls its arguments and
+  environment already. The file names are built from the name the host
+  sends, reduced to `[A-Za-z0-9._-]`, and the PID, so every profile lands
+  directly inside `profile_dir`; a unit test covers names such as
+  `../../escape`.
 - With `log_level`, a provider logs at debug level for the rest of the scan,
   and `SetProviderOutput` lets the host keep those lines. The os provider's
   debug log holds every command line it runs, with arguments: the commands in

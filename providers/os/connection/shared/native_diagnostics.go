@@ -12,6 +12,11 @@ import (
 // costs one atomic load unless diagnostics are on (see the SDK's diagnostics
 // package), so it is safe on every native path.
 //
+// A read that fails is counted here, as an error of native/<name>, and again
+// by NativeFallback, as fallback/<name>, when the resource then runs its
+// command instead. The two counters are separate on purpose: the first is
+// what the native attempt cost, the second how often a command followed.
+//
 // Native reads run inside the provider, but many are answered by a system
 // service (the service control manager, LSA, WMI), whose CPU the operating
 // system charges to that service, not to the provider. Counting them here is

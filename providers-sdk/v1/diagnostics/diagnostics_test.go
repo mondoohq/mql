@@ -112,6 +112,24 @@ func TestProfilingWritesCPUAndFinalHeapProfiles(t *testing.T) {
 	assert.True(t, strings.HasSuffix(got.Profiles[1], "-heap-final.pprof"))
 }
 
+// The name the host sends ends up in the profile file names; whatever it
+// holds, the files stay directly inside ProfileDir.
+func TestProfileNamesStayInsideTheProfileDir(t *testing.T) {
+	reset(t)
+	dir := t.TempDir()
+	abs, err := filepath.Abs(dir)
+	require.NoError(t, err)
+
+	for _, name := range []string{"../../escape", `..\..\escape`, "/etc/passwd", "a/../../b", ".."} {
+		Start(Options{ProfileDir: dir, Name: name})
+		got := Stop()
+		require.NotEmpty(t, got.Profiles, name)
+		for _, p := range got.Profiles {
+			assert.Equal(t, abs, filepath.Dir(p), "name %q wrote %s", name, p)
+		}
+	}
+}
+
 func TestSecondCPUProfileInOneProcessIsAWarning(t *testing.T) {
 	reset(t)
 	Start(Options{ProfileDir: t.TempDir(), Name: "cnspec"})
