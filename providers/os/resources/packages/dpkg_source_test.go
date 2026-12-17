@@ -94,10 +94,11 @@ func TestDpkgSourcesFromFixtures(t *testing.T) {
 		// deb12u14 from a point release
 		debPkg("libc6", "2.36-9+deb12u14", "arm64"),
 		// an nginx.org build no longer in its index, while Debian's index
-		// does not list nginx at all in these fixtures: the vendor index
-		// still names it
+		// does not list nginx at all in these fixtures: only the vendor index
+		// names it, and nothing marks the version as Debian's
 		debPkg("nginx", "1.22.0-1~bookworm", "arm64"),
 	}
+	pkgs[5].maintainer = mNginxOrg
 	installed := map[string]struct{}{}
 	for _, p := range pkgs {
 		installed[p.Name] = struct{}{}
@@ -111,7 +112,7 @@ func TestDpkgSourcesFromFixtures(t *testing.T) {
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "Docker", URL: "https://download.docker.com/linux/debian"}, got[2], "docker-ce-cli from Docker")
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, got[3], "a package no index lists was installed from a file")
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, got[4], "an outdated Debian package is still Debian's")
-	assert.Equal(t, unknownSource(), got[5], "a version no index lists, named by a third-party index, is not decided by its name")
+	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "nginx", URL: "http://nginx.org/packages/debian"}, got[5], "a build only the vendor's index names, older than its newest, is the vendor's")
 }
 
 func TestDpkgSourcesWithoutOSKeys(t *testing.T) {
@@ -150,37 +151,37 @@ func TestDpkgSourceDecisions(t *testing.T) {
 		{
 			name:    "exact match in an OS index wins over a vendor index",
 			pkg:     debPkg("nginx", "1.22.1-9+deb12u10", "amd64"),
-			entries: []aptIndexEntry{{"1.22.1-9+deb12u10", "amd64", vendorRel}, {"1.22.1-9+deb12u10", "amd64", osRel}},
+			entries: []aptIndexEntry{{"1.22.1-9+deb12u10", "amd64", vendorRel, ""}, {"1.22.1-9+deb12u10", "amd64", osRel, ""}},
 			want:    Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "Debian"},
 		},
 		{
 			name:    "architecture must match",
 			pkg:     debPkg("nginx", "1.30.5-1~bookworm", "amd64"),
-			entries: []aptIndexEntry{{"1.30.5-1~bookworm", "arm64", vendorRel}},
+			entries: []aptIndexEntry{{"1.30.5-1~bookworm", "arm64", vendorRel, ""}},
 			want:    unknownSource(),
 		},
 		{
 			name:    "the version with its epoch is compared",
 			pkg:     debPkg("docker-ce-cli", "5:29.8.2-1~debian.12~bookworm", "amd64"),
-			entries: []aptIndexEntry{{"29.8.2-1~debian.12~bookworm", "amd64", vendorRel}},
+			entries: []aptIndexEntry{{"29.8.2-1~debian.12~bookworm", "amd64", vendorRel, ""}},
 			want:    unknownSource(),
 		},
 		{
 			name:    "a vendor version older than the index still matches when the vendor keeps it",
 			pkg:     debPkg("nginx", "1.30.4-1~bookworm", "amd64"),
-			entries: []aptIndexEntry{{"1.30.4-1~bookworm", "amd64", vendorRel}, {"1.30.5-1~bookworm", "amd64", vendorRel}},
+			entries: []aptIndexEntry{{"1.30.4-1~bookworm", "amd64", vendorRel, ""}, {"1.30.5-1~bookworm", "amd64", vendorRel, ""}},
 			want:    Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "nginx"},
 		},
 		{
 			name:    "an exact match in an index of unknown trust is reported without a verdict",
 			pkg:     debPkg("tool", "1.0", "amd64"),
-			entries: []aptIndexEntry{{"1.0", "amd64", unknownRel}},
+			entries: []aptIndexEntry{{"1.0", "amd64", unknownRel, ""}},
 			want:    Source{Channel: ChannelUnknown, Name: "Example"},
 		},
 		{
 			name:    "a name only an index of unknown trust lists is not attributed",
 			pkg:     debPkg("tool", "0.9", "amd64"),
-			entries: []aptIndexEntry{{"1.0", "amd64", unknownRel}},
+			entries: []aptIndexEntry{{"1.0", "amd64", unknownRel, ""}},
 			want:    unknownSource(),
 		},
 	}
@@ -189,6 +190,376 @@ func TestDpkgSourceDecisions(t *testing.T) {
 			pkg := tc.pkg
 			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, "debian"))
 		})
+	}
+}
+
+// Maintainers as the real indexes and dpkg status spell them.
+const (
+	mDebApache = "Debian Apache Maintainers <debian-apache@lists.debian.org>"
+	mDebPHP    = "Debian PHP Maintainers <team+pkg-php@tracker.debian.org>"
+	mDebPECL   = "Debian PHP PECL Maintainers <team+php-pecl@tracker.debian.org>"
+	mDebPG     = "Debian PostgreSQL Maintainers <team+postgresql@tracker.debian.org>"
+	mDebNginx  = "Debian Nginx Maintainers <pkg-nginx-maintainers@alioth-lists.debian.net>"
+	mDebDKMS   = "Dynamic Kernel Module System Team <dkms@packages.debian.org>"
+	mNVIDIA    = "NVIDIA <cudatools@nvidia.com>"
+	mDebNVIDIA = "Debian NVIDIA Maintainers <pkg-nvidia-devel@lists.alioth.debian.org>"
+	mDebCrowd  = "Cyril Brulebois <cyril@debamax.com>"
+	mCrowd     = "Crowdsec Team <debian@crowdsec.net>"
+	mNginxOrg  = "NGINX Packaging <nginx-packaging@f5.com>"
+	mMondoo    = "Mondoo <hello@mondoo.com>"
+	mMariaDB   = "MariaDB Developers <developers@lists.mariadb.org>"
+)
+
+// TestDpkgSourceOutdatedVendorBuild covers a package whose installed version no
+// index lists any more. The version strings and maintainers are copied from the
+// real indexes of Debian 12 and 13 (the release-day build, the stable updates
+// and the security archive), packages.sury.org, apt.postgresql.org, NVIDIA's
+// CUDA repository, CrowdSec, nginx.org and releases.mondoo.com. A case says
+// where its installed version is a state a host could be in rather than one
+// observed.
+func TestDpkgSourceOutdatedVendorBuild(t *testing.T) {
+	debian := &aptRelease{origin: "Debian", label: "Debian", trustKnown: true, osSigned: true}
+	security := &aptRelease{origin: "Debian", label: "Debian-Security", trustKnown: true, osSigned: true}
+	sury := &aptRelease{origin: "deb.sury.org", trustKnown: true, url: "https://packages.sury.org/apache2"}
+	otherSury := &aptRelease{origin: "deb.sury.org", trustKnown: true, url: "https://packages.sury.org/php"}
+	pgdg := &aptRelease{origin: "apt.postgresql.org", trustKnown: true}
+	cuda := &aptRelease{origin: "NVIDIA", trustKnown: true}
+	crowdsec := &aptRelease{origin: "crowdsec", trustKnown: true}
+	nginxOrg := &aptRelease{origin: "nginx", trustKnown: true}
+	mondoo := &aptRelease{origin: "Mondoo", trustKnown: true}
+	unknownRel := &aptRelease{origin: "Example", trustKnown: false}
+
+	e := func(version, arch string, r *aptRelease, maintainer string) aptIndexEntry {
+		return aptIndexEntry{version: version, arch: arch, release: r, maintainer: maintainer}
+	}
+	installed := func(name, version, arch, maintainer string) Package {
+		p := debPkg(name, version, arch)
+		p.maintainer = maintainer
+		return p
+	}
+	vendor := func(r *aptRelease) Source {
+		return Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: r.name(), URL: r.url}
+	}
+	osOnly := Source{OSProvided: osProvided(true), Channel: ChannelOS}
+
+	// what the Debian 13 indexes list for apache2 and php8.4-cli
+	apacheOS := []aptIndexEntry{e("2.4.71-1~deb13u1", "arm64", debian, ""), e("2.4.72-1~deb13u1", "arm64", security, "")}
+	phpOS := []aptIndexEntry{e("8.4.27-1~deb13u1", "arm64", debian, ""), e("8.4.28-1~deb13u1", "arm64", security, "")}
+	apacheSury := e("2.4.72-1+debsuryorg13.1+1", "arm64", sury, mDebApache)
+	cat := func(parts ...[]aptIndexEntry) []aptIndexEntry {
+		var out []aptIndexEntry
+		for _, p := range parts {
+			out = append(out, p...)
+		}
+		return out
+	}
+	one := func(x aptIndexEntry) []aptIndexEntry { return []aptIndexEntry{x} }
+
+	tests := []struct {
+		name     string
+		platform string
+		pkg      Package
+		entries  []aptIndexEntry
+		want     Source
+	}{
+		// the vendor's outdated builds
+		{
+			name:    "apache2 overtaken by Debian's security update is the vendor's",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    vendor(sury),
+		},
+		{
+			name:    "php8.4-cli is the vendor's",
+			pkg:     installed("php8.4-cli", "8.4.28-3+debsuryorg13.1+1", "arm64", mDebPHP),
+			entries: cat(phpOS, one(e("8.4.28-5+debsuryorg13.1+1", "arm64", otherSury, mDebPHP))),
+			want:    vendor(otherSury),
+		},
+		{
+			name:    "a name only the vendor lists, installed older than its only build",
+			pkg:     installed("mondoo", "14.20.1", "all", mMondoo),
+			entries: one(e("14.22.0", "all", mondoo, mMondoo)),
+			want:    vendor(mondoo),
+		},
+		{
+			// the installed version is hypothetical; the three vendor builds are
+			// CrowdSec's, which write a version three ways
+			name:    "several vendor builds with different shapes, one of them matching",
+			pkg:     installed("crowdsec", "1.4.0", "amd64", mCrowd),
+			entries: cat(one(e("1.4.6-6~deb12u1+b1", "amd64", debian, mDebCrowd)), []aptIndexEntry{e("1.2.0-1", "amd64", crowdsec, mCrowd), e("1.2.1", "amd64", crowdsec, mCrowd), e("1.4.1", "amd64", crowdsec, mCrowd), e("1.7.5-msa1", "amd64", crowdsec, mCrowd)}),
+			want:    vendor(crowdsec),
+		},
+		// the distribution's packages must not become a vendor's
+		{
+			name:    "a Debian 12 php8.2-imagick left behind on Debian 13 is not sury's",
+			pkg:     installed("php8.2-imagick", "3.7.0-4", "amd64", mDebPECL),
+			entries: one(e("3.8.1-5+debsuryorg13.1+1", "amd64", otherSury, mDebPECL)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a Debian 12 php8.2-apcu left behind on Debian 13 is not sury's",
+			pkg:     installed("php8.2-apcu", "5.1.22+4.0.11-2", "amd64", mDebPECL),
+			entries: one(e("5.1.28-5+debsuryorg13.1+1", "amd64", otherSury, mDebPECL)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a Debian 12 libpcre16-3 left behind on Debian 13 is not sury's",
+			pkg:     installed("libpcre16-3", "2:8.39-15", "amd64", "Matthew Vernon <matthew@debian.org>"),
+			entries: one(e("2:8.45-1+debsuryorg13.1+php+1", "amd64", otherSury, "Perl 5 Compatible Regular Expression Library <pcre3@packages.debian.org>")),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a Debian 12 postgresql-15-cron binary rebuild is not PGDG's",
+			pkg:     installed("postgresql-15-cron", "1.4.2-2+b1", "amd64", mDebPG),
+			entries: []aptIndexEntry{e("1.6.8-1.pgdg13+2", "amd64", pgdg, mDebPG), e("1.6.8-1.pgdg13+3", "amd64", pgdg, mDebPG), e("1.6.8-2.pgdg13+1", "amd64", pgdg, mDebPG)},
+			want:    unknownSource(),
+		},
+		{
+			name:    "dkms of Debian 12 with Debian's update listed is not NVIDIA's",
+			pkg:     installed("dkms", "3.0.10-8", "all", mDebDKMS),
+			entries: []aptIndexEntry{e("3.0.10-8+deb12u1", "all", debian, mDebDKMS), e("3.4.4-1", "all", cuda, mNVIDIA), e("3.4.5-1", "all", cuda, mNVIDIA)},
+			want:    unknownSource(),
+		},
+		{
+			// the maintainer is made to agree: only the shape of the stripped
+			// update excludes it
+			name:    "dkms of Debian 12 is excluded by the update's stripped shape alone",
+			pkg:     installed("dkms", "3.0.10-8", "all", mNVIDIA),
+			entries: []aptIndexEntry{e("3.0.10-8+deb12u1", "all", debian, mDebDKMS), e("3.4.4-1", "all", cuda, mNVIDIA), e("3.4.5-1", "all", cuda, mNVIDIA)},
+			want:    unknownSource(),
+		},
+		{
+			name:    "dkms of Debian 13 with Debian's update listed is not NVIDIA's",
+			pkg:     installed("dkms", "3.2.0-1", "all", mDebDKMS),
+			entries: []aptIndexEntry{e("3.2.2-1~deb13u1", "all", debian, mDebDKMS), e("3.4.4-1", "all", cuda, mNVIDIA), e("3.4.5-1", "all", cuda, mNVIDIA)},
+			want:    unknownSource(),
+		},
+		{
+			// NVIDIA's index lists Debian's maintainers for this package, so the
+			// maintainer agrees and the stripped shape of Debian's updates
+			// decides
+			name: "nvidia-settings of Debian 12 is not NVIDIA's",
+			pkg:  installed("nvidia-settings", "525.85.05-1", "amd64", mDebNVIDIA),
+			entries: []aptIndexEntry{
+				e("525.85.05-3~deb12u1", "amd64", debian, mDebNVIDIA), e("535.247.01-1~deb12u1", "amd64", security, mDebNVIDIA),
+				e("545.23.06-1", "amd64", cuda, mDebNVIDIA), e("620.70.10-1", "amd64", cuda, mDebNVIDIA),
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "crowdsec of Debian 12 is not CrowdSec's: another maintainer",
+			pkg:  installed("crowdsec", "1.4.6-4", "amd64", mDebCrowd),
+			entries: []aptIndexEntry{
+				e("1.4.6-6~deb12u1+b1", "amd64", debian, mDebCrowd),
+				e("1.2.0-1", "amd64", crowdsec, mCrowd), e("1.8.3", "amd64", crowdsec, mCrowd),
+			},
+			want: unknownSource(),
+		},
+		{
+			// the maintainer is made to agree and a vendor build has the plain
+			// shape: only Debian's update with its binary rebuild, stripped,
+			// excludes it
+			name: "crowdsec of Debian 12 is excluded by the stripped update and rebuild alone",
+			pkg:  installed("crowdsec", "1.4.6-4", "amd64", mCrowd),
+			entries: []aptIndexEntry{
+				e("1.4.6-6~deb12u1+b1", "amd64", debian, mDebCrowd),
+				e("1.2.0-1", "amd64", crowdsec, mCrowd), e("1.8.3", "amd64", crowdsec, mCrowd),
+			},
+			want: unknownSource(),
+		},
+		{
+			name:    "a backport whose index is gone is not PGDG's",
+			pkg:     installed("postgresql-15-pgsphere", "1.4.2-1~bpo12+1", "amd64", mDebPG),
+			entries: []aptIndexEntry{e("1.1.1+2021-11-10-2+b1", "amd64", debian, ""), e("1.5.2-2.pgdg12+1", "amd64", pgdg, mDebPG)},
+			want:    unknownSource(),
+		},
+		{
+			// the Debian 13 nginx at its release version, Debian's maintainer
+			name: "an outdated Debian nginx at its release version is not nginx.org's",
+			pkg:  installed("nginx", "1.26.3-3", "amd64", mDebNginx),
+			entries: []aptIndexEntry{
+				e("1.26.3-3+deb13u10", "amd64", debian, ""), e("1.26.3-3+deb13u12", "amd64", security, ""),
+				e("1.28.0-1~trixie", "amd64", nginxOrg, mNginxOrg), e("1.30.9-1~trixie", "amd64", nginxOrg, mNginxOrg),
+			},
+			want: unknownSource(),
+		},
+		{
+			// the maintainer is made to agree: the shape differs
+			name: "an outdated Debian nginx is excluded by its shape alone",
+			pkg:  installed("nginx", "1.26.3-3", "amd64", mNginxOrg),
+			entries: []aptIndexEntry{
+				e("1.26.3-3+deb13u10", "amd64", debian, ""), e("1.26.3-3+deb13u12", "amd64", security, ""),
+				e("1.28.0-1~trixie", "amd64", nginxOrg, mNginxOrg), e("1.30.9-1~trixie", "amd64", nginxOrg, mNginxOrg),
+			},
+			want: unknownSource(),
+		},
+		{
+			name: "an outdated Debian nginx with the update's mark is not nginx.org's",
+			pkg:  installed("nginx", "1.26.3-3+deb13u10", "amd64", mDebNginx),
+			entries: []aptIndexEntry{
+				e("1.26.3-3+deb13u12", "amd64", security, ""),
+				e("1.30.9-1~trixie", "amd64", nginxOrg, mNginxOrg),
+			},
+			want: unknownSource(),
+		},
+		{
+			name:    "an outdated Debian package only Debian lists stays the operating system's",
+			pkg:     installed("apache2", "2.4.65-1~deb13u1", "arm64", mDebApache),
+			entries: apacheOS,
+			want:    osOnly,
+		},
+		// the evidence the rule asks for
+		{
+			name:    "the installed package has no maintainer",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", ""),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "the vendor's stanza has no maintainer",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(e("2.4.72-1+debsuryorg13.1+1", "arm64", sury, ""))),
+			want:    unknownSource(),
+		},
+		{
+			name:    "another maintainer than the vendor's",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", "Someone Else <else@example.org>"),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "two vendor releases listing the name are a tie",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury), one(e("2.4.72-1+debsuryorg13.1+1", "arm64", otherSury, mDebApache))),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a version newer than the vendor's newest build",
+			pkg:     installed("apache2", "2.4.73-1+debsuryorg13.1+1", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "an epoch above the vendor's build is above it",
+			pkg:     installed("apache2", "1:2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "the vendor's build for another architecture is not evidence",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(e("2.4.72-1+debsuryorg13.1+1", "amd64", sury, mDebApache))),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a release of unknown trust listing the name leaves it unknown",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury), one(e("2.4.72-1", "arm64", unknownRel, mDebApache))),
+			want:    unknownSource(),
+		},
+		{
+			name:    "the installed version does not parse",
+			pkg:     installed("apache2", "not a version", "arm64", mDebApache),
+			entries: cat(apacheOS, one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "an operating system version does not parse",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(one(e("x:2.4.71-1", "arm64", debian, "")), one(apacheSury)),
+			want:    unknownSource(),
+		},
+		{
+			name:    "a vendor version does not parse",
+			pkg:     installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries: cat(apacheOS, one(e("2.4.72-1+deb sury", "arm64", sury, mDebApache))),
+			want:    unknownSource(),
+		},
+		// versions that carry a distribution's mark
+		{
+			name:     "a PPA build for Ubuntu carries the distribution's mark, so the rule is inert",
+			platform: "ubuntu",
+			pkg:      installed("php8.4-cli", "8.4.28-2+ubuntu24.04.1+deb.sury.org+1", "amd64", mDebPHP),
+			entries:  one(e("8.4.28-2+ubuntu24.04.1+deb.sury.org+2", "amd64", otherSury, mDebPHP)),
+			want:     unknownSource(),
+		},
+		{
+			name:    "a vendor version with a ~debNN mark is never attributed by the rule",
+			pkg:     installed("mariadb-server", "1:11.4.13+maria~deb12", "amd64", mMariaDB),
+			entries: one(e("1:11.4.14+maria~deb12", "amd64", &aptRelease{origin: "MariaDB", trustKnown: true}, mMariaDB)),
+			want:    unknownSource(),
+		},
+		// platforms the distribution-revision check does not cover
+		{
+			name:     "raspbian",
+			platform: "raspbian",
+			pkg:      installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries:  cat(apacheOS, one(apacheSury)),
+			want:     unknownSource(),
+		},
+		{
+			name:     "kali",
+			platform: "kali",
+			pkg:      installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries:  cat(apacheOS, one(apacheSury)),
+			want:     unknownSource(),
+		},
+		{
+			name:     "linuxmint",
+			platform: "linuxmint",
+			pkg:      installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries:  cat(apacheOS, one(apacheSury)),
+			want:     unknownSource(),
+		},
+		{
+			name:     "an unknown (empty) platform accepts either distribution's marks",
+			platform: "",
+			pkg:      installed("apache2", "2.4.71-1+debsuryorg13.1+2", "arm64", mDebApache),
+			entries:  cat(apacheOS, one(apacheSury)),
+			want:     vendor(sury),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := tc.pkg
+			platform := tc.platform
+			if platform == "" && tc.name != "an unknown (empty) platform accepts either distribution's marks" {
+				platform = "debian"
+			}
+			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, platform))
+		})
+	}
+
+	t.Run("a package no index lists stays direct", func(t *testing.T) {
+		pkg := installed("mondoo", "14.20.1", "all", mMondoo)
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, dpkgSource(&pkg, nil, true, "debian"))
+	})
+}
+
+func TestDebVersionShape(t *testing.T) {
+	for in, want := range map[string]string{
+		"2.4.71-1+debsuryorg13.1+2":     "#-#+debsuryorg#+#",
+		"2.4.72-1~deb13u1":              "#-#~deb#u#",
+		"1:2.4.72-1~deb13u1":            "#-#~deb#u#",
+		"1.30.9-1~trixie":               "#-#~trixie",
+		"1.4.6-6~deb12u1+b1":            "#-#~deb#u#+b#",
+		"14.22.0":                       "#",
+		"2:8.45-1+debsuryorg13.1+php+1": "#-#+debsuryorg#+php+#",
+		"2.2.4-1":                       "#-#",
+		"2025.01-1":                     "#-#",
+		"2026.09.2-1":                   "#-#",
+	} {
+		assert.Equal(t, want, debVersionShape(in), in)
+	}
+	for in, want := range map[string]string{
+		"3.0.10-8+deb12u1":   "3.0.10-8",
+		"1.4.6-6~deb12u1+b1": "1.4.6-6",
+		"1.4.2-2+b1":         "1.4.2-2",
+		"1.4.2-1~bpo12+1":    "1.4.2-1",
+		"1.1.1f-1ubuntu2":    "1.1.1f-1",
+		"1.30.9-1~trixie":    "1.30.9-1~trixie",
+	} {
+		assert.Equal(t, want, stripDistributionSuffix(in), in)
 	}
 }
 
@@ -477,6 +848,83 @@ func TestAptListsParseRemote(t *testing.T) {
 	assert.Equal(t, ChannelOS, got[1].Channel)
 	require.NotNil(t, got[1].OSProvided)
 	assert.True(t, *got[1].OSProvided)
+}
+
+// TestAptIndexReadsMaintainerOnlyForVendorReleases checks both readers: the
+// Maintainer of a stanza is kept for an installed name of a release the
+// operating system did not sign, and only there.
+func TestAptIndexReadsMaintainerOnlyForVendorReleases(t *testing.T) {
+	fs := debianSourcesFS(t)
+	keys, known := readDpkgOSKeys(newLocalSourceFiles(fs), "debian", map[string]string{"debian-archive-keyring": "all"})
+	installed := map[string]struct{}{"nginx": {}, "libc6": {}}
+	check := func(t *testing.T, idx aptIndexes) {
+		t.Helper()
+		require.NotEmpty(t, idx.byName["nginx"])
+		for _, e := range idx.byName["nginx"] {
+			assert.Equal(t, "NGINX Packaging <nginx-packaging@f5.com>", e.maintainer)
+		}
+		require.NotEmpty(t, idx.byName["libc6"])
+		for _, e := range idx.byName["libc6"] {
+			assert.Empty(t, e.maintainer, "the operating system's stanzas keep no maintainer")
+		}
+	}
+	t.Run("files", func(t *testing.T) {
+		check(t, newTestAptLists(fs, keys, known, readAptSources(newLocalSourceFiles(fs))).read(installed))
+	})
+	t.Run("filtered on the host", func(t *testing.T) {
+		out := "#/var/lib/apt/lists/nginx.org_packages_debian_dists_bookworm_nginx_binary-arm64_Packages\n" +
+			"Package: nginx\nVersion: 1.30.5-1~bookworm\nArchitecture: arm64\nMaintainer: NGINX Packaging <nginx-packaging@f5.com>\n" +
+			"#/var/lib/apt/lists/deb.debian.org_debian-security_dists_bookworm-security_main_binary-arm64_Packages\n" +
+			"Package: libc6\nVersion: 2.36-9+deb12u7\nArchitecture: arm64\nMaintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>\n"
+		l := newTestAptLists(fs, keys, known, readAptSources(newLocalSourceFiles(fs)))
+		idx, err := l.parseRemote(strings.NewReader(out), installed)
+		require.NoError(t, err)
+		check(t, idx)
+	})
+}
+
+// TestAptIndexFieldsBeforePackage checks that a stanza whose first field is not
+// Package: gives its earlier fields to no name, in both readers: they must not
+// land on the previous package. The remote program is tested in a container
+// with mawk, gawk and busybox awk; here its output for such a stanza is what
+// parseRemote reads.
+func TestAptIndexFieldsBeforePackage(t *testing.T) {
+	const stanzas = "Package: first-pkg\nVersion: 1.0-1\nArchitecture: amd64\nMaintainer: First <first@example.org>\n\n" +
+		"Maintainer: Second <second@example.org>\nVersion: 2.0-1\nArchitecture: amd64\nPackage: second-pkg\n\n"
+	installed := map[string]struct{}{"first-pkg": {}, "second-pkg": {}}
+	rel := &aptRelease{origin: "Example", trustKnown: true}
+	check := func(t *testing.T, byName map[string][]aptIndexEntry) {
+		t.Helper()
+		require.Len(t, byName["first-pkg"], 1)
+		assert.Equal(t, aptIndexEntry{version: "1.0-1", arch: "amd64", release: rel, maintainer: "First <first@example.org>"}, byName["first-pkg"][0])
+		require.Len(t, byName["second-pkg"], 1)
+		assert.Empty(t, byName["second-pkg"][0].maintainer, "no foreign maintainer")
+		assert.Empty(t, byName["second-pkg"][0].version, "no version from before Package:")
+	}
+	t.Run("files", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/idx", []byte(stanzas), 0o644))
+		out := map[string][]aptIndexEntry{}
+		require.NoError(t, readAptPackagesIndex(fs, "/idx", "", installed, rel, out))
+		check(t, out)
+	})
+	t.Run("remote", func(t *testing.T) {
+		fs := debianSourcesFS(t)
+		l := newTestAptLists(fs, nil, false, aptSources{})
+		// what the program prints for the two stanzas: nothing of the second
+		// one before its Package: line (checked in a container below)
+		out := "#/var/lib/apt/lists/nginx.org_packages_debian_dists_bookworm_nginx_binary-arm64_Packages\n" +
+			"Package: first-pkg\nVersion: 1.0-1\nArchitecture: amd64\nMaintainer: First <first@example.org>\n" +
+			"Package: second-pkg\n"
+		idx, err := l.parseRemote(strings.NewReader(out), installed)
+		require.NoError(t, err)
+		for _, es := range idx.byName {
+			for i := range es {
+				es[i].release = rel
+			}
+		}
+		check(t, idx.byName)
+	})
 }
 
 // sshConnection runs aptRemoteIndexCmd like an SSH connection to a Debian host
