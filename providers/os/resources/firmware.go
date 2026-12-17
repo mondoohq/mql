@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ const (
 	winBIOSCommand       = "powershell -NoProfile -Command \"Get-CimInstance Win32_BIOS | ConvertTo-Json\""
 	winDiskDriveCommand  = "powershell -NoProfile -Command \"Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, PNPDeviceID, Manufacturer | ConvertTo-Json\""
 	winVideoCommand      = "powershell -NoProfile -Command \"Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, AdapterCompatibility | ConvertTo-Json\""
+	winSMBIOSCommand     = "powershell -NoProfile -Command \"[Convert]::ToBase64String((Get-CimInstance -Namespace root/wmi -ClassName MSSmBios_RawSMBiosTables | Select-Object -First 1).SMBiosData)\""
 )
 
 func (r *mqlFirmware) id() (string, error) {
@@ -84,11 +86,36 @@ func (r *mqlFirmware) firmwareCommand(conn shared.Connection, command string) (s
 	return stdout.Data, stderr.Data, exit.Data, nil
 }
 
+// collectLinux lists the devices fwupd manages, and adds the Intel ME read
+// from the kernel when fwupd does not report it. Where fwupd is not
+// installed or fails, the Intel ME is the whole answer; the fwupd error is
+// returned only when there is no Intel ME to report either.
 func (r *mqlFirmware) collectLinux(conn shared.Connection) ([]firmware.Device, error) {
 	stdout, stderr, exit, err := r.firmwareCommand(conn, fwupdDevicesCommand)
 	if err != nil {
 		return nil, err
 	}
+	devices, fwupdErr := parseFwupdOutput(stdout, stderr, exit)
+	if fwupdErr == nil && slices.ContainsFunc(devices, firmware.IsIntelME) {
+		return devices, nil
+	}
+
+	me := firmware.ReadIntelMELinux(conn.FileSystem())
+	if fwupdErr != nil {
+		if me == nil {
+			return nil, fwupdErr
+		}
+		log.Debug().Err(fwupdErr).Msg("mql[firmware]> fwupd could not list devices, reporting only the Intel ME")
+		return []firmware.Device{*me}, nil
+	}
+	if me != nil {
+		devices = append(devices, *me)
+	}
+	return devices, nil
+}
+
+// parseFwupdOutput classifies the result of fwupdDevicesCommand.
+func parseFwupdOutput(stdout, stderr string, exit int64) ([]firmware.Device, error) {
 	if exit == 127 {
 		return nil, llx.NotFound(errors.New("could not list firmware devices: fwupdmgr is not installed"))
 	}
@@ -168,6 +195,23 @@ func (r *mqlFirmware) collectWindows(conn shared.Connection) ([]firmware.Device,
 			return nil, llx.MalformedData(fmt.Errorf("could not parse %s: %w", q.class, err))
 		}
 		devices = append(devices, found...)
+	}
+
+	// The Intel ME is one device among the others: a system without one, or
+	// whose SMBIOS table cannot be read, still reports the rest.
+	stdout, stderr, exit, err := r.firmwareCommand(conn, winSMBIOSCommand)
+	switch {
+	case err != nil:
+		return nil, err
+	case exit != 0:
+		log.Debug().Int64("exit", exit).Str("stderr", strings.TrimSpace(stderr)).Msg("mql[firmware]> could not read the SMBIOS table")
+	default:
+		me, err := firmware.ParseWindowsSMBIOSIntelME(strings.NewReader(stdout))
+		if err != nil {
+			log.Debug().Err(err).Msg("mql[firmware]> could not parse the SMBIOS table")
+		} else if me != nil {
+			devices = append(devices, *me)
+		}
 	}
 	return devices, nil
 }
