@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -17,6 +18,16 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/mql/types"
 )
+
+// mqlWindowsFirewallInternal holds the filter collections of every rule. They
+// are fetched together by one script, on the first read of a field that needs
+// them, and shared by all rules.
+type mqlWindowsFirewallInternal struct {
+	filtersOnce   sync.Once
+	filters       map[string]*windows.WindowsFirewallRuleFilters
+	failedFilters map[string]windows.WindowsFirewallFilterError
+	filtersErr    error
+}
 
 func (w *mqlWindowsFirewallProfile) id() (string, error) {
 	return w.InstanceID.Data, nil
@@ -128,7 +139,7 @@ func runPowershell(conn shared.Connection, script string, what string) (io.Reade
 }
 
 // stringListData converts a decoded PowerShell string list into MQL data.
-// An absent filter is reported as null rather than as an empty list, so a
+// An absent value is reported as null rather than as an empty list, so a
 // condition that was never read cannot be mistaken for a rule that matches
 // nothing.
 func stringListData(values []string, present bool) *llx.RawData {
@@ -140,16 +151,6 @@ func stringListData(values []string, present bool) *llx.RawData {
 		list[i] = values[i]
 	}
 	return llx.ArrayData(list, types.String)
-}
-
-// stringData reports a scalar condition, or null when the host reported no
-// filter of that kind for the rule. Reporting "" for an absent application
-// filter would state as fact that the rule is scoped to no program.
-func stringData(value string, present bool) *llx.RawData {
-	if !present {
-		return llx.NilData
-	}
-	return llx.StringData(value)
 }
 
 // firewallFilterError turns a filter collection the host failed to return
@@ -169,15 +170,6 @@ func firewallFilterError(failed map[string]windows.WindowsFirewallFilterError, f
 	return err
 }
 
-// orFilterError reports a condition as the error of its filter collection
-// when that collection could not be read.
-func orFilterError(data *llx.RawData, typ types.Type, err error) *llx.RawData {
-	if err != nil {
-		return &llx.RawData{Type: typ, Error: err}
-	}
-	return data
-}
-
 func (w *mqlWindowsFirewall) rules() ([]any, error) {
 	conn := w.MqlRuntime.Connection.(shared.Connection)
 
@@ -192,73 +184,9 @@ func (w *mqlWindowsFirewall) rules() ([]any, error) {
 		return nil, err
 	}
 
-	// The conditions a rule matches on live in separate filter objects that
-	// join back to the rule on InstanceID. Every filter collection is
-	// fetched once and joined in memory: asking per rule would be six extra
-	// round trips for each of the several hundred rules a stock Windows
-	// install ships with.
-	stdout, err = runPowershell(conn, windows.FIREWALL_RULE_FILTERS, "firewall rule filters")
-	if err != nil {
-		return nil, err
-	}
-
-	fwFilters, failedFilters, err := windows.ParseWindowsFirewallRuleFilters(stdout)
-	if err != nil {
-		return nil, err
-	}
-	portErr := firewallFilterError(failedFilters, windows.FirewallPortFilter)
-	addressErr := firewallFilterError(failedFilters, windows.FirewallAddressFilter)
-	applicationErr := firewallFilterError(failedFilters, windows.FirewallApplicationFilter)
-	serviceErr := firewallFilterError(failedFilters, windows.FirewallServiceFilter)
-	interfaceTypeErr := firewallFilterError(failedFilters, windows.FirewallInterfaceTypeFilter)
-	securityErr := firewallFilterError(failedFilters, windows.FirewallSecurityFilter)
-	strList := types.Array(types.String)
-
 	// convert firewall rules to MQL resource
 	mqlFwRules := make([]any, len(fwRules))
 	for i, r := range fwRules {
-		// A rule with no matching filter object keeps every condition null.
-		f := fwFilters[r.InstanceID]
-		if f == nil {
-			f = &windows.WindowsFirewallRuleFilters{}
-		}
-
-		var protocol string
-		var localPorts, remotePorts, icmpTypes []string
-		if f.Port != nil {
-			protocol = string(f.Port.Protocol)
-			localPorts = f.Port.LocalPort
-			remotePorts = f.Port.RemotePort
-			icmpTypes = f.Port.IcmpType
-		}
-
-		var localAddresses, remoteAddresses []string
-		if f.Address != nil {
-			localAddresses = f.Address.LocalAddress
-			remoteAddresses = f.Address.RemoteAddress
-		}
-
-		var program string
-		if f.Application != nil {
-			program = string(f.Application.Program)
-		}
-
-		var serviceName string
-		if f.Service != nil {
-			serviceName = string(f.Service.Service)
-		}
-
-		var interfaceTypes []string
-		if f.InterfaceType != nil {
-			interfaceTypes = f.InterfaceType.InterfaceType
-		}
-
-		var authorizedUsers, authorizedComputers string
-		if f.Security != nil {
-			authorizedUsers = string(f.Security.RemoteUser)
-			authorizedComputers = string(f.Security.RemoteMachine)
-		}
-
 		mqlFwRule, err := CreateResource(w.MqlRuntime, "windows.firewall.rule", map[string]*llx.RawData{
 			"instanceID":            llx.StringData(r.InstanceID),
 			"name":                  llx.StringData(r.Name),
@@ -277,17 +205,6 @@ func (w *mqlWindowsFirewall) rules() ([]any, error) {
 			"policyStoreSource":     llx.StringData(r.PolicyStoreSource),
 			"policyStoreSourceType": llx.IntData(r.PolicyStoreSourceType),
 			"profiles":              stringListData(r.Profiles, len(r.Profiles) > 0),
-			"protocol":              orFilterError(stringData(protocol, f.Port != nil), types.String, portErr),
-			"localPorts":            orFilterError(stringListData(localPorts, f.Port != nil), strList, portErr),
-			"remotePorts":           orFilterError(stringListData(remotePorts, f.Port != nil), strList, portErr),
-			"icmpTypes":             orFilterError(stringListData(icmpTypes, f.Port != nil), strList, portErr),
-			"localAddresses":        orFilterError(stringListData(localAddresses, f.Address != nil), strList, addressErr),
-			"remoteAddresses":       orFilterError(stringListData(remoteAddresses, f.Address != nil), strList, addressErr),
-			"program":               orFilterError(stringData(program, f.Application != nil), types.String, applicationErr),
-			"serviceName":           orFilterError(stringData(serviceName, f.Service != nil), types.String, serviceErr),
-			"interfaceTypes":        orFilterError(stringListData(interfaceTypes, f.InterfaceType != nil), strList, interfaceTypeErr),
-			"authorizedUsers":       orFilterError(stringData(authorizedUsers, f.Security != nil), types.String, securityErr),
-			"authorizedComputers":   orFilterError(stringData(authorizedComputers, f.Security != nil), types.String, securityErr),
 		})
 		if err != nil {
 			return nil, err
@@ -297,4 +214,171 @@ func (w *mqlWindowsFirewall) rules() ([]any, error) {
 	}
 
 	return mqlFwRules, nil
+}
+
+// ruleFilters returns the conditions of every rule, keyed by InstanceID, and
+// the filter collections the host failed to return. The conditions live in
+// separate filter objects, and reading them takes about as long as listing the
+// rules, so the script runs only once a query reads one of them. It runs at
+// most once, also when it fails: a retry per rule would repeat a slow failure
+// several hundred times.
+func (w *mqlWindowsFirewall) ruleFilters() (map[string]*windows.WindowsFirewallRuleFilters, map[string]windows.WindowsFirewallFilterError, error) {
+	w.filtersOnce.Do(func() {
+		conn := w.MqlRuntime.Connection.(shared.Connection)
+		stdout, err := runPowershell(conn, windows.FIREWALL_RULE_FILTERS, "firewall rule filters")
+		if err != nil {
+			w.filtersErr = err
+			return
+		}
+		w.filters, w.failedFilters, w.filtersErr = windows.ParseWindowsFirewallRuleFilters(stdout)
+	})
+	return w.filters, w.failedFilters, w.filtersErr
+}
+
+// filters returns the conditions of this rule, or the error of the named
+// filter collection when the host failed to return it. A rule with no filter
+// objects gets an empty set, in which every filter is nil.
+func (r *mqlWindowsFirewallRule) filters(collection string) (*windows.WindowsFirewallRuleFilters, error) {
+	// windows.firewall has no id, so this is the one instance of the asset.
+	fw, err := CreateResource(r.MqlRuntime, "windows.firewall", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	all, failed, err := fw.(*mqlWindowsFirewall).ruleFilters()
+	if err != nil {
+		return nil, err
+	}
+	if err := firewallFilterError(failed, collection); err != nil {
+		return nil, err
+	}
+	if f := all[r.InstanceID.Data]; f != nil {
+		return f, nil
+	}
+	return &windows.WindowsFirewallRuleFilters{}, nil
+}
+
+// firewallCondition reads one condition from its filter, or sets the field to
+// null when the host reported no filter of that kind for the rule. Reporting
+// "" for an absent application filter would state as fact that the rule is
+// scoped to no program.
+func firewallCondition[F, T any](field *plugin.TValue[T], filter *F, err error, read func(*F) T) (T, error) {
+	var zero T
+	if err != nil {
+		return zero, err
+	}
+	if filter == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return zero, nil
+	}
+	return read(filter), nil
+}
+
+func (r *mqlWindowsFirewallRule) portFilter() (*windows.WindowsFirewallPortFilter, error) {
+	f, err := r.filters(windows.FirewallPortFilter)
+	if err != nil {
+		return nil, err
+	}
+	return f.Port, nil
+}
+
+func (r *mqlWindowsFirewallRule) addressFilter() (*windows.WindowsFirewallAddressFilter, error) {
+	f, err := r.filters(windows.FirewallAddressFilter)
+	if err != nil {
+		return nil, err
+	}
+	return f.Address, nil
+}
+
+func (r *mqlWindowsFirewallRule) securityFilter() (*windows.WindowsFirewallSecurityFilter, error) {
+	f, err := r.filters(windows.FirewallSecurityFilter)
+	if err != nil {
+		return nil, err
+	}
+	return f.Security, nil
+}
+
+func (r *mqlWindowsFirewallRule) protocol() (string, error) {
+	filter, err := r.portFilter()
+	return firewallCondition(&r.Protocol, filter, err, func(f *windows.WindowsFirewallPortFilter) string {
+		return string(f.Protocol)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) localPorts() ([]any, error) {
+	filter, err := r.portFilter()
+	return firewallCondition(&r.LocalPorts, filter, err, func(f *windows.WindowsFirewallPortFilter) []any {
+		return convert.SliceAnyToInterface(f.LocalPort)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) remotePorts() ([]any, error) {
+	filter, err := r.portFilter()
+	return firewallCondition(&r.RemotePorts, filter, err, func(f *windows.WindowsFirewallPortFilter) []any {
+		return convert.SliceAnyToInterface(f.RemotePort)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) icmpTypes() ([]any, error) {
+	filter, err := r.portFilter()
+	return firewallCondition(&r.IcmpTypes, filter, err, func(f *windows.WindowsFirewallPortFilter) []any {
+		return convert.SliceAnyToInterface(f.IcmpType)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) localAddresses() ([]any, error) {
+	filter, err := r.addressFilter()
+	return firewallCondition(&r.LocalAddresses, filter, err, func(f *windows.WindowsFirewallAddressFilter) []any {
+		return convert.SliceAnyToInterface(f.LocalAddress)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) remoteAddresses() ([]any, error) {
+	filter, err := r.addressFilter()
+	return firewallCondition(&r.RemoteAddresses, filter, err, func(f *windows.WindowsFirewallAddressFilter) []any {
+		return convert.SliceAnyToInterface(f.RemoteAddress)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) program() (string, error) {
+	f, err := r.filters(windows.FirewallApplicationFilter)
+	if err != nil {
+		return "", err
+	}
+	return firewallCondition(&r.Program, f.Application, nil, func(f *windows.WindowsFirewallApplicationFilter) string {
+		return string(f.Program)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) serviceName() (string, error) {
+	f, err := r.filters(windows.FirewallServiceFilter)
+	if err != nil {
+		return "", err
+	}
+	return firewallCondition(&r.ServiceName, f.Service, nil, func(f *windows.WindowsFirewallServiceFilter) string {
+		return string(f.Service)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) interfaceTypes() ([]any, error) {
+	f, err := r.filters(windows.FirewallInterfaceTypeFilter)
+	if err != nil {
+		return nil, err
+	}
+	return firewallCondition(&r.InterfaceTypes, f.InterfaceType, nil, func(f *windows.WindowsFirewallInterfaceTypeFilter) []any {
+		return convert.SliceAnyToInterface(f.InterfaceType)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) authorizedUsers() (string, error) {
+	filter, err := r.securityFilter()
+	return firewallCondition(&r.AuthorizedUsers, filter, err, func(f *windows.WindowsFirewallSecurityFilter) string {
+		return string(f.RemoteUser)
+	})
+}
+
+func (r *mqlWindowsFirewallRule) authorizedComputers() (string, error) {
+	filter, err := r.securityFilter()
+	return firewallCondition(&r.AuthorizedComputers, filter, err, func(f *windows.WindowsFirewallSecurityFilter) string {
+		return string(f.RemoteMachine)
+	})
 }
