@@ -22807,22 +22807,22 @@ windows.firewall.rule {
   // A well-known name such as `TCP`, `UDP`, `ICMPv4`, or `ICMPv6`, the
   // literal `Any`, or the IANA protocol number for protocols with no
   // well-known name.
-  protocol string
+  protocol() string
   // Local ports the rule matches
   //
   // Individual ports, inclusive ranges such as `8554-8558`, the literal
   // `Any`, or one of the dynamic keywords Windows accepts in place of a
   // port number (`RPC`, `RPCEPMap`, `IPHTTPS`, `PlayToDiscovery`).
-  localPorts []string
+  localPorts() []string
   // Remote ports the rule matches
   //
   // Same value space as `localPorts`.
-  remotePorts []string
+  remotePorts() []string
   // Local addresses the rule matches
   //
   // Individual addresses, CIDR blocks, inclusive ranges, or the literal
   // `Any`.
-  localAddresses []string
+  localAddresses() []string
   // Remote addresses the rule matches
   //
   // Individual addresses, CIDR blocks, inclusive ranges, the literal `Any`,
@@ -22831,30 +22831,30 @@ windows.firewall.rule {
   // `DefaultGateway`, `PlayToDevice`). An inbound allow rule whose remote
   // addresses are `Any` accepts traffic from anywhere that can reach the
   // host.
-  remoteAddresses []string
+  remoteAddresses() []string
   // ICMP types and codes the rule matches
   //
   // Each entry is either a type number such as `8`, a `type:code` pair such
   // as `3:4`, or the literal `Any`. Rules whose protocol is not ICMP report
   // `Any` rather than an empty list, so read this together with `protocol`.
-  icmpTypes []string
+  icmpTypes() []string
   // Path of the program the rule is scoped to
   //
   // An absolute path, the literal `Any` when the rule applies to every
   // program, or `System` for kernel-mode traffic. Null when the host
   // reported no application condition for the rule.
-  program string
+  program() string
   // Windows service the rule is scoped to
   //
   // The service short name, or the literal `Any` when the rule is not
   // scoped to a service. Null when the host reported no service condition
   // for the rule.
-  serviceName string
+  serviceName() string
   // Interface types the rule applies to
   //
   // Any combination of `Wired`, `Wireless`, and `RemoteAccess`, or the
   // single value `Any`.
-  interfaceTypes []string
+  interfaceTypes() []string
   // Authorized remote users
   //
   // The literal `Any` when the rule places no user condition on the traffic
@@ -22862,14 +22862,14 @@ windows.firewall.rule {
   // ships with. Otherwise an SDDL security descriptor restricting the rule
   // to connections whose authenticated remote user matches it. Null when
   // the host reported no security condition for the rule.
-  authorizedUsers string
+  authorizedUsers() string
   // Authorized remote computers
   //
   // The literal `Any` when the rule places no machine condition on the
   // traffic it permits. Otherwise an SDDL security descriptor restricting
   // the rule to connections from authenticated remote machines that match
   // it. Null when the host reported no security condition for the rule.
-  authorizedComputers string
+  authorizedComputers() string
 }
 
 // Windows SMB (Server Message Block) server
