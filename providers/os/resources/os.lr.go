@@ -121764,7 +121764,7 @@ func (c *mqlWindowsAuditPolicySubcategory) GetExclusionSetting() *plugin.TValue[
 type mqlWindowsFirewall struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlWindowsFirewallInternal it will be used here
+	mqlWindowsFirewallInternal
 	Settings plugin.TValue[any]
 	Profiles plugin.TValue[[]any]
 	Rules    plugin.TValue[[]any]
@@ -122115,47 +122115,69 @@ func (c *mqlWindowsFirewallRule) GetProfiles() *plugin.TValue[[]any] {
 }
 
 func (c *mqlWindowsFirewallRule) GetProtocol() *plugin.TValue[string] {
-	return &c.Protocol
+	return plugin.GetOrCompute[string](&c.Protocol, func() (string, error) {
+		return c.protocol()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetLocalPorts() *plugin.TValue[[]any] {
-	return &c.LocalPorts
+	return plugin.GetOrCompute[[]any](&c.LocalPorts, func() ([]any, error) {
+		return c.localPorts()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetRemotePorts() *plugin.TValue[[]any] {
-	return &c.RemotePorts
+	return plugin.GetOrCompute[[]any](&c.RemotePorts, func() ([]any, error) {
+		return c.remotePorts()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetLocalAddresses() *plugin.TValue[[]any] {
-	return &c.LocalAddresses
+	return plugin.GetOrCompute[[]any](&c.LocalAddresses, func() ([]any, error) {
+		return c.localAddresses()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetRemoteAddresses() *plugin.TValue[[]any] {
-	return &c.RemoteAddresses
+	return plugin.GetOrCompute[[]any](&c.RemoteAddresses, func() ([]any, error) {
+		return c.remoteAddresses()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetIcmpTypes() *plugin.TValue[[]any] {
-	return &c.IcmpTypes
+	return plugin.GetOrCompute[[]any](&c.IcmpTypes, func() ([]any, error) {
+		return c.icmpTypes()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetProgram() *plugin.TValue[string] {
-	return &c.Program
+	return plugin.GetOrCompute[string](&c.Program, func() (string, error) {
+		return c.program()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetServiceName() *plugin.TValue[string] {
-	return &c.ServiceName
+	return plugin.GetOrCompute[string](&c.ServiceName, func() (string, error) {
+		return c.serviceName()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetInterfaceTypes() *plugin.TValue[[]any] {
-	return &c.InterfaceTypes
+	return plugin.GetOrCompute[[]any](&c.InterfaceTypes, func() ([]any, error) {
+		return c.interfaceTypes()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetAuthorizedUsers() *plugin.TValue[string] {
-	return &c.AuthorizedUsers
+	return plugin.GetOrCompute[string](&c.AuthorizedUsers, func() (string, error) {
+		return c.authorizedUsers()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetAuthorizedComputers() *plugin.TValue[string] {
-	return &c.AuthorizedComputers
+	return plugin.GetOrCompute[string](&c.AuthorizedComputers, func() (string, error) {
+		return c.authorizedComputers()
+	})
 }
 
 // mqlWindowsSmb for the windows.smb resource
