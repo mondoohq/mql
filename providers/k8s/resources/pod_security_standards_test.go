@@ -145,6 +145,17 @@ func TestPodSecurityBaseline_Controls(t *testing.T) {
 		{"init container hostCgroupNamespace", func(s *corev1.PodSpec) {
 			s.InitContainers = []corev1.Container{{Name: "init", HostCgroupNamespace: new(true)}}
 		}},
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// into a baseline namespace was denied, "seccompProfile (container "app"
+		// must not set securityContext.seccompProfile.type to "OCI")".
+		{"container OCI seccomp profile", func(s *corev1.PodSpec) {
+			s.Containers[0].SecurityContext = &corev1.SecurityContext{
+				SeccompProfile: &corev1.SeccompProfile{
+					Type: corev1.SeccompProfileTypeOCI,
+					OCI:  &corev1.SecurityProfileOCI{Ref: "docker.io/library/profile@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+				},
+			}
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -332,6 +332,8 @@ func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
 
 // pssSeccompAllowed reports whether a seccomp profile type is one the Pod
 // Security Standards accept when it is set: RuntimeDefault or Localhost.
+// OCI is not accepted: pod-security-admission v0.38.0 rejects it at baseline,
+// and a Kubernetes 1.38 API server denied a pod with an OCI profile.
 func pssSeccompAllowed(p *corev1.SeccompProfile) bool {
 	return p.Type == corev1.SeccompProfileTypeRuntimeDefault || p.Type == corev1.SeccompProfileTypeLocalhost
 }
