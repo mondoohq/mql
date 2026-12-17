@@ -151,6 +151,18 @@ func (k *mqlK8sDeployment) strategy() (map[string]any, error) {
 	return convert.JsonToDict(d.Spec.Strategy)
 }
 
+func (k *mqlK8sDeployment) scheduling() (map[string]any, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	if d.Spec.Scheduling == nil {
+		k.Scheduling.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.JsonToDict(d.Spec.Scheduling)
+}
+
 func (k *mqlK8sDeployment) revisionHistoryLimit() (int64, error) {
 	d, err := k.getDeployment()
 	if err != nil {

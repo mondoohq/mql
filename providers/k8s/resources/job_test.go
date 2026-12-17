@@ -80,3 +80,42 @@ func TestJobCronJob(t *testing.T) {
 		})
 	}
 }
+
+// TestJobPodFailurePolicyRules checks the rules of spec.podFailurePolicy.
+// Synthetic: testdata/job_cronjob.yaml, job "manual", one named exit-code rule
+// and one unnamed pod-condition rule; no cluster showed this.
+func TestJobPodFailurePolicyRules(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/job_cronjob.yaml"), map[string]string{shared.OPTION_NAMESPACE: ""})
+	rulesOf := func(name string) []any {
+		obj, err := NewResource(runtime, "k8s.job", map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData("team-a"),
+		})
+		require.NoError(t, err)
+		rules := obj.(*mqlK8sJob).GetPodFailurePolicyRules()
+		require.NoError(t, rules.Error)
+		return rules.Data
+	}
+
+	rules := rulesOf("manual")
+	require.Len(t, rules, 2)
+
+	first := rules[0].(*mqlK8sJobPodFailurePolicyRule)
+	assert.Equal(t, "config-error", first.Name.Data)
+	assert.Equal(t, int64(0), first.Index.Data)
+	assert.Equal(t, "FailJob", first.Action.Data)
+	assert.Equal(t, "c", first.OnExitCodesContainerName.Data)
+	assert.Equal(t, "In", first.OnExitCodesOperator.Data)
+	assert.Equal(t, []any{int64(42), int64(43)}, first.OnExitCodesValues.Data)
+	assert.Empty(t, first.OnPodConditions.Data)
+
+	second := rules[1].(*mqlK8sJobPodFailurePolicyRule)
+	assert.NotZero(t, second.Name.State&plugin.StateIsNull, "unnamed rule")
+	assert.Equal(t, int64(1), second.Index.Data)
+	assert.Equal(t, "Ignore", second.Action.Data)
+	assert.NotZero(t, second.OnExitCodesContainerName.State&plugin.StateIsNull)
+	assert.Equal(t, "", second.OnExitCodesOperator.Data)
+	assert.Equal(t, map[string]any{"DisruptionTarget": "True"}, second.OnPodConditions.Data)
+
+	assert.Empty(t, rulesOf("nightly-1"), "job without a policy")
+}
