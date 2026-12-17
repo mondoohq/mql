@@ -4,6 +4,25 @@
 apiVersion: resource.k8s.io/v1
 kind: ResourceSlice
 metadata:
+  name: node-a-counters
+spec:
+  # A slice carries sharedCounters or devices, never both; the API server
+  # rejects a slice with both.
+  driver: gpu.example.com
+  nodeName: node-a
+  pool:
+    name: node-a
+    generation: 1
+    resourceSliceCount: 2
+  sharedCounters:
+    - name: gpu-0-memory
+      counters:
+        memory:
+          value: 80Gi
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
   name: node-a-gpu
 spec:
   driver: gpu.example.com
@@ -11,12 +30,7 @@ spec:
   pool:
     name: node-a
     generation: 1
-    resourceSliceCount: 1
-  sharedCounters:
-    - name: gpu-0-memory
-      counters:
-        memory:
-          value: 80Gi
+    resourceSliceCount: 2
   devices:
     - name: gpu-0
       consumesCounters:

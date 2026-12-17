@@ -66,6 +66,8 @@ func TestDeviceTaintRules(t *testing.T) {
 	}
 	assert.Equal(t, []string{"node-b-gpu"}, slicesOf("drain-node-b"))
 	assert.Equal(t, []string{"node-b-gpu"}, slicesOf("bad-gpu-1"), "only node-b publishes gpu-1")
+	// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17. A rule with
+	// all: true listed only the device slice of a pool, not its counter slice.
 	assert.Equal(t, []string{"node-a-gpu", "node-b-gpu", "shared-nic"}, slicesOf("freeze-all"))
 	assert.Empty(t, slicesOf("no-selector"))
 }
@@ -87,9 +89,15 @@ func TestResourceSliceTaintRulesAndCounters(t *testing.T) {
 	assert.Equal(t, []string{"freeze-all"}, rulesOf("node-a-gpu"))
 	assert.Equal(t, []string{"bad-gpu-1", "drain-node-b", "freeze-all"}, rulesOf("node-b-gpu"))
 
+	assert.Empty(t, rulesOf("node-a-counters"), "a counter-only slice publishes no device to taint")
+
+	counters := byName["node-a-counters"]
+	require.Len(t, counters.SharedCounters.Data, 1)
+	assert.Equal(t, "gpu-0-memory", counters.SharedCounters.Data[0].(map[string]any)["name"])
+	assert.Empty(t, counters.Devices.Data)
+
 	a := byName["node-a-gpu"]
-	require.Len(t, a.SharedCounters.Data, 1)
-	assert.Equal(t, "gpu-0-memory", a.SharedCounters.Data[0].(map[string]any)["name"])
+	assert.Empty(t, a.SharedCounters.Data)
 	device := a.Devices.Data[0].(map[string]any)
 	consumes, ok := device["consumesCounters"].([]any)
 	require.True(t, ok, "consumesCounters is a list")

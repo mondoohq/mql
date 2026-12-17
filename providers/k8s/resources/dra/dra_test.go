@@ -315,17 +315,22 @@ func TestDecodeDRACounterFields(t *testing.T) {
 	assert.Equal(t, map[string]any{"capacity": map[string]any{"requests": map[string]any{"memory": "8Gi"}}},
 		class.Spec.ExtendedResourceRequest)
 
-	slice, err := decode[dra.ResourceSlice](t, `{
-      "spec": {
-        "sharedCounters": [{"name": "gpu-0", "counters": {"memory": {"value": "80Gi", "consumptionPolicy": {"default": "1Gi"}}}}],
-        "devices": [{"name": "mig-1", "consumesCounters": [{"counterSet": "gpu-0", "counters": {"memory": {"valueFrom": {"capacity": "memory"}}}}]}]
-      }
+	// A slice carries sharedCounters or devices, never both (the API server
+	// rejects both), so the counters and the consuming device are two slices.
+	counterSlice, err := decode[dra.ResourceSlice](t, `{
+      "spec": {"sharedCounters": [{"name": "gpu-0", "counters": {"memory": {"value": "80Gi", "consumptionPolicy": {"default": "1Gi"}}}}]}
     }`)
 	require.NoError(t, err)
-	require.Len(t, slice.Spec.SharedCounters, 1)
-	assert.Equal(t, "gpu-0", slice.Spec.SharedCounters[0]["name"])
-	require.Len(t, slice.Spec.Devices[0].ConsumesCounters, 1)
-	assert.Equal(t, "gpu-0", slice.Spec.Devices[0].ConsumesCounters[0]["counterSet"])
+	require.Len(t, counterSlice.Spec.SharedCounters, 1)
+	assert.Equal(t, "gpu-0", counterSlice.Spec.SharedCounters[0]["name"])
+	assert.Empty(t, counterSlice.Spec.Devices)
+
+	deviceSlice, err := decode[dra.ResourceSlice](t, `{
+      "spec": {"devices": [{"name": "mig-1", "consumesCounters": [{"counterSet": "gpu-0", "counters": {"memory": {"valueFrom": {"capacity": "memory"}}}}]}]}
+    }`)
+	require.NoError(t, err)
+	require.Len(t, deviceSlice.Spec.Devices[0].ConsumesCounters, 1)
+	assert.Equal(t, "gpu-0", deviceSlice.Spec.Devices[0].ConsumesCounters[0]["counterSet"])
 
 	claim, err := decode[dra.ResourceClaim](t, `{
       "status": {"allocation": {"devices": {"results": [

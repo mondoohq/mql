@@ -2714,8 +2714,9 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
 private k8s.job.podFailurePolicyRule @defaults("name action") {
   // Name of the rule
   //
-  // Job failure conditions name the rule that matched. Null when the rule sets
-  // no name, in which case conditions use its index.
+  // When the rule fails the job, the message of the job's failure condition
+  // names it; unnamed rules appear there by index. Null when the rule sets no
+  // name or the API server does not keep the field.
   name string
   // Position of the rule in the policy, starting at 0
   index int

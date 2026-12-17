@@ -138,8 +138,9 @@ func TestPodSecurityBaseline_Controls(t *testing.T) {
 		{"windows hostProcess", func(s *corev1.PodSpec) {
 			container(s).WindowsOptions = &corev1.WindowsSecurityContextOptions{HostProcess: new(true)}
 		}},
-		// Synthetic: the Kubernetes 1.38 pod-security-admission hostNamespaces
-		// check rejects hostCgroupNamespace=true; no cluster showed this.
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// into a baseline namespace was denied, "host namespaces (container
+		// "app" must not set hostCgroupNamespace=true)".
 		{"hostCgroupNamespace", func(s *corev1.PodSpec) { s.Containers[0].HostCgroupNamespace = new(true) }},
 		{"init container hostCgroupNamespace", func(s *corev1.PodSpec) {
 			s.InitContainers = []corev1.Container{{Name: "init", HostCgroupNamespace: new(true)}}
@@ -196,8 +197,9 @@ func TestPodSecurityRestricted_CapabilityNamesAreExact(t *testing.T) {
 // baseline.
 // TestPodSecurityStandard_CgroupSettingsThatPass checks the 1.38 cgroup
 // settings the upstream checks still accept.
-// Synthetic: values from the pod-security-admission v0.38.0 allowed lists; no
-// cluster showed this.
+// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: a pod with
+// hostCgroupNamespace: false and cgroupOptions.mountMode: ReadOnly was admitted
+// by server dry-run into a restricted namespace.
 func TestPodSecurityStandard_CgroupSettingsThatPass(t *testing.T) {
 	spec := restrictedSpec()
 	spec.Containers[0].HostCgroupNamespace = new(false)
@@ -241,8 +243,10 @@ func TestPodSecurityRestricted_Controls(t *testing.T) {
 			// CHOWN is allowed by baseline but not by restricted's add list.
 			container(s).Capabilities.Add = []corev1.Capability{"CHOWN"}
 		}},
-		// Synthetic: the Kubernetes 1.38 pod-security-admission cgroupOptions
-		// check allows only an unset or ReadOnly mountMode; no cluster showed this.
+		// Measured: kind cluster, Kubernetes v1.38.0, 2026-12-17: server dry-run
+		// was admitted by baseline and denied by restricted, "cgroupOptions
+		// (container "app" must not set securityContext.cgroupOptions.mountMode
+		// ...)".
 		{"cgroup mountMode ReadWrite", func(s *corev1.PodSpec) {
 			m := corev1.CgroupMountModeReadWrite
 			container(s).CgroupOptions = &corev1.CgroupOptions{MountMode: &m}
