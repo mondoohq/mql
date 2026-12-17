@@ -423,6 +423,19 @@ func (r *recording) AddData(req llx.AddDataReq) {
 		asset.IdsLookup = map[string]string{}
 	}
 
+	if req.Create {
+		// Keep which resource these arguments produced. Unlike the lookup by
+		// requested id below, this entry is written for every create and is
+		// keyed by the arguments, so it names one resource: a call with other
+		// arguments, or with none, has its own entry.
+		if key, ok := CreateLookupKey(req.Resource, req.CreateArgs); ok {
+			asset.IdsLookup[key] = req.ResourceID
+		}
+		if req.CreateOnly {
+			return
+		}
+	}
+
 	if req.RequestResourceId != req.ResourceID {
 		asset.IdsLookup[req.Resource+keySep+req.RequestResourceId] = req.ResourceID
 	}
