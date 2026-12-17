@@ -36,6 +36,14 @@ type aiderConfig struct {
 	AnthropicAPIKey string `json:"anthropic-api-key"`
 	// APIKey is `api-key`: one "provider=key" string or a list of them.
 	APIKey any `json:"api-key"`
+	// WeakModel and EditorModel are the models Aider uses for commit
+	// messages and summaries, and for edits in architect mode.
+	WeakModel   string `json:"weak-model"`
+	EditorModel string `json:"editor-model"`
+	// OpenAIAPIBase is the base URL of openai/ models.
+	OpenAIAPIBase string `json:"openai-api-base"`
+	// SetEnv is `set-env`: one "NAME=value" string or a list of them.
+	SetEnv any `json:"set-env"`
 }
 
 // mqlAiderInternal caches the parsed config, so model() and hasApiKeys() read

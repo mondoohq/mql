@@ -53,6 +53,17 @@ ai.model.unsafeSerialization 14.32.3
 ai.model.vendor 13.16.9
 ai.model.version 13.16.10
 ai.model.weightDigests 14.32.3
+ai.modelEndpoint 14.73.1
+ai.modelEndpoint.authMethod 14.73.1
+ai.modelEndpoint.category 14.73.1
+ai.modelEndpoint.geography 14.73.1
+ai.modelEndpoint.host 14.73.1
+ai.modelEndpoint.isDefault 14.73.1
+ai.modelEndpoint.models 14.73.1
+ai.modelEndpoint.provider 14.73.1
+ai.modelEndpoint.region 14.73.1
+ai.modelEndpoint.source 14.73.1
+ai.modelEndpoint.url 14.73.1
 ai.models 13.16.9
 aide 13.40.5
 aide.configFile 13.40.5
@@ -76,6 +87,7 @@ aider 14.0.1
 aider.configPath 14.0.1
 aider.hasApiKeys 14.0.1
 aider.model 14.0.1
+aider.modelEndpoints 14.73.1
 aider.package 14.0.1
 aider.runtime 14.0.1
 aix.audit 14.19.1
@@ -970,6 +982,7 @@ claude.code.mcpServerRule.serverName 14.32.3
 claude.code.mcpServerRule.serverUrl 14.32.3
 claude.code.mcpServers 13.8.2
 claude.code.model 13.40.3
+claude.code.modelEndpoints 14.73.1
 claude.code.modelUsage 13.40.3
 claude.code.modelUsage.cacheCreationInputTokens 13.40.3
 claude.code.modelUsage.cacheReadInputTokens 13.40.3
@@ -1341,6 +1354,7 @@ containers.storage.runRoot 14.17.1
 containers.storage.transientStore 14.17.1
 continuedev 13.13.1
 continuedev.configPath 13.13.1
+continuedev.modelEndpoints 14.73.1
 continuedev.package 13.31.1
 continuedev.runtime 13.33.1
 continuedev.skill 13.13.1
@@ -2547,6 +2561,7 @@ gemini.mcpServer.type 13.39.1
 gemini.mcpServer.url 13.39.1
 gemini.mcpServers 13.13.1
 gemini.model 13.40.3
+gemini.modelEndpoints 14.73.1
 gemini.package 13.31.1
 gemini.runtime 13.33.1
 gemini.settings 13.13.1
@@ -2665,6 +2680,7 @@ goose.mcpServer.type 14.31.0
 goose.mcpServer.url 14.31.0
 goose.mcpServers 14.31.0
 goose.model 13.13.1
+goose.modelEndpoints 14.73.1
 goose.package 13.31.1
 goose.provider 13.13.1
 goose.runtime 13.33.1
@@ -4998,6 +5014,7 @@ openai.codex.mcpServer.type 13.8.2
 openai.codex.mcpServer.url 13.8.2
 openai.codex.mcpServers 13.8.2
 openai.codex.model 13.40.3
+openai.codex.modelEndpoints 14.73.1
 openai.codex.modelProvider 13.40.3
 openai.codex.modelUsage 14.50.4
 openai.codex.modelUsage.cacheCreationInputTokens 14.50.4
@@ -5076,6 +5093,7 @@ opencode.mcpServer.source 14.31.0
 opencode.mcpServer.type 14.31.0
 opencode.mcpServer.url 14.31.0
 opencode.mcpServers 14.31.0
+opencode.modelEndpoints 14.73.1
 opencode.package 13.31.1
 opencode.plugins 14.31.0
 opencode.runtime 13.33.1
@@ -8586,6 +8604,7 @@ zed 13.13.1
 zed.configPath 13.13.1
 zed.extensions 13.13.1
 zed.model 13.40.3
+zed.modelEndpoints 14.73.1
 zed.modelProvider 13.40.3
 zed.package 13.31.1
 zed.repo 13.40.1
