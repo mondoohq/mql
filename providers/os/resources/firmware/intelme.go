@@ -41,12 +41,12 @@ const (
 
 // NewIntelMEDevice returns the Intel Management Engine device for a version
 // read from source. sku is the firmware SKU an SMBIOS record names, if any.
-func NewIntelMEDevice(version, source, sku string) Device {
+func NewIntelMEDevice(version, source, sku string) *Device {
 	summary := "Intel Management Engine firmware"
 	if sku != "" {
 		summary += ", " + sku
 	}
-	return Device{
+	return &Device{
 		Name:          IntelMEName,
 		Version:       version,
 		Vendor:        IntelMEVendor,
@@ -143,7 +143,7 @@ func ReadIntelMELinux(fs afero.Fs) *Device {
 				continue
 			}
 			if version, ok := ParseMEIFwVer(string(content)); ok {
-				return new(NewIntelMEDevice(version, IntelMEPluginSysfs, ""))
+				return NewIntelMEDevice(version, IntelMEPluginSysfs, "")
 			}
 		}
 	}
@@ -154,7 +154,7 @@ func ReadIntelMELinux(fs afero.Fs) *Device {
 		return nil
 	}
 	if version, sku, ok := ParseSMBIOSIntelME(table); ok {
-		return new(NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku))
+		return NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku)
 	}
 	return nil
 }

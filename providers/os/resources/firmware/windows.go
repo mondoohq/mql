@@ -175,5 +175,5 @@ func ParseWindowsSMBIOSIntelME(r io.Reader) (*Device, error) {
 	if !ok {
 		return nil, nil
 	}
-	return new(NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku)), nil
+	return NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku), nil
 }

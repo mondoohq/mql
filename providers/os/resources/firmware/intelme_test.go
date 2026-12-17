@@ -243,7 +243,7 @@ func TestIsIntelME(t *testing.T) {
 	// and later), shaped as their source code sets them.
 	assert.True(t, IsIntelME(Device{Name: "AMT", Plugin: "intel_amt", VersionFormat: "intel-me", Version: "11.8.93.4323"}))
 	assert.True(t, IsIntelME(Device{Name: "ME", Plugin: "intel_me_pci", VersionFormat: "quad", Version: "16.1.32.2473"}))
-	assert.True(t, IsIntelME(NewIntelMEDevice("16.1.32.2473", IntelMEPluginSysfs, "")))
+	assert.True(t, IsIntelME(*NewIntelMEDevice("16.1.32.2473", IntelMEPluginSysfs, "")))
 }
 
 // The bytes the MEI driver expects for the MKHI client: the GUID in Windows

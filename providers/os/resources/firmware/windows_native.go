@@ -82,11 +82,11 @@ func CollectNative() (devices []Device, ok bool) {
 func readIntelMEWindows(table []byte) *Device {
 	if len(table) > 8 {
 		if version, sku, ok := ParseSMBIOSIntelME(table[8:]); ok {
-			return new(NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku))
+			return NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku)
 		}
 	}
 	if version, ok := readIntelMEMKHI(); ok {
-		return new(NewIntelMEDevice(version, IntelMEPluginMKHI, ""))
+		return NewIntelMEDevice(version, IntelMEPluginMKHI, "")
 	}
 	return nil
 }
