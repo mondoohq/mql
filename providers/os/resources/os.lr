@@ -27684,6 +27684,64 @@ private ai.model @defaults("name source") @maturity("preview") {
   weightDigests []string
 }
 
+// AI model endpoint
+//
+// An endpoint an AI coding agent sends model requests to, with the `models`
+// routed there. `category` says who runs it: "first-party" (the model
+// vendor's own API), "cloud" (Amazon Bedrock, Vertex AI, Azure AI Foundry,
+// Azure OpenAI), "aggregator" (a service that resells other vendors' models,
+// such as OpenRouter), "local" (a runtime on the same host, such as Ollama),
+// "custom" (any other host, such as a corporate gateway), or "unknown".
+// `source` says where the endpoint was found. A URL keeps only its scheme,
+// host and path; credentials are never reported.
+private ai.modelEndpoint @defaults("provider category host region") @maturity("preview") {
+  // Provider slug
+  //
+  // For example "anthropic", "openai", "google", "aws-bedrock", "gcp-vertex",
+  // "azure-foundry", "azure-openai", "github-copilot", "zed", "openrouter",
+  // "ollama", "lmstudio", or "custom" for a host that is not recognized.
+  // "unknown" when nothing identifies the endpoint.
+  provider string
+  // Who runs the endpoint: first-party, cloud, aggregator, local, custom, or unknown
+  category string
+  // Base URL with credentials, query and fragment removed
+  //
+  // Empty when the endpoint was selected without a URL, such as a provider
+  // chosen by name.
+  url string
+  // Host and port
+  //
+  // Empty for a cloud service, which `provider` and `region` identify, and
+  // when the host is not known.
+  host string
+  // Cloud region, such as "eu-central-1", "us-east5" or "global"
+  //
+  // Empty for an endpoint that is not a cloud service, and when no region
+  // is configured.
+  region string
+  // Coarse geography: us, eu, apac, or global
+  //
+  // Taken from a Bedrock cross-region inference-profile prefix (us., eu.,
+  // apac., global.) or from the region. Empty when unknown.
+  geography string
+  // How the agent authenticates: subscription, api-key, api-key-helper, cloud-credentials, none, or unknown
+  authMethod string
+  // Where the endpoint was found
+  //
+  // "managed-settings", "user-settings", "config", "process-env" (the
+  // environment of a running agent process), "observed" (model usage
+  // records that no configured endpoint explains), or "default" (the
+  // agent's built-in endpoint, for example with a claude.ai login). A
+  // process environment is read on Linux, where another user's process
+  // needs root, and in a local macOS scan, where it needs root for any
+  // process but the scanner's own.
+  source string
+  // Model ids routed to this endpoint
+  models []string
+  // Whether the agent's default model uses this endpoint
+  isDefault bool
+}
+
 // Ollama server configuration on the host
 //
 // Configuration the Ollama server on this host runs with. Ollama keeps no
@@ -28201,6 +28259,16 @@ claude.code @defaults("configPath") @maturity("preview") {
   // list. Only a managed value enforces the restriction. Null when neither
   // the managed policy nor the user's settings.json sets it.
   forceLoginOrgUuids() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the `env` block of the managed settings and the user's
+  // settings.json (Bedrock, Vertex AI, Azure AI Foundry, ANTHROPIC_BASE_URL),
+  // the environment of a running claude process, and the claude.ai account.
+  // A model in the usage records that no configured endpoint can serve is
+  // listed under an endpoint with source "observed".
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Claude Code installed plugin
@@ -28863,6 +28931,15 @@ openai.codex @defaults("configPath") @maturity("preview") {
   // allowed.
   // Host-specific `[[remote_sandbox_config]]` overrides are not applied.
   allowedSandboxModes() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from `model_provider`, the `[model_providers]` and `[profiles]`
+  // tables of config.toml, the login in auth.json, and the environment of a
+  // running codex process (OPENAI_BASE_URL, CODEX_OSS_BASE_URL). Models in
+  // the session records join the endpoint that serves them.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenAI Codex model usage
@@ -29554,6 +29631,13 @@ goose @defaults("configPath") @maturity("preview") {
   // Read from .agents/skills, skills in the configuration directory,
   // .claude/skills and .config/agents/skills in every user's home.
   skills() []goose.skill
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the active, lead and planner providers in config.yaml and
+  // their host settings, such as OLLAMA_HOST or OPENAI_HOST.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Goose extension
@@ -29754,6 +29838,14 @@ gemini @defaults("configPath") @maturity("preview") {
   // in settings.json (for example "auto-gemini-2.5" or "gemini-2.5-pro").
   // Empty when unset and the built-in default applies.
   model() string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the auth type in settings.json, the .env file in the
+  // configuration directory, and the environment of a running gemini process
+  // (GOOGLE_GEMINI_BASE_URL, GOOGLE_GENAI_USE_VERTEXAI, GOOGLE_CLOUD_LOCATION).
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Gemini MCP server configuration
@@ -30348,6 +30440,14 @@ zed @defaults("configPath") @maturity("preview") {
   // `agent.default_model.provider` in settings.json (for example
   // "anthropic" or "zed.dev"). Empty when unset.
   modelProvider() string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the providers of the agent's default, inline-assistant,
+  // commit-message and thread-summary models in settings.json, at the
+  // api_url their language_models entry sets.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Zed workspace repository
@@ -30672,6 +30772,13 @@ continuedev @defaults("configPath") @maturity("preview") {
   runtime() extensionRuntime
   // Skills installed for the agent, one resource per discovered SKILL.md file
   skills() []continuedev.skill
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from each model's provider and apiBase in config.yaml, or
+  // config.json for older releases. The first chat model is the default.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // Continue skill
@@ -31020,6 +31127,13 @@ opencode @defaults("configPath") @maturity("preview") {
   // opencode.jsonc in the configuration directory, for example
   // "opencode-wakatime".
   plugins() []string
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from `model`, `small_model` and the model of each agent and mode
+  // in opencode.json, at the baseURL their provider entry sets.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenCode MCP server
@@ -31668,6 +31782,14 @@ aider @defaults("configPath") @maturity("preview") {
   // True when `openai-api-key`, `anthropic-api-key`, or any `api-key` entry
   // holds a value. The keys themselves are never returned.
   hasApiKeys() bool
+  // Model endpoints the agent sends requests to
+  //
+  // One entry per distinct endpoint, with the models routed there.
+  // Resolved from the main, weak and editor models of the configuration
+  // file by their provider prefix, with openai-api-base and an
+  // OLLAMA_API_BASE in set-env applied.
+  // Empty when no endpoint can be determined.
+  modelEndpoints() []ai.modelEndpoint
 }
 
 // OpenClaw AI agent instance

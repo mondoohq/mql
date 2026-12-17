@@ -789,6 +789,7 @@ const (
 	ResourceSolarisUserAttribute                           string = "solaris.userAttribute"
 	ResourceAi                                             string = "ai"
 	ResourceAiModel                                        string = "ai.model"
+	ResourceAiModelEndpoint                                string = "ai.modelEndpoint"
 	ResourceOllamaConfig                                   string = "ollama.config"
 	ResourceOllamaConfigIntegration                        string = "ollama.config.integration"
 	ResourceClaudeCode                                     string = "claude.code"
@@ -4047,6 +4048,10 @@ func init() {
 		"ai.model": {
 			// to override args, implement: initAiModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAiModel,
+		},
+		"ai.modelEndpoint": {
+			// to override args, implement: initAiModelEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiModelEndpoint,
 		},
 		"ollama.config": {
 			// to override args, implement: initOllamaConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -23858,6 +23863,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ai.model.weightDigests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiModel).GetWeightDigests()).ToDataRes(types.Array(types.String))
 	},
+	"ai.modelEndpoint.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetProvider()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetCategory()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetUrl()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetHost()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.geography": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetGeography()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetAuthMethod()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetSource()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetModels()).ToDataRes(types.Array(types.String))
+	},
+	"ai.modelEndpoint.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetIsDefault()).ToDataRes(types.Bool)
+	},
 	"ollama.config.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaConfig).GetInstalled()).ToDataRes(types.Bool)
 	},
@@ -24133,6 +24168,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.code.forceLoginOrgUuids": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeCode).GetForceLoginOrgUuids()).ToDataRes(types.Array(types.String))
+	},
+	"claude.code.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeCode).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"claude.code.plugin.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeCodePlugin).GetName()).ToDataRes(types.String)
@@ -24574,6 +24612,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetAllowedSandboxModes()).ToDataRes(types.Array(types.String))
+	},
+	"openai.codex.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"openai.codex.modelUsage.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodexModelUsage).GetName()).ToDataRes(types.String)
@@ -25028,6 +25069,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"goose.skills": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoose).GetSkills()).ToDataRes(types.Array(types.Resource("goose.skill")))
 	},
+	"goose.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoose).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"goose.extension.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGooseExtension).GetName()).ToDataRes(types.String)
 	},
@@ -25147,6 +25191,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gemini.model": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetModel()).ToDataRes(types.String)
+	},
+	"gemini.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGemini).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"gemini.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGeminiMcpServer).GetName()).ToDataRes(types.String)
@@ -25535,6 +25582,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"zed.modelProvider": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZed).GetModelProvider()).ToDataRes(types.String)
 	},
+	"zed.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlZed).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"zed.repo.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZedRepo).GetPath()).ToDataRes(types.String)
 	},
@@ -25724,6 +25774,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"continuedev.skills": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContinuedev).GetSkills()).ToDataRes(types.Array(types.Resource("continuedev.skill")))
 	},
+	"continuedev.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContinuedev).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"continuedev.skill.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContinuedevSkill).GetName()).ToDataRes(types.String)
 	},
@@ -25885,6 +25938,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opencode.plugins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpencode).GetPlugins()).ToDataRes(types.Array(types.String))
+	},
+	"opencode.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpencode).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"opencode.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpencodeMcpServer).GetName()).ToDataRes(types.String)
@@ -26218,6 +26274,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aider.hasApiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAider).GetHasApiKeys()).ToDataRes(types.Bool)
+	},
+	"aider.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAider).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"openclaw.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenclaw).GetConfigPath()).ToDataRes(types.String)
@@ -56685,6 +56744,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAiModel).WeightDigests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ai.modelEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.modelEndpoint.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.geography": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Geography, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).AuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ollama.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaConfig).__id, ok = v.Value.(string)
 		return
@@ -57063,6 +57166,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.code.forceLoginOrgUuids": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeCode).ForceLoginOrgUuids, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.code.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeCode).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.code.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57703,6 +57810,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).AllowedSandboxModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.codex.modelUsage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58381,6 +58492,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGoose).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"goose.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoose).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"goose.extension.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGooseExtension).__id, ok = v.Value.(string)
 		return
@@ -58555,6 +58670,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gemini.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGemini).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gemini.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGemini).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gemini.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59133,6 +59252,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlZed).ModelProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"zed.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlZed).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"zed.repo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlZedRepo).__id, ok = v.Value.(string)
 		return
@@ -59421,6 +59544,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlContinuedev).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"continuedev.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContinuedev).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"continuedev.skill.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContinuedevSkill).__id, ok = v.Value.(string)
 		return
@@ -59663,6 +59790,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opencode.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpencode).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opencode.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpencode).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"opencode.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -60159,6 +60290,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aider.hasApiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAider).HasApiKeys, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aider.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAider).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openclaw.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -143658,6 +143793,95 @@ func (c *mqlAiModel) GetWeightDigests() *plugin.TValue[[]any] {
 	return &c.WeightDigests
 }
 
+// mqlAiModelEndpoint for the ai.modelEndpoint resource
+type mqlAiModelEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAiModelEndpointInternal it will be used here
+	Provider   plugin.TValue[string]
+	Category   plugin.TValue[string]
+	Url        plugin.TValue[string]
+	Host       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Geography  plugin.TValue[string]
+	AuthMethod plugin.TValue[string]
+	Source     plugin.TValue[string]
+	Models     plugin.TValue[[]any]
+	IsDefault  plugin.TValue[bool]
+}
+
+// createAiModelEndpoint creates a new instance of this resource
+func createAiModelEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiModelEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.modelEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiModelEndpoint) MqlName() string {
+	return "ai.modelEndpoint"
+}
+
+func (c *mqlAiModelEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiModelEndpoint) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlAiModelEndpoint) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlAiModelEndpoint) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlAiModelEndpoint) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlAiModelEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAiModelEndpoint) GetGeography() *plugin.TValue[string] {
+	return &c.Geography
+}
+
+func (c *mqlAiModelEndpoint) GetAuthMethod() *plugin.TValue[string] {
+	return &c.AuthMethod
+}
+
+func (c *mqlAiModelEndpoint) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlAiModelEndpoint) GetModels() *plugin.TValue[[]any] {
+	return &c.Models
+}
+
+func (c *mqlAiModelEndpoint) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
 // mqlOllamaConfig for the ollama.config resource
 type mqlOllamaConfig struct {
 	MqlRuntime *plugin.Runtime
@@ -144165,6 +144389,7 @@ type mqlClaudeCode struct {
 	ManagedMcpServers               plugin.TValue[[]any]
 	ForceLoginMethod                plugin.TValue[string]
 	ForceLoginOrgUuids              plugin.TValue[[]any]
+	ModelEndpoints                  plugin.TValue[[]any]
 }
 
 // createClaudeCode creates a new instance of this resource
@@ -144599,6 +144824,22 @@ func (c *mqlClaudeCode) GetForceLoginMethod() *plugin.TValue[string] {
 func (c *mqlClaudeCode) GetForceLoginOrgUuids() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ForceLoginOrgUuids, func() ([]any, error) {
 		return c.forceLoginOrgUuids()
+	})
+}
+
+func (c *mqlClaudeCode) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.code", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -145935,6 +146176,7 @@ type mqlOpenaiCodex struct {
 	RequirementsSources     plugin.TValue[[]any]
 	AllowedApprovalPolicies plugin.TValue[[]any]
 	AllowedSandboxModes     plugin.TValue[[]any]
+	ModelEndpoints          plugin.TValue[[]any]
 }
 
 // createOpenaiCodex creates a new instance of this resource
@@ -146209,6 +146451,22 @@ func (c *mqlOpenaiCodex) GetAllowedApprovalPolicies() *plugin.TValue[[]any] {
 func (c *mqlOpenaiCodex) GetAllowedSandboxModes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AllowedSandboxModes, func() ([]any, error) {
 		return c.allowedSandboxModes()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.codex", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -147882,6 +148140,7 @@ type mqlGoose struct {
 	Extensions       plugin.TValue[[]any]
 	McpServers       plugin.TValue[[]any]
 	Skills           plugin.TValue[[]any]
+	ModelEndpoints   plugin.TValue[[]any]
 }
 
 // createGoose creates a new instance of this resource
@@ -148020,6 +148279,22 @@ func (c *mqlGoose) GetSkills() *plugin.TValue[[]any] {
 		}
 
 		return c.skills()
+	})
+}
+
+func (c *mqlGoose) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("goose", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -148316,16 +148591,17 @@ type mqlGemini struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGeminiInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	AuthType   plugin.TValue[string]
-	Settings   plugin.TValue[any]
-	McpServers plugin.TValue[[]any]
-	Skills     plugin.TValue[[]any]
-	Extensions plugin.TValue[[]any]
-	Hooks      plugin.TValue[[]any]
-	Model      plugin.TValue[string]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	AuthType       plugin.TValue[string]
+	Settings       plugin.TValue[any]
+	McpServers     plugin.TValue[[]any]
+	Skills         plugin.TValue[[]any]
+	Extensions     plugin.TValue[[]any]
+	Hooks          plugin.TValue[[]any]
+	Model          plugin.TValue[string]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createGemini creates a new instance of this resource
@@ -148480,6 +148756,22 @@ func (c *mqlGemini) GetHooks() *plugin.TValue[[]any] {
 func (c *mqlGemini) GetModel() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Model, func() (string, error) {
 		return c.model()
+	})
+}
+
+func (c *mqlGemini) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gemini", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -149914,14 +150206,15 @@ type mqlZed struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlZedInternal
-	ConfigPath    plugin.TValue[string]
-	Package       plugin.TValue[*mqlPackage]
-	Runtime       plugin.TValue[*mqlExtensionRuntime]
-	Settings      plugin.TValue[any]
-	Extensions    plugin.TValue[[]any]
-	Repos         plugin.TValue[[]any]
-	Model         plugin.TValue[string]
-	ModelProvider plugin.TValue[string]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Settings       plugin.TValue[any]
+	Extensions     plugin.TValue[[]any]
+	Repos          plugin.TValue[[]any]
+	Model          plugin.TValue[string]
+	ModelProvider  plugin.TValue[string]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createZed creates a new instance of this resource
@@ -150034,6 +150327,22 @@ func (c *mqlZed) GetModel() *plugin.TValue[string] {
 func (c *mqlZed) GetModelProvider() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ModelProvider, func() (string, error) {
 		return c.modelProvider()
+	})
+}
+
+func (c *mqlZed) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("zed", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -150823,10 +151132,11 @@ type mqlContinuedev struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlContinuedevInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Skills     plugin.TValue[[]any]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Skills         plugin.TValue[[]any]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createContinuedev creates a new instance of this resource
@@ -150915,6 +151225,22 @@ func (c *mqlContinuedev) GetSkills() *plugin.TValue[[]any] {
 		}
 
 		return c.skills()
+	})
+}
+
+func (c *mqlContinuedev) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("continuedev", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -151576,12 +151902,13 @@ type mqlOpencode struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpencodeInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Skills     plugin.TValue[[]any]
-	McpServers plugin.TValue[[]any]
-	Plugins    plugin.TValue[[]any]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Skills         plugin.TValue[[]any]
+	McpServers     plugin.TValue[[]any]
+	Plugins        plugin.TValue[[]any]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createOpencode creates a new instance of this resource
@@ -151692,6 +152019,22 @@ func (c *mqlOpencode) GetMcpServers() *plugin.TValue[[]any] {
 func (c *mqlOpencode) GetPlugins() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Plugins, func() ([]any, error) {
 		return c.plugins()
+	})
+}
+
+func (c *mqlOpencode) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opencode", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -152952,11 +153295,12 @@ type mqlAider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAiderInternal
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Model      plugin.TValue[string]
-	HasApiKeys plugin.TValue[bool]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Model          plugin.TValue[string]
+	HasApiKeys     plugin.TValue[bool]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createAider creates a new instance of this resource
@@ -153041,6 +153385,22 @@ func (c *mqlAider) GetModel() *plugin.TValue[string] {
 func (c *mqlAider) GetHasApiKeys() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasApiKeys, func() (bool, error) {
 		return c.hasApiKeys()
+	})
+}
+
+func (c *mqlAider) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aider", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
