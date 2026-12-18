@@ -1,10 +1,12 @@
 # Tencent Cloud Provider
 
-The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It starts with identity and access: Cloud Access Management (CAM) users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers.
+The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances and custom images), block storage (CBS disks and their encryption), and networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs).
 
 ## Prerequisites
 
-A CAM identity with read access. The `QcloudCamReadOnlyAccess` preset policy covers every CAM resource. The account identity is read with `cam:GetUserAppId`, and the region list with `cvm:DescribeRegions`.
+A CAM identity with read access. The `QcloudCamReadOnlyAccess`, `QcloudCVMReadOnlyAccess`, `QcloudCBSReadOnlyAccess`, and `QcloudVPCReadOnlyAccess` preset policies cover the resources here, or `ReadOnlyAccess` for all of them. The account identity is read with `cam:GetUserAppId`, and the region list with `cvm:DescribeRegions`.
+
+Regional resources (CVM, CBS, VPC) are listed in every region in scope. A region the credential may not read, or whose listing fails, is skipped with a warning and the other regions' results are kept. Only when no region answers does the query fail.
 
 The provider never reads secret values. Access keys are reported by their SecretId, status, creation time, and last use, never by their SecretKey.
 
@@ -70,6 +72,30 @@ mql> tencentcloud.cam.users.where(attachedPolicies.length > 0) { name attachedPo
 
 ```shell
 mql> tencentcloud.cam.roles.where(type == "user") { name document attachedPolicies { name } }
+```
+
+**Security groups that open SSH to the internet**
+
+```shell
+mql> tencentcloud.vpc.securityGroups.where(ingressRules.any(openToInternet && portRanges.any(from <= 22 && to >= 22))) { securityGroupId name region }
+```
+
+**Unencrypted disks and the instances they belong to**
+
+```shell
+mql> tencentcloud.cbs.disks.where(encrypted == false) { diskId usage region instance.instanceId }
+```
+
+**Instances with a public address and their security groups**
+
+```shell
+mql> tencentcloud.cvm.instances.where(publicIpAssigned) { instanceId publicIpAddresses securityGroups { securityGroupId } }
+```
+
+**VPCs without an enabled flow log**
+
+```shell
+mql> tencentcloud.vpc.vpcs.where(flowLogs.none(enabled)) { vpcId name region }
 ```
 
 **Console password policy**

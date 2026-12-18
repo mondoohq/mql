@@ -25,6 +25,20 @@ const (
 	ResourceTencentcloudCamPolicy                string = "tencentcloud.cam.policy"
 	ResourceTencentcloudCamConsolePasswordPolicy string = "tencentcloud.cam.consolePasswordPolicy"
 	ResourceTencentcloudCamSamlProvider          string = "tencentcloud.cam.samlProvider"
+	ResourceTencentcloudCvm                      string = "tencentcloud.cvm"
+	ResourceTencentcloudCvmInstance              string = "tencentcloud.cvm.instance"
+	ResourceTencentcloudCvmImage                 string = "tencentcloud.cvm.image"
+	ResourceTencentcloudCbs                      string = "tencentcloud.cbs"
+	ResourceTencentcloudCbsDisk                  string = "tencentcloud.cbs.disk"
+	ResourceTencentcloudVpc                      string = "tencentcloud.vpc"
+	ResourceTencentcloudVpcVpc                   string = "tencentcloud.vpc.vpc"
+	ResourceTencentcloudVpcSubnet                string = "tencentcloud.vpc.subnet"
+	ResourceTencentcloudVpcSecurityGroup         string = "tencentcloud.vpc.securityGroup"
+	ResourceTencentcloudVpcSecurityGroupRule     string = "tencentcloud.vpc.securityGroup.rule"
+	ResourceTencentcloudVpcNetworkAcl            string = "tencentcloud.vpc.networkAcl"
+	ResourceTencentcloudVpcNetworkAclEntry       string = "tencentcloud.vpc.networkAcl.entry"
+	ResourceTencentcloudVpcEip                   string = "tencentcloud.vpc.eip"
+	ResourceTencentcloudVpcFlowLog               string = "tencentcloud.vpc.flowLog"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -66,6 +80,62 @@ func init() {
 		"tencentcloud.cam.samlProvider": {
 			Init:   initTencentcloudCamSamlProvider,
 			Create: createTencentcloudCamSamlProvider,
+		},
+		"tencentcloud.cvm": {
+			// to override args, implement: initTencentcloudCvm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCvm,
+		},
+		"tencentcloud.cvm.instance": {
+			Init:   initTencentcloudCvmInstance,
+			Create: createTencentcloudCvmInstance,
+		},
+		"tencentcloud.cvm.image": {
+			Init:   initTencentcloudCvmImage,
+			Create: createTencentcloudCvmImage,
+		},
+		"tencentcloud.cbs": {
+			// to override args, implement: initTencentcloudCbs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCbs,
+		},
+		"tencentcloud.cbs.disk": {
+			Init:   initTencentcloudCbsDisk,
+			Create: createTencentcloudCbsDisk,
+		},
+		"tencentcloud.vpc": {
+			// to override args, implement: initTencentcloudVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudVpc,
+		},
+		"tencentcloud.vpc.vpc": {
+			Init:   initTencentcloudVpcVpc,
+			Create: createTencentcloudVpcVpc,
+		},
+		"tencentcloud.vpc.subnet": {
+			Init:   initTencentcloudVpcSubnet,
+			Create: createTencentcloudVpcSubnet,
+		},
+		"tencentcloud.vpc.securityGroup": {
+			Init:   initTencentcloudVpcSecurityGroup,
+			Create: createTencentcloudVpcSecurityGroup,
+		},
+		"tencentcloud.vpc.securityGroup.rule": {
+			// to override args, implement: initTencentcloudVpcSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudVpcSecurityGroupRule,
+		},
+		"tencentcloud.vpc.networkAcl": {
+			Init:   initTencentcloudVpcNetworkAcl,
+			Create: createTencentcloudVpcNetworkAcl,
+		},
+		"tencentcloud.vpc.networkAcl.entry": {
+			// to override args, implement: initTencentcloudVpcNetworkAclEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudVpcNetworkAclEntry,
+		},
+		"tencentcloud.vpc.eip": {
+			Init:   initTencentcloudVpcEip,
+			Create: createTencentcloudVpcEip,
+		},
+		"tencentcloud.vpc.flowLog": {
+			Init:   initTencentcloudVpcFlowLog,
+			Create: createTencentcloudVpcFlowLog,
 		},
 	}
 }
@@ -380,6 +450,543 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.cam.samlProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamSamlProvider).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cvm.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvm).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.instance")))
+	},
+	"tencentcloud.cvm.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvm).GetImages()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.image")))
+	},
+	"tencentcloud.cvm.instance.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetInstanceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.instance.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.cpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetCpu()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.instance.memoryGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetMemoryGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.osName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetOsName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetHostname()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.chargeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetChargeType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cvm.instance.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cvm.instance.privateIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetPrivateIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cvm.instance.publicIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetPublicIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cvm.instance.ipv6Addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetIpv6Addresses()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cvm.instance.publicIpAssigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetPublicIpAssigned()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cvm.instance.internetMaxBandwidthOut": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetInternetMaxBandwidthOut()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.instance.internetChargeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetInternetChargeType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.keyIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetKeyIds()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cvm.instance.terminationProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetTerminationProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cvm.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cvm.instance.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetImage()).ToDataRes(types.Resource("tencentcloud.cvm.image"))
+	},
+	"tencentcloud.cvm.instance.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.cvm.instance.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.cvm.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.cvm.instance.disks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetDisks()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.disk")))
+	},
+	"tencentcloud.cvm.instance.camRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetCamRole()).ToDataRes(types.Resource("tencentcloud.cam.role"))
+	},
+	"tencentcloud.cvm.image.imageId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetImageId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.osName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetOsName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetPlatform()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.architecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetArchitecture()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetSource()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.image.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetSizeGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.image.supportsCloudInit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetSupportsCloudInit()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cvm.image.deprecated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetDeprecated()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cvm.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cvm.image.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cvm.image.sharedWithAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmImage).GetSharedWithAccounts()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cbs.disks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbs).GetDisks()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.disk")))
+	},
+	"tencentcloud.cbs.disk.diskId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetDiskId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.disk.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetUsage()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetSizeGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.disk.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.disk.attached": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetAttached()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.disk.deleteWithInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetDeleteWithInstance()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.disk.portable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetPortable()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.disk.chargeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetChargeType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.disk.snapshotCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetSnapshotCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.disk.autoSnapshotEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetAutoSnapshotEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.disk.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.disk.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cbs.disk.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetInstance()).ToDataRes(types.Resource("tencentcloud.cvm.instance"))
+	},
+	"tencentcloud.vpc.vpcs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetVpcs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.vpc")))
+	},
+	"tencentcloud.vpc.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetSubnets()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.subnet")))
+	},
+	"tencentcloud.vpc.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.vpc.networkAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetNetworkAcls()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.networkAcl")))
+	},
+	"tencentcloud.vpc.eips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetEips()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.eip")))
+	},
+	"tencentcloud.vpc.flowLogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetFlowLogs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.flowLog")))
+	},
+	"tencentcloud.vpc.vpc.vpcId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetVpcId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.cidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetCidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.ipv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.assistantCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetAssistantCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.vpc.vpc.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.vpc.multicastEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetMulticastEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.vpc.dnsServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetDnsServers()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.vpc.vpc.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetDomainName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.vpc.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.vpc.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.vpc.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetSubnets()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.subnet")))
+	},
+	"tencentcloud.vpc.vpc.flowLogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetFlowLogs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.flowLog")))
+	},
+	"tencentcloud.vpc.subnet.subnetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetSubnetId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.cidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetCidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.ipv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.subnet.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.subnet.broadcastEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetBroadcastEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.subnet.availableIpCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetAvailableIpCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.subnet.totalIpCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetTotalIpCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.subnet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.subnet.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.subnet.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.subnet.networkAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSubnet).GetNetworkAcl()).ToDataRes(types.Resource("tencentcloud.vpc.networkAcl"))
+	},
+	"tencentcloud.vpc.securityGroup.securityGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetSecurityGroupId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.securityGroup.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.securityGroup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.securityGroup.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.securityGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.securityGroup.ingressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetIngressRules()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup.rule")))
+	},
+	"tencentcloud.vpc.securityGroup.egressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetEgressRules()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup.rule")))
+	},
+	"tencentcloud.vpc.securityGroup.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroup).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.instance")))
+	},
+	"tencentcloud.vpc.securityGroup.rule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetDirection()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.policyIndex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetPolicyIndex()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.securityGroup.rule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetPort()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.portRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetPortRanges()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.vpc.securityGroup.rule.cidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetCidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.ipv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.addressTemplateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetAddressTemplateId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.addressTemplateGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetAddressTemplateGroupId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.serviceTemplateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetServiceTemplateId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.serviceTemplateGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetServiceTemplateGroupId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.securityGroup.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetAction()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.securityGroup.rule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.securityGroup.rule.peerSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcSecurityGroupRule).GetPeerSecurityGroup()).ToDataRes(types.Resource("tencentcloud.vpc.securityGroup"))
+	},
+	"tencentcloud.vpc.networkAcl.networkAclId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetNetworkAclId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.networkAcl.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.networkAcl.ingressEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetIngressEntries()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.networkAcl.entry")))
+	},
+	"tencentcloud.vpc.networkAcl.egressEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetEgressEntries()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.networkAcl.entry")))
+	},
+	"tencentcloud.vpc.networkAcl.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.networkAcl.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAcl).GetSubnets()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.subnet")))
+	},
+	"tencentcloud.vpc.networkAcl.entry.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetDirection()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetPriority()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.networkAcl.entry.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetProtocol()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetPort()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.portRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetPortRanges()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.vpc.networkAcl.entry.cidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetCidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.ipv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.networkAcl.entry.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetAction()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.networkAcl.entry.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcNetworkAclEntry).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.eip.addressId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetAddressId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.publicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetPublicIp()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.privateIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetPrivateIp()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.boundResourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetBoundResourceType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.internetServiceProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetInternetServiceProvider()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.internetChargeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetInternetChargeType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.eip.bandwidth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetBandwidth()).ToDataRes(types.Int)
+	},
+	"tencentcloud.vpc.eip.blocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetBlocked()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.eip.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.eip.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.eip.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEip).GetInstance()).ToDataRes(types.Resource("tencentcloud.cvm.instance"))
+	},
+	"tencentcloud.vpc.flowLog.flowLogId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetFlowLogId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetResourceType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.resourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetResourceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.trafficType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetTrafficType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.flowLog.storageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetStorageType()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.cloudLogId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetCloudLogId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.flowLog.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.flowLog.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.flowLog.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.flowLog.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcFlowLog).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
 	},
 }
 
@@ -751,6 +1358,778 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cam.samlProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCamSamlProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvm).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cvm.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvm).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvm).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cvm.instance.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.cpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Cpu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.memoryGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).MemoryGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.osName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).OsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.chargeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).ChargeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.privateIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).PrivateIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.publicIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).PublicIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.ipv6Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Ipv6Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.publicIpAssigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).PublicIpAssigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.internetMaxBandwidthOut": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).InternetMaxBandwidthOut, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.internetChargeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).InternetChargeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.keyIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).KeyIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.terminationProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).TerminationProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Image, ok = plugin.RawToTValue[*mqlTencentcloudCvmImage](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.camRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).CamRole, ok = plugin.RawToTValue[*mqlTencentcloudCamRole](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cvm.image.imageId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).ImageId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.osName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).OsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.architecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Architecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).SizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.supportsCloudInit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).SupportsCloudInit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.deprecated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Deprecated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.image.sharedWithAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmImage).SharedWithAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbs).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cbs.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbs).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cbs.disk.diskId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).DiskId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Usage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).SizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.attached": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Attached, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.deleteWithInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).DeleteWithInstance, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.portable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Portable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.chargeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).ChargeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.snapshotCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).SnapshotCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.autoSnapshotEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).AutoSnapshotEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).Instance, ok = plugin.RawToTValue[*mqlTencentcloudCvmInstance](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.vpcs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).Vpcs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).NetworkAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).Eips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).FlowLogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.vpc.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).VpcId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.cidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.ipv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Ipv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.assistantCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).AssistantCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.multicastEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).MulticastEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.dnsServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).DnsServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.flowLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).FlowLogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.subnet.subnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).SubnetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.cidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.ipv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Ipv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.broadcastEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).BroadcastEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.availableIpCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).AvailableIpCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.totalIpCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).TotalIpCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.subnet.networkAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSubnet).NetworkAcl, ok = plugin.RawToTValue[*mqlTencentcloudVpcNetworkAcl](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.securityGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).SecurityGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.ingressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).IngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.egressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).EgressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroup).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.policyIndex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).PolicyIndex, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Port, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.portRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).PortRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.cidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.ipv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Ipv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.addressTemplateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).AddressTemplateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.addressTemplateGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).AddressTemplateGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.serviceTemplateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).ServiceTemplateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.serviceTemplateGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).ServiceTemplateGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.securityGroup.rule.peerSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcSecurityGroupRule).PeerSecurityGroup, ok = plugin.RawToTValue[*mqlTencentcloudVpcSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.networkAclId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).NetworkAclId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.ingressEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).IngressEntries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.egressEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).EgressEntries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAcl).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Port, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.portRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).PortRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.cidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.ipv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Ipv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.networkAcl.entry.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcNetworkAclEntry).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.eip.addressId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).AddressId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.publicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).PublicIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.privateIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).PrivateIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.boundResourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).BoundResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.internetServiceProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).InternetServiceProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.internetChargeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).InternetChargeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.bandwidth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Bandwidth, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.blocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Blocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.eip.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEip).Instance, ok = plugin.RawToTValue[*mqlTencentcloudCvmInstance](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.flowLog.flowLogId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).FlowLogId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.resourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).ResourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.trafficType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).TrafficType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.storageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).StorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.cloudLogId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).CloudLogId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.flowLog.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcFlowLog).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
 		return
 	},
 }
@@ -1781,4 +3160,1810 @@ func (c *mqlTencentcloudCamSamlProvider) GetCreatedAt() *plugin.TValue[*time.Tim
 
 func (c *mqlTencentcloudCamSamlProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlTencentcloudCvm for the tencentcloud.cvm resource
+type mqlTencentcloudCvm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCvmInternal
+	Instances plugin.TValue[[]any]
+	Images    plugin.TValue[[]any]
+}
+
+// createTencentcloudCvm creates a new instance of this resource
+func createTencentcloudCvm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCvm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cvm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCvm) MqlName() string {
+	return "tencentcloud.cvm"
+}
+
+func (c *mqlTencentcloudCvm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCvm) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlTencentcloudCvm) GetImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Images, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm", c.__id, "images")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.images()
+	})
+}
+
+// mqlTencentcloudCvmInstance for the tencentcloud.cvm.instance resource
+type mqlTencentcloudCvmInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCvmInstanceInternal
+	InstanceId                   plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	Region                       plugin.TValue[string]
+	Zone                         plugin.TValue[string]
+	ProjectId                    plugin.TValue[int64]
+	Type                         plugin.TValue[string]
+	Cpu                          plugin.TValue[int64]
+	MemoryGb                     plugin.TValue[int64]
+	State                        plugin.TValue[string]
+	OsName                       plugin.TValue[string]
+	Hostname                     plugin.TValue[string]
+	ChargeType                   plugin.TValue[string]
+	CreatedAt                    plugin.TValue[*time.Time]
+	ExpiresAt                    plugin.TValue[*time.Time]
+	PrivateIpAddresses           plugin.TValue[[]any]
+	PublicIpAddresses            plugin.TValue[[]any]
+	Ipv6Addresses                plugin.TValue[[]any]
+	PublicIpAssigned             plugin.TValue[bool]
+	InternetMaxBandwidthOut      plugin.TValue[int64]
+	InternetChargeType           plugin.TValue[string]
+	KeyIds                       plugin.TValue[[]any]
+	TerminationProtectionEnabled plugin.TValue[bool]
+	Tags                         plugin.TValue[map[string]any]
+	Image                        plugin.TValue[*mqlTencentcloudCvmImage]
+	Vpc                          plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                       plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups               plugin.TValue[[]any]
+	Disks                        plugin.TValue[[]any]
+	CamRole                      plugin.TValue[*mqlTencentcloudCamRole]
+}
+
+// createTencentcloudCvmInstance creates a new instance of this resource
+func createTencentcloudCvmInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCvmInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cvm.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCvmInstance) MqlName() string {
+	return "tencentcloud.cvm.instance"
+}
+
+func (c *mqlTencentcloudCvmInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCvmInstance) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlTencentcloudCvmInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCvmInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCvmInstance) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudCvmInstance) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudCvmInstance) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudCvmInstance) GetCpu() *plugin.TValue[int64] {
+	return &c.Cpu
+}
+
+func (c *mqlTencentcloudCvmInstance) GetMemoryGb() *plugin.TValue[int64] {
+	return &c.MemoryGb
+}
+
+func (c *mqlTencentcloudCvmInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudCvmInstance) GetOsName() *plugin.TValue[string] {
+	return &c.OsName
+}
+
+func (c *mqlTencentcloudCvmInstance) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlTencentcloudCvmInstance) GetChargeType() *plugin.TValue[string] {
+	return &c.ChargeType
+}
+
+func (c *mqlTencentcloudCvmInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCvmInstance) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlTencentcloudCvmInstance) GetPrivateIpAddresses() *plugin.TValue[[]any] {
+	return &c.PrivateIpAddresses
+}
+
+func (c *mqlTencentcloudCvmInstance) GetPublicIpAddresses() *plugin.TValue[[]any] {
+	return &c.PublicIpAddresses
+}
+
+func (c *mqlTencentcloudCvmInstance) GetIpv6Addresses() *plugin.TValue[[]any] {
+	return &c.Ipv6Addresses
+}
+
+func (c *mqlTencentcloudCvmInstance) GetPublicIpAssigned() *plugin.TValue[bool] {
+	return &c.PublicIpAssigned
+}
+
+func (c *mqlTencentcloudCvmInstance) GetInternetMaxBandwidthOut() *plugin.TValue[int64] {
+	return &c.InternetMaxBandwidthOut
+}
+
+func (c *mqlTencentcloudCvmInstance) GetInternetChargeType() *plugin.TValue[string] {
+	return &c.InternetChargeType
+}
+
+func (c *mqlTencentcloudCvmInstance) GetKeyIds() *plugin.TValue[[]any] {
+	return &c.KeyIds
+}
+
+func (c *mqlTencentcloudCvmInstance) GetTerminationProtectionEnabled() *plugin.TValue[bool] {
+	return &c.TerminationProtectionEnabled
+}
+
+func (c *mqlTencentcloudCvmInstance) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCvmInstance) GetImage() *plugin.TValue[*mqlTencentcloudCvmImage] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmImage](&c.Image, func() (*mqlTencentcloudCvmImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmImage), nil
+			}
+		}
+
+		return c.image()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetDisks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Disks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "disks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.disks()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetCamRole() *plugin.TValue[*mqlTencentcloudCamRole] {
+	return plugin.GetOrCompute[*mqlTencentcloudCamRole](&c.CamRole, func() (*mqlTencentcloudCamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "camRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCamRole), nil
+			}
+		}
+
+		return c.camRole()
+	})
+}
+
+// mqlTencentcloudCvmImage for the tencentcloud.cvm.image resource
+type mqlTencentcloudCvmImage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCvmImageInternal it will be used here
+	ImageId            plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	OsName             plugin.TValue[string]
+	Platform           plugin.TValue[string]
+	Architecture       plugin.TValue[string]
+	State              plugin.TValue[string]
+	Source             plugin.TValue[string]
+	SizeGb             plugin.TValue[int64]
+	SupportsCloudInit  plugin.TValue[bool]
+	Deprecated         plugin.TValue[bool]
+	CreatedAt          plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+	SharedWithAccounts plugin.TValue[[]any]
+}
+
+// createTencentcloudCvmImage creates a new instance of this resource
+func createTencentcloudCvmImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCvmImage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cvm.image", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCvmImage) MqlName() string {
+	return "tencentcloud.cvm.image"
+}
+
+func (c *mqlTencentcloudCvmImage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCvmImage) GetImageId() *plugin.TValue[string] {
+	return &c.ImageId
+}
+
+func (c *mqlTencentcloudCvmImage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCvmImage) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudCvmImage) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudCvmImage) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCvmImage) GetOsName() *plugin.TValue[string] {
+	return &c.OsName
+}
+
+func (c *mqlTencentcloudCvmImage) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
+}
+
+func (c *mqlTencentcloudCvmImage) GetArchitecture() *plugin.TValue[string] {
+	return &c.Architecture
+}
+
+func (c *mqlTencentcloudCvmImage) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudCvmImage) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlTencentcloudCvmImage) GetSizeGb() *plugin.TValue[int64] {
+	return &c.SizeGb
+}
+
+func (c *mqlTencentcloudCvmImage) GetSupportsCloudInit() *plugin.TValue[bool] {
+	return &c.SupportsCloudInit
+}
+
+func (c *mqlTencentcloudCvmImage) GetDeprecated() *plugin.TValue[bool] {
+	return &c.Deprecated
+}
+
+func (c *mqlTencentcloudCvmImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCvmImage) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCvmImage) GetSharedWithAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SharedWithAccounts, func() ([]any, error) {
+		return c.sharedWithAccounts()
+	})
+}
+
+// mqlTencentcloudCbs for the tencentcloud.cbs resource
+type mqlTencentcloudCbs struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCbsInternal
+	Disks plugin.TValue[[]any]
+}
+
+// createTencentcloudCbs creates a new instance of this resource
+func createTencentcloudCbs(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCbs{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cbs", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCbs) MqlName() string {
+	return "tencentcloud.cbs"
+}
+
+func (c *mqlTencentcloudCbs) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCbs) GetDisks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Disks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs", c.__id, "disks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.disks()
+	})
+}
+
+// mqlTencentcloudCbsDisk for the tencentcloud.cbs.disk resource
+type mqlTencentcloudCbsDisk struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCbsDiskInternal
+	DiskId              plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	Zone                plugin.TValue[string]
+	ProjectId           plugin.TValue[int64]
+	Type                plugin.TValue[string]
+	Usage               plugin.TValue[string]
+	SizeGb              plugin.TValue[int64]
+	State               plugin.TValue[string]
+	Encrypted           plugin.TValue[bool]
+	Attached            plugin.TValue[bool]
+	DeleteWithInstance  plugin.TValue[bool]
+	Portable            plugin.TValue[bool]
+	ChargeType          plugin.TValue[string]
+	SnapshotCount       plugin.TValue[int64]
+	AutoSnapshotEnabled plugin.TValue[bool]
+	CreatedAt           plugin.TValue[*time.Time]
+	Tags                plugin.TValue[map[string]any]
+	Instance            plugin.TValue[*mqlTencentcloudCvmInstance]
+}
+
+// createTencentcloudCbsDisk creates a new instance of this resource
+func createTencentcloudCbsDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCbsDisk{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cbs.disk", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCbsDisk) MqlName() string {
+	return "tencentcloud.cbs.disk"
+}
+
+func (c *mqlTencentcloudCbsDisk) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCbsDisk) GetDiskId() *plugin.TValue[string] {
+	return &c.DiskId
+}
+
+func (c *mqlTencentcloudCbsDisk) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCbsDisk) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCbsDisk) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudCbsDisk) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudCbsDisk) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudCbsDisk) GetUsage() *plugin.TValue[string] {
+	return &c.Usage
+}
+
+func (c *mqlTencentcloudCbsDisk) GetSizeGb() *plugin.TValue[int64] {
+	return &c.SizeGb
+}
+
+func (c *mqlTencentcloudCbsDisk) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudCbsDisk) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
+}
+
+func (c *mqlTencentcloudCbsDisk) GetAttached() *plugin.TValue[bool] {
+	return &c.Attached
+}
+
+func (c *mqlTencentcloudCbsDisk) GetDeleteWithInstance() *plugin.TValue[bool] {
+	return &c.DeleteWithInstance
+}
+
+func (c *mqlTencentcloudCbsDisk) GetPortable() *plugin.TValue[bool] {
+	return &c.Portable
+}
+
+func (c *mqlTencentcloudCbsDisk) GetChargeType() *plugin.TValue[string] {
+	return &c.ChargeType
+}
+
+func (c *mqlTencentcloudCbsDisk) GetSnapshotCount() *plugin.TValue[int64] {
+	return &c.SnapshotCount
+}
+
+func (c *mqlTencentcloudCbsDisk) GetAutoSnapshotEnabled() *plugin.TValue[bool] {
+	return &c.AutoSnapshotEnabled
+}
+
+func (c *mqlTencentcloudCbsDisk) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCbsDisk) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCbsDisk) GetInstance() *plugin.TValue[*mqlTencentcloudCvmInstance] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmInstance](&c.Instance, func() (*mqlTencentcloudCvmInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.disk", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+// mqlTencentcloudVpc for the tencentcloud.vpc resource
+type mqlTencentcloudVpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcInternal
+	Vpcs           plugin.TValue[[]any]
+	Subnets        plugin.TValue[[]any]
+	SecurityGroups plugin.TValue[[]any]
+	NetworkAcls    plugin.TValue[[]any]
+	Eips           plugin.TValue[[]any]
+	FlowLogs       plugin.TValue[[]any]
+}
+
+// createTencentcloudVpc creates a new instance of this resource
+func createTencentcloudVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpc) MqlName() string {
+	return "tencentcloud.vpc"
+}
+
+func (c *mqlTencentcloudVpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpc) GetVpcs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vpcs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "vpcs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcs()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetNetworkAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "networkAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkAcls()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetEips() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Eips, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "eips")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.eips()
+	})
+}
+
+func (c *mqlTencentcloudVpc) GetFlowLogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FlowLogs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "flowLogs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flowLogs()
+	})
+}
+
+// mqlTencentcloudVpcVpc for the tencentcloud.vpc.vpc resource
+type mqlTencentcloudVpcVpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudVpcVpcInternal it will be used here
+	VpcId            plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	CidrBlock        plugin.TValue[string]
+	Ipv6CidrBlock    plugin.TValue[string]
+	AssistantCidrs   plugin.TValue[[]any]
+	IsDefault        plugin.TValue[bool]
+	MulticastEnabled plugin.TValue[bool]
+	DnsServers       plugin.TValue[[]any]
+	DomainName       plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+	Subnets          plugin.TValue[[]any]
+	FlowLogs         plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcVpc creates a new instance of this resource
+func createTencentcloudVpcVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcVpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.vpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcVpc) MqlName() string {
+	return "tencentcloud.vpc.vpc"
+}
+
+func (c *mqlTencentcloudVpcVpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcVpc) GetVpcId() *plugin.TValue[string] {
+	return &c.VpcId
+}
+
+func (c *mqlTencentcloudVpcVpc) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcVpc) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcVpc) GetCidrBlock() *plugin.TValue[string] {
+	return &c.CidrBlock
+}
+
+func (c *mqlTencentcloudVpcVpc) GetIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv6CidrBlock
+}
+
+func (c *mqlTencentcloudVpcVpc) GetAssistantCidrs() *plugin.TValue[[]any] {
+	return &c.AssistantCidrs
+}
+
+func (c *mqlTencentcloudVpcVpc) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudVpcVpc) GetMulticastEnabled() *plugin.TValue[bool] {
+	return &c.MulticastEnabled
+}
+
+func (c *mqlTencentcloudVpcVpc) GetDnsServers() *plugin.TValue[[]any] {
+	return &c.DnsServers
+}
+
+func (c *mqlTencentcloudVpcVpc) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlTencentcloudVpcVpc) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcVpc) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcVpc) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.vpc", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlTencentcloudVpcVpc) GetFlowLogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FlowLogs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.vpc", c.__id, "flowLogs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flowLogs()
+	})
+}
+
+// mqlTencentcloudVpcSubnet for the tencentcloud.vpc.subnet resource
+type mqlTencentcloudVpcSubnet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcSubnetInternal
+	SubnetId         plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Zone             plugin.TValue[string]
+	CidrBlock        plugin.TValue[string]
+	Ipv6CidrBlock    plugin.TValue[string]
+	IsDefault        plugin.TValue[bool]
+	BroadcastEnabled plugin.TValue[bool]
+	AvailableIpCount plugin.TValue[int64]
+	TotalIpCount     plugin.TValue[int64]
+	CreatedAt        plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+	Vpc              plugin.TValue[*mqlTencentcloudVpcVpc]
+	NetworkAcl       plugin.TValue[*mqlTencentcloudVpcNetworkAcl]
+}
+
+// createTencentcloudVpcSubnet creates a new instance of this resource
+func createTencentcloudVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcSubnet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.subnet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcSubnet) MqlName() string {
+	return "tencentcloud.vpc.subnet"
+}
+
+func (c *mqlTencentcloudVpcSubnet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetSubnetId() *plugin.TValue[string] {
+	return &c.SubnetId
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetCidrBlock() *plugin.TValue[string] {
+	return &c.CidrBlock
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv6CidrBlock
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetBroadcastEnabled() *plugin.TValue[bool] {
+	return &c.BroadcastEnabled
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetAvailableIpCount() *plugin.TValue[int64] {
+	return &c.AvailableIpCount
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetTotalIpCount() *plugin.TValue[int64] {
+	return &c.TotalIpCount
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.subnet", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcSubnet) GetNetworkAcl() *plugin.TValue[*mqlTencentcloudVpcNetworkAcl] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcNetworkAcl](&c.NetworkAcl, func() (*mqlTencentcloudVpcNetworkAcl, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.subnet", c.__id, "networkAcl")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcNetworkAcl), nil
+			}
+		}
+
+		return c.networkAcl()
+	})
+}
+
+// mqlTencentcloudVpcSecurityGroup for the tencentcloud.vpc.securityGroup resource
+type mqlTencentcloudVpcSecurityGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcSecurityGroupInternal
+	SecurityGroupId plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Description     plugin.TValue[string]
+	Region          plugin.TValue[string]
+	ProjectId       plugin.TValue[int64]
+	IsDefault       plugin.TValue[bool]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	Tags            plugin.TValue[map[string]any]
+	IngressRules    plugin.TValue[[]any]
+	EgressRules     plugin.TValue[[]any]
+	Instances       plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcSecurityGroup creates a new instance of this resource
+func createTencentcloudVpcSecurityGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcSecurityGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.securityGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) MqlName() string {
+	return "tencentcloud.vpc.securityGroup"
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetSecurityGroupId() *plugin.TValue[string] {
+	return &c.SecurityGroupId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.securityGroup", c.__id, "ingressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingressRules()
+	})
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetEgressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EgressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.securityGroup", c.__id, "egressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.egressRules()
+	})
+}
+
+func (c *mqlTencentcloudVpcSecurityGroup) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.securityGroup", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlTencentcloudVpcSecurityGroupRule for the tencentcloud.vpc.securityGroup.rule resource
+type mqlTencentcloudVpcSecurityGroupRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcSecurityGroupRuleInternal
+	Direction              plugin.TValue[string]
+	PolicyIndex            plugin.TValue[int64]
+	Protocol               plugin.TValue[string]
+	Port                   plugin.TValue[string]
+	PortRanges             plugin.TValue[[]any]
+	CidrBlock              plugin.TValue[string]
+	Ipv6CidrBlock          plugin.TValue[string]
+	AddressTemplateId      plugin.TValue[string]
+	AddressTemplateGroupId plugin.TValue[string]
+	ServiceTemplateId      plugin.TValue[string]
+	ServiceTemplateGroupId plugin.TValue[string]
+	OpenToInternet         plugin.TValue[bool]
+	Action                 plugin.TValue[string]
+	Description            plugin.TValue[string]
+	UpdatedAt              plugin.TValue[*time.Time]
+	PeerSecurityGroup      plugin.TValue[*mqlTencentcloudVpcSecurityGroup]
+}
+
+// createTencentcloudVpcSecurityGroupRule creates a new instance of this resource
+func createTencentcloudVpcSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcSecurityGroupRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.securityGroup.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) MqlName() string {
+	return "tencentcloud.vpc.securityGroup.rule"
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetPolicyIndex() *plugin.TValue[int64] {
+	return &c.PolicyIndex
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetPort() *plugin.TValue[string] {
+	return &c.Port
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetPortRanges() *plugin.TValue[[]any] {
+	return &c.PortRanges
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetCidrBlock() *plugin.TValue[string] {
+	return &c.CidrBlock
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv6CidrBlock
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetAddressTemplateId() *plugin.TValue[string] {
+	return &c.AddressTemplateId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetAddressTemplateGroupId() *plugin.TValue[string] {
+	return &c.AddressTemplateGroupId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetServiceTemplateId() *plugin.TValue[string] {
+	return &c.ServiceTemplateId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetServiceTemplateGroupId() *plugin.TValue[string] {
+	return &c.ServiceTemplateGroupId
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return &c.OpenToInternet
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudVpcSecurityGroupRule) GetPeerSecurityGroup() *plugin.TValue[*mqlTencentcloudVpcSecurityGroup] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSecurityGroup](&c.PeerSecurityGroup, func() (*mqlTencentcloudVpcSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.securityGroup.rule", c.__id, "peerSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSecurityGroup), nil
+			}
+		}
+
+		return c.peerSecurityGroup()
+	})
+}
+
+// mqlTencentcloudVpcNetworkAcl for the tencentcloud.vpc.networkAcl resource
+type mqlTencentcloudVpcNetworkAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcNetworkAclInternal
+	NetworkAclId   plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Region         plugin.TValue[string]
+	Type           plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	Tags           plugin.TValue[map[string]any]
+	IngressEntries plugin.TValue[[]any]
+	EgressEntries  plugin.TValue[[]any]
+	Vpc            plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnets        plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcNetworkAcl creates a new instance of this resource
+func createTencentcloudVpcNetworkAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcNetworkAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.networkAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) MqlName() string {
+	return "tencentcloud.vpc.networkAcl"
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetNetworkAclId() *plugin.TValue[string] {
+	return &c.NetworkAclId
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetIngressEntries() *plugin.TValue[[]any] {
+	return &c.IngressEntries
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetEgressEntries() *plugin.TValue[[]any] {
+	return &c.EgressEntries
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.networkAcl", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcNetworkAcl) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.networkAcl", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+// mqlTencentcloudVpcNetworkAclEntry for the tencentcloud.vpc.networkAcl.entry resource
+type mqlTencentcloudVpcNetworkAclEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudVpcNetworkAclEntryInternal it will be used here
+	Direction      plugin.TValue[string]
+	Priority       plugin.TValue[int64]
+	Protocol       plugin.TValue[string]
+	Port           plugin.TValue[string]
+	PortRanges     plugin.TValue[[]any]
+	CidrBlock      plugin.TValue[string]
+	Ipv6CidrBlock  plugin.TValue[string]
+	OpenToInternet plugin.TValue[bool]
+	Action         plugin.TValue[string]
+	Description    plugin.TValue[string]
+	UpdatedAt      plugin.TValue[*time.Time]
+}
+
+// createTencentcloudVpcNetworkAclEntry creates a new instance of this resource
+func createTencentcloudVpcNetworkAclEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcNetworkAclEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.networkAcl.entry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) MqlName() string {
+	return "tencentcloud.vpc.networkAcl.entry"
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetPort() *plugin.TValue[string] {
+	return &c.Port
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetPortRanges() *plugin.TValue[[]any] {
+	return &c.PortRanges
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetCidrBlock() *plugin.TValue[string] {
+	return &c.CidrBlock
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv6CidrBlock
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetOpenToInternet() *plugin.TValue[bool] {
+	return &c.OpenToInternet
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudVpcNetworkAclEntry) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlTencentcloudVpcEip for the tencentcloud.vpc.eip resource
+type mqlTencentcloudVpcEip struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcEipInternal
+	AddressId               plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	PublicIp                plugin.TValue[string]
+	PrivateIp               plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	BoundResourceType       plugin.TValue[string]
+	InternetServiceProvider plugin.TValue[string]
+	InternetChargeType      plugin.TValue[string]
+	Bandwidth               plugin.TValue[int64]
+	Blocked                 plugin.TValue[bool]
+	CreatedAt               plugin.TValue[*time.Time]
+	Tags                    plugin.TValue[map[string]any]
+	Instance                plugin.TValue[*mqlTencentcloudCvmInstance]
+}
+
+// createTencentcloudVpcEip creates a new instance of this resource
+func createTencentcloudVpcEip(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcEip{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.eip", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcEip) MqlName() string {
+	return "tencentcloud.vpc.eip"
+}
+
+func (c *mqlTencentcloudVpcEip) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcEip) GetAddressId() *plugin.TValue[string] {
+	return &c.AddressId
+}
+
+func (c *mqlTencentcloudVpcEip) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcEip) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcEip) GetPublicIp() *plugin.TValue[string] {
+	return &c.PublicIp
+}
+
+func (c *mqlTencentcloudVpcEip) GetPrivateIp() *plugin.TValue[string] {
+	return &c.PrivateIp
+}
+
+func (c *mqlTencentcloudVpcEip) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudVpcEip) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudVpcEip) GetBoundResourceType() *plugin.TValue[string] {
+	return &c.BoundResourceType
+}
+
+func (c *mqlTencentcloudVpcEip) GetInternetServiceProvider() *plugin.TValue[string] {
+	return &c.InternetServiceProvider
+}
+
+func (c *mqlTencentcloudVpcEip) GetInternetChargeType() *plugin.TValue[string] {
+	return &c.InternetChargeType
+}
+
+func (c *mqlTencentcloudVpcEip) GetBandwidth() *plugin.TValue[int64] {
+	return &c.Bandwidth
+}
+
+func (c *mqlTencentcloudVpcEip) GetBlocked() *plugin.TValue[bool] {
+	return &c.Blocked
+}
+
+func (c *mqlTencentcloudVpcEip) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcEip) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcEip) GetInstance() *plugin.TValue[*mqlTencentcloudCvmInstance] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmInstance](&c.Instance, func() (*mqlTencentcloudCvmInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.eip", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+// mqlTencentcloudVpcFlowLog for the tencentcloud.vpc.flowLog resource
+type mqlTencentcloudVpcFlowLog struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcFlowLogInternal
+	FlowLogId    plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Description  plugin.TValue[string]
+	Region       plugin.TValue[string]
+	ResourceType plugin.TValue[string]
+	ResourceId   plugin.TValue[string]
+	TrafficType  plugin.TValue[string]
+	Enabled      plugin.TValue[bool]
+	StorageType  plugin.TValue[string]
+	CloudLogId   plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	Tags         plugin.TValue[map[string]any]
+	Vpc          plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet       plugin.TValue[*mqlTencentcloudVpcSubnet]
+}
+
+// createTencentcloudVpcFlowLog creates a new instance of this resource
+func createTencentcloudVpcFlowLog(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcFlowLog{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.flowLog", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcFlowLog) MqlName() string {
+	return "tencentcloud.vpc.flowLog"
+}
+
+func (c *mqlTencentcloudVpcFlowLog) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetFlowLogId() *plugin.TValue[string] {
+	return &c.FlowLogId
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetResourceId() *plugin.TValue[string] {
+	return &c.ResourceId
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetTrafficType() *plugin.TValue[string] {
+	return &c.TrafficType
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetStorageType() *plugin.TValue[string] {
+	return &c.StorageType
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetCloudLogId() *plugin.TValue[string] {
+	return &c.CloudLogId
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.flowLog", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcFlowLog) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.flowLog", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
 }
