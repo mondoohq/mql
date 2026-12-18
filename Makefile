@@ -314,6 +314,7 @@ PROVIDERS := \
 	vllm \
 	vsphere \
 	weaviate \
+	workos \
 	yugabyte \
 	zoom
 

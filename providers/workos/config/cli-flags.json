@@ -1,0 +1,13 @@
+{
+  "connectors": [
+    {
+      "name": "workos",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

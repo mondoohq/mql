@@ -1,0 +1,415 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+option provider = "go.mondoo.com/mql/providers/workos"
+option go_package = "go.mondoo.com/mql/providers/workos/resources"
+option root = "workos"
+
+// WorkOS environment
+//
+// The WorkOS environment the API key belongs to. Lists the environment's
+// organizations, SSO connections, Directory Sync directories, AuthKit users,
+// environment roles, and webhook endpoints.
+workos @defaults("organizations.length") @root {
+  // Organizations in the environment
+  organizations() []workos.organization
+  // SSO connections in the environment
+  ssoConnections() []workos.ssoConnection
+  // Directory Sync directories in the environment
+  directories() []workos.directory
+  // AuthKit users in the environment
+  users() []workos.user
+  // Roles defined for the whole environment
+  environmentRoles() []workos.role
+  // Webhook endpoints that receive the environment's events
+  webhookEndpoints() []workos.webhookEndpoint
+}
+
+// WorkOS organization
+//
+// An organization that groups users, SSO connections and directories. Exposes
+// its domains and their verification state, whether users may sign in with
+// profiles outside the organization's domains, its members, roles, API keys,
+// and audit log configuration. Select one by `id`, for example
+// `workos.organization(id: "org_01EHZNVPK3SFK441A1RGBFSHRT")`.
+workos.organization @defaults("name") {
+  init(id string)
+  // Unique identifier of the organization
+  id string
+  // Name of the organization
+  name string
+  // Whether users can sign in with profiles whose email domain is not one of the organization's domains
+  //
+  // Null when the API does not return the setting for the organization.
+  allowProfilesOutsideOrganization bool
+  // Identifier of the organization in the application's own system
+  externalId string
+  // Key-value metadata attached to the organization
+  metadata map[string]string
+  // Time the organization was created
+  createdAt time
+  // Time the organization was last updated
+  updatedAt time
+  // Domains of the organization
+  domains() []workos.organization.domain
+  // SSO connections of the organization
+  ssoConnections() []workos.ssoConnection
+  // Directory Sync directories of the organization
+  directories() []workos.directory
+  // Memberships of users in the organization, in every status
+  memberships() []workos.organization.membership
+  // Roles available in the organization
+  //
+  // Includes the environment roles and the roles defined only for this organization.
+  roles() []workos.role
+  // API keys issued for the organization
+  //
+  // Metadata only. The key value is never read; `obfuscatedValue` shows its masked form.
+  apiKeys() []workos.organization.apiKey
+  // Audit log retention and log stream of the organization
+  //
+  // Null when the organization has no audit log configuration.
+  auditLogConfiguration() workos.auditLogConfiguration
+}
+
+// WorkOS organization domain
+//
+// A domain claimed by an organization, with its verification state and
+// strategy. `verified` is true when the state is `verified` or
+// `legacy_verified`.
+private workos.organization.domain @defaults("domain state") {
+  // Unique identifier of the domain
+  id string
+  // Domain name
+  domain string
+  // Verification state
+  //
+  // One of pending, verified, failed, legacy_verified, or unverified.
+  state string
+  // Whether the domain is verified
+  verified bool
+  // How the domain is verified
+  //
+  // One of dns or manual.
+  verificationStrategy string
+  // Prefix of the DNS TXT record used to verify the domain
+  verificationPrefix string
+  // Time the domain was added
+  createdAt time
+  // Time the domain was last updated
+  updatedAt time
+}
+
+// WorkOS SSO connection
+//
+// A single sign-on connection between WorkOS and an identity provider. Exposes
+// the connection type (for example `OktaSAML`), its state (`active`,
+// `inactive`, `validating`), the domains it serves, and its organization.
+// Select one by `id`, for example
+// `workos.ssoConnection(id: "conn_01E4ZCR3C56J083X43JQXF3JK5")`.
+workos.ssoConnection @defaults("name type state") {
+  init(id string)
+  // Unique identifier of the connection
+  id string
+  // Name of the connection
+  name string
+  // Identity provider protocol and vendor
+  //
+  // For example OktaSAML, AzureSAML, GoogleOAuth, or GenericOIDC.
+  type string
+  // State of the connection
+  //
+  // For example active, inactive, validating, draft, or requires_type.
+  state string
+  // Whether the connection is active
+  active bool
+  // Domains the connection serves
+  domains []string
+  // Organization the connection belongs to
+  organization() workos.organization
+  // Time the connection was created
+  createdAt time
+  // Time the connection was last updated
+  updatedAt time
+}
+
+// WorkOS Directory Sync directory
+//
+// A directory that provisions users and groups from an identity provider or
+// HR system. Exposes its type (for example `okta scim v2.0`), its state
+// (`linked`, `validating`, `invalid_credentials`, `unlinked`, `deleting`), user
+// and group counts, the provisioned users and groups, and its organization.
+// Select one by `id`, for example
+// `workos.directory(id: "directory_01ECAZ4NV9QMV47GW873HDCX74")`.
+workos.directory @defaults("name type state") {
+  init(id string)
+  // Unique identifier of the directory
+  id string
+  // Name of the directory
+  name string
+  // Directory provider type
+  //
+  // For example okta scim v2.0, azure scim v2.0, gsuite directory, or workday.
+  type string
+  // State of the directory
+  //
+  // One of linked, validating, invalid_credentials, unlinked, or deleting.
+  state string
+  // Whether the directory is linked and syncing
+  linked bool
+  // Domain of the directory
+  domain string
+  // Number of active users in the directory
+  activeUserCount int
+  // Number of inactive users in the directory
+  inactiveUserCount int
+  // Number of groups in the directory
+  groupCount int
+  // Organization the directory belongs to
+  organization() workos.organization
+  // Users provisioned by the directory
+  users() []workos.directory.user
+  // Groups provisioned by the directory
+  groups() []workos.directory.group
+  // Time the directory was created
+  createdAt time
+  // Time the directory was last updated
+  updatedAt time
+}
+
+// WorkOS directory user
+//
+// A user provisioned by a Directory Sync directory, with its state (`active`,
+// `suspended`, `inactive`), roles, and group memberships.
+private workos.directory.user @defaults("email state") {
+  // Unique identifier of the directory user
+  id string
+  // Identifier of the user in the identity provider
+  idpId string
+  // Primary email address
+  email string
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // Username in the identity provider
+  username string
+  // Job title
+  jobTitle string
+  // State of the user
+  //
+  // One of active, suspended, or inactive.
+  state string
+  // Custom attributes mapped from the identity provider
+  customAttributes dict
+  // Roles assigned to the user through the directory
+  roles() []workos.role
+  // Groups the user belongs to
+  groups() []workos.directory.group
+  // Time the user was first provisioned
+  createdAt time
+  // Time the user was last updated
+  updatedAt time
+}
+
+// WorkOS directory group
+//
+// A group provisioned by a Directory Sync directory, with its members.
+private workos.directory.group @defaults("name") {
+  // Unique identifier of the directory group
+  id string
+  // Identifier of the group in the identity provider
+  idpId string
+  // Name of the group
+  name string
+  // Directory users who are members of the group
+  members() []workos.directory.user
+  // Time the group was first provisioned
+  createdAt time
+  // Time the group was last updated
+  updatedAt time
+}
+
+// WorkOS AuthKit user
+//
+// A user managed by AuthKit. Exposes whether the email address is verified,
+// the last sign-in time, enrolled MFA factors, and organization memberships.
+// Select one by `id`, for example
+// `workos.user(id: "user_01E4ZCR3C56J083X43JQXF3JK5")`.
+workos.user @defaults("email emailVerified") {
+  init(id string)
+  // Unique identifier of the user
+  id string
+  // Email address
+  email string
+  // Whether the email address is verified
+  emailVerified bool
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // Identifier of the user in the application's own system
+  externalId string
+  // Key-value metadata attached to the user
+  metadata map[string]string
+  // Locale of the user
+  locale string
+  // Time of the user's last sign-in
+  lastSignInAt time
+  // Time the user was created
+  createdAt time
+  // Time the user was last updated
+  updatedAt time
+  // MFA factors the user has enrolled
+  authenticationFactors() []workos.user.authenticationFactor
+  // Organization memberships of the user, in every status
+  memberships() []workos.organization.membership
+}
+
+// WorkOS authentication factor
+//
+// An MFA factor enrolled by an AuthKit user. Metadata only: the TOTP secret
+// and QR code are never read.
+private workos.user.authenticationFactor @defaults("type") {
+  // Unique identifier of the factor
+  id string
+  // Factor type
+  //
+  // For example totp, sms, generic_otp, or webauthn.
+  type string
+  // Issuer shown in the authenticator app, for TOTP factors
+  totpIssuer string
+  // Time the factor was enrolled
+  createdAt time
+  // Time the factor was last updated
+  updatedAt time
+}
+
+// WorkOS organization membership
+//
+// The membership of an AuthKit user in an organization, with its status
+// (`active`, `inactive`, `pending`), its roles, and whether a directory manages
+// it.
+private workos.organization.membership @defaults("status") {
+  // Unique identifier of the membership
+  id string
+  // Status of the membership
+  //
+  // One of active, inactive, or pending.
+  status string
+  // Whether a Directory Sync directory manages the membership
+  directoryManaged bool
+  // User who is a member
+  user() workos.user
+  // Organization the user is a member of
+  organization() workos.organization
+  // Primary role of the member
+  role() workos.role
+  // All roles of the member
+  roles() []workos.role
+  // Time the membership was created
+  createdAt time
+  // Time the membership was last updated
+  updatedAt time
+}
+
+// WorkOS role
+//
+// A role, either defined for the whole environment (`EnvironmentRole`) or for
+// one organization (`OrganizationRole`), with the permissions it grants.
+private workos.role @defaults("slug type") {
+  // Unique identifier of the role
+  id string
+  // Slug that identifies the role in assignments
+  slug string
+  // Name of the role
+  name string
+  // Description of the role
+  description string
+  // Whether the role is defined for the environment or an organization
+  //
+  // One of EnvironmentRole or OrganizationRole.
+  type string
+  // Slug of the resource type the role applies to
+  resourceTypeSlug string
+  // Slugs of the permissions the role grants
+  permissions []string
+  // Time the role was created
+  createdAt time
+  // Time the role was last updated
+  updatedAt time
+}
+
+// WorkOS webhook endpoint
+//
+// An endpoint that receives the environment's events, with the host and scheme
+// of its URL, whether it is active, and the events it subscribes to. The full
+// URL, which can carry credentials, and the signing secret are never exposed.
+private workos.webhookEndpoint @defaults("urlHost active") {
+  // Unique identifier of the webhook endpoint
+  id string
+  // Host of the URL the events are sent to, including the port when one is set
+  urlHost string
+  // Scheme of the URL the events are sent to
+  //
+  // For example https. A value of http means events travel unencrypted.
+  urlScheme string
+  // Status of the endpoint
+  //
+  // One of enabled or disabled.
+  status string
+  // Whether the endpoint receives events
+  active bool
+  // Events the endpoint subscribes to
+  events []string
+  // Time the endpoint was created
+  createdAt time
+  // Time the endpoint was last updated
+  updatedAt time
+}
+
+// WorkOS organization API key
+//
+// An API key issued for an organization, with its permissions, expiration, and
+// last use. The key value is never read.
+private workos.organization.apiKey @defaults("name") {
+  // Unique identifier of the API key
+  id string
+  // Name of the API key
+  name string
+  // Masked form of the key that shows only its last characters
+  obfuscatedValue string
+  // Permissions the key grants
+  permissions []string
+  // Time the key was last used
+  lastUsedAt time
+  // Time the key expires
+  expiresAt time
+  // Time the key was created
+  createdAt time
+  // Time the key was last updated
+  updatedAt time
+}
+
+// WorkOS audit log configuration
+//
+// The audit log retention period of an organization and the log stream that
+// exports its events, if any.
+private workos.auditLogConfiguration @defaults("retentionPeriodDays state") {
+  // Number of days audit log events are retained
+  retentionPeriodDays int
+  // State of audit logging for the organization
+  //
+  // One of active, inactive, or disabled.
+  state string
+  // Destination type of the log stream
+  //
+  // For example Datadog, Splunk, S3, GoogleCloudStorage, AzureSentinel, Snowflake, or GenericHttps. Empty when no log stream is configured.
+  logStreamType string
+  // State of the log stream
+  //
+  // One of active, inactive, error, or invalid.
+  logStreamState string
+  // Time the log stream last delivered events
+  logStreamLastSyncedAt time
+}
