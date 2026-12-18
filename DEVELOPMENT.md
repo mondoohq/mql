@@ -301,6 +301,7 @@ use (
    ./mql/providers/digitalocean
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
+   ./mql/providers/env0
    ./mql/providers/exoscale
    ./mql/providers/fastly
    ./mql/providers/gcp

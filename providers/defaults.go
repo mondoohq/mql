@@ -532,6 +532,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"env0": {
+		Provider: &plugin.Provider{
+			Name:            "env0",
+			ID:              "go.mondoo.com/mql/providers/env0",
+			ConnectionTypes: []string{"env0"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "env0",
+					Use:   "env0",
+					Short: "an env0 organization",
+				},
+			},
+		},
+	},
+
 	"exoscale": {
 		Provider: &plugin.Provider{
 			Name:            "exoscale",
