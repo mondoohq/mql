@@ -306,6 +306,7 @@ PROVIDERS := \
 	opensearch \
 	openstack \
 	os \
+	ovhcloud \
 	pagerduty \
 	portainer \
 	postgresdb \
