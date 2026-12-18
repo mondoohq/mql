@@ -11,7 +11,6 @@ import "go.mondoo.com/mql/providers-sdk/v1/plugin"
 // to tell users what providers are used for common connections, when there
 // is no other way to find out.
 var DefaultProviders Providers = map[string]*Provider{
-
 	"activedirectory": {
 		Provider: &plugin.Provider{
 			Name:            "activedirectory",
@@ -1207,6 +1206,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "networkdiscovery",
 					Use:   "networkdiscovery DOMAIN_NAME",
 					Short: "Discover subdomains for a given domain.",
+				},
+			},
+		},
+	},
+
+	"newrelic": {
+		Provider: &plugin.Provider{
+			Name:            "newrelic",
+			ID:              "go.mondoo.com/mql/providers/newrelic",
+			ConnectionTypes: []string{"newrelic"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "newrelic",
+					Use:   "newrelic",
+					Short: "a New Relic account",
 				},
 			},
 		},

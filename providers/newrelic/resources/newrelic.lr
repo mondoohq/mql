@@ -1,0 +1,898 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+option provider = "go.mondoo.com/mql/providers/newrelic"
+option go_package = "go.mondoo.com/mql/providers/newrelic/resources"
+option root = "newrelic"
+
+// New Relic
+//
+// Account and organization-wide New Relic configuration: users, groups, roles,
+// access grants and the authentication domains that decide how people log in;
+// user and ingest keys; NRQL drop rules and data retention rules; alert
+// policies, alert conditions, notification destinations, channels and
+// workflows; synthetic monitors and their secure credentials; and log
+// obfuscation rules.
+newrelic @root {
+  // Account the connection is scoped to
+  currentAccount() newrelic.account
+  // Accounts the supplied key can read
+  accounts() []newrelic.account
+  // Organization the account belongs to
+  currentOrganization() newrelic.organization
+  // Authentication domains governing how users log in and are provisioned
+  authenticationDomains() []newrelic.authenticationDomain
+  // Users across every authentication domain in the organization
+  users() []newrelic.user
+  // Groups across every authentication domain in the organization
+  groups() []newrelic.group
+  // Roles defined in the organization
+  roles() []newrelic.role
+  // Access grants binding a role to a group for an account or the organization
+  accessGrants() []newrelic.accessGrant
+  // User keys and ingest keys scoped to the account
+  //
+  // Covers both key types New Relic issues: user keys, which authenticate a
+  // person against the API, and ingest keys, which authenticate an agent
+  // submitting telemetry. No field on the returned keys carries key material.
+  apiKeys() []newrelic.apiKey
+  // Alert policies defined on the account
+  alertPolicies() []newrelic.alertPolicy
+  // NRQL alert conditions defined on the account
+  nrqlAlertConditions() []newrelic.nrqlAlertCondition
+  // Systems notifications are delivered to
+  notificationDestinations() []newrelic.notificationDestination
+  // Channels binding a notification destination to a product and message shape
+  notificationChannels() []newrelic.notificationChannel
+  // NRQL drop rules discarding matching telemetry before it is stored
+  nrqlDropRules() []newrelic.nrqlDropRule
+  // Rules setting how long an event namespace is retained
+  dataRetentionRules() []newrelic.dataRetentionRule
+  // Workflows routing alert issues to notification channels
+  workflows() []newrelic.workflow
+  // Synthetic monitors defined on the account
+  syntheticMonitors() []newrelic.syntheticMonitor
+  // Secure credentials available to synthetic monitors, by key only
+  secureCredentials() []newrelic.secureCredential
+  // Log obfuscation rules masking or hashing log attributes on ingest
+  logObfuscationRules() []newrelic.logObfuscationRule
+  // Regular expressions log obfuscation rules match against
+  logObfuscationExpressions() []newrelic.logObfuscationExpression
+}
+
+// New Relic Account
+//
+// Account telemetry is reported into and billed against, and the unit most
+// New Relic access is granted over. The `id` field is the numeric account ID
+// used throughout the API and in the platform URL, and is the selection key for
+// this resource, for example `newrelic.account(id: 1234567)`. Keys, alert
+// policies, drop rules and retention rules all belong to exactly one account,
+// so an organization holding several accounts is audited one account at a time.
+newrelic.account @defaults("id name") {
+  // Numeric account ID
+  id int
+  // Account name
+  name string
+}
+
+// New Relic Organization
+//
+// Top-level container the accounts, authentication domains and roles belong to.
+// An organization spans every account under one contract, so it is the scope at
+// which single sign-on, group membership and role definitions are decided,
+// while the accounts beneath it are the scope at which telemetry and keys live.
+// The organization is the one the connected account belongs to, so
+// `newrelic.organization` takes no arguments.
+newrelic.organization @defaults("id name") {
+  // Organization ID
+  id string
+  // Organization name
+  name string
+}
+
+// New Relic Authentication Domain
+//
+// Grouping of users governed by one set of login and provisioning settings, and
+// the place where single sign-on is either enforced or absent. The
+// `authenticationType` field names the login method the domain accepts, and
+// `ssoEnabled` reduces it to whether that method is a single sign-on one, so a
+// domain reporting `ssoEnabled` false accepts a New Relic username and password
+// directly. The `provisioningType` field names how accounts reach the domain,
+// and `scimEnabled` reduces it to whether an external directory drives account
+// creation and removal, which is what makes a departure in the directory take
+// effect in New Relic. An organization commonly runs more than one domain, so a
+// single domain enforcing single sign-on says nothing about the others, and
+// every domain has to be checked.
+// The `id` field is the selection key, for example
+// `newrelic.authenticationDomain(id: "a1b2c3d4-0000-4000-8000-000000000001")`;
+// `name` also selects a domain.
+newrelic.authenticationDomain @defaults("id name provisioningType") {
+  // Authentication domain ID
+  id string
+  // Authentication domain name
+  name string
+  // Login method the domain accepts
+  //
+  // One of DISABLED, when no authentication method is configured; PASSWORD, for
+  // a New Relic username and password; SAML_SSO; OIDC_SSO; or HEROKU_SSO. Any
+  // other value is reported as New Relic returned it.
+  authenticationType() string
+  // Whether the domain authenticates through single sign-on
+  //
+  // True when authenticationType is SAML_SSO, OIDC_SSO or HEROKU_SSO. False for
+  // PASSWORD and DISABLED, and for any login method this provider does not
+  // recognize, so an unrecognized method fails an assertion rather than passing
+  // it.
+  ssoEnabled() bool
+  // Whether the domain accepts a New Relic username and password
+  //
+  // True only when authenticationType is PASSWORD. A domain with single sign-on
+  // configured reports false, because the password login path is closed once a
+  // single sign-on method is the domain's authentication type.
+  passwordLoginEnabled() bool
+  // How accounts are provisioned into the domain
+  //
+  // One of DISABLED, when no provisioning method is configured; MANUAL, when
+  // accounts are created by hand in New Relic; or SCIM, when an external
+  // identity provider creates and removes them. Any other value is reported as
+  // New Relic returned it.
+  provisioningType string
+  // Whether accounts are provisioned from an external directory over SCIM
+  //
+  // True only when provisioningType is SCIM. A domain reporting false keeps its
+  // membership by hand, so a person removed from the corporate directory keeps
+  // New Relic access until somebody deletes the account.
+  scimEnabled bool
+  // Users belonging to the domain
+  users() []newrelic.user
+  // Groups defined in the domain
+  groups() []newrelic.group
+}
+
+// New Relic User
+//
+// Person holding an account in a New Relic authentication domain. The `type`
+// field carries the user tier, which decides the breadth of capability the
+// account can hold at all, and `lastActivityAt` separates accounts in use from
+// dormant ones that should be removed. The `emailVerificationState` field
+// distinguishes an address that has been proven from one that has not, and
+// `pendingUpgrade` is set when the user has asked to be moved to a higher tier.
+// Group membership is what actually confers privilege, so `groups` together
+// with each group's access grants is what answers what a user can do, and
+// `apiKeys` lists the user keys acting as the person.
+// The `id` field is the selection key, for example `newrelic.user(id: "1001")`;
+// `email` also selects a user.
+newrelic.user @defaults("id email type") {
+  // User ID
+  id string
+  // Full name
+  name string
+  // Email address
+  email string
+  // User tier
+  //
+  // One of Basic, Core or Full platform, reported with the display name New
+  // Relic returns. The tier caps which capabilities the account can hold
+  // regardless of the roles granted to it.
+  type string
+  // Email verification state
+  //
+  // One of "Not Verifiable", when the address needs no verification;
+  // "Verified"; or "Pending", when verification was required and has not
+  // happened.
+  emailVerificationState string
+  // Configured time zone, in IANA time zone database format
+  timeZone string
+  // Last time the user was active
+  //
+  // Null when New Relic reports no activity for the account, which for a
+  // recently created account means it has never been used.
+  lastActivityAt time
+  // Whether the user has an open request to be moved to a higher tier
+  pendingUpgrade bool
+  // Tier the user has asked to be moved to
+  //
+  // Empty when the user has no open upgrade request.
+  requestedType string
+  // Authentication domain the user belongs to
+  authenticationDomain() newrelic.authenticationDomain
+  // Groups the user belongs to
+  groups() []newrelic.group
+  // User keys acting as the user on the connected account
+  apiKeys() []newrelic.apiKey
+}
+
+// New Relic Group
+//
+// Set of users that privilege is granted to as a unit, which is how New Relic
+// binds people to roles. A user holds no account access directly, only what the
+// groups they belong to are granted, so a group with an administrative access
+// grant hands that access to every member. Auditing `accessGrants` alongside
+// `members` shows both what a group can do and how many people it reaches.
+// The `id` field is the selection key, for example `newrelic.group(id:
+// "a1b2c3d4-0000-4000-8000-000000000002")`.
+newrelic.group @defaults("id name") {
+  // Group ID
+  id string
+  // Group name
+  name string
+  // Authentication domain the group is defined in
+  authenticationDomain() newrelic.authenticationDomain
+  // Users belonging to the group
+  members() []newrelic.user
+  // Access grants held by the group
+  accessGrants() []newrelic.accessGrant
+}
+
+// New Relic Role
+//
+// Named set of capabilities that an access grant hands to a group. The `type`
+// field separates the roles New Relic ships from the ones the organization
+// authored, and `scope` reports whether the role governs a single account or
+// the whole organization. A role is inert on its own: it confers nothing until
+// an access grant binds it to a group, so the roles list describes what could
+// be granted and `accessGrants` describes what is.
+// The `id` field is the selection key, for example `newrelic.role(id: "1254")`;
+// `name` also selects a role.
+newrelic.role @defaults("id name type scope") {
+  // Role ID
+  id string
+  // Role name
+  name string
+  // Display name shown in the New Relic interface
+  displayName string
+  // Role type
+  //
+  // One of STANDARD, for a role New Relic ships, or CUSTOM, for one the
+  // organization authored. Any other value is reported as New Relic returned
+  // it.
+  type string
+  // Level the role governs
+  //
+  // One of ACCOUNT, when the role grants capabilities within a single account,
+  // or ORGANIZATION, when it grants them across the organization.
+  scope string
+  // Access grants conferring the role
+  //
+  // Every binding of the role to a group, across the organization. An empty
+  // list means the role is granted to nobody.
+  accessGrants() []newrelic.accessGrant
+}
+
+// New Relic Access Grant
+//
+// Binding of one role to one group, over one account or over the whole
+// organization, which is the record that actually confers privilege in New
+// Relic. A grant naming an organization rather than an account reaches every
+// account under the contract, so it is the broadest form of access the platform
+// offers and the one worth counting. The `role` and `group` fields resolve the
+// two ends of the binding, and `account` names the account the grant applies
+// to, null for an organization-wide grant.
+private newrelic.accessGrant @defaults("id roleName organizationWide") {
+  // Access grant ID
+  id string
+  // Name of the role the grant confers
+  roleName string
+  // Display name of the role the grant confers
+  roleDisplayName string
+  // Role type
+  //
+  // One of STANDARD, for a role New Relic ships, or CUSTOM, for one the
+  // organization authored.
+  roleType string
+  // Whether the grant reaches every account in the organization
+  //
+  // True when the grant is bound to the organization rather than to one
+  // account, which makes it the broadest access New Relic can hand to a group.
+  organizationWide bool
+  // Role the grant confers
+  //
+  // Null when the role is not present in the organization role list, which
+  // happens when the supplied key may read the grant but not the role.
+  role() newrelic.role
+  // Group the grant is held by
+  //
+  // Null when the group is not present in the organization group list.
+  group() newrelic.group
+  // Account the grant applies to
+  //
+  // Null for an organization-wide grant, and for an account the supplied key
+  // cannot read.
+  account() newrelic.account
+}
+
+// New Relic API Key
+//
+// Credential authenticating against New Relic, covering both the user keys that
+// authorize API calls on a person's behalf and the ingest keys that authorize
+// an agent to submit telemetry. The `type` field separates the two, and
+// `ingestType` further separates a license key, used by APM and infrastructure
+// agents, from a browser key. The `createdAt` timestamp is what rotation audits
+// read, since New Relic reports no last-used time for a key, and `user`
+// attributes a user key to the person it acts as, which is what makes a key
+// belonging to a departed employee findable. No field on this resource carries
+// key material.
+// The `id` field is the selection key, for example `newrelic.apiKey(id:
+// "ABCDEF123456", type: "INGEST")`; `type` is needed only when a user key and
+// an ingest key share the id.
+newrelic.apiKey @defaults("id name type ingestType") {
+  // Key ID
+  //
+  // Identifies the key without revealing it. This is the value New Relic uses
+  // to update and delete a key, not the keystring itself.
+  id string
+  // Key name
+  name string
+  // Notes attached to the key
+  notes string
+  // Key type
+  //
+  // One of USER, for a key authenticating a person against the API, or INGEST,
+  // for a key authenticating an agent submitting telemetry.
+  type string
+  // Ingest key subtype
+  //
+  // One of LICENSE, used by APM and infrastructure agents, or BROWSER, used by
+  // browser monitoring. Empty for a user key, which has no ingest subtype.
+  ingestType string
+  // Created at
+  //
+  // Null when New Relic reports no creation time for the key, which is the case
+  // for the original account keys that predate key management.
+  createdAt time
+  // Account the key reports into or acts on
+  account() newrelic.account
+  // User the key acts as
+  //
+  // Null for an ingest key, which acts as no person, and for a user key whose
+  // owner is not present in the organization user list. New Relic obfuscates
+  // user keys belonging to other people, so a key returned for another user
+  // still resolves its owner but never its keystring.
+  user() newrelic.user
+}
+
+// New Relic Alert Policy
+//
+// Container grouping alert conditions and deciding how their incidents are
+// rolled up. The `incidentPreference` field sets whether one incident is opened
+// per policy, per condition, or per signal, which decides how much detail
+// reaches the people on call. A policy holding no conditions raises nothing at
+// all, so `conditions` is what separates configured alerting from the
+// appearance of it.
+// The `id` field is the selection key, for example `newrelic.alertPolicy(id:
+// "1234567")`.
+newrelic.alertPolicy @defaults("id name incidentPreference") {
+  // Policy ID
+  id string
+  // Policy name
+  name string
+  // How incidents are grouped
+  //
+  // One of PER_POLICY, opening a single incident for the whole policy;
+  // PER_CONDITION, opening one per condition; or PER_CONDITION_AND_TARGET,
+  // opening one per condition and signal.
+  incidentPreference string
+  // Account the policy belongs to
+  account() newrelic.account
+  // Conditions evaluated under the policy
+  conditions() []newrelic.nrqlAlertCondition
+}
+
+// New Relic NRQL Alert Condition
+//
+// NRQL condition evaluating a query on a schedule and opening an incident when
+// its terms are breached. The `enabled` field reports whether the condition is
+// evaluated at all, so a disabled condition still appears under its policy while
+// watching nothing. The `nrql` field carries the query being evaluated and
+// `terms` the thresholds that decide a breach, each a dict with `operator`,
+// `priority`, `threshold`, `thresholdDuration` and `thresholdOccurrences`.
+// The `expirationDurationSeconds` and `openViolationOnExpiration` fields describe
+// loss-of-signal handling, which decides whether a source that goes silent
+// raises an incident.
+// The `id` field is the selection key, for example
+// `newrelic.nrqlAlertCondition(id: "7654321")`.
+newrelic.nrqlAlertCondition @defaults("id name enabled type") {
+  // Condition ID
+  id string
+  // Condition name
+  name string
+  // Description
+  description string
+  // Whether the condition is evaluated
+  enabled bool
+  // Condition type
+  //
+  // One of STATIC, evaluating against a fixed threshold; BASELINE, evaluating
+  // against a learned normal; or OUTLIER, evaluating against the spread of a
+  // faceted signal.
+  type string
+  // NRQL query the condition evaluates
+  nrql string
+  // Runbook URL attached to the condition
+  runbookUrl string
+  // Seconds an incident stays open before it is force-closed
+  violationTimeLimitSeconds int
+  // Thresholds deciding a breach
+  //
+  // Each term is a dict with `operator` (ABOVE, ABOVE_OR_EQUALS, BELOW,
+  // BELOW_OR_EQUALS or EQUALS), `priority` (CRITICAL or WARNING), `threshold`
+  // (the value compared against, null when the term carries none),
+  // `thresholdDuration` (seconds the comparison must hold) and
+  // `thresholdOccurrences` (ALL or AT_LEAST_ONCE).
+  terms []dict
+  // Seconds without data before the signal is considered lost
+  //
+  // Null when loss-of-signal detection is not configured, in which case a
+  // signal that stops reporting raises nothing.
+  expirationDurationSeconds int
+  // Whether a lost signal opens an incident
+  //
+  // False when a source that stops reporting goes unnoticed, which is the
+  // failure mode of an agent that was switched off or uninstalled.
+  openViolationOnExpiration bool
+  // Whether a lost signal closes the open incidents of the condition
+  closeViolationsOnExpiration bool
+  // Policy the condition is evaluated under
+  //
+  // Null when the policy is not present in the account policy list.
+  policy() newrelic.alertPolicy
+}
+
+// New Relic Notification Destination
+//
+// External system New Relic delivers notifications to, and the egress path an
+// alert takes out of the platform. The `type` field names the receiving system,
+// `active` reports whether it is in use, and `status` reports whether New Relic
+// can currently reach it, so a destination that is active but failing is a
+// silent gap in alerting. The `lastSentAt` timestamp separates destinations
+// that carry live traffic from ones that were configured and forgotten, and
+// `channels` lists what delivers through the destination. The `authType` field
+// names how New Relic authenticates to the destination, and `urlHost` and
+// `urlScheme` name where it delivers to. Credentials are never read, and of the
+// endpoint URL only the host and scheme are kept, because a webhook URL
+// routinely carries a token in its path or query.
+// The `id` field is the selection key, for example
+// `newrelic.notificationDestination(id:
+// "a1b2c3d4-0000-4000-8000-000000000003")`.
+newrelic.notificationDestination @defaults("id name type active status") {
+  // Destination ID
+  id string
+  // Destination name
+  name string
+  // Receiving system
+  //
+  // One of EMAIL, WEBHOOK, SLACK, SLACK_COLLABORATION, SLACK_LEGACY, JIRA,
+  // SERVICE_NOW, SERVICE_NOW_APP, PAGERDUTY_ACCOUNT_INTEGRATION,
+  // PAGERDUTY_SERVICE_INTEGRATION, MOBILE_PUSH, EVENT_BRIDGE, MICROSOFT_TEAMS
+  // or WORKFLOW_AUTOMATION. Any other value is reported as New Relic returned
+  // it.
+  type string
+  // Whether the destination is in use
+  active bool
+  // Whether New Relic can currently reach the destination
+  //
+  // One of DEFAULT, when the destination is healthy; DRAFT, when it is not yet
+  // complete; ERROR, when delivery is failing; TESTING; or THROTTLED, when
+  // delivery is being rate limited.
+  status string
+  // How New Relic authenticates to the destination
+  //
+  // One of BASIC, TOKEN, OAUTH2 or CUSTOM_HEADERS. Empty when the destination
+  // carries no authentication, for example an email destination. Only the
+  // method is read: user names, tokens and header values are never requested.
+  authType string
+  // Host of the endpoint the destination delivers to
+  //
+  // The host name, and port when one is set, of the destination URL, for
+  // example `hooks.example.com`. The scheme, path, query and any user
+  // information are discarded. Empty when the destination has no URL, for
+  // example an email destination.
+  urlHost string
+  // Scheme of the endpoint the destination delivers to
+  //
+  // Lower-cased, for example `https` or `http`. A destination delivering over
+  // `http` sends alert payloads unencrypted. Empty when the destination has no
+  // URL.
+  urlScheme string
+  // Whether the destination is authenticated as the user that created it
+  //
+  // True for a destination holding a personal authorization rather than an
+  // account-level one, which stops working when that person loses access.
+  userAuthenticated bool
+  // Created at
+  createdAt time
+  // Updated at
+  updatedAt time
+  // Last time a notification was delivered
+  //
+  // Null when the destination has never delivered a notification, which
+  // together with an old createdAt marks a path that has never been proven.
+  lastSentAt time
+  // Account the destination belongs to
+  account() newrelic.account
+  // Notification channels delivering to the destination
+  channels() []newrelic.notificationChannel
+}
+
+// New Relic Notification Channel
+//
+// Binding of a notification destination to a product and a message shape, which
+// is what a workflow attaches to in order to deliver an alert. A destination
+// with no channel receives nothing, so channels are where alert delivery is
+// actually configured. The `active` field reports whether the channel is in
+// use, `status` whether New Relic can render and deliver its message, and
+// `destination` resolves the system the message is sent to.
+// The `id` field is the selection key, for example
+// `newrelic.notificationChannel(id: "a1b2c3d4-0000-4000-8000-000000000004")`.
+newrelic.notificationChannel @defaults("id name type product active") {
+  // Channel ID
+  id string
+  // Channel name
+  name string
+  // Channel type
+  //
+  // Names the message shape sent to the destination, for example EMAIL,
+  // WEBHOOK, SLACK, JIRA_CLASSIC, SERVICENOW_INCIDENTS or
+  // PAGERDUTY_ACCOUNT_INTEGRATION. Any other value is reported as New Relic
+  // returned it.
+  type string
+  // Product the channel serves
+  //
+  // One of IINT, for alerts and applied intelligence; NTFC, for notifications;
+  // SHARING; PD, for PagerDuty; ERROR_TRACKING; DSCPL, for discussions; or
+  // ALERTS. Any other value is reported as New Relic returned it.
+  product string
+  // Whether the channel is in use
+  active bool
+  // Whether New Relic can render and deliver the channel's message
+  //
+  // One of DEFAULT, when the channel is healthy; DRAFT, when it is not yet
+  // complete; ERROR, when delivery is failing; TESTING; or THROTTLED.
+  status string
+  // Created at
+  createdAt time
+  // Updated at
+  updatedAt time
+  // Destination the channel delivers to
+  //
+  // Null when the destination is not present in the account destination list.
+  destination() newrelic.notificationDestination
+  // Account the channel belongs to
+  account() newrelic.account
+}
+
+// New Relic NRQL Drop Rule
+//
+// Rule discarding telemetry that matches a NRQL query before it is stored, so
+// the data it selects is never queryable and never reaches a detection built on
+// top of it. The `action` field separates a rule that drops whole events from
+// one that only strips attributes, and `nrql` carries the selection itself, so a
+// rule dropping an audit or security event type is visible by reading the query.
+// Drop rules are not retention settings: the data they match is discarded on
+// ingest and cannot be recovered by lengthening retention.
+// The `id` field is the selection key, for example `newrelic.nrqlDropRule(id:
+// "12345")`.
+newrelic.nrqlDropRule @defaults("id action nrql") {
+  // Drop rule ID
+  id string
+  // What the rule discards
+  //
+  // One of DROP_DATA, discarding every event matching the query;
+  // DROP_ATTRIBUTES, stripping the attributes the query selects from matching
+  // events; or DROP_ATTRIBUTES_FROM_METRIC_AGGREGATES, stripping them from
+  // metric aggregates.
+  action string
+  // NRQL query selecting the telemetry the rule discards
+  nrql string
+  // Description attached to the rule
+  description string
+  // What registered the rule
+  //
+  // Empty when New Relic reports no source, otherwise the system or interface
+  // the rule was created through.
+  source string
+  // Created at
+  //
+  // Null when New Relic reports no creation time for the rule.
+  createdAt time
+  // Account the rule applies to
+  account() newrelic.account
+  // User that created the rule
+  //
+  // Null when the rule was created by a system rather than a person, and when
+  // the creating account is no longer present in the organization user list.
+  createdBy() newrelic.user
+}
+
+// New Relic Data Retention Rule
+//
+// Rule setting how long one event namespace is kept before it ages out, which
+// bounds how far back an investigation can reach. The `namespace` field names
+// the data the rule governs, for example APM or Log, and `retentionDays` is
+// the window itself, so a short window on a security-relevant namespace ends an
+// investigation before it starts. New Relic returns deleted rules alongside
+// live ones, so `active` is what separates a rule in force from a record of one
+// that was removed, and an inactive rule leaves its namespace on the account
+// default.
+// The `id` field is the selection key, for example
+// `newrelic.dataRetentionRule(id: "42")`.
+newrelic.dataRetentionRule @defaults("namespace retentionDays active") {
+  // Retention rule ID
+  id string
+  // Event namespace the rule governs
+  //
+  // Names the data type retention is set for, for example APM, Browser,
+  // Infrastructure, Log, Metric, Mobile, Synthetics or Tracing. The set of
+  // namespaces an account may customize varies by subscription.
+  namespace string
+  // Days matching data is kept
+  retentionDays int
+  // Whether the rule is in force
+  //
+  // False once the rule has been deleted, at which point the namespace falls
+  // back to the account default. New Relic keeps deleted rules in the list, so
+  // a rule with a retention window set does not mean that window is applied.
+  active bool
+  // Created at
+  //
+  // Null when New Relic reports no creation time for the rule.
+  createdAt time
+  // Deleted at
+  //
+  // Null while the rule is in force.
+  deletedAt time
+  // User that created the rule
+  //
+  // Null when the creating account is no longer present in the organization
+  // user list.
+  createdBy() newrelic.user
+  // User that deleted the rule
+  //
+  // Null while the rule is in force, and when the deleting account is no longer
+  // present in the organization user list.
+  deletedBy() newrelic.user
+  // Account the rule applies to
+  account() newrelic.account
+}
+
+// New Relic Workflow
+//
+// Routing rule deciding which alert issues are delivered and to which
+// notification channels. The `enabled` field reports whether the workflow runs
+// at all, and `issuesFilter` holds the predicates an issue must match, so a
+// workflow with no predicates forwards every issue in the account. The
+// `mutingRulesHandling` field decides whether issues silenced by a muting rule
+// still notify, and `destinations` lists each delivery target with the issue
+// events that trigger it. The `channels` field resolves those targets to the
+// notification channels they deliver through.
+// The `id` field is the selection key, for example `newrelic.workflow(id:
+// "a1b2c3d4-0000-4000-8000-000000000005")`.
+newrelic.workflow @defaults("id name enabled mutingRulesHandling") {
+  // Workflow ID
+  id string
+  // Entity GUID of the workflow
+  guid string
+  // Workflow name
+  name string
+  // Whether the workflow runs
+  enabled bool
+  // Whether notifications are sent to the workflow's destinations
+  destinationsEnabled bool
+  // Whether enrichments are added to the workflow's notifications
+  enrichmentsEnabled bool
+  // How issues silenced by a muting rule are handled
+  //
+  // One of NOTIFY_ALL_ISSUES, notifying even about fully muted issues;
+  // DONT_NOTIFY_FULLY_MUTED_ISSUES, notifying only about partially muted and
+  // unmuted issues; or DONT_NOTIFY_FULLY_OR_PARTIALLY_MUTED_ISSUES, notifying
+  // only about unmuted issues.
+  mutingRulesHandling string
+  // Filter deciding which issues the workflow handles
+  //
+  // A dict with `name`, `type` (FILTER or VIEW) and `predicates`, a list of
+  // dicts each with `attribute`, `operator` (for example EQUAL, CONTAINS or
+  // IS) and `values`. An empty `predicates` list matches every issue.
+  issuesFilter dict
+  // Delivery targets of the workflow
+  //
+  // Each entry is a dict with `channelId`, `name`, `type` (the destination
+  // type, for example EMAIL, SLACK, WEBHOOK or PAGERDUTY_SERVICE_INTEGRATION),
+  // `notificationTriggers` (the issue events that notify, for example
+  // ACTIVATED, ACKNOWLEDGED, CLOSED or PRIORITY_CHANGED) and
+  // `updateOriginalMessage`.
+  destinations []dict
+  // Enrichments attached to the workflow's notifications
+  //
+  // Each entry is a dict with `name`, `type` (for example NRQL) and `queries`,
+  // the NRQL queries whose results are added to a notification.
+  enrichments []dict
+  // Created at
+  createdAt time
+  // Updated at
+  updatedAt time
+  // Last time the workflow sent a notification
+  //
+  // Null when the workflow has never sent one.
+  lastRunAt time
+  // Notification channels the workflow delivers through
+  //
+  // Channels that are not present in the account channel list are left out.
+  channels() []newrelic.notificationChannel
+  // Account the workflow belongs to
+  account() newrelic.account
+}
+
+// New Relic Synthetic Monitor
+//
+// Scheduled check New Relic runs against an endpoint from public or private
+// locations. The `type` field names the kind of check, `status` whether it is
+// running, and `periodMinutes` how often it runs. The `locationsPublic` field
+// lists the New Relic hosted locations the check runs from. The
+// `legacyRuntime`, `runtimeType` and `runtimeTypeVersion` fields identify the
+// runtime scripted and browser checks run on, so checks left on the legacy
+// runtime can be found. Scripts are not read.
+// The `id` field is the selection key, for example
+// `newrelic.syntheticMonitor(id: "a1b2c3d4-0000-4000-8000-000000000006")`;
+// `guid` also selects a monitor.
+newrelic.syntheticMonitor @defaults("id name type status") {
+  // Monitor ID
+  id string
+  // Entity GUID of the monitor
+  guid string
+  // Monitor name
+  name string
+  // Kind of check
+  //
+  // One of SIMPLE (ping), BROWSER, SCRIPT_API, SCRIPT_BROWSER, STEP_MONITOR,
+  // CERT_CHECK or BROKEN_LINKS. Any other value is reported as New Relic
+  // returned it.
+  type string
+  // Whether the monitor runs
+  //
+  // One of ENABLED, DISABLED, MUTED, PAUSED, FAULTY or DELETED. Null when New
+  // Relic reports no monitor summary.
+  status string
+  // Minutes between runs
+  periodMinutes int
+  // Endpoint the monitor checks
+  //
+  // The monitored URL with any user information, query string and fragment
+  // removed, so credentials or tokens embedded in the URL are not reported.
+  // Empty for a scripted monitor, which has no single URL.
+  uri string
+  // New Relic hosted locations the monitor runs from
+  //
+  // Location labels as New Relic reports them, for example
+  // "Columbus, OH, USA" or "Frankfurt, DE".
+  locationsPublic []string
+  // Whether the monitor still runs on the legacy runtime
+  //
+  // True when New Relic tags the monitor as running on the legacy synthetics
+  // runtime, which New Relic has retired. False for monitors on a current
+  // runtime and for monitor types that run no script.
+  legacyRuntime bool
+  // Runtime scripted and browser monitors run on
+  //
+  // For example NODE_API or CHROME_BROWSER. Empty for monitor types that do
+  // not use a runtime, and for monitors on the legacy runtime.
+  runtimeType string
+  // Version of the runtime
+  runtimeTypeVersion string
+  // Language the monitor script is written in
+  scriptLanguage string
+  // Share of recent runs that succeeded
+  //
+  // A fraction between 0 and 1. Null when New Relic reports no recent runs.
+  successRate float
+  // Number of locations currently failing
+  //
+  // Null when New Relic reports no monitor summary.
+  locationsFailing int
+  // Number of locations currently running the monitor
+  //
+  // Null when New Relic reports no monitor summary.
+  locationsRunning int
+  // Tags on the monitor entity
+  //
+  // A dict from tag key to the list of its values.
+  tags dict
+  // Account the monitor belongs to
+  account() newrelic.account
+}
+
+// New Relic Secure Credential
+//
+// Named secret that scripted synthetic monitors reference instead of carrying
+// the value in their script. The `key` field is the name a script refers to,
+// and `monitorCount` reports how many monitors use it, so an unused credential
+// can be found and removed. The value is never readable through the API and no
+// field on this resource carries it.
+// The `key` field is the selection key, for example
+// `newrelic.secureCredential(key: "API_TOKEN")`.
+newrelic.secureCredential @defaults("key monitorCount") {
+  // Credential key, the name scripts reference it by
+  key string
+  // Entity GUID of the credential
+  guid string
+  // Description
+  description string
+  // Last time the credential was updated
+  updatedAt time
+  // Number of monitors using the credential
+  //
+  // Null when New Relic reports no credential summary.
+  monitorCount int
+  // Number of monitors using the credential that are currently failing
+  //
+  // Null when New Relic reports no credential summary.
+  failingMonitorCount int
+  // Account the credential belongs to
+  account() newrelic.account
+}
+
+// New Relic Log Obfuscation Rule
+//
+// Rule masking or hashing log attributes on ingest, so sensitive values such
+// as card numbers or tokens are not stored in readable form. The `enabled`
+// field reports whether the rule is applied, `filter` is the NRQL condition
+// selecting the logs it applies to, and `actions` lists the attributes it
+// rewrites with the method used. The `expressions` field resolves the
+// regular expressions the actions match against.
+// The `id` field is the selection key, for example
+// `newrelic.logObfuscationRule(id: "1")`.
+newrelic.logObfuscationRule @defaults("id name enabled") {
+  // Rule ID
+  id string
+  // Rule name
+  name string
+  // Description
+  description string
+  // Whether the rule is applied
+  enabled bool
+  // NRQL condition selecting the logs the rule applies to
+  filter string
+  // Rewrites the rule applies
+  //
+  // Each entry is a dict with `attributes` (the log attributes rewritten),
+  // `method` (MASK, replacing the match with a static value, or HASH_SHA256,
+  // replacing it with its SHA-256 hash) and `expressionName`.
+  actions []dict
+  // Created at
+  createdAt time
+  // Updated at
+  updatedAt time
+  // Regular expressions the rule's actions match against
+  expressions() []newrelic.logObfuscationExpression
+  // User that created the rule
+  //
+  // Null when the creating account is not present in the organization user
+  // list.
+  createdBy() newrelic.user
+  // User that last updated the rule
+  //
+  // Null when the updating account is not present in the organization user
+  // list.
+  updatedBy() newrelic.user
+}
+
+// New Relic Log Obfuscation Expression
+//
+// Named regular expression that log obfuscation rules match against. The
+// `regex` field holds the pattern itself, so a pattern too narrow to catch the
+// values it is named for can be found by reading it.
+// The `id` field is the selection key, for example
+// `newrelic.logObfuscationExpression(id: "1")`.
+newrelic.logObfuscationExpression @defaults("id name") {
+  // Expression ID
+  id string
+  // Expression name
+  name string
+  // Description
+  description string
+  // Regular expression matched against log attributes
+  regex string
+  // Created at
+  createdAt time
+  // Updated at
+  updatedAt time
+}
