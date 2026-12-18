@@ -1478,6 +1478,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"planetscale": {
+		Provider: &plugin.Provider{
+			Name:            "planetscale",
+			ID:              "go.mondoo.com/mql/providers/planetscale",
+			ConnectionTypes: []string{"planetscale"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "planetscale",
+					Use:   "planetscale",
+					Short: "a PlanetScale organization",
+				},
+			},
+		},
+	},
 	"portainer": {
 		Provider: &plugin.Provider{
 			Name:            "portainer",
