@@ -286,6 +286,7 @@ PROVIDERS := \
 	network \
 	nextdns \
 	nmap \
+	nomad \
 	notion \
 	nutanix \
 	oci \

@@ -1,0 +1,7 @@
+[
+  {"Name": "anonymous", "Description": "Allow read-only access for anonymous requests", "CreateIndex": 10, "ModifyIndex": 12},
+  {"Name": "ops", "Description": "Operators", "CreateIndex": 20, "ModifyIndex": 20},
+  {"Name": "web-vars", "Description": "Workload identity of the web job",
+   "JobACL": {"Namespace": "prod", "JobID": "web", "Group": "frontend", "Task": ""},
+   "CreateIndex": 30, "ModifyIndex": 31}
+]

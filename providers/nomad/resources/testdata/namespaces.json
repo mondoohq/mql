@@ -1,0 +1,9 @@
+[
+  {"Name": "default", "Description": "Default shared namespace", "Quota": "", "Meta": null,
+   "Capabilities": null, "NodePoolConfiguration": null, "CreateIndex": 1, "ModifyIndex": 1},
+  {"Name": "prod", "Description": "Production", "Quota": "prod-quota", "Meta": {"owner": "platform"},
+   "Capabilities": {"EnabledTaskDrivers": ["docker", "exec"], "DisabledTaskDrivers": ["raw_exec"],
+                    "EnabledNetworkModes": ["bridge"], "DisabledNetworkModes": ["host"]},
+   "NodePoolConfiguration": {"Default": "prod", "Allowed": ["prod*"], "Denied": null},
+   "CreateIndex": 80, "ModifyIndex": 81}
+]

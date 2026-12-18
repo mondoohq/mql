@@ -1,0 +1,3 @@
+[
+  {"Name": "okta", "Type": "OIDC", "Default": true, "CreateIndex": 60, "ModifyIndex": 60}
+]
