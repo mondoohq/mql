@@ -254,6 +254,7 @@ PROVIDERS := \
 	gcp \
 	github \
 	gitlab \
+	godaddy \
 	grafana \
 	google-workspace \
 	hcp \

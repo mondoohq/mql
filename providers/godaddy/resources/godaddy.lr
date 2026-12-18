@@ -1,0 +1,150 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/godaddy"
+option go_package = "go.mondoo.com/mql/providers/godaddy/resources"
+option root = "godaddy"
+
+// GoDaddy
+//
+// GoDaddy account behind the configured API key and secret. Query `domains`
+// for every domain the account holds, with its registration, renewal,
+// transfer-lock, privacy, name-server, DNSSEC, forwarding, and DNS record
+// settings, or `shopper` for the account itself.
+godaddy @root {
+  // Shopper (account) that owns the API key
+  //
+  // Null when no shopper id is configured (`--shopper-id` or
+  // GODADDY_SHOPPER_ID), because GoDaddy has no endpoint that returns the
+  // caller's own shopper.
+  shopper() godaddy.shopper
+  // Domains in the account
+  domains() []godaddy.domain
+}
+
+// GoDaddy shopper
+//
+// GoDaddy account (shopper) that owns the domains. The `id` is the shopper id
+// (customer number) shown in the GoDaddy account, and `customerId` is the
+// identifier the customer-scoped domain endpoints use. Contact details such
+// as names and email addresses are not read.
+private godaddy.shopper @defaults("id") {
+  // Shopper id (customer number)
+  id string
+  // Customer identifier (UUID)
+  customerId string
+  // Market the account is registered in, for example "en-US"
+  marketId string
+}
+
+// GoDaddy domain
+//
+// Domain registered in the GoDaddy account, covering its registration
+// status, expiration and auto-renewal, transfer and registrar locks, WHOIS
+// privacy, name servers, registry status codes, DNSSEC, forwarding, and DNS
+// records. The `name` field selects the domain, for example
+// `godaddy.domain(name: "example.com")`. `registryStatusCodes`,
+// `dnssecRecords`, `dnssecEnabled`, and `forwards` are read from the
+// customer-scoped API and need the account's shopper id. The transfer
+// authorization code and the domain contacts are never read.
+godaddy.domain @defaults("name status expiresAt") {
+  // Fully qualified domain name, for example "example.com"
+  name string
+  // Unique identifier of the domain at GoDaddy
+  id int
+  // Processing status of the domain
+  //
+  // For example ACTIVE, CANCELLED, EXPIRED, PENDING_TRANSFER, or
+  // TRANSFERRED_OUT. The set is not closed.
+  status string
+  // When the domain was created
+  createdAt time
+  // When the domain expires
+  expiresAt time
+  // Whether the domain renews automatically before it expires
+  autoRenewEnabled bool
+  // Whether the domain can currently be renewed
+  renewable bool
+  // Last date the domain can be renewed before it is lost
+  renewDeadlineAt time
+  // Whether the domain is locked against transfer to another registrar
+  locked bool
+  // Whether the domain has GoDaddy transfer protection
+  transferProtected bool
+  // Earliest date the domain can be transferred away
+  transferAwayEligibleAt time
+  // Whether the domain has GoDaddy expiration protection
+  expirationProtected bool
+  // Whether the registrar has placed a hold on the domain
+  //
+  // A held domain does not resolve and cannot be changed or transferred until
+  // the hold is lifted.
+  onRegistrarHold bool
+  // Whether WHOIS privacy hides the registrant contact
+  privacyEnabled bool
+  // Whether the contact email is exposed in WHOIS
+  whoisEmailExposed bool
+  // Name servers the domain delegates to
+  nameServers []string
+  // Whether the domain uses GoDaddy name servers
+  //
+  // True when every name server is a GoDaddy DNS host (domaincontrol.com), so
+  // the `records` the API returns are the records the domain serves.
+  usesGodaddyDns() bool
+  // EPP status codes the registry reports for the domain
+  //
+  // For example CLIENT_TRANSFER_PROHIBITED or CLIENT_DELETE_PROHIBITED.
+  registryStatusCodes() []string
+  // DS records published at the registry for DNSSEC
+  //
+  // Each entry has `keyTag` (int), `algorithm` (for example ECDSAP256SHA256),
+  // `digestType` (for example SHA256), `digest`, and `flags` (ZSK or KSK).
+  dnssecRecords() []dict
+  // Whether DNSSEC is configured (at least one DS record at the registry)
+  dnssecEnabled() bool
+  // Forwarding rules for the domain and its subdomains
+  forwards() []godaddy.domain.forward
+  // DNS records in the GoDaddy-hosted zone
+  records() []godaddy.domain.record
+}
+
+// GoDaddy domain forwarding rule
+//
+// Forwarding of a domain or subdomain (`fqdn`) to a URL, as a permanent or
+// temporary redirect or as a masked frame.
+private godaddy.domain.forward @defaults("fqdn type url") {
+  // Domain or subdomain that is forwarded
+  fqdn string
+  // Forwarding type: REDIRECT_PERMANENT, REDIRECT_TEMPORARY, or MASKED
+  type string
+  // Destination URL
+  url string
+}
+
+// GoDaddy DNS record
+//
+// DNS record in a GoDaddy-hosted zone. `name` is relative to the domain
+// ("@" for the apex), and `data` holds the record value, for example an IP
+// address for an A record.
+private godaddy.domain.record @defaults("type name data") {
+  // Record type: A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, or CAA
+  type string
+  // Record name relative to the domain ("@" for the apex)
+  name string
+  // Record value
+  data string
+  // Time to live in seconds
+  ttl int
+  // Priority (MX and SRV records), null for other record types
+  priority int
+  // Weight (SRV records), null for other record types
+  weight int
+  // Port (SRV records), null for other record types
+  port int
+  // Service (SRV records), for example "_sip"
+  service string
+  // Protocol (SRV records), for example "_tcp"
+  protocol string
+}
