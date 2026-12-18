@@ -1670,6 +1670,23 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"tencentcloud": {
+		Provider: &plugin.Provider{
+			Name:            "tencentcloud",
+			ID:              "go.mondoo.com/mql/providers/tencentcloud",
+			ConnectionTypes: []string{"tencentcloud"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:    "tencentcloud",
+					Use:     "tencentcloud",
+					Short:   "a Tencent Cloud account",
+					Aliases: []string{"tencent"},
+				},
+			},
+		},
+	},
+
 	"terraform": {
 		Provider: &plugin.Provider{
 			Name:            "terraform",

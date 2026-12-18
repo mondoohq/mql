@@ -1,0 +1,32 @@
+{
+  "connectors": [
+    {
+      "name": "tencentcloud",
+      "aliases": [
+        "tencent"
+      ],
+      "flags": [
+        {
+          "long": "region",
+          "type": "String"
+        },
+        {
+          "long": "regions",
+          "type": "String"
+        },
+        {
+          "long": "secret-id",
+          "type": "String"
+        },
+        {
+          "long": "secret-key",
+          "type": "String"
+        },
+        {
+          "long": "security-token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
