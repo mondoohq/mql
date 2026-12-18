@@ -78,26 +78,37 @@ func (r *mqlDigitaloceanVpc) members() ([]any, error) {
 		if m == nil || m.URN == "" {
 			continue
 		}
-		id, err := resourceID("digitalocean.vpc.member", vpcID, m.URN)
+		args, err := vpcMemberArgs(vpcID, m)
 		if err != nil {
 			return nil, err
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.vpc.member", map[string]*llx.RawData{
-			"__id":         llx.StringData(id),
-			"vpcId":        llx.StringData(vpcID),
-			"urn":          llx.StringData(m.URN),
-			"resourceType": llx.StringData(urnResourceType(m.URN)),
-			"name":         llx.StringData(m.Name),
-			// An absent join time stays null rather than becoming the zero
-			// time, which would report 1 January year 1 as a real date.
-			"createdAt": llx.TimeDataPtr(timePtr(m.CreatedAt)),
-		})
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.vpc.member", args)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// vpcMemberArgs maps a VPC member. The key is the VPC and the member's URN,
+// so a member listed through a subnet is the same resource the VPC's own
+// member list returns.
+func vpcMemberArgs(vpcID string, m *godo.VPCMember) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.vpc.member", vpcID, m.URN)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(id),
+		"vpcId":        llx.StringData(vpcID),
+		"urn":          llx.StringData(m.URN),
+		"resourceType": llx.StringData(urnResourceType(m.URN)),
+		"name":         llx.StringData(m.Name),
+		// An absent join time stays null rather than becoming the zero
+		// time, which would report 1 January year 1 as a real date.
+		"createdAt": llx.TimeDataPtr(timePtr(m.CreatedAt)),
+	}, nil
 }
 
 // ----- VPC routes -----
