@@ -1,0 +1,819 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+option provider = "go.mondoo.com/mql/providers/consul"
+option go_package = "go.mondoo.com/mql/providers/consul/resources"
+option root = "consul"
+
+// HashiCorp Consul
+//
+// Service networking agent, covering the runtime security configuration of the
+// agent this connection reaches: which datacenter it belongs to, whether it
+// runs as a server or a client, whether the gossip pool between agents is
+// encrypted, how the agent-to-agent TLS layer verifies its peers, whether the
+// ACL system is switched on and what it does with an unmatched request, and
+// which service mesh intentions decide who may talk to whom.
+consul @defaults("datacenter version server gossipEncrypted") @root {
+  // Datacenter the agent belongs to, for example "dc1"
+  datacenter() string
+  // Primary datacenter of the federation, which holds the ACL authority
+  //
+  // ACL tokens and policies are written in the primary datacenter and
+  // replicated outwards. On a single datacenter deployment this equals
+  // datacenter.
+  primaryDatacenter() string
+  // Catalog node the agent registers itself as
+  //
+  // Null when the catalog holds no node under the agent's name, for example
+  // while the agent is still joining.
+  agentNode() consul.node
+  // Agent version, for example "1.20.1"
+  version() string
+  // Whether the agent is a Consul Enterprise build
+  //
+  // Namespaces and admin partitions exist only on Enterprise. Read from the
+  // version metadata the agent reports, which is "ent" on an Enterprise build.
+  enterprise() bool
+  // Source revision the agent was built from
+  revision() string
+  // Time the agent binary was built, null when the build reports none
+  buildDate() time
+  // Whether the agent runs in server mode
+  //
+  // A server participates in Raft consensus and holds the datacenter state. A
+  // client only forwards requests and runs health checks. Server agents carry
+  // the data an attacker wants, so several checks apply only to them.
+  server() bool
+  // Whether the LAN gossip pool is encrypted
+  //
+  // Read from the agent's serf LAN statistics rather than from the configured
+  // key, because the key is redacted in the agent's own configuration output
+  // whether or not one is set. False means every membership and health message
+  // between agents in this datacenter crosses the network in the clear.
+  gossipEncrypted() bool
+  // Whether the WAN gossip pool is encrypted
+  //
+  // The WAN pool carries federation traffic between datacenters. On a single
+  // datacenter deployment it still runs, and it is keyed by the same gossip
+  // key as the LAN pool.
+  wanGossipEncrypted() bool
+  // Whether the agent obtains its TLS certificate from the servers automatically
+  //
+  // Reflects `auto_encrypt.tls`, set on client agents.
+  autoEncryptTls() bool
+  // Whether server agents issue TLS certificates to clients that ask
+  //
+  // Reflects `auto_encrypt.allow_tls`, set on server agents.
+  autoEncryptAllowTls() bool
+  // TLS settings per listener
+  //
+  // Consul configures TLS separately for the internal RPC layer, the HTTPS
+  // API, and the gRPC and xDS endpoints, and the three can disagree. The
+  // `scope` field selects one, for example
+  // `consul.tlsListeners.where(scope == "internalRpc")`. The internalRpc
+  // listener carries the classic `verify_incoming`, `verify_outgoing` and
+  // `verify_server_hostname` settings of the agent-to-agent channel.
+  tlsListeners() []consul.tlsListener
+  // Nodes registered in the catalog of this datacenter
+  //
+  // On Consul Enterprise this covers every admin partition. Nodes imported
+  // from cluster peers are not listed.
+  nodes() []consul.node
+  // Service instances registered in the catalog of this datacenter
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  services() []consul.service
+  // Namespaces defined in the datacenter, a Consul Enterprise feature
+  //
+  // Covers every admin partition. An error of kind not applicable on a
+  // Community Edition agent, which has no namespaces endpoint.
+  namespaces() []consul.namespace
+  // Admin partitions defined in the datacenter, a Consul Enterprise feature
+  //
+  // An error of kind not applicable on a Community Edition agent, which has no
+  // partitions endpoint.
+  adminPartitions() []consul.adminPartition
+  // Cluster peerings this datacenter has established or accepted
+  //
+  // On Consul Enterprise this covers every admin partition.
+  peerings() []consul.peering
+}
+
+// Consul TLS listener
+//
+// The certificate material and peer verification rules Consul applies to one
+// of its listeners. Three layers exist: `internalRpc` carries agent-to-agent
+// RPC and is the one classic `verify_incoming` and `verify_outgoing` settings
+// govern, `https` serves the HTTP API, and `grpc` serves the xDS stream that
+// service mesh proxies subscribe to. The `scope` field selects a layer, for
+// example `consul.tlsListener(scope: "grpc")`.
+consul.tlsListener @defaults("scope verifyIncoming verifyOutgoing verifyServerHostname") {
+  init(scope string)
+  // Traffic layer these settings apply to
+  //
+  // One of internalRpc, https, or grpc.
+  scope string
+  // Whether a client certificate is required on incoming connections
+  verifyIncoming bool
+  // Whether the certificate of the remote end is verified on outgoing connections
+  verifyOutgoing bool
+  // Whether the hostname on the remote certificate is checked against the expected name
+  verifyServerHostname bool
+  // Lowest TLS version the listener accepts
+  //
+  // One of TLSv1_0, TLSv1_1, TLSv1_2, or TLSv1_3. Empty when the agent reports
+  // no explicit floor.
+  tlsMinVersion string
+  // Cipher suites the listener is restricted to, empty when the Go defaults apply
+  cipherSuites []string
+  // Path to the certificate authority bundle the listener trusts
+  caFile string
+  // Path to a directory of certificate authority files the listener trusts
+  caPath string
+  // Path to the certificate the listener presents
+  certFile string
+  // Whether the listener uses a self-signed certificate generated by the agent
+  useAutoCert bool
+}
+
+// Consul ACL system
+//
+// The authorization layer of a Consul datacenter: whether it is switched on,
+// what it does with a request no rule matches, and the tokens, policies and
+// roles defined in it. With ACLs off, every caller that can reach the HTTP or
+// RPC port has full read and write access to the catalog, the key/value store
+// and the service mesh configuration. The token, policy and role inventories
+// are empty when ACLs are off, because the endpoints serving them do not exist
+// on such an agent.
+consul.acl @defaults("enabled defaultPolicy defaultDeny") {
+  // Whether the ACL system is switched on
+  enabled() bool
+  // What the agent does with a request no rule matches
+  //
+  // Either "allow" or "deny". Only meaningful when `enabled` is true. On a
+  // datacenter running "allow", a token needs an explicit deny rule to be
+  // stopped, so a forgotten resource is readable and writable by anyone.
+  defaultPolicy() string
+  // What the agent does when it cannot reach the ACL authority
+  //
+  // One of deny, extend-cache, async-cache, or allow. "extend-cache" and
+  // "async-cache" keep serving decisions from an expired cache, which lets a
+  // revoked token keep working while the primary datacenter is unreachable.
+  downPolicy() string
+  // Whether an unmatched request is denied
+  //
+  // True only when the ACL system is enabled and its default policy is "deny".
+  // This is the pairing a check wants, because a default policy of "deny" on
+  // an agent with ACLs switched off denies nothing.
+  defaultDeny() bool
+  // Whether ACL tokens are replicated from the primary datacenter
+  tokenReplication() bool
+  // Whether listing keys in the key/value store needs a separate list grant
+  //
+  // Reflects `acl.enable_key_list_policy`. Without it, a token holding read on
+  // a key prefix can enumerate every key under that prefix.
+  keyListPolicyEnabled() bool
+  // Token used for requests that carry no token of their own
+  //
+  // Every unauthenticated request to this datacenter resolves to this token,
+  // so any grant attached to it is a grant to the whole network. Null when the
+  // ACL system is off, or when the reserved token has been deleted. A token
+  // that may not read it is an error rather than a null, because a missing
+  // permission is not the same answer as a token granting nothing.
+  anonymousToken() consul.acl.token
+  // ACL tokens defined in the datacenter
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  tokens() []consul.acl.token
+  // ACL policies defined in the datacenter
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  policies() []consul.acl.policy
+  // ACL roles defined in the datacenter
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  roles() []consul.acl.role
+  // Auth methods that exchange an external identity for an ACL token
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  authMethods() []consul.acl.authMethod
+  // Binding rules that decide what a token minted by an auth method may do
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  bindingRules() []consul.acl.bindingRule
+}
+
+// Consul ACL token
+//
+// A credential a caller presents to Consul, carrying the policies, roles and
+// identities that decide what the caller may do. The `accessorId` field
+// selects a token, for example
+// `consul.acl.token(accessorId: "00000000-0000-0000-0000-000000000002")`.
+// The secret half of a token is deliberately not exposed by this resource,
+// even though the Consul API returns it to a caller holding a management
+// token.
+consul.acl.token @defaults("accessorId description isGlobalManagement") {
+  init(accessorId string)
+  // Accessor identifier, the non-secret handle for the token
+  accessorId string
+  // Operator-supplied description of the token
+  description string
+  // Namespace the token lives in, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the token lives in, empty outside Consul Enterprise
+  partition string
+  // Whether the token is confined to the datacenter that created it
+  //
+  // A local token is not replicated to other datacenters and cannot be used
+  // outside the one that issued it.
+  local bool
+  // Auth method that minted the token, null when the token was created directly
+  authMethod() consul.acl.authMethod
+  // Time the token stops working, null when it never expires
+  //
+  // A token with no expiry stays valid until somebody deletes it, which is why
+  // long-lived tokens are worth finding.
+  expiresAt time
+  // Time the token was created
+  createdAt time
+  // Whether the token grants anything at all
+  //
+  // True when the token carries at least one policy, role, service identity,
+  // node identity, or templated policy. A token that grants nothing still
+  // authenticates, but authorizes no request.
+  hasGrants bool
+  // Whether the token carries the built-in unrestricted policy
+  //
+  // True when `global-management`, which grants read and write on every
+  // Consul feature, is attached to the token directly or through one of its
+  // roles. Matched on the policy's reserved identifier as well as its name, so
+  // renaming the policy does not hide it.
+  isGlobalManagement() bool
+  // Policies attached directly to the token
+  policies() []consul.acl.policy
+  // Roles attached to the token
+  roles() []consul.acl.role
+  // Service identities the token assumes
+  //
+  // Shape: `[{serviceName: "web", datacenters: ["dc1"]}, ...]`. A service
+  // identity is shorthand for the policy a service mesh sidecar needs, and an
+  // empty datacenter list means every datacenter.
+  serviceIdentities []dict
+  // Node identities the token assumes
+  //
+  // Shape: `[{nodeName: "node-1", datacenter: "dc1"}, ...]`.
+  nodeIdentities []dict
+  // Templated policies attached to the token
+  //
+  // Shape: `[{templateName: "builtin/service", templateVariables: {name: "web"}, datacenters: []}, ...]`.
+  templatedPolicies []dict
+}
+
+// Consul ACL policy
+//
+// A named set of rules granting capabilities on Consul resources: services,
+// nodes, key/value prefixes, sessions, intentions, and the operator and ACL
+// subsystems themselves. The `id` or `name` field selects a policy, for example
+// `consul.acl.policy(name: "global-management")`. The `rules` field returns the
+// policy document as written, in Consul's HCL rule language.
+consul.acl.policy @defaults("name description isGlobalManagement") {
+  init(id? string, name? string)
+  // Policy identifier
+  id string
+  // Policy name
+  name string
+  // Operator-supplied description of the policy
+  description string
+  // Namespace the policy lives in, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the policy lives in, empty outside Consul Enterprise
+  partition string
+  // Datacenters the policy is valid in, empty when it is valid everywhere
+  datacenters []string
+  // Whether this is the built-in unrestricted policy
+  //
+  // True for `global-management`, which grants read and write on every Consul
+  // feature. Matched on the policy's reserved identifier as well as its name.
+  isGlobalManagement bool
+  // Policy document as written, in Consul's HCL rule language
+  //
+  // The built-in policies carry rules too, so `global-management` returns the
+  // document granting write on every subsystem rather than an empty string.
+  rules() string
+  // Tokens that carry this policy directly
+  //
+  // Tokens that reach the policy only through a role are listed under the
+  // role's tokens.
+  tokens() []consul.acl.token
+  // Roles that carry this policy
+  roles() []consul.acl.role
+}
+
+// Consul ACL role
+//
+// A named bundle of policies and identities that tokens attach to instead of
+// repeating the same grants on every token. The `id` or `name` field selects a
+// role, for example `consul.acl.role(name: "web-role")`. Deleting a role
+// removes the grants from every token that carried it, which is what makes a
+// role worth auditing separately from the tokens using it.
+consul.acl.role @defaults("name description") {
+  init(id? string, name? string)
+  // Role identifier
+  id string
+  // Role name
+  name string
+  // Operator-supplied description of the role
+  description string
+  // Namespace the role lives in, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the role lives in, empty outside Consul Enterprise
+  partition string
+  // Policies attached to the role
+  policies() []consul.acl.policy
+  // Tokens that carry this role
+  //
+  // An empty list marks a role no token uses.
+  tokens() []consul.acl.token
+  // Service identities the role grants
+  //
+  // Shape: `[{serviceName: "web", datacenters: ["dc1"]}, ...]`.
+  serviceIdentities []dict
+  // Node identities the role grants
+  //
+  // Shape: `[{nodeName: "node-1", datacenter: "dc1"}, ...]`.
+  nodeIdentities []dict
+  // Templated policies attached to the role
+  //
+  // Shape: `[{templateName: "builtin/service", templateVariables: {name: "web"}, datacenters: []}, ...]`.
+  templatedPolicies []dict
+}
+
+// Consul service mesh
+//
+// The mesh side of a Consul datacenter: whether it is switched on, what
+// happens to a connection no intention matches, and the intentions themselves.
+// An intention names a source service and a destination service and says
+// whether traffic between them is allowed. What Consul does with a pair no
+// intention covers is decided by the ACL default policy rather than by the
+// mesh configuration, so a datacenter running ACLs in "allow" mode lets every
+// service in the mesh reach every other one.
+consul.mesh @defaults("enabled defaultIntentionPolicy defaultDeny") {
+  // Whether the service mesh is switched on for this agent
+  enabled() bool
+  // What happens to a connection no intention matches
+  //
+  // Either "allow" or "deny". Follows the ACL default policy: with ACLs
+  // switched off, or switched on with a default policy of "allow", unmatched
+  // mesh traffic is allowed.
+  defaultIntentionPolicy() string
+  // Whether a connection no intention matches is denied
+  //
+  // True only when `defaultIntentionPolicy` is "deny". This is the pairing a
+  // check wants, because it is the setting that makes intentions an allowlist
+  // rather than a blocklist.
+  defaultDeny() bool
+  // Intentions defined in the datacenter
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  intentions() []consul.mesh.intention
+  // Proxy defaults written as proxy-defaults entries
+  //
+  // At most one entry per admin partition. Empty when no partition overrides
+  // the built-in defaults. On Consul Enterprise this covers every admin
+  // partition.
+  proxyDefaults() []consul.configEntry.proxyDefaults
+  // Mesh-wide configuration written as mesh entries
+  //
+  // At most one entry per admin partition. Empty when no mesh entry is
+  // written. On Consul Enterprise this covers every admin partition.
+  meshConfigs() []consul.configEntry.mesh
+  // Per-service defaults written as service-defaults entries
+  //
+  // On Consul Enterprise this covers every namespace of every admin partition.
+  serviceDefaults() []consul.configEntry.serviceDefaults
+}
+
+// Consul service mesh intention
+//
+// One rule deciding whether a source service may open a connection to a
+// destination service inside the mesh. Sources and destinations are service
+// names, and either side may be the wildcard "*", which is what makes a broad
+// intention worth finding. An intention carrying L7 permissions has no
+// `action` of its own: the decision is made per request against the paths,
+// methods and headers in `permissions`, and anything not matched is denied.
+private consul.mesh.intention @defaults("sourceName destinationName action precedence") {
+  // Name of the source service, or "*" for every service
+  sourceName string
+  // Namespace of the source service
+  sourceNamespace string
+  // Admin partition of the source service, empty outside Consul Enterprise
+  sourcePartition string
+  // Cluster peer the source service lives in, empty for a local source
+  sourcePeer string
+  // Sameness group the source services belong to, empty when the source is not a sameness group
+  sourceSamenessGroup string
+  // Where the source identity comes from
+  //
+  // Currently always "consul", meaning a service registered in the catalog.
+  sourceType string
+  // Name of the destination service, or "*" for every service
+  destinationName string
+  // Namespace of the destination service
+  destinationNamespace string
+  // Admin partition of the destination service, empty outside Consul Enterprise
+  destinationPartition string
+  // Whether traffic is allowed or denied
+  //
+  // Either "allow" or "deny", and empty when the intention carries L7
+  // permissions instead, because the decision is then made per request.
+  action string
+  // Operator-supplied description of the intention
+  description string
+  // Order the intention is evaluated in, higher first
+  //
+  // Consul computes this from how specific the source and destination are, so
+  // an intention naming both services beats one using a wildcard.
+  precedence int
+  // Whether either side of the intention is the wildcard "*"
+  //
+  // A wildcard source on an "allow" intention opens the destination to every
+  // service in the mesh, which defeats a default deny policy.
+  hasWildcard bool
+  // Whether the decision is made per request rather than per connection
+  //
+  // True when the intention carries L7 permissions. Such an intention has an
+  // empty `action`, and a request matching none of the permissions is denied.
+  hasL7Permissions bool
+  // Request-level permissions, empty for a connection-level intention
+  //
+  // Shape: `[{action: "allow", http: {pathPrefix: "/public", methods: ["GET"], header: [...]}}, ...]`.
+  // Each entry names an action and the HTTP attributes a request must carry
+  // for that action to apply.
+  permissions []dict
+  // Metadata attached to the intention
+  meta map[string]string
+  // Time the intention was created, null when the datacenter reports none
+  createdAt time
+  // Time the intention was last changed, null when the datacenter reports none
+  updatedAt time
+}
+
+// Consul ACL auth method
+//
+// A trusted external identity provider, such as a Kubernetes cluster, a JWT
+// issuer or an OIDC provider, whose credentials Consul exchanges for an ACL
+// token. Which token a login receives is decided by the binding rules attached
+// to the method. The `name` field selects a method, for example
+// `consul.acl.authMethod(name: "kubernetes")`.
+consul.acl.authMethod @defaults("name type tokenLocality") {
+  init(name string)
+  // Auth method name
+  name string
+  // Kind of identity provider
+  //
+  // One of kubernetes, jwt, oidc, or aws-iam.
+  type string
+  // Name shown to users at login
+  displayName string
+  // Operator-supplied description of the auth method
+  description string
+  // Longest lifetime of a token minted by this method, in seconds
+  //
+  // Zero when the method sets no ceiling.
+  maxTokenTtlSeconds int
+  // Whether minted tokens are local to this datacenter or global
+  //
+  // Either "local" or "global". Consul treats an empty value as "local".
+  tokenLocality string
+  // Namespace the auth method lives in, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the auth method lives in, empty outside Consul Enterprise
+  partition string
+  // Identity provider settings, without secret values
+  //
+  // Only the non-secret keys are returned: Host, OIDCDiscoveryURL,
+  // OIDCClientID, BoundIssuer, BoundAudiences, AllowedRedirectURIs,
+  // OIDCScopes, JWKSURL, JWTSupportedAlgs, ClaimMappings, ListClaimMappings,
+  // BoundIAMPrincipalARNs, EnableIAMEntityDetails, MapNamespaces,
+  // ConsulNamespacePrefix, and ConsulNamespaceSuffix. A key that is not set is
+  // absent. Client secrets and service account tokens are never returned.
+  config() dict
+  // Binding rules attached to this auth method
+  bindingRules() []consul.acl.bindingRule
+}
+
+// Consul ACL binding rule
+//
+// A rule matching the identity an auth method verified and deciding which
+// service identity, node identity, role, policy or templated policy the minted
+// token carries. A rule with an empty `selector` matches every login through
+// its auth method.
+private consul.acl.bindingRule @defaults("bindType bindName selector") {
+  // Binding rule identifier
+  id string
+  // Operator-supplied description of the binding rule
+  description string
+  // Auth method this rule applies to
+  authMethod() consul.acl.authMethod
+  // Expression matched against the verified identity, empty to match every login
+  selector string
+  // What the matched login is bound to
+  //
+  // One of service, node, role, policy, or templated-policy.
+  bindType string
+  // Name of the service, node, role, policy or template, which may use ${...} interpolation
+  bindName string
+  // Variables passed to a templated policy
+  //
+  // Shape: `{name: "web"}`. Empty unless `bindType` is "templated-policy".
+  bindVars dict
+  // Namespace the binding rule lives in, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the binding rule lives in, empty outside Consul Enterprise
+  partition string
+}
+
+// Consul proxy defaults
+//
+// The proxy-defaults configuration entry of one admin partition, applied to
+// every sidecar and gateway proxy in the partition unless a service-defaults
+// entry overrides it.
+private consul.configEntry.proxyDefaults @defaults("mode mutualTlsMode protocol") {
+  // Namespace the entry applies to, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the entry applies to, empty outside Consul Enterprise
+  partition string
+  // Default proxy mode
+  //
+  // One of transparent or direct, empty when not set.
+  mode string
+  // Whether proxies accept traffic without mutual TLS
+  //
+  // Either "strict" or "permissive", empty when not set, which means strict.
+  // Permissive lets non-mesh clients reach a service and bypass intentions.
+  mutualTlsMode string
+  // Default protocol for mesh services, from the opaque proxy configuration
+  //
+  // One of tcp, http, http2, or grpc, empty when not set, which means tcp.
+  // Intentions with L7 permissions apply only to HTTP-based protocols.
+  protocol string
+  // Default mesh gateway mode for upstream connections
+  //
+  // One of none, local, or remote, empty when not set.
+  meshGatewayMode string
+  // Whether Envoy access logs are switched on for every proxy
+  accessLogsEnabled bool
+  // Transparent proxy settings
+  //
+  // Shape: `{outboundListenerPort: 15001, dialedDirectly: false}`. Empty when
+  // not set.
+  transparentProxy dict
+  // Paths exposed by proxies without mutual TLS
+  //
+  // Shape: `{checks: true, paths: [{path: "/metrics", localPathPort: 8080, listenerPort: 21500, protocol: "http"}]}`.
+  expose dict
+  // Metadata attached to the entry
+  meta map[string]string
+}
+
+// Consul mesh configuration
+//
+// The mesh configuration entry of one admin partition, holding mesh-wide
+// settings: TLS floors for proxies, whether transparent proxies may reach
+// destinations outside the mesh, whether services may opt into permissive
+// mutual TLS, and how peering traffic is routed.
+private consul.configEntry.mesh @defaults("meshDestinationsOnly allowEnablingPermissiveMutualTls") {
+  // Admin partition the entry applies to, empty outside Consul Enterprise
+  partition string
+  // Whether transparent proxies may only reach destinations inside the mesh
+  //
+  // False lets a proxy in transparent mode dial any address outside the mesh.
+  meshDestinationsOnly bool
+  // Whether service-defaults and proxy-defaults may set permissive mutual TLS
+  allowEnablingPermissiveMutualTls bool
+  // Whether route tables referring to an unknown cluster are rejected
+  validateClusters bool
+  // Lowest TLS version mesh proxies accept on incoming connections, empty when not set
+  tlsIncomingMinVersion string
+  // Cipher suites mesh proxies accept on incoming connections, empty when the defaults apply
+  tlsIncomingCipherSuites []string
+  // Lowest TLS version mesh proxies use on outgoing connections, empty when not set
+  tlsOutgoingMinVersion string
+  // Cipher suites mesh proxies use on outgoing connections, empty when the defaults apply
+  tlsOutgoingCipherSuites []string
+  // Whether proxies remove the X-Forwarded-Client-Cert header from incoming requests
+  sanitizeXForwardedClientCert bool
+  // Whether Envoy path normalization is switched off for incoming HTTP requests
+  //
+  // Reflects `http.incoming.request_normalization.insecure_disable_path_normalization`.
+  // True weakens L7 intentions that match on paths, because a non-normalized
+  // path can slip past a match rule.
+  pathNormalizationDisabled bool
+  // Whether peering control-plane traffic goes through mesh gateways
+  peerThroughMeshGateways bool
+  // Metadata attached to the entry
+  meta map[string]string
+}
+
+// Consul service defaults
+//
+// A service-defaults configuration entry, setting the protocol, proxy mode,
+// mutual TLS mode and connection limits for one service. The `name` field
+// selects the service, for example
+// `consul.configEntry.serviceDefaults(name: "web")`.
+consul.configEntry.serviceDefaults @defaults("name protocol mutualTlsMode") {
+  init(name string)
+  // Service the entry applies to
+  name string
+  // Namespace the entry applies to, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the entry applies to, empty outside Consul Enterprise
+  partition string
+  // Protocol of the service
+  //
+  // One of tcp, http, http2, or grpc, empty when inherited from proxy defaults.
+  protocol string
+  // Proxy mode of the service
+  //
+  // One of transparent or direct, empty when inherited.
+  mode string
+  // Whether the service accepts traffic without mutual TLS
+  //
+  // Either "strict" or "permissive", empty when inherited.
+  mutualTlsMode string
+  // Mesh gateway mode for upstream connections, empty when inherited
+  meshGatewayMode string
+  // SNI name for a service outside the mesh, empty for a mesh service
+  externalSni string
+  // Largest number of concurrent inbound connections, zero for no limit
+  maxInboundConnections int
+  // Timeout for the proxy's connection to the local application, in milliseconds
+  localConnectTimeoutMs int
+  // Timeout for requests to the local application, in milliseconds
+  localRequestTimeoutMs int
+  // How inbound connections are balanced across threads, empty for the Envoy default
+  balanceInboundConnections string
+  // Transparent proxy settings
+  //
+  // Shape: `{outboundListenerPort: 15001, dialedDirectly: false}`.
+  transparentProxy dict
+  // Address and port of a terminating gateway destination
+  //
+  // Shape: `{addresses: ["example.com"], port: 443}`. Empty for a mesh service.
+  destination dict
+  // Metadata attached to the entry
+  meta map[string]string
+}
+
+// Consul catalog node
+//
+// A machine registered in the catalog, usually the host a Consul agent runs on.
+// The `name` field selects a node, for example `consul.node(name: "web-01")`.
+consul.node @defaults("name address datacenter") {
+  init(name string)
+  // Node identifier, empty for an externally registered node
+  id string
+  // Node name
+  name string
+  // Address services on the node are reached at
+  address string
+  // Datacenter the node belongs to
+  datacenter string
+  // Admin partition the node belongs to, empty outside Consul Enterprise
+  partition string
+  // Additional addresses keyed by purpose, for example "lan" and "wan"
+  taggedAddresses map[string]string
+  // Metadata attached to the node
+  meta map[string]string
+  // Service instances registered on the node
+  services() []consul.service
+}
+
+// Consul catalog service instance
+//
+// One instance of a service registered on a node. The `name` field selects a
+// service, for example `consul.service(name: "web")`. The same service name
+// usually has several instances, and the `id` field tells them apart, for
+// example `consul.service(name: "web", id: "web-1")`.
+consul.service @defaults("name id address port") {
+  init(name string, id? string)
+  // Service instance identifier, unique on its node
+  id string
+  // Service name
+  name string
+  // Node the instance is registered on
+  node() consul.node
+  // Address the instance listens on, empty when it uses the node address
+  address string
+  // Port the instance listens on
+  port int
+  // Tags attached to the instance
+  tags []string
+  // Metadata attached to the instance
+  meta map[string]string
+  // Whether agents may overwrite the tags of the instance
+  tagOverrideEnabled bool
+  // Namespace the instance belongs to, empty outside Consul Enterprise
+  namespace string
+  // Admin partition the instance belongs to, empty outside Consul Enterprise
+  partition string
+  // Whether the instance is a service mesh sidecar proxy
+  isSidecarProxy bool
+  // Service the sidecar proxy fronts, empty for an instance that is not a proxy
+  proxyDestinationServiceName string
+  // Service instance the sidecar proxy fronts
+  //
+  // Null for an instance that is not a proxy, and for a proxy registered
+  // without a destination instance on its node.
+  proxyDestination() consul.service
+}
+
+// Consul namespace
+//
+// A Consul Enterprise namespace, isolating services, key/value data, intentions
+// and ACL objects inside a partition. Tokens in the namespace inherit
+// `policyDefaults` and `roleDefaults`, so a broad default grants every token in
+// the namespace. The `name` field selects a namespace, for example
+// `consul.namespace(name: "team-a")`, and `partition` narrows it to one admin
+// partition, for example `consul.namespace(name: "team-a", partition: "eu")`.
+consul.namespace @defaults("name partition description") {
+  init(name string, partition? string)
+  // Namespace name
+  name string
+  // Operator-supplied description of the namespace
+  description string
+  // Name of the admin partition the namespace belongs to
+  partition string
+  // Admin partition the namespace belongs to
+  //
+  // Null when the agent reports no admin partitions, as on Consul Enterprise
+  // before 1.11.
+  adminPartition() consul.adminPartition
+  // Metadata attached to the namespace
+  meta map[string]string
+  // Time the namespace was marked for deletion, null for a live namespace
+  deletedAt time
+  // Policies every token in the namespace inherits
+  policyDefaults() []consul.acl.policy
+  // Roles every token in the namespace inherits
+  roleDefaults() []consul.acl.role
+}
+
+// Consul admin partition
+//
+// A Consul Enterprise admin partition, an isolated tenant with its own
+// namespaces, ACLs and catalog. The `name` field selects a partition, for
+// example `consul.adminPartition(name: "default")`.
+consul.adminPartition @defaults("name description") {
+  init(name string)
+  // Partition name
+  name string
+  // Operator-supplied description of the partition
+  description string
+  // Whether the partition runs without its own gossip pool
+  gossipDisabled bool
+  // Time the partition was marked for deletion, null for a live partition
+  deletedAt time
+  // Namespaces defined in the partition
+  namespaces() []consul.namespace
+}
+
+// Consul cluster peering
+//
+// A peering connection to another Consul cluster, over which services are
+// exported and imported. The `name` field selects a peering, for example
+// `consul.peering(name: "cluster-02")`.
+consul.peering @defaults("name state remoteDatacenter") {
+  init(name string)
+  // Peering identifier assigned by this cluster
+  id string
+  // Local name for the peer
+  name string
+  // Local admin partition the peering belongs to, empty outside Consul Enterprise
+  partition string
+  // Peering state
+  //
+  // One of PENDING, ESTABLISHING, ACTIVE, FAILING, DELETING, TERMINATED, or
+  // UNDEFINED.
+  state string
+  // Identifier the remote cluster assigned to this peering
+  peerId string
+  // TLS server name of the remote servers
+  peerServerName string
+  // Addresses of the remote servers
+  peerServerAddresses []string
+  // Datacenter of the remote cluster
+  remoteDatacenter string
+  // Admin partition of the remote cluster
+  remotePartition string
+  // Services imported from the peer
+  importedServices []string
+  // Services exported to the peer
+  exportedServices []string
+  // Time the last heartbeat was received from the peer, null when none was received
+  lastHeartbeatAt time
+  // Metadata attached to the peering
+  meta map[string]string
+  // Time the peering was marked for deletion, null for a live peering
+  deletedAt time
+}

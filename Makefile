@@ -243,6 +243,7 @@ PROVIDERS := \
 	cloudformation \
 	cockroachdb \
 	codesphere \
+	consul \
 	databricks \
 	datadog \
 	depsdev \
