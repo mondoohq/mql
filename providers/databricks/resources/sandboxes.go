@@ -57,17 +57,6 @@ func sandboxPersistenceEnabled(s sandbox.Sandbox) *llx.RawData {
 	return presentBool(st.PersistenceEnabled, "PersistenceEnabled", st.ForceSendFields)
 }
 
-// sandboxInternetAccess reports whether the sandbox can reach the internet, or
-// null when the sandbox reports no network setting. The request default is
-// true, so an absent value is not read as false.
-func sandboxInternetAccess(s sandbox.Sandbox) *llx.RawData {
-	if s.Spec == nil || s.Spec.Network == nil {
-		return llx.NilData
-	}
-	n := s.Spec.Network
-	return presentBool(n.InternetAccess, "InternetAccess", n.ForceSendFields)
-}
-
 // sandboxCompute reports the vCPU count and memory, each null when unset. A
 // sandbox never has zero CPUs or zero memory, so zero means not reported.
 func sandboxCompute(s sandbox.Sandbox) (*llx.RawData, *llx.RawData) {
@@ -99,7 +88,7 @@ func sandboxFields(s sandbox.Sandbox) map[string]*llx.RawData {
 		"persistenceEnabled":       sandboxPersistenceEnabled(s),
 		"cpu":                      cpu,
 		"memoryMib":                mem,
-		"internetAccess":           sandboxInternetAccess(s),
+		"internetAccess":           llx.NilData,
 		"createTime":               llx.TimeDataPtr(sdkTime(s.CreateTime)),
 		"updateTime":               llx.TimeDataPtr(sdkTime(s.UpdateTime)),
 	}

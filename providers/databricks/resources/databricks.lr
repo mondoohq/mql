@@ -3049,8 +3049,8 @@ databricks.sandbox @defaults("name displayName state") {
   memoryMib int
   // Whether the sandbox can reach the public internet
   //
-  // Null when the sandbox reports no network setting.
-  internetAccess bool
+  // The sandbox API no longer reports internet access, so this field is always null.
+  internetAccess @maturity("deprecated") bool
   // Creation timestamp
   createTime time
   // Last update timestamp
