@@ -4,15 +4,17 @@ The `scaleway` provider connects to a Scaleway organization and inventories its
 identity and compute posture through read-only API calls: the organization's
 login and security settings, its projects, IAM users (with MFA status), API key
 metadata, applications, groups and policies, the Instance servers, security
-groups, flexible IPs, volumes and snapshots of every zone, and the Object
-Storage buckets and Container Registry namespaces and images of every region.
+groups, flexible IPs, volumes and snapshots and the Public Gateways of every
+zone, and the Object Storage buckets, Container Registry namespaces and images,
+VPCs and Private Networks of every region.
 
 ## Prerequisites
 
 An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
-`ObjectStorageReadOnly` and `ContainerRegistryReadOnly` permission sets, scoped
-to the organization, cover everything the provider reads.
+`ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly` and
+`VPCGatewayReadOnly` permission sets, scoped to the organization, cover
+everything the provider reads.
 
 ## Authentication
 
@@ -26,9 +28,9 @@ Arguments:
 - `--project-id` - the default project of the API client (env: `SCW_DEFAULT_PROJECT_ID`)
 - `--zones` - restrict the zones queried for Instance resources, for example
   `fr-par-1,nl-ams-1` (env: `SCW_ZONES`). By default every zone is queried.
-- `--regions` - restrict the regions queried for Object Storage and Container
-  Registry, for example `fr-par,nl-ams` (env: `SCW_REGIONS`). By default every
-  region is queried.
+- `--regions` - restrict the regions queried for regional resources (Object
+  Storage, Container Registry, VPCs, Private Networks), for example
+  `fr-par,nl-ams` (env: `SCW_REGIONS`). By default every region is queried.
 
 ```shell
 mql shell scaleway --access-key SCWXXXXXXXXXXXXXXXXX --secret-key <secret> --organization-id <org-id>
@@ -103,6 +105,18 @@ mql> scaleway.objectBuckets.where(versioningEnabled == false) { name region }
 mql> scaleway.registryNamespaces { name isPublic images.where(isPublic) { name visibility } }
 ```
 
+**Public Gateway bastions reachable from the internet, and port forwarding**
+
+```shell
+mql> scaleway.publicGateways { name zone bastionOpenToInternet allowedIpRanges patRules { publicPort privateIp privatePort } }
+```
+
+**Servers and the Private Networks they are attached to**
+
+```shell
+mql> scaleway.instanceServers { name publicIps.length privateNetworks { name ipv4Subnet vpc.name } }
+```
+
 **Organization security settings**
 
 ```shell
@@ -116,8 +130,9 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 `iamPolicies`) are read once; zonal Instance resources (`instanceServers`,
 `instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
 are collected from every zone and carry their `zone`; regional resources
-(`objectBuckets`, `registryNamespaces`) are collected from every region and
-carry their `region`. Buckets are listed once per project and region, since
+(`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`) are
+collected from every region and carry their `region`; `publicGateways` are
+zonal. Buckets are listed once per project and region, since
 Object Storage scopes a listing to one project. References between them
 are typed: `server.securityGroup`, `server.publicIps`, `apiKey.user`,
 `policy.rules.projects` and so on.
