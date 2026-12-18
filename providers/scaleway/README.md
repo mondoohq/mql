@@ -5,17 +5,17 @@ identity and compute posture through read-only API calls: the organization's
 login and security settings, its projects, IAM users (with MFA status), API key
 metadata, applications, groups and policies, the Instance servers, security
 groups, flexible IPs, volumes and snapshots, the Public Gateways and the load
-balancers (frontends, backends, certificates) of every zone, and the Object Storage buckets, Container Registry namespaces and images,
-VPCs, Private Networks and Kubernetes Kapsule clusters and pools of every
-region.
+balancers (frontends, backends, certificates) and Redis clusters of every zone, and the Object Storage buckets, Container Registry namespaces and images,
+VPCs, Private Networks, Kubernetes Kapsule clusters and pools, and managed
+PostgreSQL and MySQL instances of every region.
 
 ## Prerequisites
 
 An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
-`VPCGatewayReadOnly`, `KubernetesReadOnly` and `LoadBalancersReadOnly`
-permission sets, scoped to the organization, cover
+`VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
+`RelationalDatabasesReadOnly` and `RedisReadOnly` permission sets, scoped to the organization, cover
 everything the provider reads.
 
 ## Authentication
@@ -132,6 +132,19 @@ mql> scaleway.loadBalancers { name sslCompatibilityLevel frontends.where(tlsEnab
 mql> scaleway.loadBalancers { name certificates { commonName notAfter } privateNetworks { name } }
 ```
 
+**Databases: backups, encryption, public endpoints and ACLs**
+
+```shell
+mql> scaleway.rdbInstances { name engine backupDisabled backupRetentionDays encryptionAtRest hasPublicEndpoint aclOpenToInternet certificateExpiresAt }
+mql> scaleway.redisClusters { name tlsEnabled hasPublicNetwork aclOpenToInternet }
+```
+
+**What runs on each Private Network**
+
+```shell
+mql> scaleway.privateNetworks { name instanceServers { name } k8sClusters { name } loadBalancers { name } rdbInstances { name } redisClusters { name } }
+```
+
 **Organization security settings**
 
 ```shell
@@ -146,9 +159,9 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 `instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
-`k8sClusters`) are
-collected from every region and carry their `region`; `publicGateways` and
-`loadBalancers` are zonal. Buckets are listed once per project and region, since
+`k8sClusters`, `rdbInstances`) are
+collected from every region and carry their `region`; `publicGateways`,
+`loadBalancers` and `redisClusters` are zonal. Buckets are listed once per project and region, since
 Object Storage scopes a listing to one project. References between them
 are typed: `server.securityGroup`, `server.publicIps`, `apiKey.user`,
 `policy.rules.projects` and so on.
