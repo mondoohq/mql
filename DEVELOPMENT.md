@@ -353,6 +353,7 @@ use (
    ./mql/providers/tailscale
    ./mql/providers/talos
    ./mql/providers/terraform
+   ./mql/providers/twilio
    ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel

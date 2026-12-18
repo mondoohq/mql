@@ -308,6 +308,7 @@ PROVIDERS := \
 	talos \
 	terraform \
 	together \
+	twilio \
 	vault \
 	vcd \
 	vercel \
