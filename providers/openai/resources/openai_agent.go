@@ -223,7 +223,204 @@ func newAgent(runtime *plugin.Runtime, a openai.Agent) (plugin.Resource, error) 
 
 	args := agentArgs(a)
 	args["tools"] = llx.ArrayData(tools, types.Resource("openai.agent.tool"))
-	return CreateResource(runtime, "openai.agent", args)
+	res, err := CreateResource(runtime, "openai.agent", args)
+	if err != nil {
+		return nil, err
+	}
+	mqlAgent := res.(*mqlOpenaiAgent)
+	env, envErr := a.DefaultEnvironment()
+	mqlAgent.defaultEnvironment = readAgentDefaultEnvironment(env)
+	if envErr != nil {
+		mqlAgent.defaultEnvironmentErr = llx.MalformedData(fmt.Errorf("failed to read the default environment of agent %s: %w", a.ID, envErr))
+	}
+	return mqlAgent, nil
+}
+
+type mqlOpenaiAgentInternal struct {
+	defaultEnvironment    agentDefaultEnvironment
+	defaultEnvironmentErr error
+}
+
+// agentDefaultEnvironment is the environment an agent's sessions start in by
+// default, with every block the API leaves out kept as nil. Only an
+// openai_hosted environment carries blocks; a none environment has a type
+// only.
+type agentDefaultEnvironment struct {
+	envType           *string
+	networkPolicyType *string
+	allowedDomains    []any
+	npmPackages       []any
+	pythonPackages    []any
+	systemPackages    []any
+	setupCommands     []any
+	desktopEnabled    *bool
+	containerSize     *string
+	skills            []openai.AgentDefaultEnvironmentOpenAIHostedSkill
+	hasNetwork        bool
+	hasPackages       bool
+	hasSetupCommands  bool
+	hasSkills         bool
+}
+
+// readAgentDefaultEnvironment flattens the agent's default environment. The
+// API sends null for a block the agent leaves to the session or the project
+// (network, desktop, container size), for setup commands on a project agent,
+// and for the skill list when any skill is a private inline archive, so each
+// is read only when its JSON field carries a value. An empty list there is a
+// real setting (no packages, no allowed domains) and is kept as one.
+func readAgentDefaultEnvironment(env *openai.AgentDefaultEnvironmentUnion) agentDefaultEnvironment {
+	var res agentDefaultEnvironment
+	if env == nil {
+		return res
+	}
+	res.envType = emptyToNil(env.Type)
+	if env.Type != "openai_hosted" {
+		return res
+	}
+
+	h := env.AsOpenAIHosted()
+	res.containerSize = emptyToNil(h.ContainerSize)
+	if h.JSON.Network.Valid() {
+		res.hasNetwork = true
+		res.networkPolicyType = emptyToNil(h.Network.Access)
+		res.allowedDomains = convertStringSlice(h.Network.AllowedDomains)
+	}
+	if h.JSON.Desktop.Valid() {
+		enabled := h.Desktop.Enabled
+		res.desktopEnabled = &enabled
+	}
+	if h.JSON.Packages.Valid() {
+		res.hasPackages = true
+		res.npmPackages = convertStringSlice(h.Packages.Npm)
+		res.pythonPackages = convertStringSlice(h.Packages.Python)
+		res.systemPackages = convertStringSlice(h.Packages.System)
+	}
+	if h.JSON.SetupCommands.Valid() {
+		res.hasSetupCommands = true
+		res.setupCommands = make([]any, 0, len(h.SetupCommands))
+		for _, c := range h.SetupCommands {
+			res.setupCommands = append(res.setupCommands, map[string]any{
+				"command": c.Command,
+				"cwd":     c.Cwd,
+			})
+		}
+	}
+	if h.JSON.Skills.Valid() {
+		res.hasSkills = true
+		res.skills = h.Skills
+	}
+	return res
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentType() (string, error) {
+	if r.defaultEnvironmentErr != nil {
+		return "", r.defaultEnvironmentErr
+	}
+	if r.defaultEnvironment.envType == nil {
+		r.DefaultEnvironmentType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *r.defaultEnvironment.envType, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentNetworkPolicyType() (string, error) {
+	if r.defaultEnvironmentErr != nil {
+		return "", r.defaultEnvironmentErr
+	}
+	if r.defaultEnvironment.networkPolicyType == nil {
+		r.DefaultEnvironmentNetworkPolicyType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *r.defaultEnvironment.networkPolicyType, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentNetworkPolicyAllowedDomains() ([]any, error) {
+	if r.defaultEnvironmentErr != nil {
+		return nil, r.defaultEnvironmentErr
+	}
+	if !r.defaultEnvironment.hasNetwork {
+		r.DefaultEnvironmentNetworkPolicyAllowedDomains.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return r.defaultEnvironment.allowedDomains, nil
+}
+
+// defaultEnvironmentPackages returns one package list, null when the default
+// environment carries no packages block.
+func (r *mqlOpenaiAgent) defaultEnvironmentPackages(field *plugin.TValue[[]any], list []any) ([]any, error) {
+	if r.defaultEnvironmentErr != nil {
+		return nil, r.defaultEnvironmentErr
+	}
+	if !r.defaultEnvironment.hasPackages {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return list, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentNpmPackages() ([]any, error) {
+	return r.defaultEnvironmentPackages(&r.DefaultEnvironmentNpmPackages, r.defaultEnvironment.npmPackages)
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentPythonPackages() ([]any, error) {
+	return r.defaultEnvironmentPackages(&r.DefaultEnvironmentPythonPackages, r.defaultEnvironment.pythonPackages)
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentSystemPackages() ([]any, error) {
+	return r.defaultEnvironmentPackages(&r.DefaultEnvironmentSystemPackages, r.defaultEnvironment.systemPackages)
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentSetupCommands() ([]any, error) {
+	if r.defaultEnvironmentErr != nil {
+		return nil, r.defaultEnvironmentErr
+	}
+	if !r.defaultEnvironment.hasSetupCommands {
+		r.DefaultEnvironmentSetupCommands.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return r.defaultEnvironment.setupCommands, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentDesktopEnabled() (bool, error) {
+	if r.defaultEnvironmentErr != nil {
+		return false, r.defaultEnvironmentErr
+	}
+	if r.defaultEnvironment.desktopEnabled == nil {
+		r.DefaultEnvironmentDesktopEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *r.defaultEnvironment.desktopEnabled, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentContainerSize() (string, error) {
+	if r.defaultEnvironmentErr != nil {
+		return "", r.defaultEnvironmentErr
+	}
+	if r.defaultEnvironment.containerSize == nil {
+		r.DefaultEnvironmentContainerSize.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *r.defaultEnvironment.containerSize, nil
+}
+
+func (r *mqlOpenaiAgent) defaultEnvironmentSkills() ([]any, error) {
+	if r.defaultEnvironmentErr != nil {
+		return nil, r.defaultEnvironmentErr
+	}
+	if !r.defaultEnvironment.hasSkills {
+		r.DefaultEnvironmentSkills.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	skills := make([]any, 0, len(r.defaultEnvironment.skills))
+	for i, s := range r.defaultEnvironment.skills {
+		skillArgs, skillID := sandboxSkillArgs(r.Id.Data+"/defaultEnvironment", i, string(s.Type), s.SkillID, s.Version, "", "")
+		mqlSkill, err := newSandboxSkill(r.MqlRuntime, skillArgs, skillID)
+		if err != nil {
+			return nil, err
+		}
+		skills = append(skills, mqlSkill)
+	}
+	return skills, nil
 }
 
 func (r *mqlOpenai) agents() ([]any, error) {
