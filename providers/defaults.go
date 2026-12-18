@@ -1058,6 +1058,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"launchdarkly": {
+		Provider: &plugin.Provider{
+			Name:            "launchdarkly",
+			ID:              "go.mondoo.com/mql/providers/launchdarkly",
+			ConnectionTypes: []string{"launchdarkly"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "launchdarkly",
+					Use:   "launchdarkly",
+					Short: "a LaunchDarkly account",
+				},
+			},
+		},
+	},
+
 	"ldap": {
 		Provider: &plugin.Provider{
 			Name:            "ldap",
