@@ -599,7 +599,7 @@ func parseMysqlVersionHeader(r io.Reader) (string, bool) {
 			percona = true
 		}
 	}
-	if version == "" || perconaVersion.MatchString(version) && !percona {
+	if version == "" || (perconaVersion.MatchString(version) && !percona) {
 		return "", false
 	}
 	return version, true
