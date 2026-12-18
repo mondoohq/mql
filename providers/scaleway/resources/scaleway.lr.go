@@ -41,6 +41,10 @@ const (
 	ResourceScalewayVpcPublicGatewayPatRule   string = "scaleway.vpc.publicGateway.patRule"
 	ResourceScalewayK8sCluster                string = "scaleway.k8s.cluster"
 	ResourceScalewayK8sPool                   string = "scaleway.k8s.pool"
+	ResourceScalewayLb                        string = "scaleway.lb"
+	ResourceScalewayLbFrontend                string = "scaleway.lb.frontend"
+	ResourceScalewayLbBackend                 string = "scaleway.lb.backend"
+	ResourceScalewayLbCertificate             string = "scaleway.lb.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -146,6 +150,22 @@ func init() {
 		"scaleway.k8s.pool": {
 			// to override args, implement: initScalewayK8sPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayK8sPool,
+		},
+		"scaleway.lb": {
+			// to override args, implement: initScalewayLb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayLb,
+		},
+		"scaleway.lb.frontend": {
+			// to override args, implement: initScalewayLbFrontend(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayLbFrontend,
+		},
+		"scaleway.lb.backend": {
+			// to override args, implement: initScalewayLbBackend(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayLbBackend,
+		},
+		"scaleway.lb.certificate": {
+			// to override args, implement: initScalewayLbCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayLbCertificate,
 		},
 	}
 }
@@ -274,6 +294,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.k8sClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetK8sClusters()).ToDataRes(types.Array(types.Resource("scaleway.k8s.cluster")))
+	},
+	"scaleway.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("scaleway.lb")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -1010,6 +1033,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.vpc.privateNetwork.k8sClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetK8sClusters()).ToDataRes(types.Array(types.Resource("scaleway.k8s.cluster")))
 	},
+	"scaleway.vpc.privateNetwork.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("scaleway.lb")))
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetGatewayNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.gatewayNetwork")))
 	},
@@ -1295,6 +1321,165 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.k8s.pool.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayK8sPool).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
 	},
+	"scaleway.lb.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.lb.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.lb.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.lb.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.lb.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetType()).ToDataRes(types.String)
+	},
+	"scaleway.lb.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.lb.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.lb.ipAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.lb.sslCompatibilityLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetSslCompatibilityLevel()).ToDataRes(types.String)
+	},
+	"scaleway.lb.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.lb.frontends": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetFrontends()).ToDataRes(types.Array(types.Resource("scaleway.lb.frontend")))
+	},
+	"scaleway.lb.backends": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetBackends()).ToDataRes(types.Array(types.Resource("scaleway.lb.backend")))
+	},
+	"scaleway.lb.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetCertificates()).ToDataRes(types.Array(types.Resource("scaleway.lb.certificate")))
+	},
+	"scaleway.lb.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLb).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
+	"scaleway.lb.frontend.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.lb.frontend.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.lb.frontend.inboundPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetInboundPort()).ToDataRes(types.Int)
+	},
+	"scaleway.lb.frontend.clientTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetClientTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.lb.frontend.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.lb.frontend.http3Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetHttp3Enabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.lb.frontend.accessLogsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetAccessLogsEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.lb.frontend.connectionRateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetConnectionRateLimit()).ToDataRes(types.Int)
+	},
+	"scaleway.lb.frontend.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.frontend.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.frontend.lb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetLb()).ToDataRes(types.Resource("scaleway.lb"))
+	},
+	"scaleway.lb.frontend.backend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetBackend()).ToDataRes(types.Resource("scaleway.lb.backend"))
+	},
+	"scaleway.lb.frontend.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetCertificates()).ToDataRes(types.Array(types.Resource("scaleway.lb.certificate")))
+	},
+	"scaleway.lb.frontend.aclRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbFrontend).GetAclRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.lb.backend.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.lb.backend.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.lb.backend.forwardProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetForwardProtocol()).ToDataRes(types.String)
+	},
+	"scaleway.lb.backend.forwardPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetForwardPort()).ToDataRes(types.Int)
+	},
+	"scaleway.lb.backend.proxyProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetProxyProtocol()).ToDataRes(types.String)
+	},
+	"scaleway.lb.backend.sslBridging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetSslBridging()).ToDataRes(types.Bool)
+	},
+	"scaleway.lb.backend.ignoreSslServerVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetIgnoreSslServerVerify()).ToDataRes(types.Bool)
+	},
+	"scaleway.lb.backend.serverIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetServerIps()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.lb.backend.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.backend.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.backend.lb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbBackend).GetLb()).ToDataRes(types.Resource("scaleway.lb"))
+	},
+	"scaleway.lb.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetType()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.statusDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetStatusDetails()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.commonName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetCommonName()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.subjectAlternativeNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetSubjectAlternativeNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.lb.certificate.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetFingerprint()).ToDataRes(types.String)
+	},
+	"scaleway.lb.certificate.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.certificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.certificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.lb.certificate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayLbCertificate).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1385,6 +1570,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.k8sClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).K8sClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2443,6 +2632,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayVpcPrivateNetwork).K8sClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.vpc.privateNetwork.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayVpcPrivateNetwork).GatewayNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2843,6 +3036,234 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayK8sPool).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
 		return
 	},
+	"scaleway.lb.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.lb.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.ipAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).IpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.sslCompatibilityLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).SslCompatibilityLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontends": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Frontends, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backends": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Backends, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLb).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.lb.frontend.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.inboundPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).InboundPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.clientTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).ClientTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.http3Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Http3Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.accessLogsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).AccessLogsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.connectionRateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).ConnectionRateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.lb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Lb, ok = plugin.RawToTValue[*mqlScalewayLb](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.backend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Backend, ok = plugin.RawToTValue[*mqlScalewayLbBackend](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.frontend.aclRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbFrontend).AclRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.lb.backend.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.forwardProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).ForwardProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.forwardPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).ForwardPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.proxyProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).ProxyProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.sslBridging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).SslBridging, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.ignoreSslServerVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).IgnoreSslServerVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.serverIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).ServerIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.backend.lb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbBackend).Lb, ok = plugin.RawToTValue[*mqlScalewayLb](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.lb.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.statusDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).StatusDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.commonName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).CommonName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.subjectAlternativeNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).SubjectAlternativeNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.lb.certificate.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayLbCertificate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2891,6 +3312,7 @@ type mqlScaleway struct {
 	PrivateNetworks        plugin.TValue[[]any]
 	PublicGateways         plugin.TValue[[]any]
 	K8sClusters            plugin.TValue[[]any]
+	LoadBalancers          plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -3211,6 +3633,22 @@ func (c *mqlScaleway) GetK8sClusters() *plugin.TValue[[]any] {
 		}
 
 		return c.k8sClusters()
+	})
+}
+
+func (c *mqlScaleway) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
 	})
 }
 
@@ -5660,6 +6098,7 @@ type mqlScalewayVpcPrivateNetwork struct {
 	Vpc                            plugin.TValue[*mqlScalewayVpc]
 	InstanceServers                plugin.TValue[[]any]
 	K8sClusters                    plugin.TValue[[]any]
+	LoadBalancers                  plugin.TValue[[]any]
 	GatewayNetworks                plugin.TValue[[]any]
 }
 
@@ -5796,6 +6235,22 @@ func (c *mqlScalewayVpcPrivateNetwork) GetK8sClusters() *plugin.TValue[[]any] {
 		}
 
 		return c.k8sClusters()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
 	})
 }
 
@@ -6630,4 +7085,535 @@ func (c *mqlScalewayK8sPool) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcP
 
 		return c.privateNetwork()
 	})
+}
+
+// mqlScalewayLb for the scaleway.lb resource
+type mqlScalewayLb struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayLbInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Zone                  plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	Tags                  plugin.TValue[[]any]
+	IpAddresses           plugin.TValue[[]any]
+	SslCompatibilityLevel plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	Project               plugin.TValue[*mqlScalewayProject]
+	Frontends             plugin.TValue[[]any]
+	Backends              plugin.TValue[[]any]
+	Certificates          plugin.TValue[[]any]
+	PrivateNetworks       plugin.TValue[[]any]
+}
+
+// createScalewayLb creates a new instance of this resource
+func createScalewayLb(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayLb{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.lb", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayLb) MqlName() string {
+	return "scaleway.lb"
+}
+
+func (c *mqlScalewayLb) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayLb) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayLb) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayLb) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayLb) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayLb) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlScalewayLb) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayLb) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayLb) GetIpAddresses() *plugin.TValue[[]any] {
+	return &c.IpAddresses
+}
+
+func (c *mqlScalewayLb) GetSslCompatibilityLevel() *plugin.TValue[string] {
+	return &c.SslCompatibilityLevel
+}
+
+func (c *mqlScalewayLb) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayLb) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayLb) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayLb) GetFrontends() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Frontends, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb", c.__id, "frontends")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.frontends()
+	})
+}
+
+func (c *mqlScalewayLb) GetBackends() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backends, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb", c.__id, "backends")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backends()
+	})
+}
+
+func (c *mqlScalewayLb) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlScalewayLb) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
+}
+
+// mqlScalewayLbFrontend for the scaleway.lb.frontend resource
+type mqlScalewayLbFrontend struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayLbFrontendInternal
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	InboundPort          plugin.TValue[int64]
+	ClientTimeoutSeconds plugin.TValue[int64]
+	TlsEnabled           plugin.TValue[bool]
+	Http3Enabled         plugin.TValue[bool]
+	AccessLogsEnabled    plugin.TValue[bool]
+	ConnectionRateLimit  plugin.TValue[int64]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Lb                   plugin.TValue[*mqlScalewayLb]
+	Backend              plugin.TValue[*mqlScalewayLbBackend]
+	Certificates         plugin.TValue[[]any]
+	AclRules             plugin.TValue[[]any]
+}
+
+// createScalewayLbFrontend creates a new instance of this resource
+func createScalewayLbFrontend(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayLbFrontend{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.lb.frontend", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayLbFrontend) MqlName() string {
+	return "scaleway.lb.frontend"
+}
+
+func (c *mqlScalewayLbFrontend) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayLbFrontend) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayLbFrontend) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayLbFrontend) GetInboundPort() *plugin.TValue[int64] {
+	return &c.InboundPort
+}
+
+func (c *mqlScalewayLbFrontend) GetClientTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.ClientTimeoutSeconds
+}
+
+func (c *mqlScalewayLbFrontend) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlScalewayLbFrontend) GetHttp3Enabled() *plugin.TValue[bool] {
+	return &c.Http3Enabled
+}
+
+func (c *mqlScalewayLbFrontend) GetAccessLogsEnabled() *plugin.TValue[bool] {
+	return &c.AccessLogsEnabled
+}
+
+func (c *mqlScalewayLbFrontend) GetConnectionRateLimit() *plugin.TValue[int64] {
+	return &c.ConnectionRateLimit
+}
+
+func (c *mqlScalewayLbFrontend) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayLbFrontend) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayLbFrontend) GetLb() *plugin.TValue[*mqlScalewayLb] {
+	return plugin.GetOrCompute[*mqlScalewayLb](&c.Lb, func() (*mqlScalewayLb, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb.frontend", c.__id, "lb")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayLb), nil
+			}
+		}
+
+		return c.lb()
+	})
+}
+
+func (c *mqlScalewayLbFrontend) GetBackend() *plugin.TValue[*mqlScalewayLbBackend] {
+	return plugin.GetOrCompute[*mqlScalewayLbBackend](&c.Backend, func() (*mqlScalewayLbBackend, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb.frontend", c.__id, "backend")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayLbBackend), nil
+			}
+		}
+
+		return c.backend()
+	})
+}
+
+func (c *mqlScalewayLbFrontend) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb.frontend", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlScalewayLbFrontend) GetAclRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclRules, func() ([]any, error) {
+		return c.aclRules()
+	})
+}
+
+// mqlScalewayLbBackend for the scaleway.lb.backend resource
+type mqlScalewayLbBackend struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayLbBackendInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	ForwardProtocol       plugin.TValue[string]
+	ForwardPort           plugin.TValue[int64]
+	ProxyProtocol         plugin.TValue[string]
+	SslBridging           plugin.TValue[bool]
+	IgnoreSslServerVerify plugin.TValue[bool]
+	ServerIps             plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	Lb                    plugin.TValue[*mqlScalewayLb]
+}
+
+// createScalewayLbBackend creates a new instance of this resource
+func createScalewayLbBackend(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayLbBackend{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.lb.backend", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayLbBackend) MqlName() string {
+	return "scaleway.lb.backend"
+}
+
+func (c *mqlScalewayLbBackend) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayLbBackend) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayLbBackend) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayLbBackend) GetForwardProtocol() *plugin.TValue[string] {
+	return &c.ForwardProtocol
+}
+
+func (c *mqlScalewayLbBackend) GetForwardPort() *plugin.TValue[int64] {
+	return &c.ForwardPort
+}
+
+func (c *mqlScalewayLbBackend) GetProxyProtocol() *plugin.TValue[string] {
+	return &c.ProxyProtocol
+}
+
+func (c *mqlScalewayLbBackend) GetSslBridging() *plugin.TValue[bool] {
+	return &c.SslBridging
+}
+
+func (c *mqlScalewayLbBackend) GetIgnoreSslServerVerify() *plugin.TValue[bool] {
+	return &c.IgnoreSslServerVerify
+}
+
+func (c *mqlScalewayLbBackend) GetServerIps() *plugin.TValue[[]any] {
+	return &c.ServerIps
+}
+
+func (c *mqlScalewayLbBackend) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayLbBackend) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayLbBackend) GetLb() *plugin.TValue[*mqlScalewayLb] {
+	return plugin.GetOrCompute[*mqlScalewayLb](&c.Lb, func() (*mqlScalewayLb, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.lb.backend", c.__id, "lb")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayLb), nil
+			}
+		}
+
+		return c.lb()
+	})
+}
+
+// mqlScalewayLbCertificate for the scaleway.lb.certificate resource
+type mqlScalewayLbCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayLbCertificateInternal it will be used here
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	StatusDetails           plugin.TValue[string]
+	CommonName              plugin.TValue[string]
+	SubjectAlternativeNames plugin.TValue[[]any]
+	Fingerprint             plugin.TValue[string]
+	NotBefore               plugin.TValue[*time.Time]
+	NotAfter                plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+}
+
+// createScalewayLbCertificate creates a new instance of this resource
+func createScalewayLbCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayLbCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.lb.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayLbCertificate) MqlName() string {
+	return "scaleway.lb.certificate"
+}
+
+func (c *mqlScalewayLbCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayLbCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayLbCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayLbCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlScalewayLbCertificate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayLbCertificate) GetStatusDetails() *plugin.TValue[string] {
+	return &c.StatusDetails
+}
+
+func (c *mqlScalewayLbCertificate) GetCommonName() *plugin.TValue[string] {
+	return &c.CommonName
+}
+
+func (c *mqlScalewayLbCertificate) GetSubjectAlternativeNames() *plugin.TValue[[]any] {
+	return &c.SubjectAlternativeNames
+}
+
+func (c *mqlScalewayLbCertificate) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlScalewayLbCertificate) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlScalewayLbCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlScalewayLbCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayLbCertificate) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

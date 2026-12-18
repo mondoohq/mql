@@ -4,18 +4,19 @@ The `scaleway` provider connects to a Scaleway organization and inventories its
 identity and compute posture through read-only API calls: the organization's
 login and security settings, its projects, IAM users (with MFA status), API key
 metadata, applications, groups and policies, the Instance servers, security
-groups, flexible IPs, volumes and snapshots and the Public Gateways of every
-zone, and the Object Storage buckets, Container Registry namespaces and images,
-VPCs, Private Networks and Kubernetes Kapsule clusters and pools of every
-region.
+groups, flexible IPs, volumes and snapshots, the Public Gateways and the load
+balancers (frontends, backends, certificates) of every zone, and the Object
+Storage buckets, Container Registry namespaces and images, VPCs, Private
+Networks and Kubernetes Kapsule clusters and pools of every region.
 
 ## Prerequisites
 
 An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
-`VPCGatewayReadOnly` and `KubernetesReadOnly` permission sets, scoped to the
-organization, cover everything the provider reads.
+`VPCGatewayReadOnly`, `KubernetesReadOnly` and `LoadBalancersReadOnly`
+permission sets, scoped to the organization, cover everything the provider
+reads.
 
 ## Authentication
 
@@ -124,6 +125,13 @@ mql> scaleway.instanceServers { name publicIps.length privateNetworks { name ipv
 mql> scaleway.k8sClusters { name version versionEndOfLifeAt autoUpgradeEnabled apiServerOpenToInternet pools { name publicIpDisabled autohealing } }
 ```
 
+**Load balancer frontends without TLS, legacy TLS levels, and backends that skip certificate checks**
+
+```shell
+mql> scaleway.loadBalancers { name sslCompatibilityLevel frontends.where(tlsEnabled == false) { name inboundPort } backends.where(ignoreSslServerVerify) { name } }
+mql> scaleway.loadBalancers { name certificates { commonName notAfter } privateNetworks { name } }
+```
+
 **Organization security settings**
 
 ```shell
@@ -139,10 +147,10 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
 `k8sClusters`) are collected from every region and carry their `region`;
-`publicGateways` are zonal. Buckets are listed once per project and region,
-since Object Storage scopes a listing to one project. References between them
-are typed: `server.securityGroup`, `server.publicIps`, `apiKey.user`,
-`policy.rules.projects` and so on.
+`publicGateways` and `loadBalancers` are zonal. Buckets are listed once per
+project and region, since Object Storage scopes a listing to one project.
+References between them are typed: `server.securityGroup`, `server.publicIps`,
+`apiKey.user`, `policy.rules.projects` and so on.
 
 ## Verification
 
