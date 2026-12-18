@@ -644,23 +644,27 @@ func (o *mqlOciOpensearch) clusters() ([]any, error) {
 					}
 				}
 
+				serviceLoggingEnabled, serviceLogRetentionDays := opensearchServiceLogging(c.LoggingConfig)
+
 				mqlCluster, err := CreateResource(o.MqlRuntime, "oci.opensearch.cluster", map[string]*llx.RawData{
-					"id":                    llx.StringDataPtr(c.Id),
-					"name":                  llx.StringDataPtr(c.DisplayName),
-					"softwareVersion":       llx.StringDataPtr(c.SoftwareVersion),
-					"securityMode":          llx.StringData(string(c.SecurityMode)),
-					"outboundClusterConfig": llx.DictData(outboundClusterConfig),
-					"backupPolicy":          llx.DictData(backupPolicy),
-					"totalStorageGB":        llx.IntDataDefault(c.TotalStorageGB, 0),
-					"availabilityDomains":   llx.ArrayData(stringsToAny(c.AvailabilityDomains), types.String),
-					"securityAttributes":    llx.MapData(definedTagsToAny(c.SecurityAttributes), types.Dict),
-					"state":                 llx.StringData(string(c.LifecycleState)),
-					"stateDetails":          llx.StringDataPtr(c.LifecycleDetails),
-					"created":               sdkTimeData(c.TimeCreated),
-					"updated":               sdkTimeData(c.TimeUpdated),
-					"freeformTags":          llx.MapData(strMapToAny(c.FreeformTags), types.String),
-					"definedTags":           llx.MapData(definedTagsToAny(c.DefinedTags), types.Any),
-					"systemTags":            llx.MapData(definedTagsToAny(c.SystemTags), types.Dict),
+					"serviceLoggingEnabled":   llx.BoolData(serviceLoggingEnabled),
+					"serviceLogRetentionDays": llx.IntDataPtr(serviceLogRetentionDays),
+					"id":                      llx.StringDataPtr(c.Id),
+					"name":                    llx.StringDataPtr(c.DisplayName),
+					"softwareVersion":         llx.StringDataPtr(c.SoftwareVersion),
+					"securityMode":            llx.StringData(string(c.SecurityMode)),
+					"outboundClusterConfig":   llx.DictData(outboundClusterConfig),
+					"backupPolicy":            llx.DictData(backupPolicy),
+					"totalStorageGB":          llx.IntDataDefault(c.TotalStorageGB, 0),
+					"availabilityDomains":     llx.ArrayData(stringsToAny(c.AvailabilityDomains), types.String),
+					"securityAttributes":      llx.MapData(definedTagsToAny(c.SecurityAttributes), types.Dict),
+					"state":                   llx.StringData(string(c.LifecycleState)),
+					"stateDetails":            llx.StringDataPtr(c.LifecycleDetails),
+					"created":                 sdkTimeData(c.TimeCreated),
+					"updated":                 sdkTimeData(c.TimeUpdated),
+					"freeformTags":            llx.MapData(strMapToAny(c.FreeformTags), types.String),
+					"definedTags":             llx.MapData(definedTagsToAny(c.DefinedTags), types.Any),
+					"systemTags":              llx.MapData(definedTagsToAny(c.SystemTags), types.Dict),
 				})
 				if err != nil {
 					return nil, err
@@ -674,6 +678,26 @@ func (o *mqlOciOpensearch) clusters() ([]any, error) {
 
 			return res, nil
 		})
+}
+
+// opensearchServiceLogging reports whether a cluster ships its service logs to
+// any sink cluster, and the shortest retention across those sinks. Retention is
+// nil when no sink reports one.
+func opensearchServiceLogging(cfg *opensearch.LoggingConfig) (bool, *int) {
+	if cfg == nil || len(cfg.OpenSearchLoggingConfig) == 0 {
+		return false, nil
+	}
+	var retention *int
+	for _, sink := range cfg.OpenSearchLoggingConfig {
+		if sink.LogRetentionDays == nil {
+			continue
+		}
+		if retention == nil || *sink.LogRetentionDays < *retention {
+			v := *sink.LogRetentionDays
+			retention = &v
+		}
+	}
+	return true, retention
 }
 
 // The OpenSearch listing carries securityMode but not where the cluster sits

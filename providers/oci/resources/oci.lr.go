@@ -7922,6 +7922,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.opensearch.cluster.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOpensearchCluster).GetBackups()).ToDataRes(types.Resource("oci.opensearch.backupPolicy"))
 	},
+	"oci.opensearch.cluster.serviceLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOpensearchCluster).GetServiceLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.opensearch.cluster.serviceLogRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOpensearchCluster).GetServiceLogRetentionDays()).ToDataRes(types.Int)
+	},
 	"oci.opensearch.cluster.totalStorageGB": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOpensearchCluster).GetTotalStorageGB()).ToDataRes(types.Int)
 	},
@@ -8614,6 +8620,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.oke.cluster.serviceLbSubnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetServiceLbSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
+	},
+	"oci.oke.cluster.serviceLbPublicSubnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetServiceLbPublicSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
+	},
+	"oci.oke.cluster.serviceLbPrivateSubnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetServiceLbPrivateSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
+	},
+	"oci.oke.cluster.serviceLbBackendNetworkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetServiceLbBackendNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
 	},
 	"oci.oke.cluster.endpointSubnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetEndpointSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
@@ -10459,6 +10474,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.redis.cluster.discoveryEndpointIpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetDiscoveryEndpointIpAddress()).ToDataRes(types.String)
+	},
+	"oci.redis.cluster.primaryEndpointIpv6Address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetPrimaryEndpointIpv6Address()).ToDataRes(types.String)
+	},
+	"oci.redis.cluster.replicasEndpointIpv6Address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetReplicasEndpointIpv6Address()).ToDataRes(types.String)
+	},
+	"oci.redis.cluster.discoveryEndpointIpv6Address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetDiscoveryEndpointIpv6Address()).ToDataRes(types.String)
 	},
 	"oci.redis.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetNodes()).ToDataRes(types.Array(types.Dict))
@@ -23906,6 +23930,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOpensearchCluster).Backups, ok = plugin.RawToTValue[*mqlOciOpensearchBackupPolicy](v.Value, v.Error)
 		return
 	},
+	"oci.opensearch.cluster.serviceLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOpensearchCluster).ServiceLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.opensearch.cluster.serviceLogRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOpensearchCluster).ServiceLogRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"oci.opensearch.cluster.totalStorageGB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOpensearchCluster).TotalStorageGB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -24928,6 +24960,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.oke.cluster.serviceLbSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).ServiceLbSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.serviceLbPublicSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).ServiceLbPublicSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.serviceLbPrivateSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).ServiceLbPrivateSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.serviceLbBackendNetworkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).ServiceLbBackendNetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.oke.cluster.endpointSubnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27560,6 +27604,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.redis.cluster.discoveryEndpointIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).DiscoveryEndpointIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.primaryEndpointIpv6Address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).PrimaryEndpointIpv6Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.replicasEndpointIpv6Address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).ReplicasEndpointIpv6Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.discoveryEndpointIpv6Address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).DiscoveryEndpointIpv6Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.redis.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56788,6 +56844,8 @@ type mqlOciOpensearchCluster struct {
 	OutboundClusterConfig      plugin.TValue[any]
 	BackupPolicy               plugin.TValue[any]
 	Backups                    plugin.TValue[*mqlOciOpensearchBackupPolicy]
+	ServiceLoggingEnabled      plugin.TValue[bool]
+	ServiceLogRetentionDays    plugin.TValue[int64]
 	TotalStorageGB             plugin.TValue[int64]
 	AvailabilityDomains        plugin.TValue[[]any]
 	SecurityAttributes         plugin.TValue[map[string]any]
@@ -57084,6 +57142,14 @@ func (c *mqlOciOpensearchCluster) GetBackups() *plugin.TValue[*mqlOciOpensearchB
 
 		return c.backups()
 	})
+}
+
+func (c *mqlOciOpensearchCluster) GetServiceLoggingEnabled() *plugin.TValue[bool] {
+	return &c.ServiceLoggingEnabled
+}
+
+func (c *mqlOciOpensearchCluster) GetServiceLogRetentionDays() *plugin.TValue[int64] {
+	return &c.ServiceLogRetentionDays
 }
 
 func (c *mqlOciOpensearchCluster) GetTotalStorageGB() *plugin.TValue[int64] {
@@ -59577,54 +59643,57 @@ type mqlOciOkeCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciOkeClusterInternal
-	Id                             plugin.TValue[string]
-	Name                           plugin.TValue[string]
-	Compartment                    plugin.TValue[*mqlOciCompartment]
-	Region                         plugin.TValue[*mqlOciRegion]
-	KubernetesVersion              plugin.TValue[string]
-	Type                           plugin.TValue[string]
-	Vcn                            plugin.TValue[*mqlOciNetworkVcn]
-	KmsKey                         plugin.TValue[*mqlOciKmsKey]
-	IsPublicEndpointEnabled        plugin.TValue[bool]
-	PublicEndpoint                 plugin.TValue[string]
-	PrivateEndpoint                plugin.TValue[string]
-	IsImagePolicyEnabled           plugin.TValue[bool]
-	ImagePolicyKmsKeys             plugin.TValue[[]any]
-	AvailableKubernetesUpgrades    plugin.TValue[[]any]
-	SupportedKubernetesVersions    plugin.TValue[[]any]
-	IsPodSecurityPolicyEnabled     plugin.TValue[bool]
-	IsKubernetesDashboardEnabled   plugin.TValue[bool]
-	IsTillerEnabled                plugin.TValue[bool]
-	PodsCidr                       plugin.TValue[string]
-	ServicesCidr                   plugin.TValue[string]
-	IpFamilies                     plugin.TValue[[]any]
-	PodNetworkTypes                plugin.TValue[[]any]
-	ServiceLbSubnets               plugin.TValue[[]any]
-	EndpointSubnet                 plugin.TValue[*mqlOciNetworkSubnet]
-	EndpointSecurityGroups         plugin.TValue[[]any]
-	Exposure                       plugin.TValue[*mqlOciNetworkExposure]
-	IsOpenIdConnectAuthEnabled     plugin.TValue[bool]
-	OpenIdConnectIssuerUrl         plugin.TValue[string]
-	OpenIdConnectClientId          plugin.TValue[string]
-	OpenIdConnectUsernameClaim     plugin.TValue[string]
-	OpenIdConnectGroupsClaim       plugin.TValue[string]
-	OpenIdConnectSigningAlgorithms plugin.TValue[[]any]
-	OpenIdConnectDiscoveryEndpoint plugin.TValue[string]
-	State                          plugin.TValue[string]
-	LifecycleDetails               plugin.TValue[string]
-	CreatedByUser                  plugin.TValue[*mqlOciIdentityUser]
-	TimeUpdated                    plugin.TValue[*time.Time]
-	UpdatedByUser                  plugin.TValue[*mqlOciIdentityUser]
-	TimeCredentialExpiration       plugin.TValue[*time.Time]
-	NodePools                      plugin.TValue[[]any]
-	Addons                         plugin.TValue[[]any]
-	Created                        plugin.TValue[*time.Time]
-	CreatedBy                      plugin.TValue[string]
-	FreeformTags                   plugin.TValue[map[string]any]
-	DefinedTags                    plugin.TValue[map[string]any]
-	SystemTags                     plugin.TValue[map[string]any]
-	SecurityAttributes             plugin.TValue[map[string]any]
-	AppliedSecurityAttributes      plugin.TValue[[]any]
+	Id                                    plugin.TValue[string]
+	Name                                  plugin.TValue[string]
+	Compartment                           plugin.TValue[*mqlOciCompartment]
+	Region                                plugin.TValue[*mqlOciRegion]
+	KubernetesVersion                     plugin.TValue[string]
+	Type                                  plugin.TValue[string]
+	Vcn                                   plugin.TValue[*mqlOciNetworkVcn]
+	KmsKey                                plugin.TValue[*mqlOciKmsKey]
+	IsPublicEndpointEnabled               plugin.TValue[bool]
+	PublicEndpoint                        plugin.TValue[string]
+	PrivateEndpoint                       plugin.TValue[string]
+	IsImagePolicyEnabled                  plugin.TValue[bool]
+	ImagePolicyKmsKeys                    plugin.TValue[[]any]
+	AvailableKubernetesUpgrades           plugin.TValue[[]any]
+	SupportedKubernetesVersions           plugin.TValue[[]any]
+	IsPodSecurityPolicyEnabled            plugin.TValue[bool]
+	IsKubernetesDashboardEnabled          plugin.TValue[bool]
+	IsTillerEnabled                       plugin.TValue[bool]
+	PodsCidr                              plugin.TValue[string]
+	ServicesCidr                          plugin.TValue[string]
+	IpFamilies                            plugin.TValue[[]any]
+	PodNetworkTypes                       plugin.TValue[[]any]
+	ServiceLbSubnets                      plugin.TValue[[]any]
+	ServiceLbPublicSubnets                plugin.TValue[[]any]
+	ServiceLbPrivateSubnets               plugin.TValue[[]any]
+	ServiceLbBackendNetworkSecurityGroups plugin.TValue[[]any]
+	EndpointSubnet                        plugin.TValue[*mqlOciNetworkSubnet]
+	EndpointSecurityGroups                plugin.TValue[[]any]
+	Exposure                              plugin.TValue[*mqlOciNetworkExposure]
+	IsOpenIdConnectAuthEnabled            plugin.TValue[bool]
+	OpenIdConnectIssuerUrl                plugin.TValue[string]
+	OpenIdConnectClientId                 plugin.TValue[string]
+	OpenIdConnectUsernameClaim            plugin.TValue[string]
+	OpenIdConnectGroupsClaim              plugin.TValue[string]
+	OpenIdConnectSigningAlgorithms        plugin.TValue[[]any]
+	OpenIdConnectDiscoveryEndpoint        plugin.TValue[string]
+	State                                 plugin.TValue[string]
+	LifecycleDetails                      plugin.TValue[string]
+	CreatedByUser                         plugin.TValue[*mqlOciIdentityUser]
+	TimeUpdated                           plugin.TValue[*time.Time]
+	UpdatedByUser                         plugin.TValue[*mqlOciIdentityUser]
+	TimeCredentialExpiration              plugin.TValue[*time.Time]
+	NodePools                             plugin.TValue[[]any]
+	Addons                                plugin.TValue[[]any]
+	Created                               plugin.TValue[*time.Time]
+	CreatedBy                             plugin.TValue[string]
+	FreeformTags                          plugin.TValue[map[string]any]
+	DefinedTags                           plugin.TValue[map[string]any]
+	SystemTags                            plugin.TValue[map[string]any]
+	SecurityAttributes                    plugin.TValue[map[string]any]
+	AppliedSecurityAttributes             plugin.TValue[[]any]
 }
 
 // createOciOkeCluster creates a new instance of this resource
@@ -59827,6 +59896,54 @@ func (c *mqlOciOkeCluster) GetServiceLbSubnets() *plugin.TValue[[]any] {
 		}
 
 		return c.serviceLbSubnets()
+	})
+}
+
+func (c *mqlOciOkeCluster) GetServiceLbPublicSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceLbPublicSubnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "serviceLbPublicSubnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceLbPublicSubnets()
+	})
+}
+
+func (c *mqlOciOkeCluster) GetServiceLbPrivateSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceLbPrivateSubnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "serviceLbPrivateSubnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceLbPrivateSubnets()
+	})
+}
+
+func (c *mqlOciOkeCluster) GetServiceLbBackendNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceLbBackendNetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "serviceLbBackendNetworkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceLbBackendNetworkSecurityGroups()
 	})
 }
 
@@ -66163,37 +66280,40 @@ type mqlOciRedisCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciRedisClusterInternal
-	Id                         plugin.TValue[string]
-	Name                       plugin.TValue[string]
-	ClusterRole                plugin.TValue[string]
-	PrimaryCluster             plugin.TValue[*mqlOciRedisCluster]
-	Compartment                plugin.TValue[*mqlOciCompartment]
-	Region                     plugin.TValue[*mqlOciRegion]
-	SoftwareVersion            plugin.TValue[string]
-	ClusterMode                plugin.TValue[string]
-	NodeCount                  plugin.TValue[int64]
-	NodeMemoryInGBs            plugin.TValue[float64]
-	ShardCount                 plugin.TValue[int64]
-	Subnet                     plugin.TValue[*mqlOciNetworkSubnet]
-	NetworkSecurityGroups      plugin.TValue[[]any]
-	Exposure                   plugin.TValue[*mqlOciNetworkExposure]
-	AppliedSecurityAttributes  plugin.TValue[[]any]
-	Users                      plugin.TValue[[]any]
-	PrimaryFqdn                plugin.TValue[string]
-	PrimaryEndpointIpAddress   plugin.TValue[string]
-	ReplicasFqdn               plugin.TValue[string]
-	ReplicasEndpointIpAddress  plugin.TValue[string]
-	DiscoveryFqdn              plugin.TValue[string]
-	DiscoveryEndpointIpAddress plugin.TValue[string]
-	Nodes                      plugin.TValue[[]any]
-	State                      plugin.TValue[string]
-	LifecycleDetails           plugin.TValue[string]
-	Created                    plugin.TValue[*time.Time]
-	CreatedBy                  plugin.TValue[string]
-	TimeUpdated                plugin.TValue[*time.Time]
-	FreeformTags               plugin.TValue[map[string]any]
-	DefinedTags                plugin.TValue[map[string]any]
-	SystemTags                 plugin.TValue[map[string]any]
+	Id                           plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	ClusterRole                  plugin.TValue[string]
+	PrimaryCluster               plugin.TValue[*mqlOciRedisCluster]
+	Compartment                  plugin.TValue[*mqlOciCompartment]
+	Region                       plugin.TValue[*mqlOciRegion]
+	SoftwareVersion              plugin.TValue[string]
+	ClusterMode                  plugin.TValue[string]
+	NodeCount                    plugin.TValue[int64]
+	NodeMemoryInGBs              plugin.TValue[float64]
+	ShardCount                   plugin.TValue[int64]
+	Subnet                       plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups        plugin.TValue[[]any]
+	Exposure                     plugin.TValue[*mqlOciNetworkExposure]
+	AppliedSecurityAttributes    plugin.TValue[[]any]
+	Users                        plugin.TValue[[]any]
+	PrimaryFqdn                  plugin.TValue[string]
+	PrimaryEndpointIpAddress     plugin.TValue[string]
+	ReplicasFqdn                 plugin.TValue[string]
+	ReplicasEndpointIpAddress    plugin.TValue[string]
+	DiscoveryFqdn                plugin.TValue[string]
+	DiscoveryEndpointIpAddress   plugin.TValue[string]
+	PrimaryEndpointIpv6Address   plugin.TValue[string]
+	ReplicasEndpointIpv6Address  plugin.TValue[string]
+	DiscoveryEndpointIpv6Address plugin.TValue[string]
+	Nodes                        plugin.TValue[[]any]
+	State                        plugin.TValue[string]
+	LifecycleDetails             plugin.TValue[string]
+	Created                      plugin.TValue[*time.Time]
+	CreatedBy                    plugin.TValue[string]
+	TimeUpdated                  plugin.TValue[*time.Time]
+	FreeformTags                 plugin.TValue[map[string]any]
+	DefinedTags                  plugin.TValue[map[string]any]
+	SystemTags                   plugin.TValue[map[string]any]
 }
 
 // createOciRedisCluster creates a new instance of this resource
@@ -66415,6 +66535,18 @@ func (c *mqlOciRedisCluster) GetDiscoveryFqdn() *plugin.TValue[string] {
 
 func (c *mqlOciRedisCluster) GetDiscoveryEndpointIpAddress() *plugin.TValue[string] {
 	return &c.DiscoveryEndpointIpAddress
+}
+
+func (c *mqlOciRedisCluster) GetPrimaryEndpointIpv6Address() *plugin.TValue[string] {
+	return &c.PrimaryEndpointIpv6Address
+}
+
+func (c *mqlOciRedisCluster) GetReplicasEndpointIpv6Address() *plugin.TValue[string] {
+	return &c.ReplicasEndpointIpv6Address
+}
+
+func (c *mqlOciRedisCluster) GetDiscoveryEndpointIpv6Address() *plugin.TValue[string] {
+	return &c.DiscoveryEndpointIpv6Address
 }
 
 func (c *mqlOciRedisCluster) GetNodes() *plugin.TValue[[]any] {

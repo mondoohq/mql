@@ -128,6 +128,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				var isDashboardEnabled, isTillerEnabled bool
 				var podsCidr, servicesCidr string
 				var ipFamilies, serviceLbSubnetIDs []string
+				var lbPublic, lbPrivate, lbBackendNsgs []string
 				var isOidcEnabled bool
 				var oidcIssuerUrl, oidcClientId, oidcUsernameClaim, oidcGroupsClaim string
 				var oidcSigningAlgorithms []string
@@ -144,6 +145,7 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 						ipFamilies = append(ipFamilies, string(f))
 					}
 					serviceLbSubnetIDs = opts.ServiceLbSubnetIds
+					lbPublic, lbPrivate, lbBackendNsgs = okeServiceLbConfig(opts.ServiceLbConfig)
 					if oidc := opts.OpenIdConnectTokenAuthenticationConfig; oidc != nil {
 						isOidcEnabled = boolValue(oidc.IsOpenIdConnectAuthEnabled)
 						oidcIssuerUrl = stringValue(oidc.IssuerUrl)
@@ -225,6 +227,9 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 				mqlCluster.cacheVcnID = stringValue(cluster.VcnId)
 				mqlCluster.cacheRegion = region
 				mqlCluster.cacheServiceLbSubnetIDs = serviceLbSubnetIDs
+				mqlCluster.cacheServiceLbPublicSubnetIDs = lbPublic
+				mqlCluster.cacheServiceLbPrivateSubnetIDs = lbPrivate
+				mqlCluster.cacheServiceLbBackendNsgIDs = lbBackendNsgs
 				mqlCluster.cacheEndpointSubnetID = endpointSubnetID
 				mqlCluster.cacheEndpointNsgIDs = endpointNsgIDs
 				mqlCluster.cacheImagePolicyKeyIDs = imagePolicyKeyIDs
@@ -244,15 +249,76 @@ type mqlOciOkeClusterInternal struct {
 	cacheVcnID              string
 	cacheRegion             string
 	cacheServiceLbSubnetIDs []string
-	cacheEndpointSubnetID   string
-	cacheEndpointNsgIDs     []string
-	cacheImagePolicyKeyIDs  []string
-	cacheCreatedByUserID    string
-	cacheUpdatedByUserID    string
+
+	cacheServiceLbPublicSubnetIDs  []string
+	cacheServiceLbPrivateSubnetIDs []string
+	cacheServiceLbBackendNsgIDs    []string
+	cacheEndpointSubnetID          string
+	cacheEndpointNsgIDs            []string
+	cacheImagePolicyKeyIDs         []string
+	cacheCreatedByUserID           string
+	cacheUpdatedByUserID           string
 }
 
 func (o *mqlOciOkeCluster) serviceLbSubnets() ([]any, error) {
-	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbSubnetIDs))
+	ids := okeServiceLbSubnetIDs(o.cacheServiceLbSubnetIDs, o.cacheServiceLbPublicSubnetIDs, o.cacheServiceLbPrivateSubnetIDs)
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(ids))
+}
+
+func (o *mqlOciOkeCluster) serviceLbPublicSubnets() ([]any, error) {
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbPublicSubnetIDs))
+}
+
+func (o *mqlOciOkeCluster) serviceLbPrivateSubnets() ([]any, error) {
+	return resolveOciSubnets(o.MqlRuntime, stringsToAny(o.cacheServiceLbPrivateSubnetIDs))
+}
+
+func (o *mqlOciOkeCluster) serviceLbBackendNetworkSecurityGroups() ([]any, error) {
+	return resolveOciSecurityGroups(o.MqlRuntime, stringsToAny(o.cacheServiceLbBackendNsgIDs))
+}
+
+// okeServiceLbConfig splits a cluster's service load balancer configuration
+// into the PUBLIC and PRIVATE subnet sets and the backend NSG list. A set
+// with any other visibility is ignored, since it is neither.
+func okeServiceLbConfig(cfg *containerengine.ServiceLbConfigDetails) (public, private, backendNsgs []string) {
+	if cfg == nil {
+		return nil, nil, nil
+	}
+	for _, set := range cfg.LoadBalancerSubnetSets {
+		switch set.Visibility {
+		case containerengine.LoadBalancerSubnetSetDetailsVisibilityPublic:
+			public = append(public, set.SubnetIds...)
+		case containerengine.LoadBalancerSubnetSetDetailsVisibilityPrivate:
+			private = append(private, set.SubnetIds...)
+		}
+	}
+	return public, private, cfg.BackendNsgIds
+}
+
+// okeServiceLbSubnetIDs returns the legacy service load balancer subnet list
+// when the cluster has one. The legacy list and the visibility subnet sets are
+// mutually exclusive, so a cluster configured with sets reports an empty
+// legacy list; it then gets the union of both sets, public first, without
+// duplicates.
+func okeServiceLbSubnetIDs(legacy, public, private []string) []string {
+	if len(legacy) > 0 {
+		return legacy
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(public)+len(private))
+	for _, group := range [][]string{public, private} {
+		for _, id := range group {
+			if id == "" {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (o *mqlOciOkeCluster) endpointSubnet() (*mqlOciNetworkSubnet, error) {
