@@ -251,6 +251,7 @@ PROVIDERS := \
 	elasticsearch \
 	exoscale \
 	fastly \
+	flyio \
 	gcp \
 	github \
 	gitlab \
