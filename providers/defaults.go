@@ -1244,6 +1244,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"nomad": {
+		Provider: &plugin.Provider{
+			Name:            "nomad",
+			ID:              "go.mondoo.com/mql/providers/nomad",
+			ConnectionTypes: []string{"nomad"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "nomad",
+					Use:   "nomad [ADDRESS]",
+					Short: "a HashiCorp Nomad cluster",
+				},
+			},
+		},
+	},
+
 	"notion": {
 		Provider: &plugin.Provider{
 			Name:            "notion",

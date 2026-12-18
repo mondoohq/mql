@@ -1,0 +1,43 @@
+{
+  "connectors": [
+    {
+      "name": "nomad",
+      "flags": [
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-key",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "namespace",
+          "type": "String"
+        },
+        {
+          "long": "region",
+          "type": "String"
+        },
+        {
+          "long": "tls-server-name",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

@@ -331,6 +331,7 @@ use (
    ./mql/providers/netlify
    ./mql/providers/nextdns
    ./mql/providers/nmap
+   ./mql/providers/nomad
    ./mql/providers/notion
    ./mql/providers/nutanix
    ./mql/providers/oci

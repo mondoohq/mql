@@ -1,0 +1,86 @@
+{
+  "config": {
+    "Region": "global",
+    "Datacenter": "dc1",
+    "NodeName": "server-1",
+    "DataDir": "/opt/nomad/data",
+    "LogLevel": "INFO",
+    "BindAddr": "0.0.0.0",
+    "EnableDebug": false,
+    "DevMode": false,
+    "ACL": {
+      "Enabled": true,
+      "TokenTTL": 30000000000,
+      "PolicyTTL": 30000000000,
+      "RoleTTL": 30000000000,
+      "ReplicationToken": "<redacted>",
+      "TokenMinExpirationTTL": 60000000000,
+      "TokenMaxExpirationTTL": 7776000000000000
+    },
+    "TLSConfig": {
+      "EnableHTTP": true,
+      "EnableRPC": true,
+      "VerifyServerHostname": true,
+      "CAFile": "/etc/nomad.d/tls/nomad-agent-ca.pem",
+      "CertFile": "/etc/nomad.d/tls/global-server-nomad.pem",
+      "KeyFile": "/etc/nomad.d/tls/global-server-nomad-key.pem",
+      "RPCUpgradeMode": false,
+      "VerifyHTTPSClient": false,
+      "TLSCipherSuites": "",
+      "TLSMinVersion": "tls12"
+    },
+    "Server": {
+      "Enabled": true,
+      "AuthoritativeRegion": "global",
+      "BootstrapExpect": 3,
+      "RaftProtocol": 3,
+      "NumSchedulers": 2
+    },
+    "Client": {
+      "Enabled": false
+    },
+    "Audit": {
+      "Enabled": null
+    },
+    "Version": {
+      "Revision": "d7d6b9c28442",
+      "Version": "1.11.0",
+      "VersionPrerelease": "",
+      "VersionMetadata": ""
+    }
+  },
+  "member": {
+    "Name": "server-1.global",
+    "Addr": "10.0.0.11",
+    "Port": 4648,
+    "Tags": {
+      "role": "nomad",
+      "region": "global",
+      "dc": "dc1",
+      "build": "1.11.0",
+      "raft_vsn": "3",
+      "expect": "3"
+    },
+    "Status": "alive",
+    "ProtocolMin": 1,
+    "ProtocolMax": 5,
+    "ProtocolCur": 2,
+    "DelegateMin": 2,
+    "DelegateMax": 5,
+    "DelegateCur": 4
+  },
+  "stats": {
+    "nomad": {
+      "server": "true",
+      "leader": "true",
+      "bootstrap": "false",
+      "known_regions": "1"
+    },
+    "serf": {
+      "encrypted": "true",
+      "members": "3",
+      "failed": "0",
+      "health_score": "0"
+    }
+  }
+}
